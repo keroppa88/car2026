@@ -8311,12 +8311,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
     musicMenuRefresh();
     return true;
   }
-  // ぐんまー・嵐が丘: 最初にアクセルを踏んだとき、musiclist.txt のコースの曲を流す。
+  // ぐんまー・赤城山・榛名山・嵐が丘・ルート66: 最初にアクセルを踏んだとき、musiclist.txt のコースの曲を流す。
   // すでに別の曲を流していれば邪魔しない。YouTubeの準備中は1秒おきに再試行する。
   // 街並み(neo)は既定の曲なし。
   const GUNMA_THEME_LABEL = {
     gunma: 'NIKO,Night of Fire (1997)',
     akagi: 'NIKO,Night of Fire (1997)',
+    haruna: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',
     route66: 'David Ferguson,The Housebuilding Song (2021)',
     route66test: 'David Ferguson,The Housebuilding Song (2021)',
