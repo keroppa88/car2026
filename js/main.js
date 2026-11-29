@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261129-s1';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261129-s2';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -2981,6 +2981,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
       wallCaster.set(wallOrigin, wallDir);
       const hit = ((FUJI_COURSE || AKAGI_COURSE) && gunmaCourse?.colliders ? wallCaster.intersectObjects([mapRoot, ...gunmaCourse.colliders], true) : wallCaster.intersectObject(mapRoot, true)).find((candidate) => {
         if (!candidate.face) return false;
+        // 地理データの街(TOKYO・湘南): 元の地図(GLB)は隠してあり、建物の当たりは地図データ側で判定する。
+        // 隠した元の地図の建物に当たると、今の道路の上に見えない壁ができるので通す
+        if (OSM_COURSE) { for (let o = candidate.object; o; o = o.parent) if (!o.visible) return false; }
         // このマップ群では道路と壁の材質色が必ず異なる。道路色として登録した
         // メッシュは、垂直に見える三角面も坂・バンクの継ぎ目なので壁にしない。
         if (
