@@ -793,11 +793,11 @@ export const MAP_CONFIGS = {
 
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
 export const MENU_GROUPS = [
-  { key: 'cruising', label: 'Cruising', courses: [
-    ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'],
+  { key: 'driving', label: 'Driving', desc: 'Enjoy Drift Driving.', courses: [
+    ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
   ] },
-  { key: 'driving', label: 'Driving', courses: [
-    ['tokyo', '首都高速サーキット'], ['indy', 'オーバルコース'], ['fuji', '地理データ、サーキット'], ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'],
+  { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
+    ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'],
   ] },
   { key: 'others', label: 'Others', courses: [
     ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'],

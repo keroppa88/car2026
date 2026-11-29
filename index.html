@@ -612,7 +612,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261130-s1';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261130-s2';
 
   const query = new URLSearchParams(location.search);
   const requestedCar = query.get('car');
@@ -744,7 +744,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261130-s1');
+    import('./js/main.js?v=20261130-s2');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -934,6 +934,7 @@
       const mosaic = document.createElement('div'); mosaic.className = 'group-mosaic';
       for (const [k] of g.courses.slice(0, 4)) mosaic.append(Object.assign(document.createElement('img'), { src: MAP_CONFIGS[k].preview, alt: '' }));
       button.append(mosaic, Object.assign(document.createElement('strong'), { textContent: g.label }));
+      if (g.desc) button.append(Object.assign(document.createElement('div'), { className: 'select-desc', textContent: g.desc }));   // マウスを重ねたときの紹介文
       button.addEventListener('click', () => { if (IS_MOBILE) return; groupIndex = gi; paint(); });
       button.addEventListener('dblclick', () => { if (!IS_MOBILE) { groupIndex = gi; showCourses(); } });
       document.getElementById('group-grid').append(button);
