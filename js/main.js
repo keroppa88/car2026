@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261128-s7';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261129-s1';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -61,7 +61,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
   const MAP_VIEW_COURSE = OSM_COURSE || FUJI_COURSE || AKAGI_COURSE;
   const WIDE_ZOOM_COURSE = MAP_VIEW_COURSE || COURSE_KEY === 'tokyo' || COURSE_KEY === 'gunma';   // マウスホイールで全体が見えるところまで引ける(首都高速・ぐんまーも)
   // 海岸線とルート66: 直線の区間をつなぐコース。CPU車の走らせ方を共有する。
-  const ROUTE66_COURSE = COURSE_KEY === 'route66' || COURSE_KEY === 'route66test';   // TEST(ルート66の 9 区間を順にくり返す)も同じ扱い
+  const ROUTE66_COURSE = COURSE_KEY === 'route66';
   const STRAIGHT_SEQUENCE_COURSE = COURSE_KEY === 'sea' || ROUTE66_COURSE;
   const DEBUG_MAP = pageQuery.get('debugMap') === '1';
   const DEMO_SEQUENCE = DEMO_MAPS.map((d) => d.course);   // デモのマップ(game-config.js の DEMO_MAPS。曲・空・昼夜もそこに)
@@ -8320,7 +8320,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
     haruna: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',
     route66: 'David Ferguson,The Housebuilding Song (2021)',
-    route66test: 'David Ferguson,The Housebuilding Song (2021)',
   }[COURSE_KEY] ?? null;
   // ルート66はステージ既定の空のまま流す(曲の空色は当てない)。
   const GUNMA_THEME_KEEP_SKY = ROUTE66_COURSE;
@@ -11439,7 +11438,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
   const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'tsukuba', 'tokyo', 'gunma']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
-  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'route66', 'route66test', 'moor']);   // 地図なし(Q はビープ音だけ)
+  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : FUJI_COURSE || COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
   let beepCtx = null;
   function miniMapBeep() {   // 地図のないマップで Q: 短いビープ音
