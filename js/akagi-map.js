@@ -44,13 +44,13 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const scenery = new THREE.Group(); scenery.name = 'akagi_scenery';
 
   // ---- 近くの道の点を速く探す(32m の升目) ----
-  const B = 32, bucket = new Map();
-  route.forEach((p, i) => { const k = Math.floor(p.x / B) + ',' + Math.floor(p.z / B); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(i); });
+  const B = 32, bucket = new Map(), GK = (gx, gz) => (gx + 50000) * 100000 + gz + 50000;   // 升目の番号は数(文字列にしない: 速さのため)
+  route.forEach((p, i) => { const k = GK(Math.floor(p.x / B), Math.floor(p.z / B)); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(i); });
   const nearestRoute = (x, z, reach = 2) => {
     const bx = Math.floor(x / B), bz = Math.floor(z / B);
     let best = Infinity, bi = -1;
     for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) {
-      for (const i of bucket.get((bx + a) + ',' + (bz + b)) || []) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < best) { best = d; bi = i; } }
+      for (const i of bucket.get(GK(bx + a, bz + b)) || []) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < best) { best = d; bi = i; } }
     }
     return { i: bi, d: Math.sqrt(best) };
   };
@@ -86,7 +86,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (x === memoX && z === memoZ) return memoLegs;
     const bx = Math.floor(x / B), bz = Math.floor(z / B); let m = 0;
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
-      const list = bucket.get((bx + a) + ',' + (bz + b)); if (!list) continue;
+      const list = bucket.get(GK(bx + a, bz + b)); if (!list) continue;
       for (let k = 0; k < list.length && m < 4096; k++) { const i = list[k], p = route[i], dx = p.x - x, dz = p.z - z; candD[m] = dx * dx + dz * dz; candI[m++] = i; }
     }
     const legs = [];
@@ -165,12 +165,12 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     return { ...r, pts };
   });
   const osmGrid = new Map();
-  osmRoads.forEach((r, ri) => r.pts.forEach(([x, z], k) => { const key = Math.floor(x / 16) + ',' + Math.floor(z / 16); if (!osmGrid.has(key)) osmGrid.set(key, []); osmGrid.get(key).push([ri, k]); }));
+  osmRoads.forEach((r, ri) => r.pts.forEach(([x, z], k) => { const key = GK(Math.floor(x / 16), Math.floor(z / 16)); if (!osmGrid.has(key)) osmGrid.set(key, []); osmGrid.get(key).push([ri, k]); }));
   // (x, z) が OSM の道の上(幅の半分 + margin)なら、その道。vehicle: 車の道(アスファルト・林道)だけ
   const onOsmRoad = (x, z, margin = 0, vehicle = false) => {
     if (!osmRoads.length) return null;
     const bx = Math.floor(x / 16), bz = Math.floor(z / 16);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, k] of osmGrid.get((bx + a) + ',' + (bz + b)) || []) {
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, k] of osmGrid.get(GK(bx + a, bz + b)) || []) {
       const r = osmRoads[ri]; if (vehicle && r.kind === 'trail') continue;
       const [px, pz] = r.pts[k]; if (Math.hypot(px - x, pz - z) <= r.w / 2 + margin + 1) return r;
     }
@@ -180,7 +180,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const osmNearest = (x, z, reach) => {
     if (!osmRoads.length) return null;
     const bx = Math.floor(x / 16), bz = Math.floor(z / 16); let best = null;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, k] of osmGrid.get((bx + a) + ',' + (bz + b)) || []) {
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, k] of osmGrid.get(GK(bx + a, bz + b)) || []) {
       const r = osmRoads[ri]; if (r.kind === 'trail') continue;
       const [px, pz] = r.pts[k], dd = Math.hypot(px - x, pz - z); if (dd <= reach && (!best || dd < best.d)) best = { r, k, d: dd };
     }
@@ -1835,8 +1835,31 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const surf = []; ground.updateMatrixWorld(true); group.updateMatrixWorld(true); scenery.updateMatrixWorld(true);
     const skip = /tree|car|rail|house|sign|toilet|vend|lamp|net|fence|hit|post|cliff|bush|tuft|light/i;
     for (const root of [ground, group, scenery]) root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible !== false && o.material?.visible !== false && !skip.test(o.name || '') && !skip.test(o.parent?.name || '')) surf.push(o); });
-    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
-    const topAt = (x, z) => { const y0 = H(x, z); rc.set(new THREE.Vector3(x, y0 + 1.5, z), down); rc.far = 6; const h = rc.intersectObjects(surf, false)[0]; return h ? h.point.y : y0; };
+    // 速さのため、車のまわり(4m)にかかる三角形だけを 1 回で集め、その中で真下の面の高さを探す(地図全体へ光線を飛ばさない)
+    const C = 8, ck = (gx, gz) => (gx + 50000) * 100000 + gz + 50000, cell = (x, z) => ck(Math.floor(x / C), Math.floor(z / C)), near = new Set();   // 升目の番号は数(文字列にしない: 速さのため)
+    for (const p of parkedCars) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) near.add(cell(p.x + dx * C, p.z + dz * C));
+    const tris = new Map(), v = new THREE.Vector3(), A = [0, 0, 0], B = [0, 0, 0], Cc = [0, 0, 0];
+    for (const m of surf) {
+      const pos = m.geometry.getAttribute('position'); if (!pos) continue; const idx = m.geometry.index, n = idx ? idx.count : pos.count, ident = m.matrixWorld.equals(new THREE.Matrix4());
+      const get = (k, o) => { const i = idx ? idx.getX(k) : k; if (ident) { o[0] = pos.getX(i); o[1] = pos.getY(i); o[2] = pos.getZ(i); } else { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); o[0] = v.x; o[1] = v.y; o[2] = v.z; } };
+      for (let k = 0; k + 2 < n; k += 3) {
+        get(k, A); get(k + 1, B); get(k + 2, Cc);
+        const gx0 = Math.floor(Math.min(A[0], B[0], Cc[0]) / C), gx1 = Math.floor(Math.max(A[0], B[0], Cc[0]) / C), gz0 = Math.floor(Math.min(A[2], B[2], Cc[2]) / C), gz1 = Math.floor(Math.max(A[2], B[2], Cc[2]) / C);
+        if ((gx1 - gx0 + 1) * (gz1 - gz0 + 1) > 400) continue;   // 地図全体の大きな板(遠景)は見ない
+        let t = null;
+        for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) { const kk = ck(gx, gz); if (!near.has(kk)) continue; t ||= [A[0], A[1], A[2], B[0], B[1], B[2], Cc[0], Cc[1], Cc[2]]; if (!tris.has(kk)) tris.set(kk, []); tris.get(kk).push(t); }
+      }
+    }
+    const topAt = (x, z) => {   // 真下(H より 1.5m 上から 6m 下まで)でいちばん高い面
+      const y0 = H(x, z), hi = y0 + 1.5, lo = hi - 6; let best = -Infinity;
+      for (const t of tris.get(cell(x, z)) || []) {
+        const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]); if (Math.abs(d) < 1e-9) continue;
+        const a = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, b = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, c = 1 - a - b;
+        if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
+        const y = a * t[1] + b * t[4] + c * t[7]; if (y <= hi && y >= lo && y > best) best = y;
+      }
+      return best > -Infinity ? best : y0;
+    };
     const hits = []; scenery.traverse((o) => { if (o.name === 'akagi-parked-car-hit') hits.push(o); });
     parkedCars.forEach((p, k) => {
       const fx = Math.sin(p.heading), fz = Math.cos(p.heading), sx = Math.cos(p.heading), sz = -Math.sin(p.heading), HL = 1.4, HW = 0.75;
