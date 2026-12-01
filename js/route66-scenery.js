@@ -165,7 +165,7 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
 
   return {
     group,
-    update(camera, horizonColor, night, hidden, shade = night ? 0.12 : 1) {
+    update(camera, horizonColor, night, hidden, shade = night ? 0.12 : 1, nightGround = null) {
       for (const mesh of mountains) {
         mesh.position.x = camera.position.x;
         mesh.position.z = camera.position.z;
@@ -189,7 +189,8 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
       const cx = camera.position.x, cz = camera.position.z;
       desert.position.x = Math.round(cx / 50) * 50;
       desert.position.z = Math.round(cz / 50) * 50;
-      desert.material.color.setHex(DESERT_COLOR).multiplyScalar(shade);
+      if (night && nightGround != null) desert.material.color.setHex(nightGround);   // 夜は近くの地面と同じ色(地平線に明るい線を残さない)
+      else desert.material.color.setHex(DESERT_COLOR).multiplyScalar(shade);
       pebbles.visible = !hidden;
       if (Math.hypot(cx - lastCentre.x, cz - lastCentre.y) > 4) {
         lastCentre.set(cx, cz);

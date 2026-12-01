@@ -26,7 +26,7 @@ import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
 import { createMoorFog } from './moor-fog.js?v=20261115-roadside-fog-restored-1';
-import { createRoute66Scenery } from './route66-scenery.js?v=20261201-2';
+import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
 
 (function () {
   'use strict';
@@ -690,7 +690,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-2';
     const fog = scene.fog || savedFog;
     if (fog && ROUTE66_COURSE) {
       // 砂漠と同じ色。夜は同じ色相のまま暗くする。
-      fog.color.setHex(0xc0aa8a).multiplyScalar(route66DesertShade());
+      if (nightMode) fog.color.setHex(ROUTE66_NIGHT_GROUND);   // 夜: 近くの暗い地面と同じ色(地平線に明るい線を残さない)
+      else fog.color.setHex(0xc0aa8a).multiplyScalar(route66DesertShade());
     } else if (fog) fog.color.copy(hazeForCourse);
     cloudUniforms.uSkyColor.value.copy(top);
     cloudUniforms.uSkyHor.value.copy(horizon);
@@ -705,6 +706,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-2';
   // ルート66の砂漠(遠景の面と霧)の明るさ。地平線の明暗に連動させ、
   // 地平線を暗くした時に砂漠だけ明るい線として残らないようにする。
   // 既定の地平線(明暗80)で1、最低値で0.03(近くの暗い地面と同じくらい)。
+  const ROUTE66_NIGHT_GROUND = 0x252422;   // 夜の砂漠の遠く(霧・延長面)の色。ライトの当たらない近くの地面と同じ明るさ
   function route66DesertShade() {
     if (nightMode) return 0.12;
     const t = clamp((weatherHorizonHsl.l - 0.1) / (0.804 - 0.1), 0, 1);
@@ -11882,7 +11884,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-2';
       updateCamera(dt);
       applyDesertShake(dt);
       updateWeatherEffects(dt);
-      route66Scenery?.update(camera, weatherHorizonColor, nightMode, topView, route66DesertShade());
+      route66Scenery?.update(camera, weatherHorizonColor, nightMode, topView, route66DesertShade(), ROUTE66_NIGHT_GROUND);
       // 街並み: 夜間モードのほか、地平線の色の明暗(パネルのメーター)が16%以下でも
       // 建物の窓・看板・街灯を点ける。
       const neoLampsOn = nightMode || horizonMeter() <= NEO_LAMPS_ON_METER;
