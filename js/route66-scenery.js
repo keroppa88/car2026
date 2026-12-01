@@ -84,10 +84,12 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
     mesh.renderOrder = -0.4;
     mesh.name = 'Route66Mountains';
     mesh.userData.grey = new THREE.Color(layer.grey);
+    mesh.userData.opacity = layer.opacity;
     group.add(mesh);
     return mesh;
   });
   const tint = new THREE.Color();
+  const NIGHT_MOUNTAIN = 0x1e2024;   // 夜の山の色(濃いグレー)
 
   // ---------------------------------------------------- 砂漠の延長面 ---
   // 照明を受けない色にする。照明を受けると地平線で明るい線が出る。
@@ -168,10 +170,16 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
         mesh.position.z = camera.position.z;
         mesh.visible = !hidden;
         // 地平線の色に半分なじませて、空に溶け込む淡い山にする。
+        const m = mesh.material;
+        if (night) {   // 夜: 濃いグレーのベタ塗り(透けない・光らない。奥の空や星が見えないように)
+          m.color.setHex(NIGHT_MOUNTAIN);
+          if (m.opacity !== 1) { m.opacity = 1; m.depthWrite = true; m.alphaTest = 0.5; m.needsUpdate = true; }
+          continue;
+        }
+        if (m.opacity === 1) { m.opacity = mesh.userData.opacity; m.depthWrite = false; m.alphaTest = 0; m.needsUpdate = true; }
         tint.copy(horizonColor);
-        mesh.material.color.copy(mesh.userData.grey).lerp(tint, 0.5);
-        if (night) mesh.material.color.multiplyScalar(0.2);
-        else mesh.material.color.multiplyScalar(shade);
+        m.color.copy(mesh.userData.grey).lerp(tint, 0.5);
+        m.color.multiplyScalar(shade);
       }
       const cx = camera.position.x, cz = camera.position.z;
       desert.position.x = Math.round(cx / 50) * 50;
