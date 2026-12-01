@@ -34,7 +34,7 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
 
   // ---------------------------------------------------------- 遠景の山 ---
   // 輪郭の内側を塗り、下40%は透明から徐々に濃くする(すそをぼかす)。
-  function mountainTexture(seed) {
+  function mountainTexture(seed, solid = false) {   // solid: すそまで透けずに塗る(夜用)
     const W = 2048, H = 256;
     const canvas = document.createElement('canvas');
     canvas.width = W;
@@ -50,7 +50,7 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
     let min = Infinity, max = -Infinity;
     for (const v of profile) { min = Math.min(min, v); max = Math.max(max, v); }
     const fade = ctx.createLinearGradient(0, H, 0, 0);
-    fade.addColorStop(0, 'rgba(255,255,255,0)');
+    fade.addColorStop(0, solid ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0)');
     fade.addColorStop(0.4, 'rgba(255,255,255,1)');
     fade.addColorStop(1, 'rgba(255,255,255,1)');
     ctx.fillStyle = fade;
@@ -85,6 +85,7 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
     mesh.name = 'Route66Mountains';
     mesh.userData.grey = new THREE.Color(layer.grey);
     mesh.userData.opacity = layer.opacity;
+    mesh.userData.dayMap = mesh.material.map; mesh.userData.nightMap = mountainTexture(layer.seed, true); mesh.userData.h = layer.h;
     group.add(mesh);
     return mesh;
   });
@@ -173,10 +174,14 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
         const m = mesh.material;
         if (night) {   // 夜: 濃いグレーのベタ塗り(透けない・光らない。奥の空や星が見えないように)
           m.color.setHex(NIGHT_MOUNTAIN);
-          if (m.opacity !== 1) { m.opacity = 1; m.depthWrite = true; m.alphaTest = 0.5; m.needsUpdate = true; }
+          if (m.opacity !== 1) {
+            m.opacity = 1; m.depthWrite = true; m.alphaTest = 0.5; m.map = mesh.userData.nightMap; m.needsUpdate = true;
+            // すそを地平線の下(-3m)までのばす(地平線と山のすき間から星が見えないように)。峰の高さは昼と同じ
+            const h = mesh.userData.h, h2 = h + MOUNTAIN_LIFT + 3; mesh.scale.y = h2 / h; mesh.position.y = -3 + h2 / 2;
+          }
           continue;
         }
-        if (m.opacity === 1) { m.opacity = mesh.userData.opacity; m.depthWrite = false; m.alphaTest = 0; m.needsUpdate = true; }
+        if (m.opacity === 1) { m.opacity = mesh.userData.opacity; m.depthWrite = false; m.alphaTest = 0; m.map = mesh.userData.dayMap; m.needsUpdate = true; mesh.scale.y = 1; mesh.position.y = MOUNTAIN_LIFT + mesh.userData.h / 2; }
         tint.copy(horizonColor);
         m.color.copy(mesh.userData.grey).lerp(tint, 0.5);
         m.color.multiplyScalar(shade);
