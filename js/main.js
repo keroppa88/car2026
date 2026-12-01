@@ -11439,10 +11439,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
   }
   // ---- 道路だけの地図(模式図): クリーム色の地に、道路を濃いグレーの太い線で。自車は赤い二等辺三角形 ----
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
-  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'tokyo', 'gunma']);
+  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'tokyo', 'gunma', 'fuji']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
   const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
-  function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : FUJI_COURSE || COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
+  function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
   let beepCtx = null;
   function miniMapBeep() {   // 地図のないマップで Q: 短いビープ音
     try { beepCtx ||= new (window.AudioContext || window.webkitAudioContext)(); const t = beepCtx.currentTime, o = beepCtx.createOscillator(), g = beepCtx.createGain(); o.type = 'square'; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.setValueAtTime(0.12, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(g).connect(beepCtx.destination); o.start(t); o.stop(t + 0.18); } catch { }
@@ -11470,7 +11470,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
       return { lines, tris };
     }
     if (gunmaCourse?.route?.length) {
-      lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: 9 });
+      lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: FUJI_COURSE ? 14 : 9 });   // 富士はサーキットなので道が広い
     } else {
       // 首都高速: 高速の路面の材質(M06_Steel_Smoke)の三角形。前後のコピー(ループ用)も含める
       const v = new THREE.Vector3(), name = MAP_CONFIG.miniMapRoadMaterial, src = [];
@@ -11509,19 +11509,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
     document.body.dataset.miniMapRoad = `${L.length} lines, ${T.length} tris, ${W}x${H}, ${x0.toFixed(0)},${z0.toFixed(0)},${x1.toFixed(0)},${z1.toFixed(0)}`;
     return { img: cv, x0, z0, ppm, rot, lines: L };
   }
-  // 富士: 写真の全体図の向き(ホームストレートが上で横向き、1 コーナーが右)。いちばん長いまっすぐな所を、進む向きが右になるように回す
-  function fujiMapRotation() {
-    const R = gunmaCourse.route, n = R.length; let best = { len: 0, dx: 1, dz: 0 };
-    for (let i = 0; i < n; i++) {
-      const a = R[i]; let j = i + 1;
-      while (j < n) { const b = R[j], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); let ok = true; for (let k = i + 1; k < j; k++) { const q = R[k]; if (Math.abs((q.x - a.x) * dz - (q.z - a.z) * dx) / (l || 1) > 3) { ok = false; break; } } if (!ok) break; j++; }
-      const b = R[j - 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); if (l > best.len) best = { len: l, dx, dz };
-    }
-    return -Math.atan2(best.dz, best.dx);
-  }
   function layoutRoadMap(kind) {
     if (miniMap.mode && !miniMap.road) {
-      miniMap.road = buildRoadMapImage(FUJI_COURSE ? fujiMapRotation() : kind === 'fuji' ? 1e-9 : 0);   // 全体図(rot ≠ 0)は 1 本線
+      miniMap.road = buildRoadMapImage(kind === 'fuji' ? 1e-9 : 0);   // 全体図(rot ≠ 0)は 1 本線
       const el = miniMap.el; el.style.pointerEvents = 'auto'; el.style.background = MINIMAP_BG;
       el.style.border = '6px solid #2a2c2a'; el.style.borderRadius = '10px'; el.style.boxShadow = 'inset 0 0 22px rgba(61,240,180,0.18)';
       for (const e of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'dblclick']) el.addEventListener(e, (ev) => ev.stopPropagation());   // 地図の上ではカメラを動かさない
