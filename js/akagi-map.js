@@ -1831,7 +1831,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     scenery.traverse((o) => { if (o.isMesh && o.name === 'akagi-roadside') paintMat(o.material); });
   }
   // 駐車した車: 見えている地面(粗い升目・道わきの地面・舗装)の高さを 4 つのタイヤの所で測り、高さと傾きを合わせる(地面にめり込まないように)
-  if (parkedCars.length) {
+  // 高さと傾きを書きこんである車(parkedFixed: [x, z, y, pitch, roll]、test/fix_parked_cars.mjs で作る)はそのまま使い、起動のたびに測らない
+  const fixedKey = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10), fixed = new Map((data.parkedFixed || []).map((f) => [fixedKey(f[0], f[1]), f]));
+  const hitsFixed = []; scenery.traverse((o) => { if (o.name === 'akagi-parked-car-hit') hitsFixed.push(o); });
+  parkedCars.forEach((p, k) => { const f = fixed.get(fixedKey(p.x, p.z)); if (!f) return; p.y = f[2]; p.pitch = f[3]; p.roll = f[4]; p.fixed = true; const hb = hitsFixed[k]; if (hb) { hb.position.y = p.y + 0.8; hb.updateMatrixWorld(); } });
+  if (parkedCars.some((p) => !p.fixed)) {
     const surf = []; ground.updateMatrixWorld(true); group.updateMatrixWorld(true); scenery.updateMatrixWorld(true);
     const skip = /tree|car|rail|house|sign|toilet|vend|lamp|net|fence|hit|post|cliff|bush|tuft|light/i;
     for (const root of [ground, group, scenery]) root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible !== false && o.material?.visible !== false && !skip.test(o.name || '') && !skip.test(o.parent?.name || '')) surf.push(o); });
@@ -1862,6 +1866,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     };
     const hits = []; scenery.traverse((o) => { if (o.name === 'akagi-parked-car-hit') hits.push(o); });
     parkedCars.forEach((p, k) => {
+      if (p.fixed) return;
       const fx = Math.sin(p.heading), fz = Math.cos(p.heading), sx = Math.cos(p.heading), sz = -Math.sin(p.heading), HL = 1.4, HW = 0.75;
       const at = (a, b) => topAt(p.x + fx * a + sx * b, p.z + fz * a + sz * b);
       const fl = at(HL, -HW), fr = at(HL, HW), rl = at(-HL, -HW), rr = at(-HL, HW);
