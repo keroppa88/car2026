@@ -11569,7 +11569,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261128-1';
       return;
     }
     // 自車を中心に、進む向きが上になるよう回す。縦 300m(前 200m・後ろ 100m)が枠の高さ
-    const s = H / 300, cx = W / 2, cy = H * 2 / 3;
+    const s = H / (FUJI_COURSE ? 600 : 300), cx = W / 2, cy = H * 2 / 3;   // 富士は前 400m・後ろ 200m(ほかは前 200m・後ろ 100m)
     g.save(); g.translate(cx, cy); g.rotate(-Math.PI / 2 - Math.atan2(fz, fx)); g.scale(s / r.ppm, s / r.ppm);
     g.imageSmoothingEnabled = true; g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 10; g.drawImage(r.img, -(player.pos.x - r.x0) * r.ppm, -(player.pos.z - r.z0) * r.ppm); g.shadowBlur = 0;
     g.restore();
