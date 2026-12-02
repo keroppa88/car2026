@@ -4,7 +4,7 @@
 分岐・降り口・登り口: OpenStreetMap の環状線につながる高速の道。降り口・登り口は地面まで、ほかの路線への分岐は 200m で通行止め。
 地面の道: PLATEAU 道路(tran)の道の形。
 川: OpenStreetMap の水面(natural=water の輪と、multipolygon の外周)をまとめた形。地面より 3m 下に描く(js/osaka-map.js)。
-建物: PLATEAU 大阪市 2025 の建物(bldg、3 次メッシュ 18 枚)から、高架より高い建物(16m 以上)と、コースから 150m 以内の低い建物(3m 以上)の足もとの形と高さ。
+建物: PLATEAU 大阪市 2025 の建物(bldg、3 次メッシュ 18 枚)から、高架より高い建物(16m 以上)と、コースから 150m 以内・コースの南東(天王寺のあたり)の低い建物(3m 以上)の足もとの形と高さ。
 python3 tools/osaka/make_osaka.py <osm と gml のあるフォルダ…>
 """
 import sys, json, math, re, glob, collections, heapq
@@ -270,7 +270,9 @@ def lod2(t):   # 壁(w)と屋根など(r)の面。[[x, y, z], …] の多角形
 gml = biggest(f for d in DIRS for f in glob.glob(d + '/*_bldg_6697_op.gml') if re.search(r'(5135|5235)\d{4}_bldg', f))
 from shapely.geometry import Point
 from shapely.prepared import prep
-NEAR = prep(unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(150)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(150) for o in spurs]))
+# 低い建物も置く範囲: コースから 150m 以内と、コースの南東(あべのハルカスより北、天王寺動物園の北・北東・西)
+NEAR = prep(unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(150)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(150) for o in spurs]
+                        + [box(-300, 1700, 1600, 3150)]))
 # 名指しで詳しい形にする建物(PLATEAU の建物の番号の頭 8 文字)。大阪駅の南北のビル
 DETAIL = {'a7a0f325': 'ノースゲートビルディング', 'bfee20ad': 'サウスゲートビルディング'}
 STATION_ROOF = '9c2c736c'   # 大阪駅(PLATEAU では高さ 49.4m の箱)。線路の上の大屋根なので、手で屋根の形に作る

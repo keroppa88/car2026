@@ -220,7 +220,23 @@ export function buildOsakaMap(data) {
     const to2 = ax >= ay && ax >= az ? (p) => new THREE.Vector2(p[1], p[2]) : ay >= az ? (p) => new THREE.Vector2(p[0], p[2]) : (p) => new THREE.Vector2(p[0], p[1]);
     return { tris: THREE.ShapeUtils.triangulateShape(poly.map(to2), []), n: [nx / l, ny / l, nz / l] };
   };
-  for (const lm of (data.landmarks || []).flatMap((l) => l.parts || [l])) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
+  // 文字の看板(通天閣の HITACHI など): 濃い色の板に白い字を縦書き。角は 見る人から見て 左下・右下・右上・左上
+  for (const sg of (data.landmarks || []).flatMap((l) => l.parts || []).filter((p) => p.sign).map((p) => p.sign)) {
+    if (typeof document === 'undefined') break;
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 96; const g = cv.getContext('2d');
+    g.fillStyle = '#2b3038'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#ffffff'; g.font = 'bold 84px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle';
+    const n = sg.text.length, step = (cv.width - 80) / n;   // 字を板いっぱいに等しく並べる
+    for (let k = 0; k < n; k++) { const ch = sg.text[k], w = g.measureText(ch).width; g.fillText(ch, 40 + step * k + (step - w) / 2, cv.height / 2 + 4); }
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+    const pos = [], uv = [];
+    for (const [bl, br, tr, tl] of sg.quads) {   // 文字は上(u=0)から下(u=1)へ、字の頭(v=1)が右
+      pos.push(...bl, ...br, ...tr, ...bl, ...tr, ...tl); uv.push(1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0);
+    }
+    const sgGeo = new THREE.BufferGeometry(); sgGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sgGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const sm = new THREE.Mesh(sgGeo, new THREE.MeshBasicMaterial({ map: tex, color: 0xe8e8e8 })); sm.name = 'osaka-sign'; scenery.add(sm);   // 表だけ(反対側の看板の裏が透けて、裏返しの字に見えないように)
+  }
+  for (const lm of (data.landmarks || []).flatMap((l) => l.parts || [l]).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
     const col = new THREE.Color(lm.c ?? 0xdcdde0).multiplyScalar(lm.c ? 1 : 0.92 + rnd() * 0.1), rcol = lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82), kcol = new THREE.Color(0x4a5258);
     for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
     for (const poly of lm.w) {

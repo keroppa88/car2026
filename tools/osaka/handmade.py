@@ -154,10 +154,11 @@ def tsutenkaku(cx, cz, ang_deg, g=0.0):
             steel += beam(P(ax * half(y0), y0, az * half(y0)), P(bx * half(y0), y0, bz * half(y0)), 0.45)
             steel += beam(P(ax * half(y0), y0, az * half(y0)), P(bx * half(y1), y1, bz * half(y1)), 0.3)
             steel += beam(P(bx * half(y0), y0, bz * half(y0)), P(ax * half(y1), y1, az * half(y1)), 0.3)
-    # 看板(南北の面、塔の中ほど。白い板)
+    # 看板(南北の面、塔の中ほど): 濃い色の板に白い「HITACHI」の縦書き(js/osaka-map.js が文字を描く)
+    # 角の順: 見る人から見て 左下・右下・右上・左上(文字は上から下へ読み、字の頭が右を向く)
     for sz in (-1, 1):
-        y0, y1 = 32, 78; e = 0.6
-        white.append([P(-1.4, y0, sz * (half(y0) + e)), P(1.4, y0, sz * (half(y0) + e)), P(1.4, y1, sz * (half(y1) + e)), P(-1.4, y1, sz * (half(y1) + e))])
+        y0, y1 = 32, 78; e = 0.6; rx = 1 if sz == 1 else -1
+        white.append([P(-rx * 1.6, y0, sz * (half(y0) + e)), P(rx * 1.6, y0, sz * (half(y0) + e)), P(rx * 1.6, y1, sz * (half(y1) + e)), P(-rx * 1.6, y1, sz * (half(y1) + e))])
     # 横に張り出した腕(72m あたり、四方へ)
     for dx, dz in [(1, 1), (1, -1), (-1, 1), (-1, -1)]:
         steel += beam(P(dx * half(74), 74, dz * half(74)), P(dx * 11, 73, dz * 11), 0.35)
@@ -169,7 +170,7 @@ def tsutenkaku(cx, cz, ang_deg, g=0.0):
         return w, [[P(x, y1, z) for x, z in pts], [P(x, y0, z) for x, z in reversed(pts)]]
     w1, t1 = octa(7.5, 86, 90); w2, t2 = octa(8.2, 90, 95); w3, t3 = octa(5.0, 95, 99, 12); w4, t4 = octa(3.6, 99, 103, 12)
     steel += beam(P(0, 103, 0), P(0, 108, 0), 0.5)
-    return {'name': '通天閣', 'parts': [part(0xd4d6d8, 0xb8bcc0, bw, deckTop), part(0xc3c8ce, None, [], steel), part(0xf6f6f2, None, [], white),
+    return {'name': '通天閣', 'parts': [part(0xd4d6d8, 0xb8bcc0, bw, deckTop), part(0xc3c8ce, None, [], steel), {'sign': {'text': 'HITACHI', 'quads': white}},
                                        part(0xd6dade, 0xaeb4ba, w1 + w2 + w3 + w4, t1 + t2 + t3 + t4)]}
 
 
