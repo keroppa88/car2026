@@ -323,6 +323,8 @@ for f in gml:
         if len(pts) < 3: continue
         hh = float(h.group(1)); cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
         B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1), 'id': gid})
+        nm = re.search(r'<gml:name>([^<]*)', t)
+        if nm and 'lod2' in t: B[-1]['_named'] = (nm.group(1), t)   # 名前が入っている建物は詳しい形で描く(下で置きかえる)
         if hh > 100:   # 表のビルの候補(座標から 90m 以内、高さの差が 1 割以内)。詳しい形(lod2)がない物も、取り合いを決めるために入れる
             for ti, T in enumerate(TALL):
                 dist = math.hypot(cx - T['x'], cz - T['z'])
@@ -373,6 +375,14 @@ for k, b in enumerate(B):
 LM += handmade.EXTRA
 for b in B: b.pop('id', None)
 B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(riverOnly)]
+nNamed = 0
+for b in B:   # 名前が入っている建物(PLATEAU の gml:name。中の役所・会社の名前のことが多い)は詳しい形(LOD2)に置きかえる
+    if '_named' in b:
+        w, r = lod2(b['_named'][1])
+        if w: LM.append({'name': b['_named'][0], 'w': w, 'r': r}); b['_drop'] = True; nNamed += 1
+B = [b for b in B if not b.get('_drop')]
+for b in B: b.pop('_named', None)
+print('名前つきで詳しい形にした建物', nNamed)
 d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
