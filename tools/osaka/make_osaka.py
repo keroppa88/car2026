@@ -4,7 +4,7 @@
 分岐・降り口・登り口: OpenStreetMap の環状線につながる高速の道。降り口・登り口は地面まで、ほかの路線への分岐は 200m で通行止め。
 地面の道: PLATEAU 道路(tran)の道の形。
 川: OpenStreetMap の水面(natural=water の輪と、multipolygon の外周)をまとめた形。地面より 3m 下に描く(js/osaka-map.js)。
-建物: PLATEAU 大阪市 2025 の建物(bldg、3 次メッシュ 18 枚)から、高架より高い建物(16m 以上)の足もとの形と高さ。
+建物: PLATEAU 大阪市 2025 の建物(bldg、3 次メッシュ 18 枚)から、高架より高い建物(16m 以上)と、コースから 150m 以内の低い建物(3m 以上)の足もとの形と高さ。
 python3 tools/osaka/make_osaka.py <osm と gml のあるフォルダ…>
 """
 import sys, json, math, re, glob, collections, heapq
@@ -247,24 +247,59 @@ for g in getattr(streets, 'geoms', [streets]) if streets else []:
 print('地面の道', len(tran), 'ファイル', len(streetOut), '面', round(streets.area) if streets else 0, 'm²')
 
 # ---- 建物 ----
+# 名のある高層ビル(tools/osaka/tall_buildings.txt: 名前・高さ・座標の表)は、詳しい形(LOD2: 壁・屋根の面)で描く
+dms = lambda a, b, c: float(a) + float(b) / 60 + float(c or 0) / 3600
+TALL = []
+for m in re.finditer(r'\n(\S+)\t(.*?)\t[^\t]*\t([\d.]+)m.*?北緯(\d+)度(\d+)分([\d.]+)秒 東経(\d+)度(\d+)分([\d.]+)秒', (ROOT / 'tools/osaka/tall_buildings.txt').read_text(encoding='utf-8')):
+    tx, tz = toXZ(dms(*m.group(7, 8, 9)), dms(*m.group(4, 5, 6)))
+    TALL.append({'name': m.group(2), 'H': float(m.group(3)), 'x': tx, 'z': tz, 'best': None})
+def lod2(t):   # 壁(w)と屋根など(r)の面。[[x, y, z], …] の多角形
+    w, r = [], []
+    for m in re.finditer(r'<bldg:(WallSurface|RoofSurface|OuterCeilingSurface|BuildingInstallation)\b.*?</bldg:\1>', t, re.S):
+        for q in re.finditer(r'<gml:exterior>.*?<gml:posList>([^<]*)', m.group(0), re.S):
+            v = list(map(float, q.group(1).split())); pts = []
+            for i in range(0, len(v) - 3, 3):
+                a, c = toXZ(v[i + 1], v[i]); pts.append([round(a, 2), round(v[i + 2], 2), round(c, 2)])
+            if len(pts) >= 3: (w if m.group(1) == 'WallSurface' else r).append(pts)
+    return w, r
 gml = biggest(f for d in DIRS for f in glob.glob(d + '/*_bldg_6697_op.gml') if re.search(r'(5135|5235)\d{4}_bldg', f))
-B = []
+from shapely.geometry import Point
+from shapely.prepared import prep
+NEAR = prep(unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(150)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(150) for o in spurs]))
+B, CAND = [], []
 for f in gml:
     s = open(f, encoding='utf-8').read()
     for b in re.finditer(r'<bldg:Building gml:id.*?</bldg:Building>', s, re.S):
         t = b.group(0); h = re.search(r'<bldg:measuredHeight uom="m">([\d.]+)', t)
-        if not h or float(h.group(1)) < 16: continue
+        if not h or float(h.group(1)) < 3: continue
+        if float(h.group(1)) < 16:   # 高架より低い建物は、コース(環状線・分岐・ランプ)から 150m 以内だけ
+            q0 = re.search(r'<gml:posList>([\d.]+) ([\d.]+)', t)
+            if not q0 or not NEAR.contains(Point(*toXZ(float(q0.group(2)), float(q0.group(1))))): continue
         fp = re.search(r'<bldg:lod0FootPrint>.*?<gml:posList>([^<]*)', t, re.S) or re.search(r'<bldg:lod1Solid>.*?<gml:posList>([^<]*)', t, re.S)
         if not fp: continue
         v = list(map(float, fp.group(1).split())); pts = [toXZ(v[i + 1], v[i]) for i in range(0, len(v), 3)][:-1]
         gz = re.search(r'<bldg:lod1Solid>.*?<gml:posList>([^<]*)', t, re.S)
         g0 = min(float(q) for q in gz.group(1).split()[2::3]) if gz else 0.0
         if len(pts) < 3: continue
-        B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(float(h.group(1)), 1), 'g': round(g0, 1)})
+        hh = float(h.group(1)); cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1)})
+        if hh > 100:   # 表のビルの候補(座標から 90m 以内、高さの差が 1 割以内)。詳しい形(lod2)がない物も、取り合いを決めるために入れる
+            for ti, T in enumerate(TALL):
+                dist = math.hypot(cx - T['x'], cz - T['z'])
+                if dist < 90 and abs(hh - T['H']) < max(8, T['H'] * 0.1):
+                    CAND.append((dist + abs(hh - T['H']) * 3, ti, len(B) - 1, t if 'lod2' in t else None))
     print(Path(f).name, len(B))
 # 高架にかかる建物は除く(道の中心から 12m 以内に足もとがある物)
 line = unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(12)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(9) for o in spurs])
-B = [b for b in B if Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(water)]
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'buildings': B}
+LM, used, done = [], set(), set()
+for sc, ti, bi, t in sorted(CAND, key=lambda c: c[0]):   # 近くて高さの合う組から順に、1 対 1 で決める
+    if ti in done or bi in used: continue
+    done.add(ti); used.add(bi)
+    w, r = lod2(t) if t else ([], [])
+    if w: LM.append({'name': TALL[ti]['name'], 'w': w, 'r': r}); print('詳しい形', TALL[ti]['name'], len(w) + len(r), '面')
+    else: used.discard(bi); print('詳しい形のデータなし(箱のまま)', TALL[ti]['name'])
+print('詳しい形にしたビル', len(LM), '/ 表', len(TALL))
+B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(water)]
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
