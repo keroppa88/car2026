@@ -189,7 +189,7 @@ export function createRoute66Scenery(scene, segmentFiles, mapScale = 1, toLocalX
       const cx = camera.position.x, cz = camera.position.z;
       desert.position.x = Math.round(cx / 50) * 50;
       desert.position.z = Math.round(cz / 50) * 50;
-      if (night && nightGround != null) desert.material.color.setHex(nightGround);   // 夜は近くの地面と同じ色(地平線に明るい線を残さない)
+      if (night && nightGround != null && shade <= 0.12) desert.material.color.setHex(nightGround);    // 夜モードは近くの地面と同じ色(地平線に明るい線を残さない)
       else desert.material.color.setHex(DESERT_COLOR).multiplyScalar(shade);
       pebbles.visible = !hidden;
       if (Math.hypot(cx - lastCentre.x, cz - lastCentre.y) > 4) {

@@ -26,7 +26,7 @@ import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
 import { createMoorFog } from './moor-fog.js?v=20261115-roadside-fog-restored-1';
-import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
+import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
   'use strict';
@@ -711,6 +711,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
   // 地平線を暗くした時に砂漠だけ明るい線として残らないようにする。
   // 既定の地平線(明暗80)で1、最低値で0.03(近くの暗い地面と同じくらい)。
   const ROUTE66_NIGHT_GROUND = 0x252422;   // 夜の砂漠の遠く(霧・延長面)の色。ライトの当たらない近くの地面と同じ明るさ
+  // ルート66で夜と同じ見た目にするか: 夜モード、または空が車のライトがつく暗さ(空・地平線とも明暗 40% 以下)
+  function route66Dark() {
+    return nightMode || Math.max(clamp((weatherTopHsl.l - 0.1) / 0.88, 0, 1), clamp((weatherHorizonHsl.l - 0.1) / 0.88, 0, 1)) <= 0.4;
+  }
   function route66DesertShade() {
     if (nightMode) return 0.12;
     const t = clamp((weatherHorizonHsl.l - 0.1) / (0.804 - 0.1), 0, 1);
@@ -11890,7 +11894,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
       updateCamera(dt);
       applyDesertShake(dt);
       updateWeatherEffects(dt);
-      route66Scenery?.update(camera, weatherHorizonColor, nightMode, topView, route66DesertShade(), ROUTE66_NIGHT_GROUND);
+      route66Scenery?.update(camera, weatherHorizonColor, route66Dark(), topView, route66DesertShade(), ROUTE66_NIGHT_GROUND);   // 曲で空を暗くして車のライトがつく暗さも夜と同じ(山が白く光る・透けるのを防ぐ)
       // 街並み: 夜間モードのほか、地平線の色の明暗(パネルのメーター)が16%以下でも
       // 建物の窓・看板・街灯を点ける。
       const neoLampsOn = nightMode || horizonMeter() <= NEO_LAMPS_ON_METER;
