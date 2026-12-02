@@ -266,11 +266,44 @@ gml = biggest(f for d in DIRS for f in glob.glob(d + '/*_bldg_6697_op.gml') if r
 from shapely.geometry import Point
 from shapely.prepared import prep
 NEAR = prep(unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(150)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(150) for o in spurs]))
+# 名指しで詳しい形にする建物(PLATEAU の建物の番号の頭 8 文字)。大阪駅の南北のビル
+DETAIL = {'a7a0f325': 'ノースゲートビルディング', 'bfee20ad': 'サウスゲートビルディング'}
+STATION_ROOF = '9c2c736c'   # 大阪駅(PLATEAU では高さ 49.4m の箱)。線路の上の大屋根なので、手で屋根の形に作る
+def station_roof(t):
+    """大阪駅の大屋根(東西 約 180m・南北 約 100m): 南北にゆるく反った屋根(ふちの高さ 38m、まん中 49m、厚さ 2m)を、ふちの柱 10 本で支える。"""
+    from shapely.geometry import Polygon as Pg
+    v = list(map(float, re.search(r'<gml:posList>([^<]*)', t).group(1).split()))
+    q = list(Pg([toXZ(v[i + 1], v[i]) for i in range(0, len(v) - 2, 3)]).minimum_rotated_rectangle.exterior.coords)[:4]
+    o, a, c = q[0], q[1], q[3]
+    if math.dist(o, a) < math.dist(o, c): a, c = c, a   # a: 長い向き(東西)、c: 短い向き(南北)
+    L, W = math.dist(o, a), math.dist(o, c)
+    ua = ((a[0] - o[0]) / L, (a[1] - o[1]) / L); uc = ((c[0] - o[0]) / W, (c[1] - o[1]) / W)
+    P = lambda s_, t_, y: [round(o[0] + ua[0] * s_ + uc[0] * t_, 2), round(y, 2), round(o[1] + ua[1] * s_ + uc[1] * t_, 2)]
+    yt = lambda t_: 38 + 11 * (1 - (2 * t_ / W - 1) ** 2)   # 屋根の上の高さ(南北のまん中が高い)
+    r, K = [], 12
+    for k in range(K):
+        t0, t1 = W * k / K, W * (k + 1) / K
+        r.append([P(0, t0, yt(t0)), P(L, t0, yt(t0)), P(L, t1, yt(t1)), P(0, t1, yt(t1))])               # 上の面
+        r.append([P(0, t0, yt(t0) - 2), P(0, t1, yt(t1) - 2), P(L, t1, yt(t1) - 2), P(L, t0, yt(t0) - 2)])   # 下の面
+        for s_ in (0, L): r.append([P(s_, t0, yt(t0) - 2), P(s_, t1, yt(t1) - 2), P(s_, t1, yt(t1)), P(s_, t0, yt(t0))])   # 東西の切り口
+    for t_ in (0, W): r.append([P(0, t_, yt(t_) - 2), P(L, t_, yt(t_) - 2), P(L, t_, yt(t_)), P(0, t_, yt(t_))])   # 南北のふち
+    k_ = []
+    for s_ in [L * f for f in (0.02, 0.26, 0.5, 0.74, 0.98)]:   # 柱(南北のふちに 5 本ずつ、太さ 2.5m)
+        for t_ in (1.5, W - 1.5):
+            cs = [(s_ - 1.25, t_ - 1.25), (s_ + 1.25, t_ - 1.25), (s_ + 1.25, t_ + 1.25), (s_ - 1.25, t_ + 1.25)]
+            for j in range(4): (a0, b0), (a1, b1) = cs[j], cs[(j + 1) % 4]; k_.append([P(a0, b0, 0), P(a1, b1, 0), P(a1, b1, 36.5), P(a0, b0, 36.5)])
+    return {'name': '大阪駅の大屋根', 'w': [], 'r': r, 'k': k_, 'c': 0xf0f1f2}
+
+LM = []
 B, CAND = [], []
 for f in gml:
     s = open(f, encoding='utf-8').read()
     for b in re.finditer(r'<bldg:Building gml:id.*?</bldg:Building>', s, re.S):
         t = b.group(0); h = re.search(r'<bldg:measuredHeight uom="m">([\d.]+)', t)
+        gid = re.search(r'gml:id="bldg_([0-9a-f]{8})', t); gid = gid.group(1) if gid else ''
+        if gid in DETAIL and 'lod2' in t:   # 名指しで詳しくする建物
+            w, r = lod2(t); LM.append({'name': DETAIL[gid], 'w': w, 'r': r}); print('詳しい形', DETAIL[gid], len(w) + len(r), '面'); continue
+        if gid == STATION_ROOF: LM.append(station_roof(t)); print('手で作った形 大阪駅の大屋根'); continue
         if not h or float(h.group(1)) < 3: continue
         if float(h.group(1)) < 16:   # 高架より低い建物は、コース(環状線・分岐・ランプ)から 150m 以内だけ
             q0 = re.search(r'<gml:posList>([\d.]+) ([\d.]+)', t)
@@ -316,7 +349,7 @@ def harukas(b):
         box(e0, e1, s0, s1, y, y + 4, k_); del r[-1]   # 帯(トラス、濃い色)
     return w, r, k_
 
-LM, used, done = [], set(), set()
+used, done = set(), set()
 for sc, ti, bi, t in sorted(CAND, key=lambda c: c[0]):   # 近くて高さの合う組から順に、1 対 1 で決める
     if ti in done or bi in used: continue
     done.add(ti); used.add(bi)
