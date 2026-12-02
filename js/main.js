@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261201-s1';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261202-s1';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,6 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
+import { buildOsakaMap } from './osaka-map.js?v=20261202-1';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -52,7 +53,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const NEO_COURSE = COURSE_KEY === 'neo';
   const OSM_COURSE = COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
   const TOKYOEKI_COURSE = COURSE_KEY === 'tokyoeki' || OSM_COURSE;   // 地図を使わず three.js で組み立てる街
-  const FUJI_COURSE = COURSE_KEY === 'fuji';   // 富士スピードウェイ(閉じたサーキット)
+  const OSAKA_COURSE = COURSE_KEY === 'osaka';   // 阪神高速1号環状線(閉じた高架の輪。富士と同じ走り方)
+  const FUJI_COURSE = COURSE_KEY === 'fuji' || OSAKA_COURSE;   // 富士スピードウェイ(閉じたサーキット)
   // 赤城山(県道4号の下り)と、同じ作りの筑波山(フルーツライン)・榛名山(県道33号)。はじめと終わりがある1本道
   const AKAGI_COURSE = COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna';
   const GRID_GROUND_COURSE = COURSE_KEY === 'moor' || FUJI_COURSE || AKAGI_COURSE;   // 地面の高さを格子から直接読むコース
@@ -6107,7 +6109,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     let sequenceLayout = null;
     try {
       if (TOUGE_COURSE) {
-        gunmaCourse = FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
+        gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json())
+          : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
           : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi' })
           : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
@@ -11451,7 +11454,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   // ---- 道路だけの地図(模式図): クリーム色の地に、道路を濃いグレーの太い線で。自車は赤い二等辺三角形 ----
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
-  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'tokyo', 'gunma', 'fuji']);
+  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'tokyo', 'gunma', 'fuji', 'osaka']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
   const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
@@ -11482,7 +11485,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       return { lines, tris };
     }
     if (gunmaCourse?.route?.length) {
-      lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: FUJI_COURSE ? 14 : 9 });   // 富士はサーキットなので道が広い
+      lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: OSAKA_COURSE ? 11 : FUJI_COURSE ? 14 : 9 });   // 富士はサーキットなので道が広い
     } else {
       // 首都高速: 高速の路面の材質(M06_Steel_Smoke)の三角形。前後のコピー(ループ用)も含める
       const v = new THREE.Vector3(), name = MAP_CONFIG.miniMapRoadMaterial, src = [];
@@ -11581,7 +11584,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       return;
     }
     // 自車を中心に、進む向きが上になるよう回す。縦 300m(前 200m・後ろ 100m)が枠の高さ
-    const s = H / (FUJI_COURSE ? 600 : 300), cx = W / 2, cy = H * 2 / 3;   // 富士は前 400m・後ろ 200m(ほかは前 200m・後ろ 100m)
+    const s = H / (FUJI_COURSE && !OSAKA_COURSE ? 600 : 300), cx = W / 2, cy = H * 2 / 3;   // 富士は前 400m・後ろ 200m(ほかは前 200m・後ろ 100m)
     g.save(); g.translate(cx, cy); g.rotate(-Math.PI / 2 - Math.atan2(fz, fx)); g.scale(s / r.ppm, s / r.ppm);
     g.imageSmoothingEnabled = true; g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 10; g.drawImage(r.img, -(player.pos.x - r.x0) * r.ppm, -(player.pos.z - r.z0) * r.ppm); g.shadowBlur = 0;
     g.restore();

@@ -429,6 +429,39 @@ export const MAP_CONFIGS = {
     mapWhiteGlow: false,
     roadNightEmissive: false,
   },
+  // 阪神高速1号環状線(大阪、時計回りの 1 周 約 10.3km の高架)。道の線は OpenStreetMap、建物は PLATEAU 大阪市(16m 以上)。
+  // tools/osaka/make_osaka.py → map/osaka-course.json → js/osaka-map.js。走り方は富士と同じ閉じた輪(CPU は同じ向きだけ)
+  osaka: {
+    ...commonMap,
+    label: '阪神高速 環状線',
+    file: 'procedural:osaka',
+    preview: 'picture/osaka.png?v=20261202',
+    courseData: 'map/osaka-course.json?v=20261202-1',
+    scale: 1,
+    roadMaterial: 'GunmaRoad',
+    roadMaterialAliases: [],
+    nonWallMaterialAliases: ['GunmaShoulder', 'GunmaGrass', 'GunmaEdgeLine'],
+    drivableMaterialAliases: ['GunmaShoulder'],
+    supportSurfaceMode: 'drivable',
+    blockOutsideDrivableSurface: true,
+    ignoreMapWallCollisions: false,   // 高欄(js/osaka-map.js の colliders)に当たる
+    loopMode: 'none',
+    roadMotionStep: 0.15,
+    // スタートは北の辺(堂島〜北浜)のまん中、左の車線。東を向く
+    spawnReference: 'fixed',
+    spawnReferenceX: -365.93,
+    spawnReferenceZ: -2273.36,
+    spawnExactReference: true,
+    spawnDirectionMode: 'configured',
+    spawnHeading: 1.5575,
+    spawnOffsetRight: 0,
+    laneOffset: 0,
+    spawnSurfaceMode: 'roadSurface',
+    autoDriveMode: 'gunmaTouge',
+    treePlacement: { ...commonTrees, enabled: false, seed: 20261202 },
+    mapWhiteGlow: false,
+    roadNightEmissive: false,
+  },
   // 赤城山(県道4号 前橋赤城線、赤城山総合観光案内所の前 → 姫百合駐車場の前)。道の線は OpenStreetMap、起伏は PLATEAU 前橋市(2023)の地形。
   // tools/akagi/make_akagi.py → map/akagi-course.json → js/akagi-map.js
   akagi: {
@@ -794,7 +827,7 @@ export const MAP_CONFIGS = {
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
 export const MENU_GROUPS = [
   { key: 'driving', label: 'Driving', desc: 'Enjoy Drift Driving.', courses: [
-    ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
+    ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'], ['osaka', '地理データ、大阪の環状線'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
     ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'],
