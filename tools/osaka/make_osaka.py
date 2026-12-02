@@ -232,28 +232,6 @@ for g in getattr(water, 'geoms', [water]):
 riverOnly = unary_union([Polygon(w['o']).buffer(0) for w in waterOut])   # 描いている川だけ(小さな池と重なる建物は残す)
 print('川', len(waterOut), '面', round(water.area), 'm²')
 
-# ---- 緑地(OpenStreetMap の公園・庭・芝生・林など)。地面の上に色を塗るだけ。250m の升目に分ける ----
-gp = {'wood': [], 'grass': []}
-for nd, t in WW.values():
-    k = greenKind(t)
-    if k and len(nd) > 3 and nd[0] == nd[-1] and all(q in WN for q in nd): gp[k].append(Polygon([WN[q] for q in nd]).buffer(0))
-for k, mem in GR:
-    lines = [LineString([WN[q] for q in WW[w][0] if q in WN]) for w in mem if w in WW]
-    gp[k] += [g.buffer(0) for g in polygonize(unary_union([l for l in lines if l.length > 0]))]
-greenOut = []
-gw = unary_union(gp['wood']).intersection(MAPBOX).difference(water)
-gg = unary_union(gp['grass']).intersection(MAPBOX).difference(water).difference(gw)
-for kind, G in (('wood', gw), ('grass', gg)):
-    G = G.buffer(0.2).buffer(-0.2).simplify(0.6)
-    X0, Z0, X1, Z1 = MAPBOX.bounds
-    for gx in np.arange(X0, X1, 250):
-        for gz in np.arange(Z0, Z1, 250):
-            piece = G.intersection(box(gx, gz, gx + 250, gz + 250))
-            for g in getattr(piece, 'geoms', [piece]):
-                if g.geom_type != 'Polygon' or g.area < 30: continue
-                greenOut.append({'k': kind, 'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
-print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
-
 # ---- 地面の道(PLATEAU 道路 tran の道の形。高さ 0) ----
 def biggest(files):   # 同じ名前のファイルが何度か届いているときは、いちばん大きい(途中で切れていない)物
     best = {}
@@ -273,6 +251,22 @@ for f in tran:
             g = Polygon(pts).buffer(0)
             if g.area > 1: SP.append(g)
 streets = unary_union(SP).buffer(0.3).buffer(-0.3).simplify(0.5) if SP else None
+# 大阪城公園(OpenStreetMap の way 35457792)の中は、道(アスファルト)を描かずに濃い緑にする(利用者の指示)
+CASTLE_PARK = None
+for f in osm:
+    root = ET.parse(f).getroot()
+    if not isOsaka(root): continue
+    wn = {e.get('id'): e for e in root if e.tag == 'node'}
+    for e in root:
+        if e.tag == 'way' and e.get('id') == '35457792':
+            refs = [c.get('ref') for c in e if c.tag == 'nd']
+            if all(r in wn for r in refs): CASTLE_PARK = Polygon([toXZ(float(wn[r].get('lon')), float(wn[r].get('lat'))) for r in refs]).buffer(0)
+    if CASTLE_PARK is not None: break
+if streets is not None and CASTLE_PARK is not None:
+    CASTLE_ROADS = streets.intersection(CASTLE_PARK)
+    streets = streets.difference(CASTLE_PARK)
+    print('大阪城公園の中の道を緑に', round(CASTLE_ROADS.area), 'm²')
+else: CASTLE_ROADS = None
 streetOut = []
 # 地図の範囲で切り、250m の升目に分ける(大きな 1 つの形だと、穴が多すぎて三角形に分けるのが遅い)
 if streets:
@@ -284,6 +278,29 @@ if streets:
                 if g.geom_type != 'Polygon' or g.area < 20: continue
                 streetOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
 print('地面の道', len(tran), 'ファイル', len(streetOut), '面', round(streets.area) if streets else 0, 'm²')
+
+# ---- 緑地(OpenStreetMap の公園・庭・芝生・林など)。地面の上に色を塗るだけ。250m の升目に分ける ----
+gp = {'wood': [], 'grass': []}
+for nd, t in WW.values():
+    k = greenKind(t)
+    if k and len(nd) > 3 and nd[0] == nd[-1] and all(q in WN for q in nd): gp[k].append(Polygon([WN[q] for q in nd]).buffer(0))
+for k, mem in GR:
+    lines = [LineString([WN[q] for q in WW[w][0] if q in WN]) for w in mem if w in WW]
+    gp[k] += [g.buffer(0) for g in polygonize(unary_union([l for l in lines if l.length > 0]))]
+greenOut = []
+gw = unary_union(gp['wood'] + ([CASTLE_ROADS] if CASTLE_ROADS is not None else [])).intersection(MAPBOX).difference(water)
+gg = unary_union(gp['grass']).intersection(MAPBOX).difference(water).difference(gw)
+for kind, G in (('wood', gw), ('grass', gg)):
+    G = G.buffer(0.2).buffer(-0.2).simplify(0.6)
+    X0, Z0, X1, Z1 = MAPBOX.bounds
+    for gx in np.arange(X0, X1, 250):
+        for gz in np.arange(Z0, Z1, 250):
+            piece = G.intersection(box(gx, gz, gx + 250, gz + 250))
+            for g in getattr(piece, 'geoms', [piece]):
+                if g.geom_type != 'Polygon' or g.area < 30: continue
+                greenOut.append({'k': kind, 'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
+print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
+
 
 # ---- 建物 ----
 # 名のある高層ビル(tools/osaka/tall_buildings.txt: 名前・高さ・座標の表)は、詳しい形(LOD2: 壁・屋根の面)で描く
