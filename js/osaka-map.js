@@ -212,7 +212,7 @@ export function buildOsakaMap(data) {
     const rcol = col.clone().multiplyScalar(0.8);
     for (const t of tris) for (const k of t) { rv.push(P[k][0], y1, P[k][1]); rc.push(rcol.r, rcol.g, rcol.b); }
   }
-  // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面
+  // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)
   const flatTris = (poly) => {   // 3 次元の平らな多角形を三角形に分ける(いちばん広く見える向きに映して分ける)
     let nx = 0, ny = 0, nz = 0;
     for (let k = 0; k < poly.length; k++) { const a = poly[k], b = poly[(k + 1) % poly.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
@@ -221,7 +221,8 @@ export function buildOsakaMap(data) {
     return { tris: THREE.ShapeUtils.triangulateShape(poly.map(to2), []), n: [nx / l, ny / l, nz / l] };
   };
   for (const lm of data.landmarks || []) {
-    const col = new THREE.Color(0xdcdde0).multiplyScalar(0.92 + rnd() * 0.1), rcol = col.clone().multiplyScalar(0.82);
+    const col = new THREE.Color(lm.c ?? 0xdcdde0).multiplyScalar(0.92 + rnd() * 0.1), rcol = col.clone().multiplyScalar(0.82), kcol = new THREE.Color(0x4a5258);
+    for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
     for (const poly of lm.w) {
       const { tris, n } = flatTris(poly), hl = Math.hypot(n[0], n[2]) || 1, tx = -n[2] / hl, tz = n[0] / hl;   // 壁の横の向き(窓を横に並べる)
       for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; wv.push(x, y, z); wu.push((x * tx + z * tz) / 3, y / 3.6); wc.push(col.r, col.g, col.b); }

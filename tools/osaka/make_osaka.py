@@ -291,11 +291,37 @@ for f in gml:
     print(Path(f).name, len(B))
 # 高架にかかる建物は除く(道の中心から 12m 以内に足もとがある物)
 line = unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(12)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(9) for o in spurs])
+def harukas(b):
+    """あべのハルカス(高さ 300m): PLATEAU に詳しい形がないので、写真・断面図(利用者からもらった物)を見て作る。
+    足もとの形(PLATEAU)を囲む長方形の上に、3 段の箱。上の段ほど細く、南の側に寄る。段の境に濃い色の帯(トラス)。
+    下の段(百貨店) 0〜92m: 足もといっぱい。中の段(オフィス) 92〜195m: 東西 70m・南北 56m。上の段(ホテル・展望台) 195〜300m: 東西 50m・南北 29m。"""
+    from shapely.geometry import Polygon as Pg
+    q = list(Pg(b['p']).minimum_rotated_rectangle.exterior.coords)[:4]
+    nw = min(q, key=lambda p: p[0] + p[1])   # 北西の角(x も z も小さい)
+    i = q.index(nw); a, c = q[(i + 1) % 4], q[(i - 1) % 4]
+    E, S = (a, c) if abs(a[0] - nw[0]) > abs(a[1] - nw[1]) else (c, a)   # 東の角・南の角
+    LE, LS = math.dist(nw, E), math.dist(nw, S)
+    ue = ((E[0] - nw[0]) / LE, (E[1] - nw[1]) / LE); us = ((S[0] - nw[0]) / LS, (S[1] - nw[1]) / LS)
+    P = lambda e, s_, y: [round(nw[0] + ue[0] * e + us[0] * s_, 2), round(y, 2), round(nw[1] + ue[1] * e + us[1] * s_, 2)]
+    g = b['g']; w, r, k_ = [], [], []
+    def box(e0, e1, s0, s1, y0, y1, w=w):
+        y0 += g; y1 += g; cs = [(e0, s0), (e1, s0), (e1, s1), (e0, s1)]
+        for k in range(4):
+            (ea, sa), (eb, sb) = cs[k], cs[(k + 1) % 4]; w.append([P(ea, sa, y0), P(eb, sb, y0), P(eb, sb, y1), P(ea, sa, y1)])
+        r.append([P(e, s_, y1) for e, s_ in cs])
+    box(0, LE, 0, LS, 0, 92)                                   # 下の段
+    box(4, 74, LS - 66, LS - 10, 92, 195)                     # 中の段
+    box(4, 54, LS - 45, LS - 16, 195, 300)                    # 上の段
+    for e0, e1, s0, s1, y in [(3.5, 74.5, LS - 66.5, LS - 9.5, 92), (3.5, 74.5, LS - 66.5, LS - 9.5, 140), (3.5, 54.5, LS - 45.5, LS - 15.5, 195), (3.5, 54.5, LS - 45.5, LS - 15.5, 296)]:
+        box(e0, e1, s0, s1, y, y + 4, k_); del r[-1]   # 帯(トラス、濃い色)
+    return w, r, k_
+
 LM, used, done = [], set(), set()
 for sc, ti, bi, t in sorted(CAND, key=lambda c: c[0]):   # 近くて高さの合う組から順に、1 対 1 で決める
     if ti in done or bi in used: continue
     done.add(ti); used.add(bi)
     w, r = lod2(t) if t else ([], [])
+    if not w and TALL[ti]['name'] == 'あべのハルカス': w, r, k_ = harukas(B[bi]); LM.append({'name': TALL[ti]['name'], 'w': w, 'r': r, 'k': k_, 'c': 0x9fb4c0}); print('手で作った形', TALL[ti]['name']); continue
     if w: LM.append({'name': TALL[ti]['name'], 'w': w, 'r': r}); print('詳しい形', TALL[ti]['name'], len(w) + len(r), '面')
     else: used.discard(bi); print('詳しい形のデータなし(箱のまま)', TALL[ti]['name'])
 print('詳しい形にしたビル', len(LM), '/ 表', len(TALL))
