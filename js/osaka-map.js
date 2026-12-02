@@ -220,8 +220,8 @@ export function buildOsakaMap(data) {
     const to2 = ax >= ay && ax >= az ? (p) => new THREE.Vector2(p[1], p[2]) : ay >= az ? (p) => new THREE.Vector2(p[0], p[2]) : (p) => new THREE.Vector2(p[0], p[1]);
     return { tris: THREE.ShapeUtils.triangulateShape(poly.map(to2), []), n: [nx / l, ny / l, nz / l] };
   };
-  for (const lm of data.landmarks || []) {
-    const col = new THREE.Color(lm.c ?? 0xdcdde0).multiplyScalar(0.92 + rnd() * 0.1), rcol = col.clone().multiplyScalar(0.82), kcol = new THREE.Color(0x4a5258);
+  for (const lm of (data.landmarks || []).flatMap((l) => l.parts || [l])) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
+    const col = new THREE.Color(lm.c ?? 0xdcdde0).multiplyScalar(lm.c ? 1 : 0.92 + rnd() * 0.1), rcol = lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82), kcol = new THREE.Color(0x4a5258);
     for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
     for (const poly of lm.w) {
       const { tris, n } = flatTris(poly), hl = Math.hypot(n[0], n[2]) || 1, tx = -n[2] / hl, tz = n[0] / hl;   // 壁の横の向き(窓を横に並べる)

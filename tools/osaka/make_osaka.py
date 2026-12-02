@@ -217,6 +217,7 @@ waterOut = []
 for g in getattr(water, 'geoms', [water]):
     if g.area < 200: continue
     waterOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors]})
+riverOnly = unary_union([Polygon(w['o']).buffer(0) for w in waterOut])   # 描いている川だけ(小さな池と重なる建物は残す)
 print('川', len(waterOut), '面', round(water.area), 'm²')
 
 # ---- 地面の道(PLATEAU 道路 tran の道の形。高さ 0) ----
@@ -319,7 +320,7 @@ for f in gml:
         g0 = min(float(q) for q in gz.group(1).split()[2::3]) if gz else 0.0
         if len(pts) < 3: continue
         hh = float(h.group(1)); cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
-        B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1)})
+        B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1), 'id': gid})
         if hh > 100:   # 表のビルの候補(座標から 90m 以内、高さの差が 1 割以内)。詳しい形(lod2)がない物も、取り合いを決めるために入れる
             for ti, T in enumerate(TALL):
                 dist = math.hypot(cx - T['x'], cz - T['z'])
@@ -362,7 +363,14 @@ for sc, ti, bi, t in sorted(CAND, key=lambda c: c[0]):   # 近くて高さの合
     if w: LM.append({'name': TALL[ti]['name'], 'w': w, 'r': r}); print('詳しい形', TALL[ti]['name'], len(w) + len(r), '面')
     else: used.discard(bi); print('詳しい形のデータなし(箱のまま)', TALL[ti]['name'])
 print('詳しい形にしたビル', len(LM), '/ 表', len(TALL))
-B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(water)]
+# 写真を見て手で作る名所(tools/osaka/handmade.py): PLATEAU の建物を置きかえる
+sys.path.insert(0, str(Path(__file__).parent)); import handmade
+for k, b in enumerate(B):
+    if b['id'] in handmade.BY_ID: LM.append(handmade.BY_ID[b['id']](b)); used.add(k); print('手で作った形', LM[-1]['name'])
+    elif b['id'] in handmade.DROP_IDS: used.add(k)
+LM += handmade.EXTRA
+for b in B: b.pop('id', None)
+B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(riverOnly)]
 d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
