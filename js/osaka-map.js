@@ -96,9 +96,29 @@ export function buildOsakaMap(data) {
   // ---- 地面(高架の下の街。走れない) ----
   const xs = route.map((p) => p.x), zs = route.map((p) => p.z);
   const minX = Math.min(...xs) - 1500, maxX = Math.max(...xs) + 1500, minZ = Math.min(...zs) - 1500, maxZ = Math.max(...zs) + 1500;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ).rotateX(-Math.PI / 2).translate((minX + maxX) / 2, 0, (minZ + maxZ) / 2),
-    lam({ name: 'GunmaGrass', color: 0x6b6d70, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+  // 川(data.water: { o: 外周, h: [穴] })の所は地面に穴をあけ、3m 下に水面、ふちに護岸の壁
+  const RIVER_DEPTH = 3;
+  const V2 = ([x, z]) => new THREE.Vector2(x, -z);   // ShapeGeometry を rotateX(-90°) すると (x, y) → (x, 0, -y)
+  const outer = new THREE.Shape([V2([minX, minZ]), V2([maxX, minZ]), V2([maxX, maxZ]), V2([minX, maxZ])]);
+  const waterShapes = [];
+  for (const w of data.water || []) {
+    outer.holes.push(new THREE.Path(w.o.map(V2)));
+    for (const h of w.h || []) waterShapes.push(new THREE.Shape(h.map(V2)));   // 中の島(穴の中の陸)は地面として足す
+    const ws = new THREE.Shape(w.o.map(V2)); ws.holes = (w.h || []).map((h) => new THREE.Path(h.map(V2))); w.shape = ws;
+  }
+  const groundGeo = new THREE.ShapeGeometry([outer, ...waterShapes]).rotateX(-Math.PI / 2);
+  const ground = new THREE.Mesh(groundGeo, lam({ name: 'GunmaGrass', color: 0x6b6d70, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'OsakaGround';
+  if (data.water?.length) {
+    const wg = new THREE.ShapeGeometry(data.water.map((w) => w.shape)).rotateX(-Math.PI / 2).translate(0, -RIVER_DEPTH, 0);
+    const wm = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x3e6878, side: THREE.DoubleSide })); wm.name = 'osaka-river'; scenery.add(wm);
+    const bank = [];
+    for (const w of data.water) for (const ringPts of [w.o, ...(w.h || [])]) for (let k = 0; k < ringPts.length; k++) {
+      const [x1, z1] = ringPts[k], [x2, z2] = ringPts[(k + 1) % ringPts.length];
+      bank.push(x1, -RIVER_DEPTH - 0.2, z1, x2, -RIVER_DEPTH - 0.2, z2, x2, 0, z2, x1, -RIVER_DEPTH - 0.2, z1, x2, 0, z2, x1, 0, z1);
+    }
+    mesh(bank, 'osaka-river-bank', lam({ color: 0x8f8d86 }), scenery);
+  }
 
   // ---- 建物(PLATEAU、16m 以上)。窓の模様は壁の uv(横 3m・縦 3.6m で 1 つ) ----
   const winTex = (() => {
