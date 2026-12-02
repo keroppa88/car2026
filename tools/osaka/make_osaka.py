@@ -65,14 +65,15 @@ ly = lay[idx]; ln = lanes[idx]
 def ring_smooth(a, w):
     k = np.ones(2 * w + 1) / (2 * w + 1); return np.convolve(np.concatenate([a[-w:], a, a[:w]]), k, 'valid')
 for _ in range(3): x, z = ring_smooth(x, 2), ring_smooth(z, 2)   # 折れ線の角をならす
-y = ring_smooth(ring_smooth(np.interp(ly, [2, 3, 4], [12, 15, 19]), 40), 40)   # 高さは ±120m でならす(ゆるい上り下り)
+LAYER_Y = lambda l: float(np.interp(l, [1, 2, 3, 4], [7, 12, 17, 22]))   # 高架の段(OpenStreetMap の layer)→ 高さ。段ごとに 5m(上下に重なる高架の間を車が通れる)
+y = ring_smooth(ring_smooth(np.array([LAYER_Y(v) for v in ly]), 40), 40)   # 高さは ±120m でならす(ゆるい上り下り)
 ln = np.clip(ring_smooth(ring_smooth(ln, 15), 15), 2, 4)   # 合流・分岐の太い所も最大 4 車線ぶん
 route = [[round(a, 2), round(b, 2), round(c, 2)] for a, b, c in zip(x, y, z)]
 
 # ---- 分岐・降り口・登り口 ----
 # 環状線の点から出る/入る高速の道(motorway・motorway_link)をたどる。
 # 地面の道(高速でない道)に着く道 = 降り口・登り口: 地面(高さ 0)まで全部作る。
-# それ以外(ほかの路線への分岐): 環状線から 200m で終わり(赤い三角コーンで通行止め、js/osaka-map.js)。
+# それ以外(ほかの路線): 地図の端まで作り、端で赤い三角コーンの通行止め(js/osaka-map.js)。高さは OpenStreetMap の段(layer)。
 def make_spurs(path, rx, ry, rz, rln):
     from shapely.geometry import LineString as LS, Point
     import scipy.sparse as sp, scipy.sparse.linalg as spl
@@ -93,6 +94,8 @@ def make_spurs(path, rx, ry, rz, rln):
             if (a, b) in ringE or a not in N or b not in N: continue
             fw[a].append((b, t)); bw[b].append((a, t))
     seen = set()
+    BX = (min(rx) - 1440, max(rx) + 1440, min(rz) - 1440, max(rz) + 1440)
+    inMap = lambda p: BX[0] < p[0] < BX[1] and BX[2] < p[1] < BX[3]
     def grow(n, adj, d0):   # n から先の道を枝分かれごとの区間に分ける
         out = []
         for b, t in adj.get(n, []):
@@ -103,7 +106,7 @@ def make_spurs(path, rx, ry, rz, rln):
                 if b in ring: end = 'ring'; kids = []; break
                 if t['highway'] == 'motorway_link' and ground[b]: end = 'ground'; kids = []; break
                 nx = [(c, tt) for c, tt in adj.get(b, []) if (b, c) not in seen and (c, b) not in seen]
-                if not nx or d > 1200: end = 'cone'; kids = []; break
+                if not nx or not inMap(xy(b)): end = 'cone'; kids = []; break   # データの終わり・地図の端
                 if len(nx) > 1: end = 'fork'; kids = grow(b, adj, d); break
                 b, t = nx[0]
             out.append({'n': seg, 't': tags, 'd0': d0, 'end': end, 'kids': kids})
@@ -126,11 +129,14 @@ def make_spurs(path, rx, ry, rz, rln):
         m = max(2, int(round(Ls / 3)) + 1); ss = np.linspace(0, Ls, m)
         xs = np.interp(ss, cum, [p[0] for p in P]); zs = np.interp(ss, cum, [p[1] for p in P])
         li = np.array([lanes[min(len(lanes) - 1, int(np.searchsorted(cum, v, side='right') - 1))] for v in ss])
+        lays = [float(t.get('layer', 0 if t['highway'] == 'motorway_link' else 2)) for t in s['t']]
+        lyp = np.array([lays[min(len(lays) - 1, int(np.searchsorted(cum, v, side='right') - 1))] for v in ss])
         dd = s['d0'] + ss
         # 環状線のすぐ横を並んで走る所は、路面が重ならないよう外へずらす(分かれ始めの 70m で少しずつ離れる)
         tail = (Ls - ss) if s['end'] == 'ring' else np.full(len(ss), 1e9)
         nx_, nz_ = xs.copy(), zs.copy()
         for k in range(len(xs)):
+            if min(dd[k], tail[k]) > 300: continue   # 分かれ目の近くだけ(遠くで環状線と交差する所はずらさない)
             i, d = nearestLoop(xs[k], zs[k])
             tx, tz = rx[(i + 1) % len(rx)] - rx[i - 1], rz[(i + 1) % len(rz)] - rz[i - 1]; tl = math.hypot(tx, tz) or 1
             nxv, nzv = tz / tl, -tx / tl; side = np.sign((xs[k] - rx[i]) * nxv + (zs[k] - rz[i]) * nzv) or 1
@@ -141,13 +147,8 @@ def make_spurs(path, rx, ry, rz, rln):
         for _ in range(3):
             nx_[1:-1] = (nx_[:-2] + nx_[1:-1] + nx_[2:]) / 3; nz_[1:-1] = (nz_[:-2] + nz_[1:-1] + nz_[2:]) / 3
         xs, zs = nx_, nz_
-        if not s['g']:   # 分岐: 環状線から 200m まで
-            keep = dd <= 200
-            if keep.sum() < 2: return
-            xs, zs, li, dd = xs[keep], zs[keep], li[keep], dd[keep]
-            end = 'cone' if s['d0'] + Ls > 200 or s['end'] == 'cone' else s['end']
-        else: end = s['end']
-        seg = {'x': xs, 'z': zs, 'ln': np.clip(li, 1, 3), 'end': end, 'pin': {}, 'id': len(segs)}
+        end = s['end']
+        seg = {'x': xs, 'z': zs, 'ln': np.clip(li, 1, 3), 'end': end, 'pin': {}, 'id': len(segs), 'lay': lyp, 'g': s['g']}
         # 環状線と重なっている所は環状線と同じ高さ(初めから続けて重なっている間、と、終わりが環状線に着く所)
         def pinFrom(order):
             for k in order:
@@ -176,16 +177,55 @@ def make_spurs(path, rx, ry, rz, rln):
             for b in ids:
                 if a != b: rows[a].add(b)
     pins = {g['o'] + k: v for g in segs for k, v in g['pin'].items()}
-    # どこにも決まった点がない区間(地面にも環状線にも着かない)は、近い環状線の高さ
-    A = sp.lil_matrix((base, base)); rhs = np.zeros(base)
-    for i in range(base):
-        if i in pins: A[i, i] = 1; rhs[i] = pins[i]
-        else:
-            nb = rows[i]; A[i, i] = len(nb) + 1e-4
+    WPULL = 0.0015   # 小さいほどなめらか(段が変わる所は約 70m かけて上り下り)
+    segOf = np.zeros(base, dtype=int)
+    for gi, g in enumerate(segs): segOf[g['o']:g['o'] + len(g['x'])] = gi
+    def solve(pins):
+        A = sp.lil_matrix((base, base)); rhs = np.zeros(base)
+        for i in range(base):
+            if i in pins: A[i, i] = 1; rhs[i] = pins[i]; continue
+            nb = rows[i]; g = segs[segOf[i]]; k = i - g['o']; lv = g['lay'][k]
             for j in nb: A[i, j] = -1
-            g = next(g for g in segs if g['o'] <= i < g['o'] + len(g['x']))
-            rhs[i] = 1e-4 * ry[nearestLoop(g['x'][i - g['o']], g['z'][i - g['o']])[0]]
-    Y = spl.spsolve(A.tocsr(), rhs)
+            if lv >= 1 and not g['g']:   # 段の高さへゆるく寄せる
+                A[i, i] = len(nb) + WPULL; rhs[i] = WPULL * LAYER_Y(lv)
+            else:   # 地面へ降りる道・段の書いていない道: 決まった点の間をまっすぐな坂でつなぐ(ごく弱く近くの環状線の高さ)
+                A[i, i] = len(nb) + 1e-4; rhs[i] = 1e-4 * ry[nearestLoop(g['x'][k], g['z'][k])[0]]
+        return spl.spsolve(A.tocsr(), rhs)
+    # 高架どうしが上下に交わる所は 5.5m あける(下の道の車が上の道の桁にぶつからない)。上の道を持ち上げる(環状線が上なら下の道を下げる)
+    CLEAR = 5.5
+    lines = [LS(list(zip(g['x'], g['z']))) for g in segs]
+    loopLine = LS(list(zip(rx, rz)) + [(rx[0], rz[0])])
+    cums = [np.concatenate([[0], np.cumsum(np.hypot(np.diff(g['x']), np.diff(g['z'])))]) for g in segs]
+    lcum = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.append(rx, rx[0])), np.diff(np.append(rz, rz[0]))))])
+    ryc = np.append(ry, ry[0])
+    for it in range(4):
+        Y = solve(pins); added = 0
+        for a in range(len(segs)):
+            ga = segs[a]
+            others = [(None, loopLine)] + [(b, lines[b]) for b in range(a + 1, len(segs))]
+            for b, lb in others:
+                x_ = lines[a].intersection(lb)
+                for pt in getattr(x_, 'geoms', [x_]):
+                    if pt.is_empty or pt.geom_type != 'Point': continue
+                    sa = lines[a].project(pt); ka = int(np.clip(np.searchsorted(cums[a], sa), 0, len(ga['x']) - 1))
+                    ya = float(np.interp(sa, cums[a], Y[ga['o']:ga['o'] + len(ga['x'])]))
+                    if b is None:
+                        yb = float(np.interp(loopLine.project(pt), lcum, ryc)); gb = None
+                    else:
+                        gb = segs[b]; sb = lb.project(pt); kb = int(np.clip(np.searchsorted(cums[b], sb), 0, len(gb['x']) - 1))
+                        yb = float(np.interp(sb, cums[b], Y[gb['o']:gb['o'] + len(gb['x'])]))
+                    gap = abs(ya - yb)
+                    if gap < 0.3 or gap >= CLEAR - 0.05: continue   # 同じ高さ(合流・分岐)か、もう十分あいている
+                    if b is None:   # 相手は環状線(動かせない)
+                        tgt = yb + CLEAR if ya > yb else yb - CLEAR
+                        for k in range(max(0, ka - 2), min(len(ga['x']), ka + 3)): pins[ga['o'] + k] = max(0.0, tgt)
+                    else:   # 上の道を持ち上げる
+                        up, ku, yl = (ga, ka, yb) if ya > yb else (gb, kb, ya)
+                        for k in range(max(0, ku - 2), min(len(up['x']), ku + 3)): pins[up['o'] + k] = yl + CLEAR
+                    added += 1
+        if not added: break
+        print('高架の交わりで高さを直した所', added)
+    Y = solve(pins)
     out = []
     for g in segs:
         yy = Y[g['o']:g['o'] + len(g['x'])]
