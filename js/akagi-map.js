@@ -1875,15 +1875,19 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       const hb = hits[k]; if (hb) { hb.position.y = p.y + 0.8; hb.updateMatrixWorld(); }
     });
   }
+  // 遠景の山のモヤの明るさ(空の明るさに合わせる: 1 = 昼、0 = 夜の濃いグレー)。曲で空を暗くしたときも山が光らないように
+  let farNight = false, farShade = 1;
+  const applyFar = () => { const k = farNight ? 0 : farShade; farHazeU.value.setRGB(0.045 + (0.49 - 0.045) * k, 0.05 + (0.56 - 0.05) * k, 0.058 + (0.62 - 0.058) * k); };
+  const setFarShade = (k) => { farShade = k; applyFar(); };
   const setNight = (on) => {
- farHazeU.value.setRGB(...(on ? [0.045, 0.05, 0.058] : [0.49, 0.56, 0.62])); for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
+ farNight = on; applyFar(); for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
   setNight(false);
   let meadowFrom = null; for (let i = 0; i < n && meadowFrom == null; i++) if (inAny(meadows, route[i].x, route[i].z)) meadowFrom = i;   // 道が草原に入る最初の点(山の上の側)
   const parkingEnd = Math.max(-1, ...parkings.map((P) => P.touchEnd ?? -1));   // 駐車場が道に接する最後の点(ふもと側)
   // くだりの暗転を始める所(fadeAt の近くの道の点。榛名山: 駐車場B)
   const fadeIndex = data.fadeAt ? nearestRoute(data.fadeAt[0], data.fadeAt[1], 4).i : null;
   const loopTopIndex = data.loopTopAt ? nearestRoute(data.loopTopAt[0], data.loopTopAt[1], 4).i : null;   // くだりで端まで来たら、ここへ戻る
-  return { osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

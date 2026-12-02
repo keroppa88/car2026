@@ -21,7 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildAkagiMap } from './akagi-map.js?v=20261201-4';
+import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -668,7 +668,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
     }
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
     const gunmaHaze = new THREE.Color(COURSE_KEY === 'moor' ? 0x9ea596 : 0xaebdb4);
-    if (nightMode) gunmaHaze.multiplyScalar(0.12);
+    // 空の明るさ(1 = いつもの昼、0 = 曲で空を暗くして車のライトがつく暗さ)。暗いほどモヤ・遠景の山も夜に近い暗さに(白く光って見えないように)
+    const skyShade = clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1);
+    gunmaHaze.multiplyScalar(nightMode ? 0.12 : 0.12 + 0.88 * skyShade);
     gunmaHaze.lerp(horizon, 0.18);
     if (TOUGE_COURSE && gunmaCourse?.mistColor) {
       gunmaCourse.mistColor.copy(gunmaHaze);
@@ -687,6 +689,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
     if (weatherColorCodeEl) weatherColorCodeEl.textContent = colorCode;
     document.body.dataset.weatherColorCode = colorCode;
     scene.background.copy(top);
+    // 峠(榛名山・赤城山など): 遠景の山のモヤを空の明るさに合わせる(曲で空を暗くして車のライトがつく暗さで、夜と同じ濃いグレー)
+    gunmaCourse?.setFarShade?.(skyShade);
     const fog = scene.fog || savedFog;
     if (fog && ROUTE66_COURSE) {
       // 砂漠と同じ色。夜は同じ色相のまま暗くする。
@@ -6105,6 +6109,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
           : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
           : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
         map = gunmaCourse.group;
+        gunmaCourse.setFarShade?.(clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1));   // 今の空の明るさに合わせる
         if (AKAGI_COURSE && MAP_CONFIG.starts) {
           const selected = MAP_CONFIG.starts.find((v) => v.key === pageQuery.get('start')) || MAP_CONFIG.starts[0];
           const isHimeyuri = selected.key === 'himeyuri';
@@ -7544,6 +7549,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261201-3';
         gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player,
         freeze: () => { __debugFreezeCam = true; },
         unfreeze: () => { __debugFreezeCam = false; },
+        weather: { top: weatherTopHsl, horizon: weatherHorizonHsl, apply: () => applyWeatherSky() },   // 確認用(空の明るさを変える)
       };
       document.body.dataset.aiCarCount = String(aiCars.length);
       document.body.dataset.aiSpeedAverageKmh = aiCars.length
