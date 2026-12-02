@@ -3,6 +3,7 @@
     高さは OSM の layer(2→12m、3→15m、4→19m)を長くならした高架の高さ。車線数(lanes)も点ごとに。
 分岐・降り口・登り口: OpenStreetMap の環状線につながる高速の道。降り口・登り口は地面まで、ほかの路線への分岐は 200m で通行止め。
 地面の道: PLATEAU 道路(tran)の道の形。
+緑地: OpenStreetMap の公園・庭・芝生(明るい緑)と林・森(濃い緑)。
 川: OpenStreetMap の水面(natural=water の輪と、multipolygon の外周)をまとめた形。地面より 3m 下に描く(js/osaka-map.js)。
 建物: PLATEAU 大阪市 2025 の建物(bldg、3 次メッシュ 18 枚)から、高架より高い建物(16m 以上)と、コースから 150m 以内・コースの南東(天王寺のあたり)の低い建物(3m 以上)の足もとの形と高さ。
 python3 tools/osaka/make_osaka.py <osm と gml のあるフォルダ…>
@@ -19,11 +20,15 @@ toXZ = lambda lon, lat: ((lon - lon0) * KX, -(lat - lat0) * KZ)
 
 # ---- 道 ----
 osm = [f for d in DIRS for f in glob.glob(d + '/*.osm')]
+def isOsaka(root):   # 大阪のファイルか(範囲 bounds があればそれで、Overpass の書き出しのように無ければ最初の点で見る)
+    b = root.find('bounds')
+    if b is not None: return 34.6 < float(b.get('minlat')) < 34.75 and 135.45 < float(b.get('minlon')) < 135.55
+    n = root.find('node')
+    return n is not None and 34.55 < float(n.get('lat')) < 34.8 and 135.4 < float(n.get('lon')) < 135.6
 N, W = {}, {}
 for f in osm:
     root = ET.parse(f).getroot()
-    b = root.find('bounds')
-    if b is None or not (34.6 < float(b.get('minlat')) < 34.75 and 135.45 < float(b.get('minlon')) < 135.55): continue   # 大阪のファイルだけ
+    if not isOsaka(root): continue   # 大阪のファイルだけ
     for e in root:
         if e.tag == 'node': N[e.get('id')] = (float(e.get('lon')), float(e.get('lat')))
         elif e.tag == 'way':
@@ -73,8 +78,8 @@ def make_spurs(path, rx, ry, rz, rln):
     import scipy.sparse as sp, scipy.sparse.linalg as spl
     AW = {}
     for f in osm:
-        root = ET.parse(f).getroot(); b = root.find('bounds')
-        if b is None or not (34.6 < float(b.get('minlat')) < 34.75 and 135.45 < float(b.get('minlon')) < 135.55): continue
+        root = ET.parse(f).getroot()
+        if not isOsaka(root): continue
         for e in root:
             if e.tag == 'way':
                 t = {c.get('k'): c.get('v') for c in e if c.tag == 'tag'}
@@ -194,10 +199,14 @@ spurs = make_spurs(path, x, y, z, ln)
 # ---- 川(水面) ----
 from shapely.geometry import Polygon, LineString, MultiLineString, box
 from shapely.ops import unary_union, polygonize
-WN, WW, WR = {}, {}, []
+WN, WW, WR, GR = {}, {}, [], []
+def greenKind(t):   # 緑地の種類: 'wood'(林・森、濃い緑)、'grass'(公園・芝生など、明るい緑)、None
+    if t.get('natural') in ('wood', 'scrub') or t.get('landuse') == 'forest': return 'wood'
+    if t.get('leisure') in ('park', 'garden', 'pitch') or t.get('landuse') in ('grass', 'recreation_ground', 'cemetery') or t.get('natural') == 'grassland': return 'grass'
+    return None
 for f in osm:
-    root = ET.parse(f).getroot(); b = root.find('bounds')
-    if b is None or not (34.6 < float(b.get('minlat')) < 34.75 and 135.45 < float(b.get('minlon')) < 135.55): continue
+    root = ET.parse(f).getroot()
+    if not isOsaka(root): continue
     for e in root:
         if e.tag == 'node': WN[e.get('id')] = toXZ(float(e.get('lon')), float(e.get('lat')))
         elif e.tag == 'way': WW[e.get('id')] = ([c.get('ref') for c in e if c.tag == 'nd'], {c.get('k'): c.get('v') for c in e if c.tag == 'tag'})
@@ -205,6 +214,8 @@ for f in osm:
             t = {c.get('k'): c.get('v') for c in e if c.tag == 'tag'}
             if t.get('type') == 'multipolygon' and (t.get('natural') == 'water' or t.get('water') or t.get('waterway') == 'riverbank'):
                 WR.append([c.get('ref') for c in e if c.tag == 'member' and c.get('type') == 'way' and c.get('role') == 'outer'])
+            if t.get('type') == 'multipolygon' and greenKind(t):
+                GR.append((greenKind(t), [c.get('ref') for c in e if c.tag == 'member' and c.get('type') == 'way' and c.get('role') == 'outer']))
 polys = []
 for nd, t in WW.values():
     if not (t.get('natural') == 'water' or t.get('water') or t.get('waterway') == 'riverbank') or t.get('water') in ('pond', 'reservoir', 'lock'): continue
@@ -212,13 +223,36 @@ for nd, t in WW.values():
 for mem in WR:
     lines = [LineString([WN[q] for q in WW[w][0] if q in WN]) for w in mem if w in WW]
     polys += [g.buffer(0) for g in polygonize(unary_union([l for l in lines if l.length > 0]))]
-water = unary_union([g for g in polys if g.area > 50]).buffer(0.5).buffer(-0.5).simplify(0.4)
+MAPBOX = box(min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500)   # 地図(地面)の範囲
+water = unary_union([g for g in polys if g.area > 50]).buffer(0.5).buffer(-0.5).simplify(0.4).intersection(MAPBOX)
 waterOut = []
 for g in getattr(water, 'geoms', [water]):
     if g.area < 200: continue
     waterOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors]})
 riverOnly = unary_union([Polygon(w['o']).buffer(0) for w in waterOut])   # 描いている川だけ(小さな池と重なる建物は残す)
 print('川', len(waterOut), '面', round(water.area), 'm²')
+
+# ---- 緑地(OpenStreetMap の公園・庭・芝生・林など)。地面の上に色を塗るだけ。250m の升目に分ける ----
+gp = {'wood': [], 'grass': []}
+for nd, t in WW.values():
+    k = greenKind(t)
+    if k and len(nd) > 3 and nd[0] == nd[-1] and all(q in WN for q in nd): gp[k].append(Polygon([WN[q] for q in nd]).buffer(0))
+for k, mem in GR:
+    lines = [LineString([WN[q] for q in WW[w][0] if q in WN]) for w in mem if w in WW]
+    gp[k] += [g.buffer(0) for g in polygonize(unary_union([l for l in lines if l.length > 0]))]
+greenOut = []
+gw = unary_union(gp['wood']).intersection(MAPBOX).difference(water)
+gg = unary_union(gp['grass']).intersection(MAPBOX).difference(water).difference(gw)
+for kind, G in (('wood', gw), ('grass', gg)):
+    G = G.buffer(0.2).buffer(-0.2).simplify(0.6)
+    X0, Z0, X1, Z1 = MAPBOX.bounds
+    for gx in np.arange(X0, X1, 250):
+        for gz in np.arange(Z0, Z1, 250):
+            piece = G.intersection(box(gx, gz, gx + 250, gz + 250))
+            for g in getattr(piece, 'geoms', [piece]):
+                if g.geom_type != 'Polygon' or g.area < 30: continue
+                greenOut.append({'k': kind, 'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
+print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
 
 # ---- 地面の道(PLATEAU 道路 tran の道の形。高さ 0) ----
 def biggest(files):   # 同じ名前のファイルが何度か届いているときは、いちばん大きい(途中で切れていない)物
@@ -383,6 +417,6 @@ for b in B:   # 名前が入っている建物(PLATEAU の gml:name。中の役�
 B = [b for b in B if not b.get('_drop')]
 for b in B: b.pop('_named', None)
 print('名前つきで詳しい形にした建物', nNamed)
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'buildings': B, 'landmarks': LM}
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')

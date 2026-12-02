@@ -258,6 +258,15 @@ export function buildOsakaMap(data) {
     const sm = new THREE.Mesh(sg, lam({ color: 0x45474a, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); sm.name = 'osaka-street'; scenery.add(sm);
   }
 
+  // ---- 緑地(公園・芝生は明るい緑、林・森は濃い緑)。地面の道より下に塗る ----
+  for (const [kind, color] of [['grass', 0x7f9f5c], ['wood', 0x587a41]]) {
+    const ws = (data.green || []).filter((w) => w.k === kind);
+    if (!ws.length) continue;
+    const shapes = ws.map((w) => { const sh = new THREE.Shape(w.o.map(V2)); sh.holes = (w.h || []).map((h) => new THREE.Path(h.map(V2))); return sh; });
+    const gg = new THREE.ShapeGeometry(shapes).rotateX(-Math.PI / 2).translate(0, 0.015, 0);
+    const gm = new THREE.Mesh(gg, lam({ color, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 })); gm.name = 'osaka-green-' + kind; scenery.add(gm);
+  }
+
   // ---- 高さ ----
   // 地面(床): ふつうは 0、川の中は水面の下(-3)。地面の道が川をまたぐ所(橋)は 0
   const floorHeightAt = (() => {
