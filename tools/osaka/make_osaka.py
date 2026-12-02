@@ -239,11 +239,15 @@ for f in tran:
             if g.area > 1: SP.append(g)
 streets = unary_union(SP).buffer(0.3).buffer(-0.3).simplify(0.5) if SP else None
 streetOut = []
-for g in getattr(streets, 'geoms', [streets]) if streets else []:
-    if g.area < 20 or not g.intersects(box(min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500)): continue
-    g = g.intersection(box(min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500))
-    if g.geom_type != 'Polygon': continue
-    streetOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
+# 地図の範囲で切り、250m の升目に分ける(大きな 1 つの形だと、穴が多すぎて三角形に分けるのが遅い)
+if streets:
+    X0, Z0, X1, Z1 = min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500
+    for gx in np.arange(X0, X1, 250):
+        for gz in np.arange(Z0, Z1, 250):
+            piece = streets.intersection(box(gx, gz, min(gx + 250, X1), min(gz + 250, Z1)))
+            for g in getattr(piece, 'geoms', [piece]):
+                if g.geom_type != 'Polygon' or g.area < 20: continue
+                streetOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
 print('地面の道', len(tran), 'ファイル', len(streetOut), '面', round(streets.area) if streets else 0, 'm²')
 
 # ---- 建物 ----
