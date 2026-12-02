@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261202-s3';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261202-s4';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,7 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261202-2';
+import { buildOsakaMap } from './osaka-map.js?v=20261202-3';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -2744,9 +2744,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 嵐が丘の草原はどこでも走れる。巨大な地面メッシュへはレイを飛ばさず、
     // 高さの格子から直接、地面の面を作って返す。
     if (GRID_GROUND_COURSE && gunmaCourse?.ground) {
-      const y = gunmaCourse.groundHeightAt(x, z);
+      // 大阪: 床は地面(高架の下も走れる)。高架・ランプの路面はレイで拾い、車の高さに近い方を使う
+      const y = gunmaCourse.floorHeightAt ? gunmaCourse.floorHeightAt(x, z) : gunmaCourse.groundHeightAt(x, z);
       // 富士: 路面(コース・分かれ道)の下の地面(路面より 0.6m 下)は拾わない。拾うと車が路面の下へ沈んだまま走る
-      if ((FUJI_COURSE || AKAGI_COURSE) && hits.some((h) => h.point.y > y + 0.05)) return hits;
+      if ((FUJI_COURSE || AKAGI_COURSE) && !gunmaCourse.floorHeightAt && hits.some((h) => h.point.y > y + 0.05)) return hits;
       hits.push({
         point: new THREE.Vector3(x, y, z),
         face: { normal: gunmaCourse.groundNormalAt(x, z) },
@@ -11486,6 +11487,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     if (gunmaCourse?.route?.length) {
       lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: OSAKA_COURSE ? 11 : FUJI_COURSE ? 14 : 9 });   // 富士はサーキットなので道が広い
+      for (const sp of gunmaCourse.spurs || []) lines.push({ pts: sp.map((p) => [p.x, p.z]), w: 6, open: true });   // 大阪: 分岐・降り口・登り口
     } else {
       // 首都高速: 高速の路面の材質(M06_Steel_Smoke)の三角形。前後のコピー(ループ用)も含める
       const v = new THREE.Vector3(), name = MAP_CONFIG.miniMapRoadMaterial, src = [];
