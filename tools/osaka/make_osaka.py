@@ -463,7 +463,7 @@ NEAR = prep(unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0
 DETAIL = {'a7a0f325': 'ノースゲートビルディング', 'bfee20ad': 'サウスゲートビルディング'}
 STATION_ROOF = '9c2c736c'   # 大阪駅(PLATEAU では高さ 49.4m の箱)。線路の上の大屋根なので、手で屋根の形に作る
 def station_roof(t):
-    """大阪駅の大屋根(東西 約 180m・南北 約 100m): 南北にゆるく反った屋根(ふちの高さ 38m、まん中 49m、厚さ 2m)を、ふちの柱 10 本で支える。"""
+    """大阪駅の大屋根(東西 約 180m・南北 約 100m): 北から南へ下がる平らな傾いた屋根(北 49m・南 36m、厚さ 2m)を、ふちの柱 10 本で支える。"""
     from shapely.geometry import Polygon as Pg
     v = list(map(float, re.search(r'<gml:posList>([^<]*)', t).group(1).split()))
     q = list(Pg([toXZ(v[i + 1], v[i]) for i in range(0, len(v) - 2, 3)]).minimum_rotated_rectangle.exterior.coords)[:4]
@@ -472,7 +472,8 @@ def station_roof(t):
     L, W = math.dist(o, a), math.dist(o, c)
     ua = ((a[0] - o[0]) / L, (a[1] - o[1]) / L); uc = ((c[0] - o[0]) / W, (c[1] - o[1]) / W)
     P = lambda s_, t_, y: [round(o[0] + ua[0] * s_ + uc[0] * t_, 2), round(y, 2), round(o[1] + ua[1] * s_ + uc[1] * t_, 2)]
-    yt = lambda t_: 38 + 11 * (1 - (2 * t_ / W - 1) ** 2)   # 屋根の上の高さ(南北のまん中が高い)
+    northAt0 = P(0, 0, 0)[2] < P(0, W, 0)[2]   # t = 0 の側が北か
+    yt = lambda t_: 49 - 13 * ((t_ / W) if northAt0 else (1 - t_ / W))   # 屋根の上の高さ: 北のふち 49m から南のふち 36m へまっすぐ下がる平らな面(利用者の指示)
     r, K = [], 12
     for k in range(K):
         t0, t1 = W * k / K, W * (k + 1) / K
@@ -484,7 +485,7 @@ def station_roof(t):
     for s_ in [L * f for f in (0.02, 0.26, 0.5, 0.74, 0.98)]:   # 柱(南北のふちに 5 本ずつ、太さ 2.5m)
         for t_ in (1.5, W - 1.5):
             cs = [(s_ - 1.25, t_ - 1.25), (s_ + 1.25, t_ - 1.25), (s_ + 1.25, t_ + 1.25), (s_ - 1.25, t_ + 1.25)]
-            for j in range(4): (a0, b0), (a1, b1) = cs[j], cs[(j + 1) % 4]; k_.append([P(a0, b0, 0), P(a1, b1, 0), P(a1, b1, 36.5), P(a0, b0, 36.5)])
+            for j in range(4): (a0, b0), (a1, b1) = cs[j], cs[(j + 1) % 4]; k_.append([P(a0, b0, 0), P(a1, b1, 0), P(a1, b1, yt(t_) - 2), P(a0, b0, yt(t_) - 2)])   # 屋根の下まで
     return {'name': '大阪駅の大屋根', 'w': [], 'r': r, 'k': k_, 'c': 0xf0f1f2}
 
 LM = []
@@ -509,11 +510,13 @@ for f in gml:
         if len(pts) < 3: continue
         hh = float(h.group(1)); cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
         B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1), 'id': gid})
-        # 壁の見た目(s): オフィス・店・ホテル・役所(PLATEAU の用途 401〜404・421。用途不明は 30m 以上)を、窓あり 4 割・窓なし 2.5 割・ガラス張り 3.5 割に分ける
+        # 壁の見た目(s): 0 窓あり・1 窓なし・2 ガラス張り。窓ありは全体の 1/5。小さい建物(20m 未満)は窓なし。
+        # 窓あり以外は、オフィス・店・ホテル・役所(PLATEAU の用途 401〜404・421、用途不明は 30m 以上)は窓なしとガラス張りを半々、そのほかは窓なし
         us = re.search(r'<bldg:usage[^>]*>(\d+)', t); us = us.group(1) if us else ''
-        if (us in ('401', '402', '403', '404', '421') or (us in ('', '461') and hh >= 30)) and gid:
-            r100 = int(gid[:6], 16) % 100
-            if r100 >= 40: B[-1]['s'] = 1 if r100 < 65 else 2
+        r100 = int(gid[:6], 16) % 100 if gid else 50
+        office = us in ('401', '402', '403', '404', '421') or (us in ('', '461') and hh >= 30)
+        if hh < 20: B[-1]['s'] = 1
+        elif r100 >= 20: B[-1]['s'] = (2 if r100 >= 60 else 1) if office else 1
         nm = re.search(r'<gml:name>([^<]*)', t)
         if nm and 'lod2' in t: B[-1]['_named'] = (nm.group(1), t)   # 名前が入っている建物は詳しい形で描く(下で置きかえる)
         if hh > 100:   # 表のビルの候補(座標から 90m 以内、高さの差が 1 割以内)。詳しい形(lod2)がない物も、取り合いを決めるために入れる
@@ -598,6 +601,20 @@ for key, pts in sorted(edits.COLOR_AREAS, key=lambda kp: -Polygon(kp[1]).area if
             if area.contains(c_) if len(pts) >= 3 else area.buffer(20).contains(c_): pa['c'] = col; hit = True
         if hit: nCol += 1; print('  色を変えた名所', lm['name'], key)
 print('色を塗り分けたビル', nCol)
+# 阪急百貨店ビル(edits.HANKYU_*): 水色の所は高さを 1/3 に(箱の建物は高さを、詳しい形は点の高さをそこで切る)。下は薄い茶色、上は薄いグレー
+HK = Polygon(edits.HANKYU_LOW).buffer(0.5)
+for b in B:
+    P_ = Polygon(b['p']).buffer(0)
+    if P_.intersection(HK).area > 0.5 * P_.area: hk_h = round(b['h'] / 3, 1); b['h'] = hk_h; b['c'] = edits.HANKYU_LOW_COLOR; b.pop('s', None); print('阪急百貨店の低い部分', b['h'], 'm')
+for k, lm in enumerate(LM):
+    if lm['name'] != edits.HANKYU_NAME: continue
+    cut = hk_h + lm_g if (lm_g := min(q[1] for poly in lm['w'] for q in poly)) is not None else hk_h
+    low, top = {'w': [], 'r': []}, {'w': [], 'r': []}
+    for kind in ('w', 'r'):
+        for poly in lm[kind]:
+            np_ = [[q[0], min(q[1], cut) if HK.contains(Point(q[0], q[2])) else q[1], q[2]] for q in poly]
+            (low if all(HK.contains(Point(q[0], q[2])) for q in poly) else top)[kind].append(np_)
+    LM[k] = {'name': lm['name'], 'parts': [{'c': edits.HANKYU_TOP_COLOR, **top}, {'c': edits.HANKYU_LOW_COLOR, **low}]}
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)

@@ -143,23 +143,43 @@ export function buildOsakaMap(data) {
     for (let o = -h + 0.6; o <= h - 0.5; o += 1.1) cones.push([bx + t.x * o, p.y, bz + t.z * o]);
     box(blockers, bx, p.y + 0.6, bz, h * 2 + 0.8, 1.4, 0.3, t.x, t.z);
   }
-  // ---- 線路(data.rails): 地上は線路の帯、高架(路面が 1.2m より上)は桁の横と下、4m より上は約 30m おきに橋脚 ----
+  // ---- 線路(data.rails): 上から見て茶色。並んだ線路は 1 つのかたまり(帯を広めにして重ね、ほかの線路の帯の中に入る横の壁は作らない)。
+  // 高架(路面が 1.2m より上)は桁の横と下、4m より上は約 30m おきに橋脚 ----
   const railBed = [], railSteel = [], railSide = [], railPier = [];
-  for (const line of data.rails || []) {
-    const m = line.length; if (m < 2) continue;
+  const RH = 2.9;   // 帯の半分の幅(線路の間かくより少し広い)
+  const RL = (data.rails || []).filter((l) => l.length >= 2);
+  const rIdx = new Map(), RS = 12, rk = (gx, gz) => (gx + 50000) * 100000 + gz + 50000;
+  RL.forEach((line, li) => { for (let i = 0; i < line.length - 1; i++) { const a = line[i], b = line[i + 1];
+    for (let gx = Math.floor((Math.min(a[0], b[0]) - RH) / RS); gx <= Math.floor((Math.max(a[0], b[0]) + RH) / RS); gx++)
+      for (let gz = Math.floor((Math.min(a[2], b[2]) - RH) / RS); gz <= Math.floor((Math.max(a[2], b[2]) + RH) / RS); gz++) { const k = rk(gx, gz); if (!rIdx.has(k)) rIdx.set(k, []); rIdx.get(k).push(li, i); } } });
+  const inOtherRail = (x, y, z, self) => {   // ほかの線路の帯の中(高さも近い)か
+    const L = rIdx.get(rk(Math.floor(x / RS), Math.floor(z / RS))); if (!L) return false;
+    for (let k = 0; k < L.length; k += 2) {
+      if (L[k] === self) continue; const line = RL[L[k]], a = line[L[k + 1]], b = line[L[k + 1] + 1];
+      const dx = b[0] - a[0], dz = b[2] - a[2], t = THREE.MathUtils.clamp(((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      if (Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z) < RH - 0.1 && Math.abs(a[1] + (b[1] - a[1]) * t - y) < 1.5) return true;
+    }
+    return false;
+  };
+  RL.forEach((line, li) => {
+    const m = line.length;
     const Nr = line.map((_, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(m - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; });
     const pt = (i, off, dy) => [line[i][0] + Nr[i][0] * off, line[i][1] + dy, line[i][2] + Nr[i][1] * off];
     for (let i = 0; i < m - 1; i++) {
       const j = i + 1, up = line[i][1] > 1.2 || line[j][1] > 1.2, base = up ? 0.05 : 0.03;
-      quad(railBed, pt(i, -2.1, base), pt(j, -2.1, base), pt(j, 2.1, base), pt(i, 2.1, base));
+      quad(railBed, pt(i, -RH, base), pt(j, -RH, base), pt(j, RH, base), pt(i, RH, base));
       for (const r of [-0.56, 0.56]) quad(railSteel, pt(i, r - 0.06, base + 0.16), pt(j, r - 0.06, base + 0.16), pt(j, r + 0.06, base + 0.16), pt(i, r + 0.06, base + 0.16));
       if (up) {
-        for (const sd of [-2.2, 2.2]) quad(railSide, pt(i, sd, -1.4), pt(j, sd, -1.4), pt(j, sd, 0.45), pt(i, sd, 0.45));
-        quad(railSide, pt(i, -2.2, -1.4), pt(i, 2.2, -1.4), pt(j, 2.2, -1.4), pt(j, -2.2, -1.4));
+        for (const sd of [-RH - 0.1, RH + 0.1]) {
+          const p0 = pt(i, sd, 0), p1 = pt(j, sd, 0);
+          if (inOtherRail(p0[0], line[i][1], p0[2], li) || inOtherRail(p1[0], line[j][1], p1[2], li)) continue;   // となりの線路とつながっている側は壁なし
+          quad(railSide, pt(i, sd, -1.4), pt(j, sd, -1.4), pt(j, sd, 0.45), pt(i, sd, 0.45));
+        }
+        quad(railSide, pt(i, -RH, -1.4), pt(i, RH, -1.4), pt(j, RH, -1.4), pt(j, -RH, -1.4));
       }
       if (i % 6 === 3 && line[i][1] > 4) box(railPier, line[i][0], (line[i][1] - 1.4) / 2, line[i][2], 1.6, line[i][1] - 1.4, 1.6, Nr[i][0], Nr[i][1]);
     }
-  }
+  });
   // ---- 料金所(data.tolls): 道の上の屋根(白、ふちに緑の帯)と 4 本の柱。車線の上には何も置かない ----
   const tollRoof = [], tollBand = [], tollPost = [];
   for (const t of data.tolls || []) {
