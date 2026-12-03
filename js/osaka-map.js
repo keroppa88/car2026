@@ -272,7 +272,8 @@ export function buildOsakaMap(data) {
     const dg = new THREE.ShapeGeometry(new THREE.Shape(O.map(V2))).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
     const dm = new THREE.Mesh(dg, lam({ color: 0x4f5154, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); dm.name = 'osaka-bridge-deck'; scenery.add(dm);
     // 橋の向き(いちばん長い辺の向き)d と、それに直角な e。形を d にそって切って、両わきのふちの点を出す
-    let d = null; for (let k = 0; k < O.length; k++) { const a = O[k], b = O[(k + 1) % O.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!d || L > d.L) d = { L, x: (b[0] - a[0]) / L, z: (b[1] - a[1]) / L }; }
+    let d = br.dir ? { x: br.dir[0], z: br.dir[1] } : null;   // 橋の向き(橋の形を囲む細長い長方形の長い向き)
+    if (!d) for (let k = 0; k < O.length; k++) { const a = O[k], b = O[(k + 1) % O.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!d || L > d.L) d = { L, x: (b[0] - a[0]) / L, z: (b[1] - a[1]) / L }; }
     const e = { x: -d.z, z: d.x };
     const cx = O.reduce((s, p) => s + p[0], 0) / O.length, cz = O.reduce((s, p) => s + p[1], 0) / O.length;
     const pr = O.map(([x, z]) => [(x - cx) * d.x + (z - cz) * d.z, (x - cx) * e.x + (z - cz) * e.z]);

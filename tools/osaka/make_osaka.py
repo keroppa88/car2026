@@ -381,6 +381,7 @@ for f in tran:
             g = Polygon(pts).buffer(0)
             if g.area > 1: SP.append(g)
 streets = unary_union(SP).buffer(0.3).buffer(-0.3).simplify(0.5) if SP else None
+STREETS_RAW = streets   # 塗った所で消す前の道の形(橋の形に使う)
 sys.path.insert(0, str(Path(__file__).parent)); import handmade
 PITS = unary_union([Polygon(p) for p in handmade.DRY_MOAT]).difference(water.buffer(2)).intersection(MAPBOX.buffer(-3))   # 大阪城の空堀(凹ませて茶色。道・緑地は塗らない)。川・地図のふちとは重ねない(地面の穴がうまく開かない)
 PITS = max(getattr(PITS, 'geoms', [PITS]), key=lambda g: g.area).simplify(0.2)
@@ -623,6 +624,37 @@ rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)
 
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'bridges': [{'name': n, 'st': st, 'o': [[round(a, 2), round(b, 2)] for a, b in pts]} for n, st, pts in edits.BRIDGES], 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
+# 橋の形: 塗られた所(橋のある場所)の中の、元の道(PLATEAU 道路)のうち川をまたぐ部分。幅などは元の道のとおり
+bridgeOut = []
+for n, st, pts in edits.BRIDGES:
+    area = Polygon(pts).buffer(0)
+    over = STREETS_RAW.intersection(area).intersection(water) if STREETS_RAW is not None else None   # 元の道のうち、川の上の部分 = 橋の床
+    parts = [q for q in getattr(over, 'geoms', [over]) if over is not None and q.geom_type == 'Polygon' and q.area > 30]
+    if not parts: print('橋の道が見つからない', n); continue
+    U = unary_union(parts); c0 = U.centroid
+    def axisOf(g):   # 形を囲む細長い長方形の長い向き
+        r = list(g.minimum_rotated_rectangle.exterior.coords); a_, b_ = (r[0], r[1]) if math.dist(r[0], r[1]) > math.dist(r[1], r[2]) else (r[1], r[2])
+        L_ = math.dist(a_, b_); return (b_[0] - a_[0]) / L_, (b_[1] - a_[1]) / L_
+    def measure(ux, uz):   # 橋の向き u に直角に何本か切って、幅(まん中の値)と中心を出す
+        vx, vz = -uz, ux; ws, cs = [], []
+        for q in parts:
+            pu = [(x_ - c0.x) * ux + (z_ - c0.y) * uz for x_, z_ in q.exterior.coords]
+            for t in np.linspace(0.2, 0.8, 7):
+                uu = min(pu) + (max(pu) - min(pu)) * t
+                cut = LineString([(c0.x + ux * uu - vx * 500, c0.y + uz * uu - vz * 500), (c0.x + ux * uu + vx * 500, c0.y + uz * uu + vz * 500)]).intersection(q)
+                for seg in getattr(cut, 'geoms', [cut]):
+                    if seg.geom_type == 'LineString' and seg.length > 3:
+                        vv = [(x_ - c0.x) * vx + (z_ - c0.y) * vz for x_, z_ in seg.coords]; ws.append(max(vv) - min(vv)); cs.append((max(vv) + min(vv)) / 2)
+        return (float(np.median(ws)), float(np.median(cs))) if ws else (1e9, 0.0)
+    # 向きの候補: 橋の道の形の向き・その直角・川に直角。幅がいちばん狭くなる向きが橋の向き(幅は元の道のとおり)
+    ax = axisOf(U); rv = axisOf(water.intersection(area.centroid.buffer(80)))
+    best = min([ax, (-ax[1], ax[0]), (-rv[1], rv[0])], key=lambda u: measure(*u)[0])
+    ux, uz = best; vx, vz = -uz, ux; wid, vc = measure(ux, uz)
+    band = Polygon([(c0.x + ux * su + vx * (vc + sv * wid / 2), c0.y + uz * su + vz * (vc + sv * wid / 2)) for su, sv in [(-1000, -1), (1000, -1), (1000, 1), (-1000, 1)]])
+    q = band.intersection(area)   # 塗られた所の中で、橋の幅の帯(岸から岸まで)
+    q = max(getattr(q, 'geoms', [q]), key=lambda g: g.area)
+    bridgeOut.append({'name': n, 'st': st, 'o': [[round(x_, 2), round(z_, 2)] for x_, z_ in list(q.exterior.coords)[:-1]], 'dir': [round(ux, 4), round(uz, 4)]})
+    print('橋', n, '幅', round(wid, 1), 'm 長さ', round(q.area / wid), 'm')
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'bridges': bridgeOut, 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
