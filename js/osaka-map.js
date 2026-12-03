@@ -173,7 +173,7 @@ export function buildOsakaMap(data) {
   mesh(girder.concat(endFace), 'osaka-girder', lam({ color: 0x9c9b96 }), scenery);
   mesh(pier, 'osaka-pier', lam({ color: 0xa7a6a0 }), scenery);
   if (railBed.length) {
-    mesh(railBed, 'osaka-rail-bed', lam({ color: 0x77706a, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery);
+    mesh(railBed, 'osaka-rail-bed', lam({ color: 0x7a5a3e, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery);
     mesh(railSteel, 'osaka-rail-steel', lam({ color: 0x3c3d40 }), scenery);
     mesh(railSide, 'osaka-rail-viaduct', lam({ color: 0xb3b1ab }), scenery);
     mesh(railPier, 'osaka-rail-pier', lam({ color: 0xa9a7a1 }), scenery);
@@ -228,25 +228,40 @@ export function buildOsakaMap(data) {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#5d6a78'; g.fillRect(8, 14, 48, 30);   // 白い壁に窓 1 つ
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   })();
+  // 壁の見た目(b.s): 0 窓あり、1 窓なし(階の境の細い線だけ)、2 ガラス張り(青みのガラスに細い枠)
+  const plainTex = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#e2e2e2'; g.fillRect(0, 60, 64, 4);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
+  const glassTex = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 64, 64); gr.addColorStop(0, '#9fb7cc'); gr.addColorStop(1, '#6f8aa3'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#d8e0e6'; g.fillRect(0, 60, 64, 4); g.fillRect(31, 0, 2, 64);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  })();
   const PAL = [0xd9d6cf, 0xc9c6c0, 0xb8bcc2, 0xe4e1da, 0xa9b4bf, 0xcfc7b8, 0x9aa5ad, 0xdedbd2];
-  const wv = [], wc = [], wu = [], rv = [], rc = [];
+  const GPAL = [0xffffff, 0xe6eef5, 0xcfd9e2, 0xf2f2f2];   // ガラス張りの色の幅(模様にかける)
+  const WS = [{ v: [], c: [], u: [] }, { v: [], c: [], u: [] }, { v: [], c: [], u: [] }];   // 見た目ごとの壁
+  const wv = WS[0].v, wc = WS[0].c, wu = WS[0].u, rv = [], rc = [];
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const b of data.buildings || []) {
     let P = b.p; if (P.length < 3) continue;
     // 向きをそろえる(外から見て反時計回り)
     let area = 0; for (let k = 0; k < P.length; k++) { const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length]; area += x1 * z2 - x2 * z1; }
     if (area < 0) P = P.slice().reverse();
-    const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color(PAL[Math.floor(rnd() * PAL.length)]).multiplyScalar(0.9 + rnd() * 0.15);
+    const st = b.s || 0, W = WS[st];
+    const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color((st === 2 ? GPAL : PAL)[Math.floor(rnd() * (st === 2 ? GPAL : PAL).length)]).multiplyScalar(0.9 + rnd() * 0.15);
     let u0 = 0;
     for (let k = 0; k < P.length; k++) {
       const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length], L = Math.hypot(x2 - x1, z2 - z1), u1 = u0 + L / 3;
-      wv.push(x1, y0, z1, x2, y0, z2, x2, y1, z2, x1, y0, z1, x2, y1, z2, x1, y1, z1);
-      wu.push(u0, y0 / 3.6, u1, y0 / 3.6, u1, y1 / 3.6, u0, y0 / 3.6, u1, y1 / 3.6, u0, y1 / 3.6);
-      for (let r = 0; r < 6; r++) wc.push(col.r, col.g, col.b);
+      W.v.push(x1, y0, z1, x2, y0, z2, x2, y1, z2, x1, y0, z1, x2, y1, z2, x1, y1, z1);
+      W.u.push(u0, y0 / 3.6, u1, y0 / 3.6, u1, y1 / 3.6, u0, y0 / 3.6, u1, y1 / 3.6, u0, y1 / 3.6);
+      for (let r = 0; r < 6; r++) W.c.push(col.r, col.g, col.b);
       u0 = u1;
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
-    const rcol = col.clone().multiplyScalar(0.8);
+    const rcol = (st === 2 ? new THREE.Color(0xb9bec4) : col.clone()).multiplyScalar(0.8);
     for (const t of tris) for (const k of t) { rv.push(P[k][0], y1, P[k][1]); rc.push(rcol.r, rcol.g, rcol.b); }
   }
   // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)
@@ -283,8 +298,11 @@ export function buildOsakaMap(data) {
     for (const poly of lm.r) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
   {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, lam({ map: winTex, vertexColors: true })); m.name = 'osaka-building-walls'; scenery.add(m);
+    [winTex, plainTex, glassTex].forEach((tex, k) => {
+      const W = WS[k]; if (!W.v.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(W.v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(W.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(W.u, 2)); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, lam({ map: tex, vertexColors: true })); m.name = ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k]; scenery.add(m);
+    });
     mesh(rv, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rc);
   }
 

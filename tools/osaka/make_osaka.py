@@ -338,6 +338,16 @@ for nd, t in WW.values():
 for mem in WR:
     lines = [LineString([WN[q] for q in WW[w][0] if q in WN]) for w in mem if w in WW]
     polys += [g.buffer(0) for g in polygonize(unary_union([l for l in lines if l.length > 0]))]
+# 水面の形がない川(OpenStreetMap では川の中心の線だけの所): 中心の線を川の幅で太らせて塗る。幅は川ごとのおおよその値
+RIVER_W = {'淀川': 300, '大川': 90, '安治川': 80, '木津川': 90, '尻無川': 80, '寝屋川': 45, '第二寝屋川': 35, '三軒家川': 40,
+           '道頓堀川': 25, '東横堀川': 18, '堂島川': 70, '土佐堀川': 60}
+for nd, t in WW.values():
+    kind = t.get('waterway') if t.get('waterway') in ('river', 'canal') else t.get('water') if t.get('water') in ('drain', 'lock') else None
+    if not kind or t.get('tunnel') or (t.get('natural') == 'water' and nd[0] == nd[-1]): continue
+    pts = [WN[q] for q in nd if q in WN]
+    if len(pts) < 2: continue
+    w = float(t['width']) if re.match(r'^\d+(\.\d+)?$', t.get('width', '')) else RIVER_W.get(t.get('name'), {'river': 30, 'canal': 20, 'lock': 20, 'drain': 6}[kind])
+    polys.append(LineString(pts).buffer(w / 2, cap_style=2))
 MAPBOX = box(min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500)   # 地図(地面)の範囲
 water = unary_union([g for g in polys if g.area > 50]).buffer(0.5).buffer(-0.5).simplify(0.4).intersection(MAPBOX)
 waterOut = []
@@ -489,6 +499,11 @@ for f in gml:
         if len(pts) < 3: continue
         hh = float(h.group(1)); cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
         B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1), 'id': gid})
+        # 壁の見た目(s): オフィス・店・ホテル・役所(PLATEAU の用途 401〜404・421。用途不明は 30m 以上)を、窓あり 4 割・窓なし 2.5 割・ガラス張り 3.5 割に分ける
+        us = re.search(r'<bldg:usage[^>]*>(\d+)', t); us = us.group(1) if us else ''
+        if (us in ('401', '402', '403', '404', '421') or (us in ('', '461') and hh >= 30)) and gid:
+            r100 = int(gid[:6], 16) % 100
+            if r100 >= 40: B[-1]['s'] = 1 if r100 < 65 else 2
         nm = re.search(r'<gml:name>([^<]*)', t)
         if nm and 'lod2' in t: B[-1]['_named'] = (nm.group(1), t)   # 名前が入っている建物は詳しい形で描く(下で置きかえる)
         if hh > 100:   # 表のビルの候補(座標から 90m 以内、高さの差が 1 割以内)。詳しい形(lod2)がない物も、取り合いを決めるために入れる
