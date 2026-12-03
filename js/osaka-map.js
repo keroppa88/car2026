@@ -251,7 +251,7 @@ export function buildOsakaMap(data) {
     g.fillStyle = '#d8e0e6'; g.fillRect(0, 60, 64, 4); g.fillRect(31, 0, 2, 64);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   })();
-  const PAL = [0xd9d6cf, 0xc9c6c0, 0xb8bcc2, 0xe4e1da, 0xa9b4bf, 0xcfc7b8, 0x9aa5ad, 0xdedbd2];
+  const PAL = [0xd3d5d7, 0xc7c9cc, 0xb8bcc2, 0xdcdedf, 0xa9b4bf, 0xcdd0d3, 0x9aa5ad, 0xd7d9db];   // 薄いグレーが中心(クリーム色はやめた。色を塗り分けたビルは b.c)
   const GPAL = [0xffffff, 0xe6eef5, 0xcfd9e2, 0xf2f2f2];   // ガラス張りの色の幅(模様にかける)
   const WS = [{ v: [], c: [], u: [] }, { v: [], c: [], u: [] }, { v: [], c: [], u: [] }];   // 見た目ごとの壁
   const wv = WS[0].v, wc = WS[0].c, wu = WS[0].u, rv = [], rc = [];
@@ -262,7 +262,7 @@ export function buildOsakaMap(data) {
     let area = 0; for (let k = 0; k < P.length; k++) { const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length]; area += x1 * z2 - x2 * z1; }
     if (area < 0) P = P.slice().reverse();
     const st = b.s || 0, W = WS[st];
-    const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color((st === 2 ? GPAL : PAL)[Math.floor(rnd() * (st === 2 ? GPAL : PAL).length)]).multiplyScalar(0.9 + rnd() * 0.15);
+    const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color(b.c ?? (st === 2 ? GPAL : PAL)[Math.floor(rnd() * (st === 2 ? GPAL : PAL).length)]).multiplyScalar(b.c ? 0.96 + rnd() * 0.08 : 0.9 + rnd() * 0.15);
     let u0 = 0;
     for (let k = 0; k < P.length; k++) {
       const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length], L = Math.hypot(x2 - x1, z2 - z1), u1 = u0 + L / 3;

@@ -341,13 +341,18 @@ for mem in WR:
 # 水面の形がない川(OpenStreetMap では川の中心の線だけの所): 中心の線を川の幅で太らせて塗る。幅は川ごとのおおよその値
 RIVER_W = {'淀川': 300, '大川': 90, '安治川': 80, '木津川': 90, '尻無川': 80, '寝屋川': 45, '第二寝屋川': 35, '三軒家川': 40,
            '道頓堀川': 25, '東横堀川': 18, '堂島川': 70, '土佐堀川': 60}
+lineBufs = []
 for nd, t in WW.values():
     kind = t.get('waterway') if t.get('waterway') in ('river', 'canal') else t.get('water') if t.get('water') in ('drain', 'lock') else None
     if not kind or t.get('tunnel') or (t.get('natural') == 'water' and nd[0] == nd[-1]): continue
     pts = [WN[q] for q in nd if q in WN]
     if len(pts) < 2: continue
     w = float(t['width']) if re.match(r'^\d+(\.\d+)?$', t.get('width', '')) else RIVER_W.get(t.get('name'), {'river': 30, 'canal': 20, 'lock': 20, 'drain': 6}[kind])
-    polys.append(LineString(pts).buffer(w / 2, cap_style=2))
+    lineBufs.append((LineString(pts), w))
+_have = unary_union([g for g in polys if g.area > 50]).buffer(10)
+for L_, w in lineBufs:   # 水面の形がある所はそちらを使う(中心の線を太らせると、岸のビルまで川になってしまう)
+    rest = L_.difference(_have)
+    if not rest.is_empty: polys.append(rest.buffer(w / 2, cap_style=2))
 MAPBOX = box(min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500)   # 地図(地面)の範囲
 water = unary_union([g for g in polys if g.area > 50]).buffer(0.5).buffer(-0.5).simplify(0.4).intersection(MAPBOX.buffer(-2))   # 地図のふちに川が触れると地面の穴が開かず川が見えなくなるので、2m 内側で切る
 waterOut = []
@@ -575,6 +580,24 @@ if CASTLE_PARK is not None:   # 大阪城公園の中は緑地(建物は手で�
     print('大阪城公園の中の建物を除く', nb - len(B))
 for b in B: b.pop('_named', None)
 print('名前つきで詳しい形にした建物', nNamed)
+# 利用者が塗った所のビルの色(edits.COLOR_AREAS)。2 点だけの所はその点にあるビル
+nCol = 0
+for key, pts in sorted(edits.COLOR_AREAS, key=lambda kp: -Polygon(kp[1]).area if len(kp[1]) >= 3 else 0):   # 広い所から順に(重なる所は狭い所の色)
+    col = edits.BLDG_COLOR[key]
+    area = Polygon(pts).buffer(0) if len(pts) >= 3 else Point(pts[0]).buffer(4)
+    for b in B:
+        P_ = Polygon(b['p']).buffer(0)
+        if (area.contains(P_.centroid) if len(pts) >= 3 else P_.intersects(area)): b['c'] = col; nCol += 1
+    for lm in LM:
+        if lm['name'] in ('通天閣', '大阪城天守閣') or lm['name'].endswith('櫓'): continue   # 塔・城はそのまま
+        hit = False
+        for pa in (lm.get('parts') or [lm]):   # 部分ごとに、窓のある壁の中心が中に入るか(屋上のガラスの箱・屋根の色はそのまま)
+            ws_ = [q for poly in pa.get('w', []) for q in poly]
+            if not ws_: continue
+            c_ = Point(sum(q[0] for q in ws_) / len(ws_), sum(q[2] for q in ws_) / len(ws_))
+            if area.contains(c_) if len(pts) >= 3 else area.buffer(20).contains(c_): pa['c'] = col; hit = True
+        if hit: nCol += 1; print('  色を変えた名所', lm['name'], key)
+print('色を塗り分けたビル', nCol)
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)
