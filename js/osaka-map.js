@@ -208,6 +208,17 @@ export function buildOsakaMap(data) {
     for (const h of w.h || []) waterShapes.push(new THREE.Shape(h.map(V2)));   // 中の島(穴の中の陸)は地面として足す
     const ws = new THREE.Shape(w.o.map(V2)); ws.holes = (w.h || []).map((h) => new THREE.Path(h.map(V2))); w.shape = ws;
   }
+  // 凹ませる所(data.pits: 大阪城の空堀): 地面に穴、深さ d の茶色の底と土の壁
+  for (const pt of data.pits || []) outer.holes.push(new THREE.Path(pt.o.map(V2)));
+  if (data.pits?.length) {
+    const pf = [], pw = [];
+    for (const pt of data.pits) {
+      const g = new THREE.ShapeGeometry(new THREE.Shape(pt.o.map(V2))).rotateX(-Math.PI / 2).translate(0, -pt.d, 0); g.toNonIndexed && pf.push(g);
+      for (let k = 0; k < pt.o.length; k++) { const [x1, z1] = pt.o[k], [x2, z2] = pt.o[(k + 1) % pt.o.length]; pw.push(x1, -pt.d, z1, x2, -pt.d, z2, x2, 0, z2, x1, -pt.d, z1, x2, 0, z2, x1, 0, z1); }
+    }
+    for (const g of pf) { const m = new THREE.Mesh(g, lam({ color: 0xa47b4f, side: THREE.DoubleSide })); m.name = 'osaka-pit-floor'; scenery.add(m); }
+    mesh(pw, 'osaka-pit-wall', lam({ color: 0x9a8f80 }), scenery);
+  }
   const groundGeo = new THREE.ShapeGeometry([outer, ...waterShapes]).rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(groundGeo, lam({ name: 'GunmaGrass', color: 0x6b6d70, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'OsakaGround';
@@ -334,7 +345,11 @@ export function buildOsakaMap(data) {
     g.fillStyle = '#fff'; g.beginPath(); for (const w of data.water) { path(w.o); for (const h of w.h || []) path(h); } g.fill('evenodd');
     g.fillStyle = '#000'; g.beginPath(); for (const w of data.streets || []) path(w.o); g.fill();
     const px = g.getImageData(0, 0, W, Hh).data;
-    return (x, z) => { const i = Math.floor((x - x0) / R), k = Math.floor((z - z0) / R); return i >= 0 && k >= 0 && i < W && k < Hh && px[(k * W + i) * 4] > 127 ? -RIVER_DEPTH : 0; };
+    const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+    return (x, z) => {
+      for (const pt of data.pits || []) if (inPoly(x, z, pt.o)) return -pt.d;   // 空堀の底
+      const i = Math.floor((x - x0) / R), k = Math.floor((z - z0) / R); return i >= 0 && k >= 0 && i < W && k < Hh && px[(k * W + i) * 4] > 127 ? -RIVER_DEPTH : 0;
+    };
   })();
   // 道の上(環状線を先に、なければ分岐・ランプのいちばん高い路面)、それ以外は地面
   const groundHeightAt = (x, z) => {

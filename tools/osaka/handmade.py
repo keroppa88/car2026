@@ -184,3 +184,91 @@ BY_ID = {
 }
 DROP_IDS = {'bda0798b', '100d3f09'}   # なんばパークスの段々の庭の中に立つ箱(段々の形で置きかえる)
 EXTRA = [tsutenkaku(160.0, 2433.0, 16.4)]   # 通天閣(PLATEAU に建物としてない)。位置は北緯 34.6525・東経 135.50625、向きはまわりの町並み
+
+
+# ---------------- 大阪城(天守閣・櫓・空堀) ----------------
+# 位置は、利用者からもらった大阪城公園の案内図を、地図のお堀(OpenStreetMap)に重ねて読んだおおよその値。
+# 天守閣は座標(北緯 34.68731・東経 135.52589)。形は写真を見て作った: 石垣の上に 5 重の屋根、白い壁、緑の屋根、いちばん上は黒い壁に金の飾り。
+def frustum(cx, cz, w0, d0, y0, w1, d1, y1):
+    """下が w0×d0(y0)、上が w1×d1(y1)の四角すい台の横の 4 面と上のふた"""
+    b = [(cx - w0 / 2, cz - d0 / 2), (cx + w0 / 2, cz - d0 / 2), (cx + w0 / 2, cz + d0 / 2), (cx - w0 / 2, cz + d0 / 2)]
+    t = [(cx - w1 / 2, cz - d1 / 2), (cx + w1 / 2, cz - d1 / 2), (cx + w1 / 2, cz + d1 / 2), (cx - w1 / 2, cz + d1 / 2)]
+    sides = [[[b[k][0], y0, b[k][1]], [b[(k + 1) % 4][0], y0, b[(k + 1) % 4][1]], [t[(k + 1) % 4][0], y1, t[(k + 1) % 4][1]], [t[k][0], y1, t[k][1]]] for k in range(4)]
+    return sides, [[[p[0], y1, p[1]] for p in t]]
+
+
+def gable(cx, cz, side, w, y0, h, off):
+    """屋根の上の三角の破風(はふ): side 'n'/'s'(北・南の面)か 'e'/'w'。幅 w、高さ h、中心から off の所"""
+    if side in 'ns':
+        z = cz - off if side == 'n' else cz + off
+        return [[cx - w / 2, y0, z], [cx + w / 2, y0, z], [cx, y0 + h, z]]
+    x = cx - off if side == 'w' else cx + off
+    return [[x, y0, cz - w / 2], [x, y0, cz + w / 2], [x, y0 + h, cz]]
+
+
+def osaka_castle_keep(cx, cz):
+    stone, white, roof, black, gold, win = [], [], [], [], [], []
+    s, top = frustum(cx, cz, 46, 40, 0, 38, 32, 13); stone += s + top          # 石垣(13m、少し斜め)
+    # 各重: (壁の幅, 奥行き, 壁の下, 壁の上, 屋根の張り出し, 屋根の上の高さ)
+    tiers = [(34, 28, 13, 20, 3.5, 23.5), (29, 24, 23.5, 29.5, 3.0, 32.5), (24, 20, 32.5, 37.5, 2.8, 40.5), (19, 16, 40.5, 45, 2.5, 47.5), (14, 12, 47.5, 52, 2.4, 55)]
+    for n, (w, d, y0, y1, ov, yr) in enumerate(tiers):
+        s, _ = frustum(cx, cz, w, d, y0, w, d, y1)
+        (black if n == 4 else white).extend(s)
+        if n < 4:   # 窓の列(黒い横長の帯)
+            for k in range(4):
+                a, b2, c, d2 = s[k]
+                f = lambda p, q, t: [p[i] + (q[i] - p[i]) * t for i in range(3)]
+                lo, hi = (y1 - y0) * 0.35, (y1 - y0) * 0.6
+                nx, nz = (0, -1) if k == 0 else (1, 0) if k == 1 else (0, 1) if k == 2 else (-1, 0)
+                pa, pb = f(a, b2, 0.15), f(a, b2, 0.85)
+                win.append([[pa[0] + nx * 0.05, y0 + lo, pa[2] + nz * 0.05], [pb[0] + nx * 0.05, y0 + lo, pb[2] + nz * 0.05], [pb[0] + nx * 0.05, y0 + hi, pb[2] + nz * 0.05], [pa[0] + nx * 0.05, y0 + hi, pa[2] + nz * 0.05]])
+        else:   # いちばん上: 黒い壁に金の帯
+            g1, _ = frustum(cx, cz, w + 0.1, d + 0.1, y0 + 2.2, w + 0.1, d + 0.1, y0 + 2.9); gold += g1
+        nw, nd = (tiers[n + 1][0], tiers[n + 1][1]) if n < 4 else (2, 1)
+        s, t = frustum(cx, cz, w + 2 * ov, d + 2 * ov, y1, nw if n < 4 else w * 0.3, nd if n < 4 else d * 0.15, yr)   # 屋根(緑)
+        roof += s + t
+        if n < 4:   # 屋根の下のふち(のき)の裏
+            roof.append([[cx - w / 2 - ov, y1, cz - d / 2 - ov], [cx + w / 2 + ov, y1, cz - d / 2 - ov], [cx + w / 2 + ov, y1, cz + d / 2 + ov], [cx - w / 2 - ov, y1, cz + d / 2 + ov]])
+    # 破風(白い三角に金のふち): 1・3 重は南北、2・4 重は東西
+    for n, sides in [(0, 'ns'), (1, 'ew'), (2, 'ns'), (3, 'ew')]:
+        w, d, y0, y1, ov, yr = tiers[n]
+        for sd in sides:
+            span = (w if sd in 'ns' else d) * 0.45
+            off = (d if sd in 'ns' else w) / 2 + ov * 0.55
+            white.append(gable(cx, cz, sd, span, y1 + 0.2, (yr - y1) * 0.95, off))
+            gold.append(gable(cx, cz, sd, span * 0.25, y1 + (yr - y1) * 0.55, (yr - y1) * 0.35, off + 0.08))
+    # 屋根の上の金のしゃちほこ(棟の両はし)
+    for sx in (-1, 1):
+        s, t = frustum(cx + sx * 6.0, cz, 0.9, 0.9, 55, 0.6, 0.6, 57.2); gold += s + t
+    return {'name': '大阪城天守閣', 'parts': [part(0x9b958a, 0x8d877c, [], stone), part(0xf3f2ec, None, [], white), part(0x6e9c88, 0x5f8a77, [], roof),
+                                          part(0x24272b, None, [], black), part(0xd6a83a, None, [], gold), part(0x2c2f33, None, [], win)]}
+
+
+def yagura(name, cx, cz, w, d, ang=0.0, base=8, two=True, L=None):
+    """櫓: 石垣(base m)の上に白い壁と灰色の瓦屋根。two: 2 階建て。L: L 字に折れる時のもう一方の長さ"""
+    a = math.radians(ang); ca, sa = math.cos(a), math.sin(a)
+    rot = lambda poly: [[round(cx + p[0] * ca - p[2] * sa, 2), round(p[1], 2), round(cz + p[0] * sa + p[2] * ca, 2)] for p in poly]
+    stone, white, roof = [], [], []
+    def block(ox, oz, w, d):
+        s, t = frustum(ox, oz, w + 3, d + 3, 0, w + 1, d + 1, base); stone.extend(map(rot, s + t))
+        y = base
+        s, _ = frustum(ox, oz, w, d, y, w, d, y + 4.5); white.extend(map(rot, s)); y += 4.5
+        s, t = frustum(ox, oz, w + 3, d + 3, y, (w * 0.85 if two else w * 0.4), (d * 0.85 if two else 0.6), y + (2 if two else 4)); roof.extend(map(rot, s + t))
+        if two:
+            y += 2; s, _ = frustum(ox, oz, w * 0.85, d * 0.85, y, w * 0.85, d * 0.85, y + 3.8); white.extend(map(rot, s)); y += 3.8
+            s, t = frustum(ox, oz, w * 0.85 + 3, d * 0.85 + 3, y, w * 0.3, 0.6, y + 4); roof.extend(map(rot, s + t))
+    block(0, 0, w, d)
+    if L: block(w / 2 - d / 2, d / 2 + L / 2, d, L)   # L 字のもう一方(南へ折れる)
+    return {'name': name, 'parts': [part(0x9b958a, 0x8d877c, [], stone), part(0xf3f2ec, None, [], white), part(0x5d6167, 0x52565c, [], roof)]}
+
+
+OSAKA_CASTLE = [
+    osaka_castle_keep(1960.0, -1416.0),
+    yagura('乾櫓', 1592, -1534, 16, 10, ang=0, L=16),
+    yagura('千貫櫓', 1700, -1240, 18, 12, ang=0, L=14),
+    yagura('大手口多聞櫓', 1722, -1178, 30, 9, ang=0, two=False, L=20),
+    yagura('六番櫓', 1830, -1058, 16, 12, ang=0),
+]
+# 空堀(水のないお堀): 6m 凹ませて底は茶色。本丸の西と南の L 字
+DRY_MOAT = [[(1850, -1345), (1880, -1345), (1880, -1262), (2084, -1262), (2084, -1236), (1850, -1236)]]
+DRY_MOAT_DEPTH = 6

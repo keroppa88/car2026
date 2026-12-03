@@ -376,6 +376,9 @@ for f in tran:
             g = Polygon(pts).buffer(0)
             if g.area > 1: SP.append(g)
 streets = unary_union(SP).buffer(0.3).buffer(-0.3).simplify(0.5) if SP else None
+sys.path.insert(0, str(Path(__file__).parent)); import handmade
+PITS = unary_union([Polygon(p) for p in handmade.DRY_MOAT]).difference(water.buffer(2)).intersection(MAPBOX.buffer(-3))   # 大阪城の空堀(凹ませて茶色。道・緑地は塗らない)。川・地図のふちとは重ねない(地面の穴がうまく開かない)
+PITS = max(getattr(PITS, 'geoms', [PITS]), key=lambda g: g.area).simplify(0.2)
 # 大阪城公園(OpenStreetMap の way 35457792)の中は、道(アスファルト)を描かずに濃い緑にする(利用者の指示)
 CASTLE_PARK = None
 for f in osm:
@@ -389,7 +392,7 @@ for f in osm:
     if CASTLE_PARK is not None: break
 if streets is not None and CASTLE_PARK is not None:
     CASTLE_ROADS = streets.intersection(CASTLE_PARK)
-    streets = streets.difference(CASTLE_PARK)
+    streets = streets.difference(CASTLE_PARK).difference(PITS)
     print('大阪城公園の中の道を緑に', round(CASTLE_ROADS.area), 'm²')
 else: CASTLE_ROADS = None
 streetOut = []
@@ -413,8 +416,8 @@ for k, mem in GR:
     lines = [LineString([WN[q] for q in WW[w][0] if q in WN]) for w in mem if w in WW]
     gp[k] += [g.buffer(0) for g in polygonize(unary_union([l for l in lines if l.length > 0]))]
 greenOut = []
-gw = unary_union(gp['wood'] + ([CASTLE_ROADS] if CASTLE_ROADS is not None else [])).intersection(MAPBOX).difference(water)
-gg = unary_union(gp['grass']).intersection(MAPBOX).difference(water).difference(gw)
+gw = unary_union(gp['wood'] + ([CASTLE_ROADS] if CASTLE_ROADS is not None else [])).intersection(MAPBOX).difference(water).difference(PITS)
+gg = unary_union(gp['grass'] + ([CASTLE_PARK] if CASTLE_PARK is not None else [])).intersection(MAPBOX).difference(water).difference(gw).difference(PITS)   # 大阪城公園の中は基本的に緑地
 for kind, G in (('wood', gw), ('grass', gg)):
     G = G.buffer(0.2).buffer(-0.2).simplify(0.6)
     X0, Z0, X1, Z1 = MAPBOX.bounds
@@ -553,7 +556,7 @@ sys.path.insert(0, str(Path(__file__).parent)); import handmade
 for k, b in enumerate(B):
     if b['id'] in handmade.BY_ID: LM.append(handmade.BY_ID[b['id']](b)); used.add(k); print('手で作った形', LM[-1]['name'])
     elif b['id'] in handmade.DROP_IDS: used.add(k)
-LM += handmade.EXTRA
+LM += handmade.EXTRA + handmade.OSAKA_CASTLE
 for b in B: b.pop('id', None)
 B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(riverOnly)]
 nNamed = 0
@@ -562,12 +565,15 @@ for b in B:   # 名前が入っている建物(PLATEAU の gml:name。中の役�
         w, r = lod2(b['_named'][1])
         if w: LM.append({'name': b['_named'][0], 'w': w, 'r': r}); b['_drop'] = True; nNamed += 1
 B = [b for b in B if not b.get('_drop')]
+if CASTLE_PARK is not None:   # 大阪城公園の中は緑地(建物は手で作った天守閣・櫓だけ)
+    nb = len(B); B = [b for b in B if Polygon(b['p']).buffer(0).intersection(CASTLE_PARK).area < 0.5 * Polygon(b['p']).buffer(0).area]
+    print('大阪城公園の中の建物を除く', nb - len(B))
 for b in B: b.pop('_named', None)
 print('名前つきで詳しい形にした建物', nNamed)
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)
 
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
