@@ -349,12 +349,12 @@ for nd, t in WW.values():
     w = float(t['width']) if re.match(r'^\d+(\.\d+)?$', t.get('width', '')) else RIVER_W.get(t.get('name'), {'river': 30, 'canal': 20, 'lock': 20, 'drain': 6}[kind])
     polys.append(LineString(pts).buffer(w / 2, cap_style=2))
 MAPBOX = box(min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500)   # 地図(地面)の範囲
-water = unary_union([g for g in polys if g.area > 50]).buffer(0.5).buffer(-0.5).simplify(0.4).intersection(MAPBOX)
+water = unary_union([g for g in polys if g.area > 50]).buffer(0.5).buffer(-0.5).simplify(0.4).intersection(MAPBOX.buffer(-2))   # 地図のふちに川が触れると地面の穴が開かず川が見えなくなるので、2m 内側で切る
 waterOut = []
 for g in getattr(water, 'geoms', [water]):
     if g.area < 200: continue
     waterOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors]})
-riverOnly = unary_union([Polygon(w['o']).buffer(0) for w in waterOut])   # 描いている川だけ(小さな池と重なる建物は残す)
+riverOnly = unary_union([Polygon(w['o'], w['h']).buffer(0) for w in waterOut])   # 中の島(穴)は陸   # 描いている川だけ(小さな池と重なる建物は残す)
 print('川', len(waterOut), '面', round(water.area), 'm²')
 
 # ---- 地面の道(PLATEAU 道路 tran の道の形。高さ 0) ----
@@ -395,6 +395,8 @@ if streets is not None and CASTLE_PARK is not None:
     streets = streets.difference(CASTLE_PARK).difference(PITS)
     print('大阪城公園の中の道を緑に', round(CASTLE_ROADS.area), 'm²')
 else: CASTLE_ROADS = None
+import edits   # 利用者が塗った所(水色・赤): アスファルト(地面の道)を消す
+if streets is not None: streets = streets.difference(unary_union([Polygon(p).buffer(0) for p in edits.BLUE + edits.RED]))
 streetOut = []
 # 地図の範囲で切り、250m の升目に分ける(大きな 1 つの形だと、穴が多すぎて三角形に分けるのが遅い)
 if streets:
