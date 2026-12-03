@@ -4,7 +4,7 @@
 分岐・降り口・登り口: OpenStreetMap の環状線につながる高速の道。降り口・登り口は地面まで、ほかの路線への分岐は 200m で通行止め。
 地面の道: PLATEAU 道路(tran)の道の形。
 緑地: OpenStreetMap の公園・庭・芝生(明るい緑)と林・森(濃い緑)。
-川: OpenStreetMap の水面(natural=water の輪と、multipolygon の外周)をまとめた形。地面より 3m 下に描く(js/osaka-map.js)。
+川: OpenStreetMap の水面(natural=water の輪と、multipolygon の外周)をまとめた形。地面より 6m 下に描く(js/osaka-map.js)。
 建物: PLATEAU 大阪市 2025 の建物(bldg、3 次メッシュ 18 枚)から、高架より高い建物(16m 以上)と、コースから 150m 以内・コースの南東(天王寺のあたり)の低い建物(3m 以上)の足もとの形と高さ。
 python3 tools/osaka/make_osaka.py <osm と gml のあるフォルダ…>
 """

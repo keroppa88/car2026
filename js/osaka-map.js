@@ -242,8 +242,8 @@ export function buildOsakaMap(data) {
   // ---- 地面(高架の下の街。走れない) ----
   const xs = route.map((p) => p.x), zs = route.map((p) => p.z);
   const minX = Math.min(...xs) - 1500, maxX = Math.max(...xs) + 1500, minZ = Math.min(...zs) - 1500, maxZ = Math.max(...zs) + 1500;
-  // 川(data.water: { o: 外周, h: [穴] })の所は地面に穴をあけ、3m 下に水面、ふちに護岸の壁
-  const RIVER_DEPTH = 3;
+  // 川(data.water: { o: 外周, h: [穴] })の所は地面に穴をあけ、6m 下に水面、ふちに護岸の壁(薄いグレー)
+  const RIVER_DEPTH = 6;   // 川の水面は地面の 6m 下(橋のアーチが写真に近い高さになるように)
   const V2 = ([x, z]) => new THREE.Vector2(x, -z);   // ShapeGeometry を rotateX(-90°) すると (x, y) → (x, 0, -y)
   const outer = new THREE.Shape([V2([minX, minZ]), V2([maxX, minZ]), V2([maxX, maxZ]), V2([minX, maxZ])]);
   const waterShapes = [];
@@ -341,7 +341,7 @@ export function buildOsakaMap(data) {
       for (const [i0, i1] of runs) {
         const ua = S[Math.max(0, i0 - 1)].u, ub = S[Math.min(S.length - 1, i1 + 1)].u, M = 16;
         for (const side of [0, 1]) for (let k = 0; k < M; k++) {
-          const t0 = k / M, t1 = (k + 1) / M, y = (t) => WL + 0.2 + 2.4 * Math.sin(Math.PI * t);
+          const t0 = k / M, t1 = (k + 1) / M, y = (t) => WL + 0.2 + (-WL - 1.8) * Math.sin(Math.PI * t);
           const qa = at(ua + (ub - ua) * t0), qb = at(ua + (ub - ua) * t1), va = side ? qa.hi - 1 : qa.lo + 1, vb = side ? qb.hi - 1 : qb.lo + 1;
           const A = W(ua + (ub - ua) * t0, va, y(t0)), B = W(ua + (ub - ua) * t1, vb, y(t1));
           quad(decoWhite, [A[0], A[1] - 0.45, A[2]], [B[0], B[1] - 0.45, B[2]], B, A);
@@ -392,7 +392,7 @@ export function buildOsakaMap(data) {
       const [x1, z1] = ringPts[k], [x2, z2] = ringPts[(k + 1) % ringPts.length];
       bank.push(x1, -RIVER_DEPTH - 0.2, z1, x2, -RIVER_DEPTH - 0.2, z2, x2, 0, z2, x1, -RIVER_DEPTH - 0.2, z1, x2, 0, z2, x1, 0, z1);
     }
-    mesh(bank, 'osaka-river-bank', lam({ color: 0x8f8d86 }), scenery);
+    mesh(bank, 'osaka-river-bank', lam({ color: 0xc9cbcc }), scenery);   // 岸壁は薄いグレー
   }
 
   // ---- 建物(PLATEAU、16m 以上)。窓の模様は壁の uv(横 3m・縦 3.6m で 1 つ) ----
@@ -498,7 +498,7 @@ export function buildOsakaMap(data) {
   }
 
   // ---- 高さ ----
-  // 地面(床): ふつうは 0、川の中は水面の下(-3)。地面の道が川をまたぐ所(橋)は 0
+  // 地面(床): ふつうは 0、川の中は水面の下(-6)。地面の道が川をまたぐ所(橋)は 0
   const floorHeightAt = (() => {
     if (!data.water?.length || typeof document === 'undefined') return () => 0;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
