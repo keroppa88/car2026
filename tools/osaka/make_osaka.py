@@ -457,6 +457,7 @@ gml = biggest(f for d in DIRS for f in glob.glob(d + '/*_bldg_6697_op.gml') if r
 from shapely.geometry import Point
 from shapely.prepared import prep
 # 低い建物も置く範囲: コースから 150m 以内と、コースの南東(あべのハルカスより北、天王寺動物園の北・北東・西)
+# 低い建物を置く範囲: コースから 150m 以内と、コースの南東(天王寺のあたり)
 NEAR = prep(unary_union([LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(150)] + [LineString([(a, c) for a, _, c in o['p']]).buffer(150) for o in spurs]
                         + [box(-300, 1700, 1600, 3150)]))
 # 名指しで詳しい形にする建物(PLATEAU の建物の番号の頭 8 文字)。大阪駅の南北のビル
@@ -508,7 +509,10 @@ for f in gml:
         gz = re.search(r'<bldg:lod1Solid>.*?<gml:posList>([^<]*)', t, re.S)
         g0 = min(float(q) for q in gz.group(1).split()[2::3]) if gz else 0.0
         if len(pts) < 3: continue
-        hh = float(h.group(1)); cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        hh = float(h.group(1))
+        sp_ = Polygon(pts).buffer(0).simplify(0.3)   # 軽くするため、見た目の変わらないごく小さな角だけまとめる
+        if sp_.geom_type == 'Polygon' and len(sp_.exterior.coords) >= 4: pts = list(sp_.exterior.coords)[:-1]
+        cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
         B.append({'p': [[round(a, 1), round(c, 1)] for a, c in pts], 'h': round(hh, 1), 'g': round(g0, 1), 'id': gid})
         # 壁の見た目(s): 0 窓あり・1 窓なし・2 ガラス張り。窓ありは全体の 1/5。小さい建物(20m 未満)は窓なし。
         # 窓あり以外は、オフィス・店・ホテル・役所(PLATEAU の用途 401〜404・421、用途不明は 30m 以上)は窓なしとガラス張りを半々、そのほかは窓なし

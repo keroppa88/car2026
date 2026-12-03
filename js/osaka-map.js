@@ -30,11 +30,36 @@ export function buildOsakaMap(data) {
   const ringPosition = (x, z) => [x, z];
   const group = new THREE.Group(); group.name = 'osaka_loop';
   const scenery = new THREE.Group(); scenery.name = 'osaka_scenery';
-  const mesh = (pos, name, mat, parent, col = null) => {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = name; parent.add(m); return m;
+  // 大きな形は 500m の升目ごとに分けて作る(画面の外の升目は描かない・当たり判定のレイも近くの升目だけ調べるので軽い)
+  const TILE = 500;
+  // far: その距離より遠い升目は描かない(細い白線・レールだけ 700m。その距離では画面で 1 点より小さく、見た目は変わらない。建物などは遠くでも描く)
+  const tiled = (attrs, name, mat, parent, far = 0) => {   // attrs: { position: [..], color?: [..], uv?: [..] }(三角形ごとに 3 点)
+    const pos = attrs.position, nT = pos.length / 9, buckets = new Map(), sizes = { position: 3, color: 3, uv: 2 };
+    for (let t = 0; t < nT; t++) {
+      const cx = (pos[t * 9] + pos[t * 9 + 3] + pos[t * 9 + 6]) / 3, cz = (pos[t * 9 + 2] + pos[t * 9 + 5] + pos[t * 9 + 8]) / 3;
+      const k = Math.floor(cx / TILE) * 100000 + Math.floor(cz / TILE);
+      let b = buckets.get(k); if (!b) buckets.set(k, (b = []));
+      b.push(t);
+    }
+    const grp = new THREE.Group(); grp.name = name;
+    for (const tris of buckets.values()) {
+      const g = new THREE.BufferGeometry();
+      for (const [key, arr] of Object.entries(attrs)) {
+        if (!arr) continue; const n = sizes[key] * 3, out = new Float32Array(tris.length * n);
+        tris.forEach((t, i) => { for (let j = 0; j < n; j++) out[i * n + j] = arr[t * n + j]; });
+        g.setAttribute(key, new THREE.BufferAttribute(out, sizes[key]));
+      }
+      g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox();
+      const m = new THREE.Mesh(g, mat); m.name = name;
+      if (far) {   // 升目の中心からの距離で、近い時だけ描く(THREE.LOD は描く時に自動で切りかわる)
+        const lod = new THREE.LOD(), c = g.boundingSphere.center; m.position.set(0, 0, 0);
+        lod.position.copy(c); g.translate(-c.x, -c.y, -c.z); g.computeBoundingSphere(); g.computeBoundingBox();
+        lod.addLevel(m, 0); lod.addLevel(new THREE.Object3D(), far); lod.name = name; grp.add(lod);
+      } else grp.add(m);
+    }
+    parent.add(grp); return grp;
   };
+  const mesh = (pos, name, mat, parent, col = null, far = 0) => tiled({ position: pos, color: col }, name, mat, parent, far);
   const lam = (o) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...o });
 
   // ---- 道の帯: 環状線(閉じた輪)と、分岐・降り口・登り口(data.spurs、開いた線) ----
@@ -97,23 +122,22 @@ export function buildOsakaMap(data) {
     for (const s of [-1, 1]) {
       const at = (i) => s * (h(i) - SHOULDER);
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
-      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group);
+      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
       for (let i = 0; i < cnt; i++) {
         const j = nx(i), i0 = s * h(i), i1 = s * h(j), o0 = s * (h(i) + 0.4), o1 = s * (h(j) + 0.4);
         if (free(i, s * (h(i) + 0.2)) && free(j, s * (h(j) + 0.2))) {
           quad(wall, pt(i, i0, -0.1), pt(j, i1, -0.1), pt(j, i1, PARAPET_H), pt(i, i0, PARAPET_H));
-          quad(wall, pt(i, i0, PARAPET_H), pt(j, i1, PARAPET_H), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));
+          quad(wall, pt(i, i0, PARAPET_H), pt(j, i1, PARAPET_H), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
           quad(wall, pt(i, o0, -1.9), pt(j, o1, -1.9), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));
         }
-        if (P[i].y > 2) quad(girder, pt(i, s * h(i) * 0.8, -1.9), pt(j, s * h(j) * 0.8, -1.9), pt(j, s * h(j) * 0.8, -0.1), pt(i, s * h(i) * 0.8, -0.1));
       }
     }
     // 車線の境(破線: 8m 引いて 12m あける)。車線数は点ごとに切り捨て
     const lnAt = bd.closed ? (i) => lanes[ring(i)] : bd.ln;
     for (let k = 1; k < 4; k++) {
       const off = (i) => -h(i) + SHOULDER + k * OSAKA_LANE;
-      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group);
+      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
     }
     for (let i = 0; i < cnt; i++) { const j = nx(i); if (P[i].y > 2) quad(girder, pt(i, -h(i) - 0.4, -1.9), pt(j, -h(j) - 0.4, -1.9), pt(j, h(j) + 0.4, -1.9), pt(i, h(i) + 0.4, -1.9)); }
     // 分岐の終わり(通行止め)の路面の切り口
@@ -194,7 +218,7 @@ export function buildOsakaMap(data) {
   mesh(pier, 'osaka-pier', lam({ color: 0xa7a6a0 }), scenery);
   if (railBed.length) {
     mesh(railBed, 'osaka-rail-bed', lam({ color: 0x7a5a3e, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery);
-    mesh(railSteel, 'osaka-rail-steel', lam({ color: 0x3c3d40 }), scenery);
+    mesh(railSteel, 'osaka-rail-steel', lam({ color: 0x3c3d40 }), scenery, null, 700);   // レールは細いので遠くでは見えない
     mesh(railSide, 'osaka-rail-viaduct', lam({ color: 0xb3b1ab }), scenery);
     mesh(railPier, 'osaka-rail-pier', lam({ color: 0xa9a7a1 }), scenery);
   }
@@ -273,7 +297,8 @@ export function buildOsakaMap(data) {
   })();
   const PAL = [0xd3d5d7, 0xc7c9cc, 0xb8bcc2, 0xdcdedf, 0xa9b4bf, 0xcdd0d3, 0x9aa5ad, 0xd7d9db];   // 薄いグレーが中心(クリーム色はやめた。色を塗り分けたビルは b.c)
   const GPAL = [0xffffff, 0xe6eef5, 0xcfd9e2, 0xf2f2f2];   // ガラス張りの色の幅(模様にかける)
-  const WS = [{ v: [], c: [], u: [] }, { v: [], c: [], u: [] }, { v: [], c: [], u: [] }];   // 見た目ごとの壁
+  const WS = [0, 1, 2, 3, 4, 5].map(() => ({ v: [], c: [], u: [] }));   // 見た目ごとの壁(0〜2: 高い建物、3〜5: 40m 未満の建物 = 遠くでは描かない)
+  const rvL = [], rcL = [];
   const wv = WS[0].v, wc = WS[0].c, wu = WS[0].u, rv = [], rc = [];
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const b of data.buildings || []) {
@@ -281,7 +306,7 @@ export function buildOsakaMap(data) {
     // 向きをそろえる(外から見て反時計回り)
     let area = 0; for (let k = 0; k < P.length; k++) { const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length]; area += x1 * z2 - x2 * z1; }
     if (area < 0) P = P.slice().reverse();
-    const st = b.s || 0, W = WS[st];
+    const st = b.s || 0, low = b.h < 40, W = WS[st + (low ? 3 : 0)], RV = low ? rvL : rv, RC = low ? rcL : rc;
     const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color(b.c ?? (st === 2 ? GPAL : PAL)[Math.floor(rnd() * (st === 2 ? GPAL : PAL).length)]).multiplyScalar(b.c ? 0.96 + rnd() * 0.08 : 0.9 + rnd() * 0.15);
     let u0 = 0;
     for (let k = 0; k < P.length; k++) {
@@ -293,7 +318,7 @@ export function buildOsakaMap(data) {
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
     const rcol = (st === 2 ? new THREE.Color(0xb9bec4) : col.clone()).multiplyScalar(0.8);
-    for (const t of tris) for (const k of t) { rv.push(P[k][0], y1, P[k][1]); rc.push(rcol.r, rcol.g, rcol.b); }
+    for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }
   }
   // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)
   const flatTris = (poly) => {   // 3 次元の平らな多角形を三角形に分ける(いちばん広く見える向きに映して分ける)
@@ -329,11 +354,12 @@ export function buildOsakaMap(data) {
     for (const poly of lm.r) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
   {
-    [winTex, plainTex, glassTex].forEach((tex, k) => {
-      const W = WS[k]; if (!W.v.length) return;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(W.v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(W.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(W.u, 2)); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, lam({ map: tex, vertexColors: true })); m.name = ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k]; scenery.add(m);
+    const wallMats = [winTex, plainTex, glassTex].map((tex) => lam({ map: tex, vertexColors: true }));
+    WS.forEach((W, k) => {
+      if (!W.v.length) return;
+      tiled({ position: W.v, color: W.c, uv: W.u }, ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k % 3], wallMats[k % 3], scenery, 0);
     });
+    if (rvL.length) mesh(rvL, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rcL);
     mesh(rv, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rc);
   }
 
