@@ -504,7 +504,7 @@ export function buildOsakaMap(data) {
           float rate = 0.10 + 0.10 * fract(vLit.y * 7.31);   // 点く窓の割合: ビルごとに 10〜20%(利用者の指示)
           float on = 0.0;
           if (L > 0.5 && L < 1.5) on = step(fl, rate);                                   // フロアごと全部
-          else if (L > 1.5 && L < 2.5) on = step(wn, rate);                              // 窓がまばら
+          else if (L > 1.5 && L < 2.5) on = step(wn, rate * 0.5);                        // 窓がまばら(半分の量)
           else if (L > 2.5 && L < 3.5) on = step(fl, rate * 3.0) * step(mod(c.x + floor(fl * 40.0), 9.0), 2.5);   // フロアの 3 分の 1
           else if (L > 3.5) on = step(wn, rate);                                        // 遠くの大きなビルのまばら
           on *= step(1.0, c.y) * win;                                                   // 1 階より上の窓だけ
