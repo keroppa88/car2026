@@ -611,7 +611,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261204-s1';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261204-s2';
 
   const query = new URLSearchParams(location.search);
   const requestedCar = query.get('car');
@@ -743,7 +743,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261204-s3');
+    import('./js/main.js?v=20261204-s4');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

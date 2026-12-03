@@ -665,6 +665,27 @@ for lm in LM:
         w, r = flatten_lod2(lm)
         if w: lm['w'], lm['r'] = w, r; nFlat += 1
 print('遠くの建物を窓なしに', sum(1 for b in B if b.get('s') == 1), '棟、詳しい形の屋上を省いた建物', nFlat)
+# 夜のビルの灯り(L): 0 消灯、1 フロアごと全部、2 窓がまばら、3 フロアの 3 分の 1、4 遠くの大きなビルのまばら(少なめ)
+# 本コースから 700m 以内は 4 通りを混ぜる。それより遠くは高さ 60m 以上の大きなビルだけ 4(利用者の指示)
+COURSE700 = prep(LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(700))
+def litOf(cx_, cz_, h_, key):
+    r = (zlib.crc32(repr(key).encode()) & 0xffff) / 0x10000   # 何度作り直しても同じ
+    if COURSE700.contains(Point(cx_, cz_)):
+        if h_ < 8: return 0
+        return 0 if r < 0.15 else 1 if r < 0.35 else 2 if r < 0.75 else 3
+    return 4 if h_ >= 60 else 0
+import zlib
+for b in B:
+    c_ = Polygon(b['p']).buffer(0).centroid; b['L'] = litOf(c_.x, c_.y, b['h'], (round(c_.x), round(c_.y)))
+for lm in LM:
+    parts = lm.get('parts') or [lm]
+    pts_ = [q for pa in parts for poly in pa.get('w', []) for q in poly]
+    if not pts_: continue
+    cx_, cz_ = sum(q[0] for q in pts_) / len(pts_), sum(q[2] for q in pts_) / len(pts_)
+    hh_ = max(q[1] for q in pts_) - min(q[1] for q in pts_)
+    for pa in parts: pa['L'] = litOf(cx_, cz_, hh_, lm['name'] + str(round(cx_)))
+import collections as _co
+print('夜の灯り', dict(_co.Counter(b['L'] for b in B)))
 
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
