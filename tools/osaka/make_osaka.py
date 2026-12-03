@@ -236,6 +236,81 @@ def make_spurs(path, rx, ry, rz, rln):
 
 spurs = make_spurs(path, x, y, z, ln)
 
+# ---- 線路(OpenStreetMap の rail・light_rail・monorail)。地下(tunnel・layer がマイナス)は描かない ----
+# 高架(bridge・viaduct、layer 1 以上): 1 段目 9m、2 段目 15m、3 段目より上 21m。段の書いていない橋は 6m(川の橋など)。
+# 高さは 5m おきの点で、高架の高さと地面(0)へゆるく寄せてなめらかにつなぐ(高架の始まり・終わりは約 50m の坂)
+def make_rails():
+    import scipy.sparse as sp, scipy.sparse.linalg as spl
+    RN, RW = {}, []
+    for f in osm:
+        root = ET.parse(f).getroot()
+        if not isOsaka(root): continue
+        for e in root:
+            if e.tag == 'node': RN[e.get('id')] = toXZ(float(e.get('lon')), float(e.get('lat')))
+            elif e.tag == 'way':
+                t = {c.get('k'): c.get('v') for c in e if c.tag == 'tag'}
+                if t.get('railway') in ('rail', 'light_rail', 'monorail'): RW.append((e.get('id'), [c.get('ref') for c in e if c.tag == 'nd'], t))
+    seenW, lines = set(), []
+    BXr = MAPBOX.buffer(-5)
+    for wid, nd, t in RW:
+        if wid in seenW: continue
+        seenW.add(wid)
+        lay = float(t.get('layer', '0') or 0) if re.match(r'^-?\d+(\.\d+)?$', t.get('layer', '0') or '0') else 0
+        if t.get('tunnel') in ('yes', 'building_passage') and lay < 0 or lay < 0: continue
+        br = t.get('bridge') in ('yes', 'viaduct') or lay >= 1
+        tgt = (9 if lay <= 1 else 15 if lay <= 2 else 21) if lay >= 1 else (6 if br else 0)
+        pts = [RN[q] for q in nd if q in RN]
+        if len(pts) < 2: continue
+        g = LineString(pts).intersection(BXr)
+        for part in getattr(g, 'geoms', [g]):
+            if part.geom_type == 'LineString' and part.length > 3: lines.append((list(part.coords), tgt, (nd[0], nd[-1])))
+    # 5m おきの点に分け、つながり(端の点が同じ)で 1 つの網にして高さを解く
+    P, T, edges, ends = [], [], [], collections.defaultdict(list)
+    segIdx = []
+    for coords, tgt, (a, b) in lines:
+        L = LineString(coords); n = max(2, int(L.length / 5) + 1)
+        o = len(P)
+        for k in range(n):
+            q = L.interpolate(L.length * k / (n - 1)); P.append((q.x, q.y)); T.append(tgt)
+            if k: edges.append((o + k - 1, o + k))
+        ends[(round(coords[0][0], 1), round(coords[0][1], 1))].append(o); ends[(round(coords[-1][0], 1), round(coords[-1][1], 1))].append(o + n - 1)
+        segIdx.append((o, n))
+    for ids in ends.values():
+        for i in ids[1:]: edges.append((ids[0], i))
+    M = len(P); A = sp.lil_matrix((M, M)); W = 0.012
+    for a_, b_ in edges: A[a_, a_] += 1; A[b_, b_] += 1; A[a_, b_] -= 1; A[b_, a_] -= 1
+    for i in range(M): A[i, i] += W
+    Y = spl.spsolve(A.tocsr(), W * np.array(T, float))
+    out = []
+    for o, n in segIdx:
+        out.append([[round(P[k][0], 1), round(max(0.0, float(Y[k])), 2), round(P[k][1], 1)] for k in range(o, o + n)])
+    print('線路', len(out), '本', round(sum(LineString([(q[0], q[2]) for q in l]).length for l in out)), 'm', '高架(4m 以上)の点', int((Y > 4).sum()), '/', M)
+    return out
+
+def make_tolls(bandsXYZ):
+    """料金所(OpenStreetMap の barrier=toll_booth)を、いちばん近い高速の道(20m 以内)の上に置く: 位置・路面の高さ・道の向き・道の半分の幅"""
+    out = []
+    for f in osm:
+        root = ET.parse(f).getroot()
+        if not isOsaka(root): continue
+        for e in root:
+            if e.tag != 'node': continue
+            t = {c.get('k'): c.get('v') for c in e if c.tag == 'tag'}
+            if t.get('barrier') != 'toll_booth': continue
+            px, pz = toXZ(float(e.get('lon')), float(e.get('lat')))
+            if any(math.hypot(px - q['x'], pz - q['z']) < 30 for q in out): continue   # 同じ料金所(ファイルが重なっている)
+            best = None
+            for pts, half in bandsXYZ:
+                d2 = (pts[:, 0] - px) ** 2 + (pts[:, 2] - pz) ** 2; k = int(np.argmin(d2))
+                if best is None or d2[k] < best[0]: best = (d2[k], pts, k, half(k))
+            if best is None or best[0] > 400: continue
+            _, pts, k, h = best
+            a, b = pts[max(0, k - 2)], pts[min(len(pts) - 1, k + 2)]
+            out.append({'x': round(float(pts[k][0]), 2), 'y': round(float(pts[k][1]), 2), 'z': round(float(pts[k][2]), 2), 'a': round(math.atan2(b[0] - a[0], b[2] - a[2]), 3), 'h': round(float(h), 2), 'name': t.get('name', '')})
+    print('料金所', len(out), 'か所', [q['name'] for q in out if q['name']])
+    return out
+
+
 # ---- 川(水面) ----
 from shapely.geometry import Polygon, LineString, MultiLineString, box
 from shapely.ops import unary_union, polygonize
@@ -474,6 +549,10 @@ for b in B:   # 名前が入っている建物(PLATEAU の gml:name。中の役�
 B = [b for b in B if not b.get('_drop')]
 for b in B: b.pop('_named', None)
 print('名前つきで詳しい形にした建物', nNamed)
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
+rails = make_rails()
+_bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
+tolls = make_tolls(_bands)
+
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')

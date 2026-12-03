@@ -2,6 +2,7 @@ import * as THREE from '../lib/three.module.js';
 
 // 大阪 阪神高速1号環状線(時計回りの 1 周、約 10.3km の高架)。map/osaka-course.json(tools/osaka/make_osaka.py)から組み立てる。
 // 道の線は OpenStreetMap、建物は PLATEAU 大阪市(高架より高い 16m 以上の建物だけ)。
+// 線路(data.rails)の高架・地上の線路、料金所(data.tolls)の屋根も描く。
 // 分岐・降り口・登り口(data.spurs): 降り口・登り口は地面まで、ほかの路線への分岐は 200m 先で通行止め(赤い三角コーン)。
 // 閉じた輪なので、つなぎ目(seam)はずらしなし。路面・白線は group(走れる面)、高欄・桁・橋脚・建物・地面は scenery / ground。
 export const OSAKA_LANE = 3.5;     // 1 車線の幅
@@ -142,10 +143,46 @@ export function buildOsakaMap(data) {
     for (let o = -h + 0.6; o <= h - 0.5; o += 1.1) cones.push([bx + t.x * o, p.y, bz + t.z * o]);
     box(blockers, bx, p.y + 0.6, bz, h * 2 + 0.8, 1.4, 0.3, t.x, t.z);
   }
+  // ---- 線路(data.rails): 地上は線路の帯、高架(路面が 1.2m より上)は桁の横と下、4m より上は約 30m おきに橋脚 ----
+  const railBed = [], railSteel = [], railSide = [], railPier = [];
+  for (const line of data.rails || []) {
+    const m = line.length; if (m < 2) continue;
+    const Nr = line.map((_, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(m - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; });
+    const pt = (i, off, dy) => [line[i][0] + Nr[i][0] * off, line[i][1] + dy, line[i][2] + Nr[i][1] * off];
+    for (let i = 0; i < m - 1; i++) {
+      const j = i + 1, up = line[i][1] > 1.2 || line[j][1] > 1.2, base = up ? 0.05 : 0.03;
+      quad(railBed, pt(i, -2.1, base), pt(j, -2.1, base), pt(j, 2.1, base), pt(i, 2.1, base));
+      for (const r of [-0.56, 0.56]) quad(railSteel, pt(i, r - 0.06, base + 0.16), pt(j, r - 0.06, base + 0.16), pt(j, r + 0.06, base + 0.16), pt(i, r + 0.06, base + 0.16));
+      if (up) {
+        for (const sd of [-2.2, 2.2]) quad(railSide, pt(i, sd, -1.4), pt(j, sd, -1.4), pt(j, sd, 0.45), pt(i, sd, 0.45));
+        quad(railSide, pt(i, -2.2, -1.4), pt(i, 2.2, -1.4), pt(j, 2.2, -1.4), pt(j, -2.2, -1.4));
+      }
+      if (i % 6 === 3 && line[i][1] > 4) box(railPier, line[i][0], (line[i][1] - 1.4) / 2, line[i][2], 1.6, line[i][1] - 1.4, 1.6, Nr[i][0], Nr[i][1]);
+    }
+  }
+  // ---- 料金所(data.tolls): 道の上の屋根(白、ふちに緑の帯)と 4 本の柱。車線の上には何も置かない ----
+  const tollRoof = [], tollBand = [], tollPost = [];
+  for (const t of data.tolls || []) {
+    const ux = Math.cos(t.a), uz = -Math.sin(t.a), fx = Math.sin(t.a), fz = Math.cos(t.a), w = t.h * 2 + 2.4;
+    box(tollRoof, t.x, t.y + 6.1, t.z, w, 0.6, 14, ux, uz);
+    for (const s of [-1, 1]) box(tollBand, t.x + fx * s * 7.05, t.y + 5.9, t.z + fz * s * 7.05, w + 0.2, 1.0, 0.15, ux, uz);
+    for (const s of [-1, 1]) for (const f of [-5, 5]) box(tollPost, t.x + ux * s * (t.h + 0.2) + fx * f, t.y + 2.9, t.z + uz * s * (t.h + 0.2) + fz * f, 0.5, 5.8, 0.5, ux, uz);
+  }
   const concrete = lam({ color: 0xb9b8b2 });
   const parapet = mesh(wall, 'osaka-parapet', concrete, scenery);
   mesh(girder.concat(endFace), 'osaka-girder', lam({ color: 0x9c9b96 }), scenery);
   mesh(pier, 'osaka-pier', lam({ color: 0xa7a6a0 }), scenery);
+  if (railBed.length) {
+    mesh(railBed, 'osaka-rail-bed', lam({ color: 0x77706a, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery);
+    mesh(railSteel, 'osaka-rail-steel', lam({ color: 0x3c3d40 }), scenery);
+    mesh(railSide, 'osaka-rail-viaduct', lam({ color: 0xb3b1ab }), scenery);
+    mesh(railPier, 'osaka-rail-pier', lam({ color: 0xa9a7a1 }), scenery);
+  }
+  if (tollRoof.length) {
+    mesh(tollRoof, 'osaka-toll-roof', lam({ color: 0xf1f2ef }), scenery);
+    mesh(tollBand, 'osaka-toll-band', lam({ color: 0x2f8a5a }), scenery);
+    mesh(tollPost, 'osaka-toll-post', lam({ color: 0xd9dbd8 }), scenery);
+  }
   let blocker = null;
   if (cones.length) {
     const coneGeo = new THREE.ConeGeometry(0.2, 0.7, 12).translate(0, 0.35, 0), bandGeo = new THREE.CylinderGeometry(0.115, 0.15, 0.14, 12, 1, true).translate(0, 0.38, 0);
