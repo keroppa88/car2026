@@ -207,41 +207,75 @@ def gable(cx, cz, side, w, y0, h, off):
 
 
 def osaka_castle_keep(cx, cz):
+    """大阪城天守閣(写真をもとに作った形): 石垣(12m)の上に 5 重。各重は白い壁に小さな黒い窓の列、
+    緑の屋根はのきが少し反る(ゆるい部分と急な部分の 2 段)。屋根の上に三角の破風(白い面に金の飾り、緑の屋根)を各面に 1〜2 つ。
+    いちばん上の重は黒い壁に金の飾りと手すり、屋根は入母屋(下が四方へ下がる屋根、上が三角の妻)で、棟の両はしに金のしゃちほこ"""
     stone, white, roof, black, gold, win = [], [], [], [], [], []
-    s, top = frustum(cx, cz, 46, 40, 0, 38, 32, 13); stone += s + top          # 石垣(13m、少し斜め)
-    # 各重: (壁の幅, 奥行き, 壁の下, 壁の上, 屋根の張り出し, 屋根の上の高さ)
-    tiers = [(34, 28, 13, 20, 3.5, 23.5), (29, 24, 23.5, 29.5, 3.0, 32.5), (24, 20, 32.5, 37.5, 2.8, 40.5), (19, 16, 40.5, 45, 2.5, 47.5), (14, 12, 47.5, 52, 2.4, 55)]
-    for n, (w, d, y0, y1, ov, yr) in enumerate(tiers):
-        s, _ = frustum(cx, cz, w, d, y0, w, d, y1)
-        (black if n == 4 else white).extend(s)
-        if n < 4:   # 窓の列(黒い横長の帯)
-            for k in range(4):
-                a, b2, c, d2 = s[k]
-                f = lambda p, q, t: [p[i] + (q[i] - p[i]) * t for i in range(3)]
-                lo, hi = (y1 - y0) * 0.35, (y1 - y0) * 0.6
-                nx, nz = (0, -1) if k == 0 else (1, 0) if k == 1 else (0, 1) if k == 2 else (-1, 0)
-                pa, pb = f(a, b2, 0.15), f(a, b2, 0.85)
-                win.append([[pa[0] + nx * 0.05, y0 + lo, pa[2] + nz * 0.05], [pb[0] + nx * 0.05, y0 + lo, pb[2] + nz * 0.05], [pb[0] + nx * 0.05, y0 + hi, pb[2] + nz * 0.05], [pa[0] + nx * 0.05, y0 + hi, pa[2] + nz * 0.05]])
-        else:   # いちばん上: 黒い壁に金の帯
-            g1, _ = frustum(cx, cz, w + 0.1, d + 0.1, y0 + 2.2, w + 0.1, d + 0.1, y0 + 2.9); gold += g1
-        nw, nd = (tiers[n + 1][0], tiers[n + 1][1]) if n < 4 else (2, 1)
-        s, t = frustum(cx, cz, w + 2 * ov, d + 2 * ov, y1, nw if n < 4 else w * 0.3, nd if n < 4 else d * 0.15, yr)   # 屋根(緑)
-        roof += s + t
-        if n < 4:   # 屋根の下のふち(のき)の裏
-            roof.append([[cx - w / 2 - ov, y1, cz - d / 2 - ov], [cx + w / 2 + ov, y1, cz - d / 2 - ov], [cx + w / 2 + ov, y1, cz + d / 2 + ov], [cx - w / 2 - ov, y1, cz + d / 2 + ov]])
-    # 破風(白い三角に金のふち): 1・3 重は南北、2・4 重は東西
-    for n, sides in [(0, 'ns'), (1, 'ew'), (2, 'ns'), (3, 'ew')]:
-        w, d, y0, y1, ov, yr = tiers[n]
-        for sd in sides:
-            span = (w if sd in 'ns' else d) * 0.45
-            off = (d if sd in 'ns' else w) / 2 + ov * 0.55
-            white.append(gable(cx, cz, sd, span, y1 + 0.2, (yr - y1) * 0.95, off))
-            gold.append(gable(cx, cz, sd, span * 0.25, y1 + (yr - y1) * 0.55, (yr - y1) * 0.35, off + 0.08))
-    # 屋根の上の金のしゃちほこ(棟の両はし)
+    s, top = frustum(cx, cz, 44, 38, 0, 38, 32, 12); stone += s + top                    # 石垣
+    # 各重: (壁の幅, 奥行き, 壁の下, 壁の上, のきの張り出し, 屋根の上の高さ, 窓の段数, 破風の数)
+    tiers = [(36, 30, 12, 19, 3.6, 22, 2, 2), (31, 26, 22, 27, 3.2, 30, 1, 1), (26, 22, 30, 35, 3.0, 38, 1, 2), (21, 18, 38, 42.5, 2.8, 45.5, 1, 1)]
+    def windows(w, d, y0, y1, rows):
+        for r in range(rows):
+            yl = y0 + (y1 - y0) * ((r + 0.35) / rows); yh = yl + min(1.5, (y1 - y0) / rows * 0.4)
+            for side in range(4):
+                L = w if side % 2 == 0 else d; n = max(3, int(L / 3.2)); step = L / n
+                for k in range(n):
+                    u0, u1 = -L / 2 + step * (k + 0.3), -L / 2 + step * (k + 0.7)
+                    if side == 0: q = [[cx + u0, yl, cz - d / 2 - 0.05], [cx + u1, yl, cz - d / 2 - 0.05], [cx + u1, yh, cz - d / 2 - 0.05], [cx + u0, yh, cz - d / 2 - 0.05]]
+                    elif side == 2: q = [[cx - u0, yl, cz + d / 2 + 0.05], [cx - u1, yl, cz + d / 2 + 0.05], [cx - u1, yh, cz + d / 2 + 0.05], [cx - u0, yh, cz + d / 2 + 0.05]]
+                    elif side == 1: q = [[cx + w / 2 + 0.05, yl, cz + u0], [cx + w / 2 + 0.05, yl, cz + u1], [cx + w / 2 + 0.05, yh, cz + u1], [cx + w / 2 + 0.05, yh, cz + u0]]
+                    else: q = [[cx - w / 2 - 0.05, yl, cz - u0], [cx - w / 2 - 0.05, yl, cz - u1], [cx - w / 2 - 0.05, yh, cz - u1], [cx - w / 2 - 0.05, yh, cz - u0]]
+                    win.append(q)
+    def hiproof(w, d, y0, ov, nw, nd, y1):   # のきが少し反る屋根: ゆるい部分(のき)と急な部分
+        s1, _ = frustum(cx, cz, w + 2 * ov, d + 2 * ov, y0, w + ov * 0.9, d + ov * 0.9, y0 + 0.7)
+        s2, t2 = frustum(cx, cz, w + ov * 0.9, d + ov * 0.9, y0 + 0.7, nw, nd, y1)
+        roof.extend(s1 + s2 + t2)
+        roof.append([[cx - w / 2 - ov, y0, cz - d / 2 - ov], [cx + w / 2 + ov, y0, cz - d / 2 - ov], [cx + w / 2 + ov, y0, cz + d / 2 + ov], [cx - w / 2 - ov, y0, cz + d / 2 + ov]])   # のきの裏
+    def hafu(side, along, w, d, ov, y0, y1):   # 屋根の上の三角の破風(side 0:北 1:東 2:南 3:西、along: 面の中心からの横のずれ)
+        L = w if side % 2 == 0 else d; D = d if side % 2 == 0 else w
+        bw = min(L * 0.42, 14); gh = min(bw * 0.42, (y1 - y0) + 2.6); out = D / 2 + ov * 0.75; dep = ov + 2.5   # 破風は急な三角(次の重の壁の下の方まで上がる)
+        def P(u, y, o):   # 面の向きにそった点(u: 横、o: 中心からの外向きの距離)
+            if side == 0: return [cx + u, y, cz - o]
+            if side == 2: return [cx - u, y, cz + o]
+            if side == 1: return [cx + o, y, cz + u]
+            return [cx - o, y, cz - u]
+        yb = y0 + 0.5
+        white.append([P(along - bw / 2, yb, out), P(along + bw / 2, yb, out), P(along, yb + gh, out)])
+        gold.append([P(along - bw * 0.12, yb + gh * 0.45, out + 0.06), P(along + bw * 0.12, yb + gh * 0.45, out + 0.06), P(along, yb + gh * 0.72, out + 0.06)])
+        gold.append([P(along - bw * 0.3, yb + 0.25, out + 0.06), P(along + bw * 0.3, yb + 0.25, out + 0.06), P(along + bw * 0.3, yb + 0.55, out + 0.06), P(along - bw * 0.3, yb + 0.55, out + 0.06)])
+        e = 0.9   # 破風の屋根(緑)は三角の面より少し前へ張り出す
+        roof.append([P(along - bw / 2 - e, yb - 0.3, out + e), P(along, yb + gh + 0.3, out + e), P(along, yb + gh + 0.3, out - dep), P(along - bw / 2 - e, yb - 0.3, out - dep)])
+        roof.append([P(along + bw / 2 + e, yb - 0.3, out + e), P(along, yb + gh + 0.3, out + e), P(along, yb + gh + 0.3, out - dep), P(along + bw / 2 + e, yb - 0.3, out - dep)])
+    for n, (w, d, y0, y1, ov, yr, rows, nh) in enumerate(tiers):
+        s, _ = frustum(cx, cz, w, d, y0, w, d, y1); white.extend(s)
+        windows(w, d, y0, y1, rows)
+        nw, nd = (tiers[n + 1][0], tiers[n + 1][1]) if n + 1 < len(tiers) else (15, 12)   # 次の重の壁の大きさ(いちばん上の重は 15×12)
+        hiproof(w, d, y1, ov, nw, nd, yr)
+        for side in range(4):
+            L = w if side % 2 == 0 else d
+            for along in ([0] if nh == 1 else [-L * 0.24, L * 0.24]): hafu(side, along, w, d, ov, y1, yr)
+    # いちばん上の重(黒い壁・金の飾り・手すり)
+    w, d, y0, y1 = 15, 12, 45.5, 50.5
+    s, _ = frustum(cx, cz, w, d, y0, w, d, y1); black.extend(s)
+    s, _ = frustum(cx, cz, w + 2.4, d + 2.4, y0 + 0.2, w + 2.4, d + 2.4, y0 + 1.3); black.extend(s)   # まわりの手すり
+    s, _ = frustum(cx, cz, w + 0.12, d + 0.12, y0 + 2.4, w + 0.12, d + 0.12, y0 + 3.4); gold.extend(s)   # 金の帯
+    for side in range(4):   # 金の飾り(虎・鶴の絵のかわりの金の板)
+        L = w if side % 2 == 0 else d
+        for k in (-1, 1):
+            u0, u1 = k * L * 0.3 - 1.4, k * L * 0.3 + 1.4; o = (d if side % 2 == 0 else w) / 2 + 0.15; yl, yh = y0 + 3.7, y0 + 4.7
+            P = (lambda u, y: [cx + u, y, cz - o]) if side == 0 else (lambda u, y: [cx - u, y, cz + o]) if side == 2 else (lambda u, y: [cx + o, y, cz + u]) if side == 1 else (lambda u, y: [cx - o, y, cz - u])
+            gold.append([P(u0, yl), P(u1, yl), P(u1, yh), P(u0, yh)])
+    # 入母屋の屋根: 下は四方へ下がる屋根、上は東西に棟の通る切妻(南北が屋根の面、東西が三角の妻)
+    hiproof(w, d, y1, 3.2, w * 0.7, d * 0.5, y1 + 2.6)
+    yb, yt, hw, hd = y1 + 2.6, y1 + 6.2, w * 0.35 + 0.6, d * 0.25 + 1.6
+    roof.append([[cx - hw, yb, cz - hd], [cx + hw, yb, cz - hd], [cx + hw, yt, cz], [cx - hw, yt, cz]])
+    roof.append([[cx - hw, yb, cz + hd], [cx + hw, yb, cz + hd], [cx + hw, yt, cz], [cx - hw, yt, cz]])
     for sx in (-1, 1):
-        s, t = frustum(cx + sx * 6.0, cz, 0.9, 0.9, 55, 0.6, 0.6, 57.2); gold += s + t
-    return {'name': '大阪城天守閣', 'parts': [part(0x9b958a, 0x8d877c, [], stone), part(0xf3f2ec, None, [], white), part(0x6e9c88, 0x5f8a77, [], roof),
-                                          part(0x24272b, None, [], black), part(0xd6a83a, None, [], gold), part(0x2c2f33, None, [], win)]}
+        white.append([[cx + sx * (hw - 0.5), yb, cz - hd + 0.8], [cx + sx * (hw - 0.5), yb, cz + hd - 0.8], [cx + sx * (hw - 0.5), yt - 0.4, cz]])
+        gold.append([[cx + sx * (hw - 0.45), yb + 1.2, cz - 0.9], [cx + sx * (hw - 0.45), yb + 1.2, cz + 0.9], [cx + sx * (hw - 0.45), yb + 2.4, cz]])
+        s, t = frustum(cx + sx * (hw - 0.3), cz, 0.8, 0.8, yt - 0.2, 0.5, 0.5, yt + 2.0); gold += s + t   # しゃちほこ
+    return {'name': '大阪城天守閣', 'parts': [part(0xa59e91, 0x968f83, [], stone), part(0xf6f5f0, None, [], white), part(0x5e9c84, 0x51897a, [], roof),
+                                          part(0x24272b, None, [], black), part(0xe0b13d, None, [], gold), part(0x1f2226, None, [], win)]}
 
 
 def yagura(name, cx, cz, w, d, ang=0.0, base=8, two=True, L=None):
