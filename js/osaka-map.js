@@ -263,6 +263,124 @@ export function buildOsakaMap(data) {
     for (const g of pf) { const m = new THREE.Mesh(g, lam({ color: 0xa47b4f, side: THREE.DoubleSide })); m.name = 'osaka-pit-floor'; scenery.add(m); }
     mesh(pw, 'osaka-pit-wall', lam({ color: 0x9a8f80 }), scenery);
   }
+  // 橋(data.bridges: 塗られた形。st は写真を見て決めた形): 路面は地面と同じ高さ、川の上はアーチか桁、欄干、飾り
+  const inPolyXZ = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const inWater = (x, z) => (data.water || []).some((w) => inPolyXZ(x, z, w.o) && !(w.h || []).some((h) => inPolyXZ(x, z, h)));
+  const WL = -RIVER_DEPTH;   // 水面の高さ
+  for (const br of data.bridges || []) {
+    const O = br.o, st = br.st || {};
+    const dg = new THREE.ShapeGeometry(new THREE.Shape(O.map(V2))).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
+    const dm = new THREE.Mesh(dg, lam({ color: 0x4f5154, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); dm.name = 'osaka-bridge-deck'; scenery.add(dm);
+    // 橋の向き(いちばん長い辺の向き)d と、それに直角な e。形を d にそって切って、両わきのふちの点を出す
+    let d = null; for (let k = 0; k < O.length; k++) { const a = O[k], b = O[(k + 1) % O.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!d || L > d.L) d = { L, x: (b[0] - a[0]) / L, z: (b[1] - a[1]) / L }; }
+    const e = { x: -d.z, z: d.x };
+    const cx = O.reduce((s, p) => s + p[0], 0) / O.length, cz = O.reduce((s, p) => s + p[1], 0) / O.length;
+    const pr = O.map(([x, z]) => [(x - cx) * d.x + (z - cz) * d.z, (x - cx) * e.x + (z - cz) * e.z]);
+    const s0 = Math.min(...pr.map((p) => p[0])) + 0.3, s1 = Math.max(...pr.map((p) => p[0])) - 0.3, K = Math.max(12, Math.round((s1 - s0) / 2));
+    const W = (u, v, y) => [cx + d.x * u + e.x * v, y, cz + d.z * u + e.z * v];
+    const S = [];   // 切り口ごと: { u, lo, hi(e の向きの両はし), water }
+    for (let k = 0; k <= K; k++) {
+      const u = s0 + (s1 - s0) * k / K, vs = [];
+      for (let i = 0; i < pr.length; i++) { const a = pr[i], b = pr[(i + 1) % pr.length]; if ((a[0] - u) * (b[0] - u) <= 0 && a[0] !== b[0]) vs.push(a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0])); }
+      if (vs.length < 2) continue;
+      const lo = Math.min(...vs), hi = Math.max(...vs), mid = W(u, (lo + hi) / 2, 0);
+      S.push({ u, lo, hi, water: inWater(mid[0], mid[2]) });
+    }
+    if (S.length < 2) continue;
+    // 川の上の続き(アーチ・桁の区間)と、その中のアーチの区切り
+    const runs = []; let r0 = null;
+    S.forEach((q, i) => { if (q.water && r0 === null) r0 = i; if ((!q.water || i === S.length - 1) && r0 !== null) { runs.push([r0, q.water ? i : i - 1]); r0 = null; } });
+    const bottom = S.map(() => -1.4);   // 橋の横の下のふち(アーチの線)
+    const isArch = st.type === 'arch' || st.type === 'openarch';
+    const springs = [];   // アーチの付け根(橋脚)の位置 u
+    for (const [i0, i1] of runs) {
+      const ua = S[Math.max(0, i0 - 1)].u, ub = S[Math.min(S.length - 1, i1 + 1)].u;
+      if (isArch) {
+        const n = st.n || 1;
+        for (let k = 0; k <= n; k++) springs.push(ua + (ub - ua) * k / n);
+        for (let i = Math.max(0, i0 - 1); i <= Math.min(S.length - 1, i1 + 1); i++) {
+          const f = (S[i].u - ua) / (ub - ua) * n, s = f - Math.floor(f);
+          bottom[i] = st.type === 'openarch' ? -1.2 : WL + (WL * -1 - 1.0) * Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, s))), 0.55);
+        }
+      } else for (let u = ua + (st.pier || 20); u < ub - 4; u += st.pier || 20) springs.push(u);
+    }
+    const fascia = [], soffit = [], rail = [], railDark = [], deco = [], decoDark = [], decoGreen = [], decoWhite = [];
+    for (const side of [0, 1]) {
+      const V = (q) => side ? q.hi : q.lo, out = side ? 1 : -1;
+      for (let i = 0; i < S.length - 1; i++) {
+        const a = S[i], b = S[i + 1];
+        quad(fascia, W(a.u, V(a), bottom[i]), W(b.u, V(b), bottom[i + 1]), W(b.u, V(b), 0.06), W(a.u, V(a), 0.06));
+        // 欄干
+        const ra = V(a) - out * 0.35, rb = V(b) - out * 0.35;
+        if (st.rail === 'open') {
+          quad(rail, W(a.u, ra, 1.05), W(b.u, rb, 1.05), W(b.u, rb, 1.2), W(a.u, ra, 1.2));
+          quad(rail, W(a.u, ra, 0.5), W(b.u, rb, 0.5), W(b.u, rb, 0.58), W(a.u, ra, 0.58));
+          if (i % 1 === 0) box(rail, ...W(a.u, ra, 0.6), 0.12, 1.2, 0.12, d.x, d.z);
+        } else {
+          quad(rail, W(a.u, V(a), 0.06), W(b.u, V(b), 0.06), W(b.u, V(b), 1.15), W(a.u, V(a), 1.15));
+          quad(rail, W(a.u, ra, 0.06), W(b.u, rb, 0.06), W(b.u, rb, 1.15), W(a.u, ra, 1.15));
+          quad(rail, W(a.u, V(a), 1.15), W(b.u, V(b), 1.15), W(b.u, rb, 1.15), W(a.u, ra, 1.15));
+          if (st.windows && i % 1 === 0) { const m = (a.u + b.u) / 2, v = (V(a) + V(b)) / 2 + out * 0.02; quad(railDark, W(m - 0.35, v, 0.35), W(m + 0.35, v, 0.35), W(m + 0.35, v, 0.85), W(m - 0.35, v, 0.85)); }   // 欄干の小さなアーチの窓
+        }
+      }
+    }
+    for (let i = 0; i < S.length - 1; i++) {   // 橋の裏(アーチの内側)
+      const a = S[i], b = S[i + 1];
+      quad(soffit, W(a.u, a.lo, bottom[i]), W(b.u, b.lo, bottom[i + 1]), W(b.u, b.hi, bottom[i + 1]), W(a.u, a.hi, bottom[i]));
+    }
+    const at = (u) => { let best = S[0]; for (const q of S) if (Math.abs(q.u - u) < Math.abs(best.u - u)) best = q; return best; };
+    // 橋脚(アーチの付け根・桁の下)
+    for (const u of springs) {
+      const q = at(u), w = q.hi - q.lo, c = (q.hi + q.lo) / 2, [x, , z] = W(u, c, 0);
+      if (!inWater(x, z)) continue;
+      const top = isArch ? WL + 0.8 : -1.4;
+      box(isArch ? fascia : decoDark, x, (WL - 0.5 + top) / 2, z, isArch ? 3.2 : 1.6, top - WL + 0.5, w + (isArch ? 1.2 : -1), d.x, d.z);
+      if (!isArch) box(decoDark, x, -1.5, z, 1.8, 0.4, w - 0.5, d.x, d.z);
+    }
+    if (st.type === 'openarch') {   // 天神橋: 白い鉄のアーチ(両わき)と、アーチと桁の間の縦の柱
+      for (const [i0, i1] of runs) {
+        const ua = S[Math.max(0, i0 - 1)].u, ub = S[Math.min(S.length - 1, i1 + 1)].u, M = 16;
+        for (const side of [0, 1]) for (let k = 0; k < M; k++) {
+          const t0 = k / M, t1 = (k + 1) / M, y = (t) => WL + 0.2 + 2.4 * Math.sin(Math.PI * t);
+          const qa = at(ua + (ub - ua) * t0), qb = at(ua + (ub - ua) * t1), va = side ? qa.hi - 1 : qa.lo + 1, vb = side ? qb.hi - 1 : qb.lo + 1;
+          const A = W(ua + (ub - ua) * t0, va, y(t0)), B = W(ua + (ub - ua) * t1, vb, y(t1));
+          quad(decoWhite, [A[0], A[1] - 0.45, A[2]], [B[0], B[1] - 0.45, B[2]], B, A);
+          if (k % 2 === 0 && k) box(decoWhite, A[0], (A[1] - 1.2) / 2 + 0.0, A[2], 0.25, Math.max(0.1, -1.2 - A[1]), 0.25, d.x, d.z);
+        }
+      }
+    }
+    // 飾り(両はしの 4 すみ)
+    const ends = [S[0], S[S.length - 1]];
+    for (const q of ends) for (const side of [0, 1]) {
+      const v = side ? q.hi - 0.6 : q.lo + 0.6, [x, , z] = W(q.u, v, 0);
+      if (st.deco === 'lantern') {   // 淀屋橋: 石の塔に灯籠
+        box(fascia, x, 2.3, z, 1.7, 4.6, 1.7, d.x, d.z); box(decoDark, x, 5.2, z, 1.0, 1.2, 1.0, d.x, d.z); box(fascia, x, 6.0, z, 1.5, 0.4, 1.5, d.x, d.z);
+      } else if (st.deco === 'lion') {   // 難波橋: ライオン像の台と像、灯籠の塔
+        box(deco, x, 0.9, z, 2.6, 1.8, 1.6, d.x, d.z); box(deco, x, 2.4, z, 1.0, 1.4, 1.9, d.x, d.z); box(deco, x + d.x * 0.0, 3.4, z, 1.1, 1.0, 0.9, d.x, d.z);
+        const [x2, , z2] = W(q.u + (q === S[0] ? 4 : -4), v, 0); box(deco, x2, 3, z2, 1.3, 6, 1.3, d.x, d.z); box(deco, x2, 6.4, z2, 0.9, 0.9, 0.9, d.x, d.z);
+      }
+    }
+    if (st.deco === 'lion' || st.deco === 'lamp') {   // 街灯(難波橋は緑の柱に白い玉、栴檀木橋は灰色の柱)
+      for (let u = S[0].u + 10; u < S[S.length - 1].u - 6; u += 18) for (const side of [0, 1]) {
+        const q = at(u), [x, , z] = W(u, side ? q.hi - 0.6 : q.lo + 0.6, 0);
+        box(st.deco === 'lion' ? decoGreen : decoDark, x, 2.4, z, 0.18, 4.8, 0.18, d.x, d.z);
+        for (const o of (st.deco === 'lion' ? [-0.45, 0, 0.45] : [0])) box(decoWhite, x + d.x * o, 5.0 + (o ? 0 : 0.35), z + d.z * o, 0.45, 0.45, 0.45, d.x, d.z);
+      }
+    }
+    if (st.deco === 'pylon') {   // 天神橋: 島の上の白い塔(橋のまん中の片わき)
+      const q = at((S[0].u + S[S.length - 1].u) / 2), [x, , z] = W(q.u, q.hi + 2.5, 0);
+      for (let k = 0; k < 6; k++) box(decoWhite, x, 2 + k * 4, z, 1.6 - k * 0.22, 4, 1.6 - k * 0.22, d.x, d.z);
+    }
+    const nm = 'osaka-bridge-';
+    mesh(fascia, nm + 'side', lam({ color: st.fascia ?? 0xa8a49b }), scenery);
+    mesh(soffit, nm + 'under', lam({ color: new THREE.Color(st.fascia ?? 0xa8a49b).multiplyScalar(0.6) }), scenery);
+    if (rail.length) mesh(rail, nm + 'rail', lam({ color: st.railc ?? 0xb0b0b0 }), scenery);
+    if (railDark.length) mesh(railDark, nm + 'rail-window', lam({ color: 0x3a3a38 }), scenery);
+    if (deco.length) mesh(deco, nm + 'deco', lam({ color: 0xb7b0a2 }), scenery);
+    if (decoDark.length) mesh(decoDark, nm + 'deco-dark', lam({ color: 0x55585c }), scenery);
+    if (decoGreen.length) mesh(decoGreen, nm + 'deco-green', lam({ color: 0x3d6e52 }), scenery);
+    if (decoWhite.length) mesh(decoWhite, nm + 'deco-white', lam({ color: 0xf2f2ee }), scenery);
+  }
   const groundGeo = new THREE.ShapeGeometry([outer, ...waterShapes]).rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(groundGeo, lam({ name: 'GunmaGrass', color: 0x6b6d70, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'OsakaGround';
@@ -389,7 +507,7 @@ export function buildOsakaMap(data) {
     const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
     const path = (pts) => { g.moveTo((pts[0][0] - x0) / R, (pts[0][1] - z0) / R); for (const [x, z] of pts) g.lineTo((x - x0) / R, (z - z0) / R); g.closePath(); };
     g.fillStyle = '#fff'; g.beginPath(); for (const w of data.water) { path(w.o); for (const h of w.h || []) path(h); } g.fill('evenodd');
-    g.fillStyle = '#000'; g.beginPath(); for (const w of data.streets || []) path(w.o); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); for (const w of data.streets || []) path(w.o); for (const br of data.bridges || []) path(br.o); g.fill();   // 道・橋の上は地面の高さ
     const px = g.getImageData(0, 0, W, Hh).data;
     const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
     return (x, z) => {

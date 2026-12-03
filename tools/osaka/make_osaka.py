@@ -623,6 +623,6 @@ rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)
 
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'bridges': [{'name': n, 'st': st, 'o': [[round(a, 2), round(b, 2)] for a, b in pts]} for n, st, pts in edits.BRIDGES], 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
