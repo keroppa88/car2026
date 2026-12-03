@@ -432,11 +432,12 @@ export const MAP_CONFIGS = {
   // 阪神高速1号環状線(大阪、時計回りの 1 周 約 10.3km の高架)。道の線は OpenStreetMap、建物は PLATEAU 大阪市(16m 以上)。
   // tools/osaka/make_osaka.py → map/osaka-course.json → js/osaka-map.js。走り方は富士と同じ閉じた輪(CPU は同じ向きだけ)
   osaka: {
+    renderShadows: false,   // 影を受ける地図の物がないので、影の計算を止めて軽くする
     ...commonMap,
     label: '阪神高速 環状線',
     file: 'procedural:osaka',
     preview: 'picture/osaka.png?v=20261202',
-    courseData: 'map/osaka-course.json?v=20261203-20',
+    courseData: 'map/osaka-course.json?v=20261204-1',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],

@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261203-s20';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261204-s1';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,7 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261203-17';
+import { buildOsakaMap } from './osaka-map.js?v=20261204-3';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -523,7 +523,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ------------------------------------------------------------- scene ----
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   // 街並みは建物が多くて重いので、画面の細かさの上限を1倍(高解像度画面でも等倍)にする。
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE ? 1 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE || OSAKA_COURSE ? 1 : 2));   // 大阪も等倍(建物が多くて重い)
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = MAP_CONFIG.renderShadows !== false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -655,13 +655,29 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   function currentWeatherHsl() {
     return weatherColorTarget === 'horizon' ? weatherHorizonHsl : weatherTopHsl;
   }
+  // 大阪は夕方・夜・夜明けだけ(利用者の指示): 曲の空が明るい(昼)ときは、地平線を夕焼けの色に寄せて暗くし、上空も暗くする。
+  // 暗い空(夜の曲)はそのまま。ビルが常に薄暗くなるよう、地平線の明るさに上限をつける
+  const OSAKA_SKY_TOP_MAX = 0.24, OSAKA_SKY_HORIZON_MAX = 0.25;
+  const osakaTopHsl = { h: 0, s: 0, l: 0 }, osakaHorizonHsl = { h: 0, s: 0, l: 0 };
+  function skyTopHsl() {
+    if (!OSAKA_COURSE) return weatherTopHsl;
+    Object.assign(osakaTopHsl, weatherTopHsl);
+    if (osakaTopHsl.l > OSAKA_SKY_TOP_MAX) { osakaTopHsl.l = OSAKA_SKY_TOP_MAX; osakaTopHsl.h = 0.66; osakaTopHsl.s = Math.min(osakaTopHsl.s, 0.45); }   // 暮れた紺色
+    return osakaTopHsl;
+  }
+  function skyHorizonHsl() {
+    if (!OSAKA_COURSE) return weatherHorizonHsl;
+    Object.assign(osakaHorizonHsl, weatherHorizonHsl);
+    if (osakaHorizonHsl.l > OSAKA_SKY_HORIZON_MAX) {
+      const t = clamp((weatherHorizonHsl.l - OSAKA_SKY_HORIZON_MAX) / 0.4, 0, 1);   // 明るい昼の空ほど夕焼けの色に
+      osakaHorizonHsl.l = OSAKA_SKY_HORIZON_MAX; osakaHorizonHsl.h = osakaHorizonHsl.h + (0.06 - osakaHorizonHsl.h) * t; osakaHorizonHsl.s = Math.max(osakaHorizonHsl.s, 0.55 * t);
+    }
+    return osakaHorizonHsl;
+  }
   function applyWeatherSky() {
-    weatherTopColor.setHSL(weatherTopHsl.h, weatherTopHsl.s, weatherTopHsl.l);
-    weatherHorizonColor.setHSL(
-      weatherHorizonHsl.h,
-      weatherHorizonHsl.s,
-      weatherHorizonHsl.l
-    );
+    const tH = skyTopHsl(), hH = skyHorizonHsl();
+    weatherTopColor.setHSL(tH.h, tH.s, tH.l);
+    weatherHorizonColor.setHSL(hH.h, hH.s, hH.l);
     const top = weatherTopColor.clone();
     const horizon = weatherHorizonColor.clone();
     if (nightMode) {
@@ -671,7 +687,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
     const gunmaHaze = new THREE.Color(COURSE_KEY === 'moor' ? 0x9ea596 : 0xaebdb4);
     // 空の明るさ(1 = いつもの昼、0 = 曲で空を暗くして車のライトがつく暗さ)。暗いほどモヤ・遠景の山も夜に近い暗さに(白く光って見えないように)
-    const skyShade = clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1);
+    const skyShade = clamp((Math.max(skyTopHsl().l, skyHorizonHsl().l) - 0.45) / (0.894 - 0.45), 0, 1);
     gunmaHaze.multiplyScalar(nightMode ? 0.12 : 0.12 + 0.88 * skyShade);
     gunmaHaze.lerp(horizon, 0.18);
     if (TOUGE_COURSE && gunmaCourse?.mistColor) {
@@ -1343,7 +1359,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       weatherHorizonColor.getHSL(horizonSrgbHsl, THREE.SRGBColorSpace);
       return clamp((horizonSrgbHsl.l - 0.1) / 0.88, 0, 1);
     }
-    return clamp((weatherHorizonHsl.l - 0.1) / 0.88, 0, 1);
+    return clamp((skyHorizonHsl().l - 0.1) / 0.88, 0, 1);
   }
   function weatherDuskLevel() {
     if (nightMode) return 1;

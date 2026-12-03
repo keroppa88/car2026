@@ -235,6 +235,11 @@ def make_spurs(path, rx, ry, rz, rln):
     return out
 
 spurs = make_spurs(path, x, y, z, ln)
+# 白線は本コース(環状線)から 200m 以内の所だけ(軽くするため・利用者の指示)。点ごとに 1/0
+from shapely.geometry import LineString as _LS
+_loopL = _LS(list(zip(x, z)) + [(x[0], z[0])])
+from shapely.geometry import Point as _Pt
+for o in spurs: o['wl'] = [1 if _loopL.distance(_Pt(q[0], q[2])) < 200 else 0 for q in o['p']]
 
 # ---- 線路(OpenStreetMap の rail・light_rail・monorail)。地下(tunnel・layer がマイナス)は描かない ----
 # 高架(bridge・viaduct、layer 1 以上): 1 段目 9m、2 段目 15m、3 段目より上 21m。段の書いていない橋は 6m(川の橋など)。
@@ -403,17 +408,6 @@ if streets is not None and CASTLE_PARK is not None:
 else: CASTLE_ROADS = None
 import edits   # 利用者が塗った所(水色・赤): アスファルト(地面の道)を消す
 if streets is not None: streets = streets.difference(unary_union([Polygon(p).buffer(0) for p in edits.BLUE + edits.RED]))
-streetOut = []
-# 地図の範囲で切り、250m の升目に分ける(大きな 1 つの形だと、穴が多すぎて三角形に分けるのが遅い)
-if streets:
-    X0, Z0, X1, Z1 = min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500
-    for gx in np.arange(X0, X1, 250):
-        for gz in np.arange(Z0, Z1, 250):
-            piece = streets.intersection(box(gx, gz, min(gx + 250, X1), min(gz + 250, Z1)))
-            for g in getattr(piece, 'geoms', [piece]):
-                if g.geom_type != 'Polygon' or g.area < 20: continue
-                streetOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
-print('地面の道', len(tran), 'ファイル', len(streetOut), '面', round(streets.area) if streets else 0, 'm²')
 
 # ---- 緑地(OpenStreetMap の公園・庭・芝生・林など)。地面の上に色を塗るだけ。250m の升目に分ける ----
 gp = {'wood': [], 'grass': []}
@@ -436,6 +430,20 @@ for kind, G in (('wood', gw), ('grass', gg)):
                 if g.geom_type != 'Polygon' or g.area < 30: continue
                 greenOut.append({'k': kind, 'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
 print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
+
+# 緑地にかぶる道(公園の中の道など)は描かない(軽くするため・利用者の指示)
+if streets is not None: streets = streets.difference(unary_union([gw, gg]).buffer(0.3))
+streetOut = []
+# 地図の範囲で切り、250m の升目に分ける(大きな 1 つの形だと、穴が多すぎて三角形に分けるのが遅い)
+if streets:
+    X0, Z0, X1, Z1 = min(x) - 1500, min(z) - 1500, max(x) + 1500, max(z) + 1500
+    for gx in np.arange(X0, X1, 250):
+        for gz in np.arange(Z0, Z1, 250):
+            piece = streets.intersection(box(gx, gz, min(gx + 250, X1), min(gz + 250, Z1)))
+            for g in getattr(piece, 'geoms', [piece]):
+                if g.geom_type != 'Polygon' or g.area < 20: continue
+                streetOut.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
+print('地面の道', len(tran), 'ファイル', len(streetOut), '面', round(streets.area) if streets else 0, 'm²')
 
 
 # ---- 建物 ----
@@ -491,6 +499,7 @@ def station_roof(t):
     return {'name': '大阪駅の大屋根', 'w': [], 'r': r, 'k': k_, 'c': 0xf0f1f2}
 
 LM = []
+FLAT_KEEP = {'梅田スカイビル'}   # 遠くでも形を変えない(2 本の塔を上でつなぐ形は、柱にすると崩れる)
 B, CAND = [], []
 for f in gml:
     s = open(f, encoding='utf-8').read()
@@ -574,6 +583,7 @@ for k, b in enumerate(B):
 LM += handmade.EXTRA + handmade.OSAKA_CASTLE
 for b in B: b.pop('id', None)
 B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(riverOnly)]
+
 nNamed = 0
 for b in B:   # 名前が入っている建物(PLATEAU の gml:name。中の役所・会社の名前のことが多い)は詳しい形(LOD2)に置きかえる
     if '_named' in b:
@@ -626,6 +636,36 @@ for k, lm in enumerate(LM):
         tw += w_; tr += r_
     LM[k] = {'name': lm['name'], 'parts': [{'c': edits.HANKYU_TOP_COLOR, 'w': tw, 'r': tr}]}
     print('阪急百貨店: 土台', podH, 'm', round(pod.area), 'm²、塔', len(towers), '面')
+# 軽くするため(利用者の指示): 本コース(環状線)から 500m より遠い建物は、窓なしのベタ塗り。詳しい形の建物は屋上の細かな出っぱりを省く
+COURSE500 = prep(LineString([(a, c) for a, _, c in route] + [(route[0][0], route[0][2])]).buffer(500))
+for b in B:
+    if not COURSE500.contains(Polygon(b['p']).buffer(0).centroid): b['s'] = 1
+def flatten_lod2(lm):
+    """詳しい形(壁 w・屋根 r)を、広い屋根(100m² 以上)ごとの柱にする(段差のある形は残し、屋上の機械などの小さな出っぱりは省く)"""
+    roofs = [(Polygon([(q[0], q[2]) for q in poly]).buffer(0), max(q[1] for q in poly)) for poly in lm['r'] if len(poly) >= 3]
+    if not lm.get('w'): return [], []
+    g0 = min(q[1] for poly in lm['w'] for q in poly)
+    w, r = [], []
+    for P_, y_ in roofs:
+        if P_.geom_type != 'Polygon' or P_.area < 100 or y_ - g0 < 3: continue
+        P_ = P_.simplify(0.5)
+        if P_.geom_type != 'Polygon' or len(P_.exterior.coords) < 4: continue
+        w_, r_ = handmade.prism(list(P_.exterior.coords)[:-1], g0, y_); w += w_; r += r_
+    return w, r
+nFlat = 0
+for lm in LM:
+    parts = lm.get('parts') or [lm]
+    pts_ = [q for pa in parts for poly in pa.get('w', []) + pa.get('r', []) for q in poly]
+    if not pts_: continue
+    cx_, cz_ = sum(q[0] for q in pts_) / len(pts_), sum(q[2] for q in pts_) / len(pts_)
+    far = not COURSE500.contains(Point(cx_, cz_)) and not any(x0 <= cx_ <= x1 and z0 <= cz_ <= z1 for _, (x0, z0, x1, z1) in edits.KEEP_DETAIL)   # 残す所(edits.KEEP_DETAIL)は簡略化しない
+    if not far: continue
+    for pa in parts: pa['plain'] = True   # 窓なし
+    if 'parts' not in lm and lm.get('r') and lm['name'] not in FLAT_KEEP:
+        w, r = flatten_lod2(lm)
+        if w: lm['w'], lm['r'] = w, r; nFlat += 1
+print('遠くの建物を窓なしに', sum(1 for b in B if b.get('s') == 1), '棟、詳しい形の屋上を省いた建物', nFlat)
+
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)

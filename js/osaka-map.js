@@ -68,7 +68,7 @@ export function buildOsakaMap(data) {
   for (const sp of data.spurs || []) {
     const P = sp.p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), m = P.length, ln = sp.ln;
     const N = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: dz / l, z: -dx / l }; });
-    bands.push({ P, N, closed: false, end: sp.end, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
+    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
   }
   const SB = 16, segIdx = new Map(), SK = (gx, gz) => (gx + 50000) * 100000 + gz + 50000;
   bands.forEach((bd, bi) => {
@@ -122,7 +122,7 @@ export function buildOsakaMap(data) {
     for (const s of [-1, 1]) {
       const at = (i) => s * (h(i) - SHOULDER);
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
-      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);
+      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (bi && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
       for (let i = 0; i < cnt; i++) {
         const j = nx(i), i0 = s * h(i), i1 = s * h(j), o0 = s * (h(i) + 0.4), o1 = s * (h(j) + 0.4);
@@ -137,7 +137,7 @@ export function buildOsakaMap(data) {
     const lnAt = bd.closed ? (i) => lanes[ring(i)] : bd.ln;
     for (let k = 1; k < 4; k++) {
       const off = (i) => -h(i) + SHOULDER + k * OSAKA_LANE;
-      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
+      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (bd.wl?.[i] && bd.wl?.[nx(i)] && free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
     }
     for (let i = 0; i < cnt; i++) { const j = nx(i); if (P[i].y > 2) quad(girder, pt(i, -h(i) - 0.4, -1.9), pt(j, -h(j) - 0.4, -1.9), pt(j, h(j) + 0.4, -1.9), pt(i, h(i) + 0.4, -1.9)); }
     // 分岐の終わり(通行止め)の路面の切り口
@@ -425,6 +425,7 @@ export function buildOsakaMap(data) {
     g.fillStyle = '#d8e0e6'; g.fillRect(0, 60, 64, 4); g.fillRect(31, 0, 2, 64);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   })();
+  const BLDG_GRAY = 0x55585c;   // ビルの色(濃いグレー。利用者の指示)
   const PAL = [0xd3d5d7, 0xc7c9cc, 0xb8bcc2, 0xdcdedf, 0xa9b4bf, 0xcdd0d3, 0x9aa5ad, 0xd7d9db];   // 薄いグレーが中心(クリーム色はやめた。色を塗り分けたビルは b.c)
   const GPAL = [0xffffff, 0xe6eef5, 0xcfd9e2, 0xf2f2f2];   // ガラス張りの色の幅(模様にかける)
   const WS = [0, 1, 2, 3, 4, 5].map(() => ({ v: [], c: [], u: [] }));   // 見た目ごとの壁(0〜2: 高い建物、3〜5: 40m 未満の建物 = 遠くでは描かない)
@@ -436,8 +437,8 @@ export function buildOsakaMap(data) {
     // 向きをそろえる(外から見て反時計回り)
     let area = 0; for (let k = 0; k < P.length; k++) { const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length]; area += x1 * z2 - x2 * z1; }
     if (area < 0) P = P.slice().reverse();
-    const st = b.s || 0, low = b.h < 40, W = WS[st + (low ? 3 : 0)], RV = low ? rvL : rv, RC = low ? rcL : rc;
-    const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color(b.c ?? (st === 2 ? GPAL : PAL)[Math.floor(rnd() * (st === 2 ? GPAL : PAL).length)]).multiplyScalar(b.c ? 0.96 + rnd() * 0.08 : 0.9 + rnd() * 0.15);
+    const st = 1, low = b.h < 40, W = WS[st + (low ? 3 : 0)], RV = low ? rvL : rv, RC = low ? rcL : rc;   // 窓・ガラス張りはなし(すべてベタ塗り。利用者の指示)
+    const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color(BLDG_GRAY).multiplyScalar(0.94 + rnd() * 0.12);   // ビルはすべて濃いグレー(利用者の指示)
     let u0 = 0;
     for (let k = 0; k < P.length; k++) {
       const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length], L = Math.hypot(x2 - x1, z2 - z1), u1 = u0 + L / 3;
@@ -447,7 +448,7 @@ export function buildOsakaMap(data) {
       u0 = u1;
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
-    const rcol = b.rc != null ? new THREE.Color(b.rc) : (st === 2 ? new THREE.Color(0xb9bec4) : col.clone()).multiplyScalar(0.8);   // b.rc: 屋上の色(阪急の土台の緑地など)
+    const rcol = col.clone().multiplyScalar(0.85);   // b.rc: 屋上の色(阪急の土台の緑地など)
     for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }
   }
   // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)
@@ -474,12 +475,15 @@ export function buildOsakaMap(data) {
     const sgGeo = new THREE.BufferGeometry(); sgGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sgGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const sm = new THREE.Mesh(sgGeo, new THREE.MeshBasicMaterial({ map: tex, color: 0xe8e8e8 })); sm.name = 'osaka-sign'; scenery.add(sm);   // 表だけ(反対側の看板の裏が透けて、裏返しの字に見えないように)
   }
-  for (const lm of (data.landmarks || []).flatMap((l) => l.parts || [l]).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
-    const col = new THREE.Color(lm.c ?? 0xdcdde0).multiplyScalar(lm.c ? 1 : 0.92 + rnd() * 0.1), rcol = lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82), kcol = new THREE.Color(0x4a5258);
+  const NOT_BLDG = /天守閣|櫓|通天閣/;
+  for (const lm of (data.landmarks || []).flatMap((l) => (l.parts || [l]).map((p) => (NOT_BLDG.test(l.name) ? { ...p, _keep: true } : p))).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
+    const keepColor = lm._keep;   // 大阪城・通天閣など、ビルでない物は元の色
+    const col = keepColor ? new THREE.Color(lm.c ?? 0xdcdde0) : new THREE.Color(BLDG_GRAY).multiplyScalar(0.94 + rnd() * 0.12), rcol = keepColor ? (lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82)) : col.clone().multiplyScalar(0.85), kcol = new THREE.Color(0x4a5258);
     for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
     for (const poly of lm.w) {
       const { tris, n } = flatTris(poly), hl = Math.hypot(n[0], n[2]) || 1, tx = -n[2] / hl, tz = n[0] / hl;   // 壁の横の向き(窓を横に並べる)
-      for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; wv.push(x, y, z); wu.push((x * tx + z * tz) / 3, y / 3.6); wc.push(col.r, col.g, col.b); }
+      const Wt = lm._keep ? WS[0] : WS[1];   // 城・塔は元のまま(窓の模様の壁は城では使わない)   // 窓はなし(大阪は夕方・夜・夜明けだけで、ビルは常に薄暗い。利用者の指示)
+      for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; Wt.v.push(x, y, z); Wt.u.push((x * tx + z * tz) / 3, y / 3.6); Wt.c.push(col.r, col.g, col.b); }
     }
     for (const poly of lm.r) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
@@ -487,9 +491,9 @@ export function buildOsakaMap(data) {
     const wallMats = [winTex, plainTex, glassTex].map((tex) => lam({ map: tex, vertexColors: true }));
     WS.forEach((W, k) => {
       if (!W.v.length) return;
-      tiled({ position: W.v, color: W.c, uv: W.u }, ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k % 3], wallMats[k % 3], scenery, 0);
+      tiled({ position: W.v, color: W.c, uv: W.u }, ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k % 3], wallMats[k % 3], scenery, k >= 3 ? 1500 : 0);   // 40m 未満の建物は 1.5km より先を描かない
     });
-    if (rvL.length) mesh(rvL, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rcL);
+    if (rvL.length) mesh(rvL, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rcL, 1500);
     mesh(rv, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rc);
   }
 
