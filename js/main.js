@@ -7047,14 +7047,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     //  - 1灯ずつは控えめにし、2灯が重なる前方の中央が主に明るくなるようにする(配分は後で調整)。
     //  - 円錐の上の縁が水平になるよう半角と同じだけ下へ向け、ライトの高さより上は照らさない。
     const NEO_LAMP_X = 0.8, NEO_CONE = 1.1, NEO_LAMP_INTENSITY = 2.08;
-    const HEADLIGHT_UPPER_RANGE_SCALE = 0.70;  // 車体より上への照射角を30%縮小
-    const HEADLIGHT_BRIGHTNESS_SCALE = 0.80;   // 自車前照灯の明るさを20%低減
+    const HEADLIGHT_UPPER_RANGE_SCALE = OSAKA_COURSE ? 0.25 : 0.70;  // 車体より上への照射角を30%縮小(大阪は 75% 縮小。上空を照らさない)
+    const HEADLIGHT_BRIGHTNESS_SCALE = OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
     const HEADLIGHT_Y = 0.75, HEADLIGHT_Z = 2.55;
     for (const side of [-1, 1]) {
       const baseIntensity = NEO_COURSE ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
       const intensity = baseIntensity * HEADLIGHT_BRIGHTNESS_SCALE;
       const distance = gunmaHeadlights ? 56 : 7;
       const baseAngle = NEO_COURSE ? NEO_CONE
+        : OSAKA_COURSE ? Math.atan(Math.tan(0.65) * 1.2)   // 大阪: 左右の広がりを狭く(峠の約 4 割の幅)
         : gunmaHeadlights ? Math.atan(Math.tan(0.65) * 3) : 0.65;
       const targetZ = NEO_COURSE ? HEADLIGHT_Z + 10 : gunmaHeadlights ? 24 : 8;
       const baseTargetY = NEO_COURSE
