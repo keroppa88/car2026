@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261204-s3';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261204-s4';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,7 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261204-5';
+import { buildOsakaMap } from './osaka-map.js?v=20261204-6';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -991,7 +991,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 首都高速では、空の暗さで車両灯火が自動点灯した場合も街灯を連動させる。
   // 他コースは従来どおり、夜間モードまたは手動点灯時だけ街灯を点ける。
   function streetLightsShouldBeVisible() {
-    return lampOverride ?? (nightMode
+    return lampOverride ?? (nightMode || OSAKA_COURSE   // 大阪はいつも夕方・夜なので、ふだんから点ける
       || (COURSE_KEY === 'tokyo' && weatherDimVehicleLights));
   }
 
@@ -1017,7 +1017,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         allLampsVisible ? streetLampHeadNightMat : streetLampHeadDayMat;
     }
     // 赤城の街灯も、全マップ共通の街灯点灯状態(N/Pキー・自動判定)に同期。
-    if (AKAGI_COURSE) gunmaCourse?.setNight?.(allLampsVisible);
+    if (AKAGI_COURSE || OSAKA_COURSE) gunmaCourse?.setNight?.(allLampsVisible);
     document.body.dataset.manualLampMode = String(lampOverride);
     document.body.dataset.streetLightsVisible = String(allLampsVisible);
   }

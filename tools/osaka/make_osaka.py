@@ -704,9 +704,9 @@ for lm in LM:
     hh_ = max(q[1] for q in pts_) - min(q[1] for q in pts_)
     for pa in parts: pa['L'] = litOf(cx_, cz_, hh_, lm['name'] + str(round(cx_)))
 import collections as _co
-# 梅田スカイビル・阪急百貨店は、一部のフロア全体を点ける(利用者の指示)
+# 梅田スカイビル・阪急百貨店・あべのハルカスは、一部のフロア全体を点ける(利用者の指示)
 for lm in LM:
-    if lm['name'] in ('梅田スカイビル', edits.HANKYU_NAME):
+    if lm['name'] in ('梅田スカイビル', edits.HANKYU_NAME, 'あべのハルカス'):
         for pa in (lm.get('parts') or [lm]): pa['L'] = 1
 for b in B:
     if b.get('rc') == edits.HANKYU_ROOF_COLOR: b['L'] = 1   # 阪急の土台

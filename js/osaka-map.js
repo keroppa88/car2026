@@ -31,6 +31,12 @@ export function buildOsakaMap(data) {
   const group = new THREE.Group(); group.name = 'osaka_loop';
   const scenery = new THREE.Group(); scenery.name = 'osaka_scenery';
   // 大きな形は 500m の升目ごとに分けて作る(画面の外の升目は描かない・当たり判定のレイも近くの升目だけ調べるので軽い)
+  let lampNight = () => {};
+  const mergeBox = (geos) => {   // 箱をいくつかまとめて 1 つの形に(位置と法線だけ)
+    const pos = [], nor = [];
+    for (const g0 of geos) { const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
+  };
   const TILE = 500;
   // far: その距離より遠い升目は描かない(細い白線・レールだけ 700m。その距離では画面で 1 点より小さく、見た目は変わらない。建物などは遠くでも描く)
   const tiled = (attrs, name, mat, parent, far = 0) => {   // attrs: { position: [..], color?: [..], uv?: [..] }(三角形ごとに 3 点)
@@ -567,10 +573,69 @@ export function buildOsakaMap(data) {
   const climb = Math.max(...route.map((p) => p.y)) - Math.min(...route.map((p) => p.y));
   const startPoint = route[data.start || 0], startNext = route[ring((data.start || 0) + 1)];
   const start = { x: startPoint.x, z: startPoint.z, heading: Math.atan2(startNext.x - startPoint.x, startNext.z - startPoint.z) };
+  // ---- 街灯: 高欄の外側の面にぴったり付けた柱(路面から 10m)と、道路側へ出る腕、灯具。夜は光の玉と路面の光だまり ----
+  // 本コース: 左右に約 34m おき。下の道へ降りるランプ: 外側(環状線から遠い側)だけ。
+  // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
+  const lamps = [];
+  {
+    const SP = 34, loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+    bands.forEach((bd, bi) => {
+      const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1;
+      let acc = SP / 2;
+      for (let i = 0; i < cnt; i++) {
+        const j = (i + 1) % m; acc += Math.hypot(P[j].x - P[i].x, P[j].z - P[i].z);
+        if (acc < SP) continue; acc = 0;
+        if (bi && P[i].y < 2) continue;   // 地面の近く(ランプの下のほう)は付けない
+        const h = bd.half(i);
+        let sides = [-1, 1];
+        if (bi) {
+          if (bd.end === 'ground') {   // 下の道へ降りるランプ: 外側だけ
+            const dl = loopNear(P[i].x + Nn[i].x * h, P[i].z + Nn[i].z * h), dr = loopNear(P[i].x - Nn[i].x * h, P[i].z - Nn[i].z * h);
+            sides = [dl > dr ? 1 : -1];
+          } else if (!(bd.wl?.[i])) sides = [1];   // 本コースから 200m より先は片側だけ
+        }
+        for (const sd of sides) {
+          const ox = P[i].x + Nn[i].x * sd * (h + 0.55), oz = P[i].z + Nn[i].z * sd * (h + 0.55);
+          if (onOther(P[i].x + Nn[i].x * sd * (h + 0.2), P[i].y, P[i].z + Nn[i].z * sd * (h + 0.2), bi)) continue;   // 高欄のない所
+          lamps.push({ x: ox, y: P[i].y, z: oz, ix: -Nn[i].x * sd, iz: -Nn[i].z * sd });   // i: 道路側の向き
+        }
+      }
+    });
+    if (lamps.length) {
+      const POLE = 10, ARM = 1.6;
+      const poleGeo = new THREE.BoxGeometry(0.22, POLE + 1.9, 0.22).translate(0, (POLE - 1.9) / 2, 0);   // 桁の下のふちから柱を立てる(高欄の外の面に付く)
+      const armGeo = new THREE.BoxGeometry(ARM, 0.14, 0.14).translate(ARM / 2, POLE, 0);
+      const headGeo = new THREE.BoxGeometry(0.9, 0.16, 0.42).translate(ARM - 0.1, POLE - 0.12, 0);
+      const poleMesh = new THREE.InstancedMesh(mergeBox([poleGeo, armGeo]), lam({ color: 0x5a5f66 }), lamps.length);
+      const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xfff6e2 }), lamps.length);
+      const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+      const haloPos = [], pool = [];
+      lamps.forEach((L, k) => {
+        q.setFromAxisAngle(up, Math.atan2(-L.iz, L.ix)); mt.compose(v.set(L.x, L.y, L.z), q, one);
+        poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
+        const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
+        haloPos.push(hx, L.y + POLE - 0.3, hz);
+        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 9, y = L.y + 0.05;   // 路面の光だまり
+        pool.push(cx - R, y, cz - R, cx + R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz + R);
+      });
+      poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
+      const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,240,210,0.45)'); gr.addColorStop(1, 'rgba(255,230,190,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+      const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(haloPos, 3));
+      const halos = new THREE.Points(hg, new THREE.PointsMaterial({ map: glow, size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff1d6 }));
+      halos.name = 'osaka-lamp-halo'; scenery.add(halos);
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pool, 3));
+      const uvs = []; for (let k = 0; k < pool.length / 18; k++) uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 }));
+      pools.name = 'osaka-lamp-pool'; pools.renderOrder = 2; scenery.add(pools);
+      lampNight = (on) => { halos.visible = on; pools.visible = on; headMesh.material.color.setHex(on ? 0xfff6e2 : 0xd8dadc); };
+    }
+  }
   const colliders = blocker ? [parapet, blocker] : [parapet];   // 高欄と通行止めにぶつかる
   const softGroundAt = () => false;
   return { colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
+    setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
