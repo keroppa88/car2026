@@ -269,8 +269,8 @@ export function buildOsakaMap(data) {
   const WL = -RIVER_DEPTH;   // 水面の高さ
   for (const br of data.bridges || []) {
     const O = br.o, st = br.st || {};
-    const dg = new THREE.ShapeGeometry(new THREE.Shape(O.map(V2))).rotateX(-Math.PI / 2).translate(0, 0.06, 0);
-    const dm = new THREE.Mesh(dg, lam({ color: 0x4f5154, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); dm.name = 'osaka-bridge-deck'; scenery.add(dm);
+    const dg = new THREE.ShapeGeometry(new THREE.Shape(O.map(V2))).rotateX(-Math.PI / 2).translate(0, 0.03, 0);   // 道と同じ高さ
+    const dm = new THREE.Mesh(dg, lam({ color: 0x45474a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));   // 道と同じ色 dm.name = 'osaka-bridge-deck'; scenery.add(dm);
     // 橋の向き(いちばん長い辺の向き)d と、それに直角な e。形を d にそって切って、両わきのふちの点を出す
     let d = br.dir ? { x: br.dir[0], z: br.dir[1] } : null;   // 橋の向き(橋の形を囲む細長い長方形の長い向き)
     if (!d) for (let k = 0; k < O.length; k++) { const a = O[k], b = O[(k + 1) % O.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!d || L > d.L) d = { L, x: (b[0] - a[0]) / L, z: (b[1] - a[1]) / L }; }
@@ -310,18 +310,29 @@ export function buildOsakaMap(data) {
       const V = (q) => side ? q.hi : q.lo, out = side ? 1 : -1;
       for (let i = 0; i < S.length - 1; i++) {
         const a = S[i], b = S[i + 1];
-        quad(fascia, W(a.u, V(a), bottom[i]), W(b.u, V(b), bottom[i + 1]), W(b.u, V(b), 0.06), W(a.u, V(a), 0.06));
-        // 欄干
-        const ra = V(a) - out * 0.35, rb = V(b) - out * 0.35;
+        quad(fascia, W(a.u, V(a), bottom[i]), W(b.u, V(b), bottom[i + 1]), W(b.u, V(b), 0.03), W(a.u, V(a), 0.03));
+      }
+    }
+    // 欄干: 元の道の形のふちのうち、両側とも川の上の辺(橋の横)だけ。岸に着く辺は開けて道へつなぐ
+    const sgnArea = O.reduce((s, p, k) => { const q = O[(k + 1) % O.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? 1 : -1;
+    for (let k = 0; k < O.length; k++) {
+      const a = O[k], b = O[(k + 1) % O.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.3) continue;
+      const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, ix = -tz * sgnArea, iz = tx * sgnArea;   // i: 橋の内側の向き
+      const STEP = Math.max(1, Math.ceil(L / 2));
+      for (let m = 0; m < STEP; m++) {
+        const f0 = m / STEP, f1 = (m + 1) / STEP, mx = a[0] + (b[0] - a[0]) * (f0 + f1) / 2, mz = a[1] + (b[1] - a[1]) * (f0 + f1) / 2;
+        if (!inWater(mx - ix * 1.5, mz - iz * 1.5) || !inWater(mx + ix * 1.5, mz + iz * 1.5)) continue;   // 岸の上・岸に着く辺は欄干なし
+        const P0 = [a[0] + (b[0] - a[0]) * f0, a[1] + (b[1] - a[1]) * f0], P1 = [a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1];
+        const I0 = [P0[0] + ix * 0.35, P0[1] + iz * 0.35], I1 = [P1[0] + ix * 0.35, P1[1] + iz * 0.35];
+        const Y = (p, y) => [p[0], y, p[1]];
         if (st.rail === 'open') {
-          quad(rail, W(a.u, ra, 1.05), W(b.u, rb, 1.05), W(b.u, rb, 1.2), W(a.u, ra, 1.2));
-          quad(rail, W(a.u, ra, 0.5), W(b.u, rb, 0.5), W(b.u, rb, 0.58), W(a.u, ra, 0.58));
-          if (i % 1 === 0) box(rail, ...W(a.u, ra, 0.6), 0.12, 1.2, 0.12, d.x, d.z);
+          quad(rail, Y(I0, 1.05), Y(I1, 1.05), Y(I1, 1.2), Y(I0, 1.2)); quad(rail, Y(I0, 0.5), Y(I1, 0.5), Y(I1, 0.58), Y(I0, 0.58));
+          box(rail, I0[0], 0.6, I0[1], 0.12, 1.2, 0.12, tx, tz);
         } else {
-          quad(rail, W(a.u, V(a), 0.06), W(b.u, V(b), 0.06), W(b.u, V(b), 1.15), W(a.u, V(a), 1.15));
-          quad(rail, W(a.u, ra, 0.06), W(b.u, rb, 0.06), W(b.u, rb, 1.15), W(a.u, ra, 1.15));
-          quad(rail, W(a.u, V(a), 1.15), W(b.u, V(b), 1.15), W(b.u, rb, 1.15), W(a.u, ra, 1.15));
-          if (st.windows && i % 1 === 0) { const m = (a.u + b.u) / 2, v = (V(a) + V(b)) / 2 + out * 0.02; quad(railDark, W(m - 0.35, v, 0.35), W(m + 0.35, v, 0.35), W(m + 0.35, v, 0.85), W(m - 0.35, v, 0.85)); }   // 欄干の小さなアーチの窓
+          quad(rail, Y(P0, 0.03), Y(P1, 0.03), Y(P1, 1.15), Y(P0, 1.15)); quad(rail, Y(I0, 0.03), Y(I1, 0.03), Y(I1, 1.15), Y(I0, 1.15));
+          quad(rail, Y(P0, 1.15), Y(P1, 1.15), Y(I1, 1.15), Y(I0, 1.15));
+          if (st.windows) { const c = [(P0[0] + P1[0]) / 2 - ix * 0.02, (P0[1] + P1[1]) / 2 - iz * 0.02], h = [tx * 0.35, tz * 0.35];
+            quad(railDark, [c[0] - h[0], 0.35, c[1] - h[1]], [c[0] + h[0], 0.35, c[1] + h[1]], [c[0] + h[0], 0.85, c[1] + h[1]], [c[0] - h[0], 0.85, c[1] - h[1]]); }
         }
       }
     }
@@ -436,7 +447,7 @@ export function buildOsakaMap(data) {
       u0 = u1;
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
-    const rcol = (st === 2 ? new THREE.Color(0xb9bec4) : col.clone()).multiplyScalar(0.8);
+    const rcol = b.rc != null ? new THREE.Color(b.rc) : (st === 2 ? new THREE.Color(0xb9bec4) : col.clone()).multiplyScalar(0.8);   // b.rc: 屋上の色(阪急の土台の緑地など)
     for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }
   }
   // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)

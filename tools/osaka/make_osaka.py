@@ -606,20 +606,26 @@ for key, pts in sorted(edits.COLOR_AREAS, key=lambda kp: -Polygon(kp[1]).area if
             if area.contains(c_) if len(pts) >= 3 else area.buffer(20).contains(c_): pa['c'] = col; hit = True
         if hit: nCol += 1; print('  色を変えた名所', lm['name'], key)
 print('色を塗り分けたビル', nCol)
-# 阪急百貨店ビル(edits.HANKYU_*): 水色の所は高さを 1/3 に(箱の建物は高さを、詳しい形は点の高さをそこで切る)。下は薄い茶色、上は薄いグレー
+# 阪急百貨店ビル(edits.HANKYU_*): 土台 = 水色の所の箱とタワーの足もとをまとめた薄い紫の箱(高さは元の 1/3、屋上は緑地)。
+# その上に、タワー(詳しい形のうち 120m より上の屋根の形)を土台の上から立ち上げた薄いグレーの塔
 HK = Polygon(edits.HANKYU_LOW).buffer(0.5)
-for b in B:
-    P_ = Polygon(b['p']).buffer(0)
-    if P_.intersection(HK).area > 0.5 * P_.area: hk_h = round(b['h'] / 3, 1); b['h'] = hk_h; b['c'] = edits.HANKYU_LOW_COLOR; b.pop('s', None); print('阪急百貨店の低い部分', b['h'], 'm')
 for k, lm in enumerate(LM):
     if lm['name'] != edits.HANKYU_NAME: continue
-    cut = hk_h + lm_g if (lm_g := min(q[1] for poly in lm['w'] for q in poly)) is not None else hk_h
-    low, top = {'w': [], 'r': []}, {'w': [], 'r': []}
-    for kind in ('w', 'r'):
-        for poly in lm[kind]:
-            np_ = [[q[0], min(q[1], cut) if HK.contains(Point(q[0], q[2])) else q[1], q[2]] for q in poly]
-            (low if all(HK.contains(Point(q[0], q[2])) for q in poly) else top)[kind].append(np_)
-    LM[k] = {'name': lm['name'], 'parts': [{'c': edits.HANKYU_TOP_COLOR, **top}, {'c': edits.HANKYU_LOW_COLOR, **low}]}
+    lmfp = unary_union([Polygon([(q[0], q[2]) for q in poly]).buffer(0) for poly in lm['r'] if len(poly) >= 3])
+    towers = [(Polygon([(q[0], q[2]) for q in poly]).buffer(0), max(q[1] for q in poly)) for poly in lm['r'] if len(poly) >= 3 and min(q[1] for q in poly) > 120]
+    base = [b for b in B if Polygon(b['p']).buffer(0).intersection(HK).area > 0.5 * Polygon(b['p']).buffer(0).area][0]
+    podH = round(base['h'] / 3, 1); g0 = base['g']
+    pod = unary_union([Polygon(base['p']).buffer(0), lmfp]).buffer(0.3).buffer(-0.3).simplify(0.3)
+    pod = max(getattr(pod, 'geoms', [pod]), key=lambda g: g.area)
+    base.update({'p': [[round(x_, 1), round(z_, 1)] for x_, z_ in list(pod.exterior.coords)[:-1]], 'h': podH, 'c': edits.HANKYU_LOW_COLOR, 'rc': edits.HANKYU_ROOF_COLOR, 's': 1})
+    tw, tr = [], []
+    for tp, ty in towers:
+        tp = tp.simplify(0.3)
+        if tp.geom_type != 'Polygon' or tp.area < 20: continue
+        w_, r_ = handmade.prism(list(tp.exterior.coords)[:-1], g0 + podH, ty)
+        tw += w_; tr += r_
+    LM[k] = {'name': lm['name'], 'parts': [{'c': edits.HANKYU_TOP_COLOR, 'w': tw, 'r': tr}]}
+    print('阪急百貨店: 土台', podH, 'm', round(pod.area), 'm²、塔', len(towers), '面')
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)
@@ -650,9 +656,9 @@ for n, st, pts in edits.BRIDGES:
     ax = axisOf(U); rv = axisOf(water.intersection(area.centroid.buffer(80)))
     best = min([ax, (-ax[1], ax[0]), (-rv[1], rv[0])], key=lambda u: measure(*u)[0])
     ux, uz = best; vx, vz = -uz, ux; wid, vc = measure(ux, uz)
-    band = Polygon([(c0.x + ux * su + vx * (vc + sv * wid / 2), c0.y + uz * su + vz * (vc + sv * wid / 2)) for su, sv in [(-1000, -1), (1000, -1), (1000, 1), (-1000, 1)]])
-    q = band.intersection(area)   # 塗られた所の中で、橋の幅の帯(岸から岸まで)
-    q = max(getattr(q, 'geoms', [q]), key=lambda g: g.area)
+    # 橋の形 = 元の道の形のまま(塗られた所の中で、川の上の部分と、その間の島の上の部分)
+    piece = STREETS_RAW.intersection(area).intersection(U.convex_hull.buffer(0.5))
+    q = max(getattr(piece, 'geoms', [piece]), key=lambda g: g.intersection(water).area if g.geom_type == 'Polygon' else 0).simplify(0.2)
     bridgeOut.append({'name': n, 'st': st, 'o': [[round(x_, 2), round(z_, 2)] for x_, z_ in list(q.exterior.coords)[:-1]], 'dir': [round(ux, 4), round(uz, 4)]})
     print('橋', n, '幅', round(wid, 1), 'm 長さ', round(q.area / wid), 'm')
 d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'bridges': bridgeOut, 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
