@@ -567,6 +567,9 @@ for b in B:   # 名前が入っている建物(PLATEAU の gml:name。中の役�
         w, r = lod2(b['_named'][1])
         if w: LM.append({'name': b['_named'][0], 'w': w, 'r': r}); b['_drop'] = True; nNamed += 1
 B = [b for b in B if not b.get('_drop')]
+LOWZ = unary_union([Polygon(p).buffer(0) for p in edits.LOWRISE_REMOVE])   # 利用者が塗った所(水色): 低層の建物(30m 以下)を消す
+nb = len(B); B = [b for b in B if not (b['h'] <= edits.LOWRISE_MAX_H and LOWZ.contains(Polygon(b['p']).buffer(0).centroid))]
+print('塗られた所の低層の建物を消す', nb - len(B))
 if CASTLE_PARK is not None:   # 大阪城公園の中は緑地(建物は手で作った天守閣・櫓だけ)
     nb = len(B); B = [b for b in B if Polygon(b['p']).buffer(0).intersection(CASTLE_PARK).area < 0.5 * Polygon(b['p']).buffer(0).area]
     print('大阪城公園の中の建物を除く', nb - len(B))
