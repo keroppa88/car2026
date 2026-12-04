@@ -183,29 +183,6 @@ export function buildOsakaMap(data) {
       c.push([cx + ux * i * sx / 2 + vx * k * sz / 2, cy + j * sy / 2, cz + uz * i * sx / 2 + vz * k * sz / 2]);
     for (const [a, b, cc, d] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) quad(arr, c[a], c[b], c[cc], c[d]);
   };
-  // 凸多角形 A から凸多角形 B を引いた残り(凸多角形いくつか)。点は [x, y, z]、切るのは x・z で、y は A の面にそって決める
-  const subtractConvex = (A, B) => {
-    const area = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[2] - q[0] * p[2]; } return a; };
-    const sg = area(B) > 0 ? 1 : -1;
-    const side = (a, b, p) => sg * ((b[0] - a[0]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[0] - a[0]));   // 正: B の内側
-    const clip = (P, a, b, keepIn) => {
-      const out = [];
-      for (let i = 0; i < P.length; i++) {
-        const p = P[i], q = P[(i + 1) % P.length], sp = side(a, b, p) * (keepIn ? 1 : -1), sq = side(a, b, q) * (keepIn ? 1 : -1);
-        if (sp >= 0) out.push(p);
-        if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]); }
-      }
-      return out;
-    };
-    const res = []; let rest = A;
-    for (let i = 0; i < B.length && rest.length >= 3; i++) {
-      const a = B[i], b = B[(i + 1) % B.length], o = clip(rest, a, b, false);
-      if (o.length >= 3 && Math.abs(area(o)) > 0.02) res.push(o);   // ごく細い切れ端は捨てる(数が増えすぎないように)
-      rest = clip(rest, a, b, true);
-    }
-    if (rest.length < 3 || Math.abs(area(rest)) <= 1e-4) return res;   // 残りは B の中(捨てる)
-    return res;
-  };
   const noPier = (x, z) => {   // data.noPier: 多角形の中、線から 1.5m 以内
     const inP = (P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
     const nearL = (Lp) => Lp.some((a, i) => { const b = Lp[i + 1] || a, dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
@@ -784,51 +761,12 @@ export function buildOsakaMap(data) {
       const poleMesh = new THREE.InstancedMesh(mergeBox([poleGeo, armGeo]), lam({ color: 0x5a5f66 }), lamps.length);
       const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xfff6e2 }), lamps.length);
       const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
-      const haloPos = [], pool = [], poolUv = [];
+      const haloPos = [];
       lamps.forEach((L, k) => {
         q.setFromAxisAngle(up, Math.atan2(-L.iz, L.ix)); mt.compose(v.set(L.x, L.y, L.z), q, one);
         poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
         const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
         haloPos.push(hx, L.y + POLE - 0.3, hz);
-        // 路面の光だまり(半径 28m)。高速道路の路面だけを照らす: まわり 28m にある同じ高さの路面(合流・分岐で重なる道も全部)の形にそって光を貼る(下の地面は照らさない)
-        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 28.08, y0 = bands[L.bi].P[L.i].y, near = new Map();
-        for (let ox = -R; ox <= R; ox += 14) for (let oz = -R; oz <= R; oz += 14)
-          for (const h of bandsAt(cx + ox, cz + oz).values()) if (Math.abs(h.y - y0) < 3) { const o = near.get(h.bi); if (!o || h.d < o.d) near.set(h.bi, h); }
-        const lowerTris = [];   // この街灯で、もう光を貼った三角形(番号の小さい道から順に)
-        for (const h of [...near.values()].sort((p, q) => p.bi - q.bi)) {
-          const bd = bands[h.bi], BP = bd.P, BN = bd.N, M = BP.length;
-          const at = (k) => (bd.closed ? ((k % M) + M) % M : Math.min(M - 1, Math.max(0, k)));
-          if (h.bi !== L.bi) {   // ほかの道は、街灯の道とつながっている(重なっている)ときだけ照らす(すき間のある並んだ高架は照らさない)
-            let touch = false;
-            for (let k = h.i - 12; k <= h.i + 12 && !touch; k++) { const q = BP[at(k)]; if (Math.hypot(q.x - cx, q.z - cz) > R) continue;
-              const o = bandsAt(q.x, q.z).get(L.bi); if (o && o.d < o.half + bd.half(at(k)) + 0.3 && Math.abs(o.y - q.y) < 1.5) touch = true; }
-            if (!touch) continue;
-          }
-          let i0 = h.i, best = Infinity;   // 光の中心にいちばん近い点から広げる
-          for (let k = h.i - 30; k <= h.i + 30; k++) { const q = BP[at(k)], dd = Math.hypot(q.x - cx, q.z - cz); if (dd < best) { best = dd; i0 = k; } }
-          let k0 = i0, k1 = i0;
-          while (k0 > i0 - 40 && Math.hypot(BP[at(k0)].x - cx, BP[at(k0)].z - cz) < R && (bd.closed || k0 > 0)) k0 -= 3;
-          while (k1 < i0 + 40 && Math.hypot(BP[at(k1)].x - cx, BP[at(k1)].z - cz) < R && (bd.closed || k1 < M - 1)) k1 += 3;
-          // 番号の小さい道(環状線が先)の光と重なる所を、三角形から正確に切り抜く(同じ街灯の光が 2 倍にならず、すき間もできないように)
-          const edge = (k, sgn) => { const q = BP[at(k)], hw = bd.half(at(k)); return [q.x + BN[at(k)].x * sgn * hw, q.y + 0.2, q.z + BN[at(k)].z * sgn * hw]; };   // 路面の少し上(9m おきの弦が、路面の下にもぐらないように)
-          const mine = [];
-          for (let k = k0; k < k1; k += 3) {
-            const a0 = edge(k, -1), a1 = edge(k, 1), b0 = edge(Math.min(k + 3, k1), -1), b1 = edge(Math.min(k + 3, k1), 1);
-            mine.push([a0, b0, b1], [a0, b1, a1]);
-          }
-          for (const tri of mine) {
-            let pieces = [tri];
-            const bx0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), bx1 = Math.max(tri[0][0], tri[1][0], tri[2][0]), bz0 = Math.min(tri[0][2], tri[1][2], tri[2][2]), bz1 = Math.max(tri[0][2], tri[1][2], tri[2][2]);
-            const ty = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-            for (const lo of lowerTris) {
-              if (lo.x1 < bx0 || lo.x0 > bx1 || lo.z1 < bz0 || lo.z0 > bz1 || Math.abs(lo.y - ty) > 1.5) continue;   // 高さの違う(上下に重なる)道は切らない
-              pieces = pieces.flatMap((pc) => subtractConvex(pc, lo.t));
-              if (!pieces.length || pieces.length > 2000) break;
-            }
-            for (const pc of pieces) for (let m = 1; m + 1 < pc.length; m++) for (const v of [pc[0], pc[m], pc[m + 1]]) { pool.push(...v); poolUv.push((v[0] - cx) / (2 * R) + 0.5, (v[2] - cz) / (2 * R) + 0.5); }
-          }
-          for (const t of mine) lowerTris.push({ t, y: (t[0][1] + t[1][1] + t[2][1]) / 3, x0: Math.min(t[0][0], t[1][0], t[2][0]), x1: Math.max(t[0][0], t[1][0], t[2][0]), z0: Math.min(t[0][2], t[1][2], t[2][2]), z1: Math.max(t[0][2], t[1][2], t[2][2]) });
-        }
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
       const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -836,12 +774,56 @@ export function buildOsakaMap(data) {
       const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(haloPos, 3));
       const halos = new THREE.Points(hg, new THREE.PointsMaterial({ map: glow, size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff1d6 }));
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
-      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pool, 3));
-      pg.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2));
-      const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.44,   // 路面の光だまり(いちばん明るい所は前の半分)
-        depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));   // 面が下向きでも見えるように
-      pools.name = 'osaka-lamp-pool'; pools.renderOrder = 2; scenery.add(pools);
-      lampNight = (on) => { halos.visible = on; pools.visible = on; headMesh.material.color.setHex(on ? 0xfff6e2 : 0xd8dadc); };
+      // 路面の光だまり(半径 28m): 形を作らず、路面と白線の色の計算で足す(三角形 0。重なった道も 1 回だけ光る = 本コースが上に見える所は本コースの光)
+      // 街灯の光の中心を 28m の升目に分けて、升目ごとに近い街灯(最大 S 本)を表(テクスチャ)に入れる。点ごとに自分の升目の街灯だけを足す
+      const R = 28.08, C = R, lc = lamps.map((L) => [L.x + L.ix * 4.5, bands[L.bi].P[L.i].y, L.z + L.iz * 4.5]);
+      let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
+      for (const [x, , z] of lc) { gx0 = Math.min(gx0, x - R); gz0 = Math.min(gz0, z - R); gx1 = Math.max(gx1, x + R); gz1 = Math.max(gz1, z + R); }
+      const NX = Math.ceil((gx1 - gx0) / C), NZ = Math.ceil((gz1 - gz0) / C), cells = Array.from({ length: NX * NZ }, () => []);
+      lc.forEach(([x, y, z], k) => {
+        for (let cx = Math.floor((x - R - gx0) / C); cx <= Math.floor((x + R - gx0) / C); cx++) for (let cz = Math.floor((z - R - gz0) / C); cz <= Math.floor((z + R - gz0) / C); cz++) {
+          if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ) continue;
+          const dx = Math.max(0, Math.abs(x - (gx0 + (cx + 0.5) * C)) - C / 2), dz = Math.max(0, Math.abs(z - (gz0 + (cz + 0.5) * C)) - C / 2);
+          if (dx * dx + dz * dz < R * R) cells[cz * NX + cx].push(k);
+        }
+      });
+      const S = Math.min(24, Math.max(1, ...cells.map((c) => c.length)));
+      const tex = new Float32Array(NX * S * NZ * 4);
+      cells.forEach((c, ci) => { const cx = ci % NX, cz = (ci - cx) / NX; c.slice(0, S).forEach((k, s2) => { const o = ((cz * NX + cx) * S + s2) * 4; tex[o] = lc[k][0]; tex[o + 1] = lc[k][1]; tex[o + 2] = lc[k][2]; tex[o + 3] = 1; }); });
+      const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
+      // lampCol: 前の光だまり(重ねて足す絵)と同じ明るさに合わせた値
+      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xfff2c8).multiplyScalar(0.2) } };
+      const addLampLight = (mat) => {
+        mat.customProgramCacheKey = () => 'osakaLampPool' + S;
+        mat.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, lampU);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampW;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLampW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec3 vLampW; uniform highp sampler2D lampTex; uniform float lampOn; uniform vec4 lampGrid; uniform vec3 lampCol;`)
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            if (lampOn > 0.5) {
+              ivec2 c = ivec2(floor((vLampW.xz - lampGrid.xy) / ${C.toFixed(2)}));
+              if (c.x >= 0 && c.y >= 0 && c.x < int(lampGrid.z) && c.y < int(lampGrid.w)) {
+                vec3 sum = vec3(0.0);
+                for (int s = 0; s < ${S}; s++) {
+                  vec4 L = texelFetch(lampTex, ivec2(c.x * ${S} + s, c.y), 0);
+                  if (L.w < 0.5) break;
+                  float d = length(vLampW.xz - L.xz) / ${R.toFixed(2)};
+                  if (d < 1.0 && abs(vLampW.y - L.y) < 2.5) {   // 同じ高さの路面だけ(下の道・上の高架は照らさない)
+                    float a = d < 0.35 ? mix(1.35, 0.45, d / 0.35) : mix(0.45, 0.0, (d - 0.35) / 0.65);   // 前の光だまりの絵と同じ明るさの減り方
+                    vec3 tint = d < 0.35 ? mix(vec3(1.0), vec3(1.0, 0.97, 0.9), d / 0.35) : mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.95, 0.86), (d - 0.35) / 0.65);
+                    sum += tint * a;
+                  }
+                }
+                totalEmissiveRadiance += lampCol * sum;
+              }
+            }`);
+        };
+        mat.needsUpdate = true;
+      };
+      for (const m of [mats.road, mats.spurRoad, mats.line]) addLampLight(m);
+      lampNight = (on) => { halos.visible = on; lampU.lampOn.value = on ? 1 : 0; headMesh.material.color.setHex(on ? 0xfff6e2 : 0xd8dadc); };
     }
   }
   const colliders = blocker ? [parapet, blocker] : [parapet];   // 高欄と通行止めにぶつかる
