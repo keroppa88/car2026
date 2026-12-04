@@ -273,13 +273,13 @@ export function buildOsakaMap(data) {
       board: (g, W, H) => { g.fillStyle = '#111'; g.fillRect(0, 0, W, H); g.fillStyle = '#d22'; g.beginPath(); g.arc(H * 0.22, H * 0.25, H * 0.15, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(H * 0.12, H * 0.22, H * 0.2, H * 0.06);
         g.font = `bold ${H * 0.2}px sans-serif`; g.fillStyle = '#ff8a1e'; g.fillText('森之宮 一二号', W * 0.58, H * 0.2); g.fillStyle = '#ff4630'; g.fillText('工事規制中', W * 0.58, H * 0.45);
         g.fillStyle = '#ff8a1e'; g.fillText('17/1〜6/1', W * 0.3, H * 0.75); g.fillStyle = '#3ad060'; g.fillText('安全 一 規制', W * 0.72, H * 0.75); },
-      moriguchi: (g, W, H) => { shield(g, W * 0.12, H * 0.27, H * 0.17, '12'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('守口', W * 0.42, H * 0.28); g.font = `${H * 0.11}px sans-serif`; g.fillText('Moriguchi', W * 0.42, H * 0.5);
-        g.font = `bold ${H * 0.17}px sans-serif`; g.fillText('E26 近畿道', W * 0.76, H * 0.3); arrow(g, W * 0.2, H * 0.78, H * 0.17, Math.PI); arrow(g, W * 0.75, H * 0.78, H * 0.17, Math.PI); },
-      moriguchiNext: (g, W, H) => { shield(g, W * 0.3, H * 0.22, H * 0.15, '12'); g.font = `bold ${H * 0.28}px sans-serif`; g.fillText('守口', W * 0.55, H * 0.24); g.font = `bold ${H * 0.13}px sans-serif`; g.fillText('E26 近畿道', W * 0.84, H * 0.24);
+      moriguchi: (g, W, H) => { shield(g, W * 0.12, H * 0.27, H * 0.17, '12'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('守口', W * 0.4, H * 0.27); g.font = `${H * 0.1}px sans-serif`; g.fillText('Moriguchi', W * 0.4, H * 0.47);
+        g.fillStyle = '#1a4fb0'; g.fillRect(W * 0.66, H * 0.16, W * 0.3, H * 0.24); g.fillStyle = '#fff'; g.font = `bold ${H * 0.13}px sans-serif`; g.fillText('E26 近畿道', W * 0.81, H * 0.28); arrow(g, W * 0.2, H * 0.78, H * 0.17, Math.PI); arrow(g, W * 0.75, H * 0.78, H * 0.17, Math.PI); },
+      moriguchiNext: (g, W, H) => { shield(g, W * 0.31, H * 0.24, H * 0.14, '12'); g.font = `bold ${H * 0.24}px sans-serif`; g.fillText('守口', W * 0.56, H * 0.24); g.fillStyle = '#1a4fb0'; g.fillRect(W * 0.725, H * 0.14, W * 0.25, H * 0.2); g.fillStyle = '#fff'; g.font = `bold ${H * 0.1}px sans-serif`; g.fillText('E26 近畿道', W * 0.85, H * 0.24);
         g.font = `bold ${H * 0.18}px sans-serif`; g.fillText('次は 扇町', W * 0.6, H * 0.7); g.font = `${H * 0.09}px sans-serif`; g.fillText('NEXT Ogimachi', W * 0.6, H * 0.88); arrow(g, W * 0.12, H * 0.5, H * 0.28, -0.9); },
-      loop: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.45, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.45, H * 0.48);
+      loop: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.5, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.5, H * 0.48);
         g.font = `bold ${H * 0.15}px sans-serif`; g.fillText('13奈良  16天保山', W * 0.45, H * 0.76); arrow(g, W * 0.88, H * 0.5, H * 0.35, 0); },
-      loopRight: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.45, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.45, H * 0.48);
+      loopRight: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.5, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.5, H * 0.48);
         g.font = `bold ${H * 0.15}px sans-serif`; g.fillText('13奈良  16天保山', W * 0.45, H * 0.76); arrow(g, W * 0.88, H * 0.5, H * 0.35, 0.6); },
       jct: (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#1d6d40'; g.font = `bold ${W * 0.62}px sans-serif`; ['天', '神', '橋'].forEach((c, k) => g.fillText(c, W / 2, H * (0.13 + k * 0.2)));
         g.font = `bold ${W * 0.36}px sans-serif`; g.fillText('JCT', W / 2, H * 0.78); },
@@ -293,11 +293,11 @@ export function buildOsakaMap(data) {
     };
     return (k, w, h) => {
       if (cache.has(k)) return cache.get(k);
-      const c = document.createElement('canvas'), PX = 56; c.width = Math.round(w * PX); c.height = Math.round(h * PX); const g = c.getContext('2d');
+      const c = document.createElement('canvas'), PX = 128; c.width = Math.round(w * PX); c.height = Math.round(h * PX); const g = c.getContext('2d');
       const W = c.width, H = c.height; g.textAlign = 'center'; g.textBaseline = 'middle';
       if (k === 'limit') g.clearRect(0, 0, W, H); else { g.fillStyle = '#1d7a45'; g.fillRect(0, 0, W, H); g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, H * 0.025); g.strokeRect(H * 0.03, H * 0.03, W - H * 0.06, H - H * 0.06); }
       g.fillStyle = '#fff'; draw[k](g, W, H);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; cache.set(k, t); return t;
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; cache.set(k, t); return t;
     };
   })();
   for (const gt of (typeof document === 'undefined' ? [] : data.gantries || [])) {
