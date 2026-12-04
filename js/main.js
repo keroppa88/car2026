@@ -682,8 +682,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const horizon = weatherHorizonColor.clone();
     if (nightMode || OSAKA_COURSE) {
       // 大阪: 夜の暗さが基本。地平線には夕焼け・夜明けの光が少し残る(曲の空が明るいほど、地平線の光が見える)
-      top.multiplyScalar(OSAKA_COURSE ? 0.09 : 0.075);
-      horizon.multiplyScalar(OSAKA_COURSE ? 0.42 : 0.12);
+      top.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.09 : 0.108) : 0.075);   // 大阪で N を押すと空も 2 割明るく
+      horizon.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.42 : 0.5) : 0.12);
     }
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
     const gunmaHaze = new THREE.Color(COURSE_KEY === 'moor' ? 0x9ea596 : 0xaebdb4);
@@ -1387,7 +1387,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const nightLike = dusk >= 1;
     if (nightLike) {
       // 大阪: 曲の空が明るいときだけ、夜の明るさから最大 2 割明るく(ビルのグレーの濃さが少し変わるくらい)
-      const osakaLift = OSAKA_COURSE ? 1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1) : 1;
+      // N を押して夜間モードを切ると、さらに 2 割明るく(少し明るい夜)
+      const osakaLift = OSAKA_COURSE ? (1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1)) * (nightMode ? 1 : 1.2) : 1;
       hemi.intensity = 0.13 * osakaLift;
       hemi.color.copy(NIGHT_HEMI_SKY);
       hemi.groundColor.copy(NIGHT_HEMI_GROUND);
