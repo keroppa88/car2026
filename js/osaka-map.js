@@ -612,12 +612,14 @@ export function buildOsakaMap(data) {
     let P = b.p; if (P.length < 3) continue;
     // 向きをそろえる(外から見て反時計回り)
     let area = 0; for (let k = 0; k < P.length; k++) { const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length]; area += x1 * z2 - x2 * z1; }
-    if (area < 0) P = P.slice().reverse();
+    const rev = area < 0; if (rev) P = P.slice().reverse();
+    const hid = b.x ? new Set(b.x) : null, nP = P.length;   // b.x: 本コースから絶対に見えない壁(元の順の辺の番号。tools/osaka/hidden_faces.py)
     const st = 1, low = b.h < 40, W = WS[st + (low ? 3 : 0)], RV = low ? rvL : rv, RC = low ? rcL : rc;   // 窓・ガラス張りはなし(すべてベタ塗り。利用者の指示)
     const y0 = Math.min(b.g || 0, 0) - 0.5, y1 = (b.g || 0) + b.h, col = new THREE.Color(BLDG_GRAY).multiplyScalar(0.94 + rnd() * 0.12);   // ビルはすべて濃いグレー(利用者の指示)
     let u0 = 0; const litSeed = Math.floor(rnd() * 97);   // ビルごとの乱数(整数)
     for (let k = 0; k < P.length; k++) {
       const [x1, z1] = P[k], [x2, z2] = P[(k + 1) % P.length], L = Math.hypot(x2 - x1, z2 - z1), u1 = u0 + L / 3;
+      if (hid && hid.has(rev ? (2 * nP - 2 - k) % nP : k)) { u0 = u1; continue; }   // 見えない壁は作らない
       W.v.push(x1, y0, z1, x2, y0, z2, x2, y1, z2, x1, y0, z1, x2, y1, z2, x1, y1, z1);
       W.u.push(u0, y0 / 3.6, u1, y0 / 3.6, u1, y1 / 3.6, u0, y0 / 3.6, u1, y1 / 3.6, u0, y1 / 3.6);
       for (let r = 0; r < 6; r++) { W.c.push(col.r, col.g, col.b); W.l.push(b.L || 0, litSeed); }
@@ -625,7 +627,7 @@ export function buildOsakaMap(data) {
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
     const rcol = col.clone().multiplyScalar(0.85);   // b.rc: 屋上の色(阪急の土台の緑地など)
-    if (y1 <= 26 || b.rc != null) for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }   // 高架(路面から見る高さ約 25m)より高いビルの屋上は見えないので描かない(E)。阪急の緑の屋上は残す
+    if ((y1 <= 26 || b.rc != null) && !b.xr) for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }   // 高架(路面から見る高さ約 25m)より高いビルの屋上は見えないので描かない(E)。阪急の緑の屋上は残す
   }
   // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)
   const flatTris = (poly) => {   // 3 次元の平らな多角形を三角形に分ける(いちばん広く見える向きに映して分ける)
@@ -656,12 +658,14 @@ export function buildOsakaMap(data) {
     const keepColor = lm._keep;   // 大阪城・通天閣など、ビルでない物は元の色
     const col = keepColor ? new THREE.Color(lm.c ?? 0xdcdde0) : new THREE.Color(BLDG_GRAY).multiplyScalar(0.94 + rnd() * 0.12), rcol = keepColor ? (lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82)) : col.clone().multiplyScalar(0.85), kcol = new THREE.Color(0x4a5258);
     for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
-    for (const poly of lm.w) {
+    const xw = lm.xw ? new Set(lm.xw) : null, xr = lm.xr ? new Set(lm.xr) : null;   // 見えない面・底面(tools/osaka/hidden_faces.py)
+    for (const [pi, poly] of lm.w.entries()) {
+      if (xw?.has(pi)) continue;
       const { tris, n } = flatTris(poly), hl = Math.hypot(n[0], n[2]) || 1, tx = -n[2] / hl, tz = n[0] / hl;   // 壁の横の向き(窓を横に並べる)
       const Wt = lm._keep ? WS[0] : WS[1], lmSeed = lm._seed ?? (lm._seed = Math.floor(rnd() * 97));   // 城・塔は元のまま(窓の模様の壁は城では使わない)   // 窓はなし(大阪は夕方・夜・夜明けだけで、ビルは常に薄暗い。利用者の指示)
       for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; Wt.v.push(x, y, z); Wt.u.push((x * tx + z * tz) / 3, y / 3.6); Wt.c.push(col.r, col.g, col.b); Wt.l.push(lm.L || 0, lmSeed); }
     }
-    for (const poly of lm.r) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
+    for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
   {
     // 夜の灯り: 壁の uv(横 3m・縦 3.6m ごとに 1 つの窓)から窓の場所を決め、灯りの種類(lit.x)と乱数(lit.y)で点ける窓を選ぶ。
