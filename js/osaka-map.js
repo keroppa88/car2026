@@ -615,7 +615,7 @@ export function buildOsakaMap(data) {
         poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
         const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
         haloPos.push(hx, L.y + POLE - 0.3, hz);
-        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 9, y = L.y + 0.05;   // 路面の光だまり
+        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 11.7, y = L.y + 0.05;   // 路面の光だまり(範囲は前の 1.3 倍)
         pool.push(cx - R, y, cz - R, cx + R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz + R);
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
@@ -626,7 +626,7 @@ export function buildOsakaMap(data) {
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pool, 3));
       const uvs = []; for (let k = 0; k < pool.length / 18; k++) uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.88,   // 路面の光だまり(前の 4 倍の明るさ)
+      const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.44,   // 路面の光だまり(いちばん明るい所は前の半分)
         depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));   // 面が下向きでも見えるように
       pools.name = 'osaka-lamp-pool'; pools.renderOrder = 2; scenery.add(pools);
       lampNight = (on) => { halos.visible = on; pools.visible = on; headMesh.material.color.setHex(on ? 0xfff6e2 : 0xd8dadc); };
