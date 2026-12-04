@@ -183,10 +183,40 @@ export function buildOsakaMap(data) {
       c.push([cx + ux * i * sx / 2 + vx * k * sz / 2, cy + j * sy / 2, cz + uz * i * sx / 2 + vz * k * sz / 2]);
     for (const [a, b, cc, d] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) quad(arr, c[a], c[b], c[cc], c[d]);
   };
+  // 凸多角形 A から凸多角形 B を引いた残り(凸多角形いくつか)。点は [x, y, z]、切るのは x・z で、y は A の面にそって決める
+  const subtractConvex = (A, B) => {
+    const area = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[2] - q[0] * p[2]; } return a; };
+    const sg = area(B) > 0 ? 1 : -1;
+    const side = (a, b, p) => sg * ((b[0] - a[0]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[0] - a[0]));   // 正: B の内側
+    const clip = (P, a, b, keepIn) => {
+      const out = [];
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i], q = P[(i + 1) % P.length], sp = side(a, b, p) * (keepIn ? 1 : -1), sq = side(a, b, q) * (keepIn ? 1 : -1);
+        if (sp >= 0) out.push(p);
+        if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]); }
+      }
+      return out;
+    };
+    const res = []; let rest = A;
+    for (let i = 0; i < B.length && rest.length >= 3; i++) {
+      const a = B[i], b = B[(i + 1) % B.length], o = clip(rest, a, b, false);
+      if (o.length >= 3 && Math.abs(area(o)) > 0.02) res.push(o);   // ごく細い切れ端は捨てる(数が増えすぎないように)
+      rest = clip(rest, a, b, true);
+    }
+    if (rest.length < 3 || Math.abs(area(rest)) <= 1e-4) return res;   // 残りは B の中(捨てる)
+    return res;
+  };
+  const noPier = (x, z) => {   // data.noPier: 多角形の中、線から 1.5m 以内
+    const inP = (P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+    const nearL = (Lp) => Lp.some((a, i) => { const b = Lp[i + 1] || a, dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 1.5; });
+    return (data.noPier?.o || []).some(inP) || (data.noPier?.l || []).some(nearL);
+  };
   bands.forEach((bd, bi) => {
     for (let i = bi ? 5 : 0; i < bd.P.length; i += 10) {
       const p = bd.P[i], t = bd.N[i], top = p.y - 1.9;
       if (top < 3 || (bi && onOther(p.x, p.y, p.z, bi))) continue;
+      if (noPier(p.x, p.z)) continue;   // 利用者が消すように塗った柱
       box(pier, p.x, top / 2 - 0.6, p.z, 2.2, top - 1.2, 2.2, t.x, t.z);
       box(pier, p.x, top - 0.6, p.z, bd.half(i) * 1.6, 1.2, 2.2, t.x, t.z);
     }
@@ -760,7 +790,8 @@ export function buildOsakaMap(data) {
         const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 28.08, y0 = bands[L.bi].P[L.i].y, near = new Map();
         for (let ox = -R; ox <= R; ox += 14) for (let oz = -R; oz <= R; oz += 14)
           for (const h of bandsAt(cx + ox, cz + oz).values()) if (Math.abs(h.y - y0) < 3) { const o = near.get(h.bi); if (!o || h.d < o.d) near.set(h.bi, h); }
-        for (const h of near.values()) {
+        const lowerTris = [];   // この街灯で、もう光を貼った三角形(番号の小さい道から順に)
+        for (const h of [...near.values()].sort((p, q) => p.bi - q.bi)) {
           const bd = bands[h.bi], BP = bd.P, BN = bd.N, M = BP.length;
           const at = (k) => (bd.closed ? ((k % M) + M) % M : Math.min(M - 1, Math.max(0, k)));
           if (h.bi !== L.bi) {   // ほかの道は、街灯の道とつながっている(重なっている)ときだけ照らす(すき間のある並んだ高架は照らさない)
@@ -774,29 +805,25 @@ export function buildOsakaMap(data) {
           let k0 = i0, k1 = i0;
           while (k0 > i0 - 40 && Math.hypot(BP[at(k0)].x - cx, BP[at(k0)].z - cz) < R && (bd.closed || k0 > 0)) k0 -= 3;
           while (k1 < i0 + 40 && Math.hypot(BP[at(k1)].x - cx, BP[at(k1)].z - cz) < R && (bd.closed || k1 < M - 1)) k1 += 3;
-          // 横断面ごとに、番号の小さい道(環状線が先)と重なる所を除いた幅 [a, b] を求める(同じ街灯の光が重なって 2 倍に光らないように)
-          const lowerAt = (x, z) => { for (const o of bandsAt(x, z).values()) if (o.bi < h.bi && Math.abs(o.y - y0) < 3 && o.d < o.half) return true; return false; };
-          const span = (k) => {
-            const q = BP[at(k)], N = BN[at(k)], hw = bd.half(at(k)), n = Math.ceil(hw * 4);
-            let a = null, b = null, ba = null, bb = null;
-            for (let t = 0; t <= n; t++) {
-              const o = -hw + (2 * hw) * t / n, free = !lowerAt(q.x + N.x * o, q.z + N.z * o);
-              if (free) { if (a === null) a = o; b = o; if (ba === null || b - a > bb - ba) { ba = a; bb = b; } } else a = null;
-            }
-            if (ba === null || bb - ba < 0.3) return null;
-            const P0 = (o) => [q.x + N.x * o, q.y + 0.05, q.z + N.z * o];
-            return [P0(ba === -hw ? ba : ba - hw / n), P0(bb === hw ? bb : bb + hw / n)];
-          };
-          let prev = span(k0);
-          for (let k = k0; k < k1; k++) {
-            const cur = span(k + 1);
-            if (prev && cur) {
-              const [a0, a1] = prev, [b0, b1] = cur;
-              pool.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
-              for (const v of [a0, b0, b1, a0, b1, a1]) poolUv.push((v[0] - cx) / (2 * R) + 0.5, (v[2] - cz) / (2 * R) + 0.5);
-            }
-            prev = cur;
+          // 番号の小さい道(環状線が先)の光と重なる所を、三角形から正確に切り抜く(同じ街灯の光が 2 倍にならず、すき間もできないように)
+          const edge = (k, sgn) => { const q = BP[at(k)], hw = bd.half(at(k)); return [q.x + BN[at(k)].x * sgn * hw, q.y + 0.2, q.z + BN[at(k)].z * sgn * hw]; };   // 路面の少し上(9m おきの弦が、路面の下にもぐらないように)
+          const mine = [];
+          for (let k = k0; k < k1; k += 3) {
+            const a0 = edge(k, -1), a1 = edge(k, 1), b0 = edge(Math.min(k + 3, k1), -1), b1 = edge(Math.min(k + 3, k1), 1);
+            mine.push([a0, b0, b1], [a0, b1, a1]);
           }
+          for (const tri of mine) {
+            let pieces = [tri];
+            const bx0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), bx1 = Math.max(tri[0][0], tri[1][0], tri[2][0]), bz0 = Math.min(tri[0][2], tri[1][2], tri[2][2]), bz1 = Math.max(tri[0][2], tri[1][2], tri[2][2]);
+            const ty = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+            for (const lo of lowerTris) {
+              if (lo.x1 < bx0 || lo.x0 > bx1 || lo.z1 < bz0 || lo.z0 > bz1 || Math.abs(lo.y - ty) > 1.5) continue;   // 高さの違う(上下に重なる)道は切らない
+              pieces = pieces.flatMap((pc) => subtractConvex(pc, lo.t));
+              if (!pieces.length || pieces.length > 2000) break;
+            }
+            for (const pc of pieces) for (let m = 1; m + 1 < pc.length; m++) for (const v of [pc[0], pc[m], pc[m + 1]]) { pool.push(...v); poolUv.push((v[0] - cx) / (2 * R) + 0.5, (v[2] - cz) / (2 * R) + 0.5); }
+          }
+          for (const t of mine) lowerTris.push({ t, y: (t[0][1] + t[1][1] + t[2][1]) / 3, x0: Math.min(t[0][0], t[1][0], t[2][0]), x1: Math.max(t[0][0], t[1][0], t[2][0]), z0: Math.min(t[0][2], t[1][2], t[2][2]), z1: Math.max(t[0][2], t[1][2], t[2][2]) });
         }
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
