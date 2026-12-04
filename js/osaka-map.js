@@ -626,7 +626,7 @@ export function buildOsakaMap(data) {
         for (const sd of sides) {
           const ox = P[i].x + Nn[i].x * sd * (h + 0.51), oz = P[i].z + Nn[i].z * sd * (h + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
           if (onOther(P[i].x + Nn[i].x * sd * (h + 0.2), P[i].y, P[i].z + Nn[i].z * sd * (h + 0.2), bi)) continue;   // 高欄のない所
-          lamps.push({ x: ox, y: P[i].y, z: oz, ix: -Nn[i].x * sd, iz: -Nn[i].z * sd });   // i: 道路側の向き
+          lamps.push({ x: ox, y: P[i].y, z: oz, ix: -Nn[i].x * sd, iz: -Nn[i].z * sd, bi, i });   // i: 道路側の向き
         }
       }
     });
@@ -638,14 +638,24 @@ export function buildOsakaMap(data) {
       const poleMesh = new THREE.InstancedMesh(mergeBox([poleGeo, armGeo]), lam({ color: 0x5a5f66 }), lamps.length);
       const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xfff6e2 }), lamps.length);
       const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
-      const haloPos = [], pool = [];
+      const haloPos = [], pool = [], poolUv = [];
       lamps.forEach((L, k) => {
         q.setFromAxisAngle(up, Math.atan2(-L.iz, L.ix)); mt.compose(v.set(L.x, L.y, L.z), q, one);
         poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
         const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
         haloPos.push(hx, L.y + POLE - 0.3, hz);
-        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 28.08, y = L.y + 0.05;   // 路面の光だまり(範囲ははじめの 1.3 × 1.2 × 2 倍)
-        pool.push(cx - R, y, cz - R, cx + R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz + R);
+        // 路面の光だまり(半径 28m)。高速道路の路面だけを照らす: 街灯の道の、まわり 28m の路面の形にそって光を貼る(下の地面は照らさない)
+        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 28.08, bd = bands[L.bi], BP = bd.P, BN = bd.N, M = BP.length;
+        const at = (k) => (bd.closed ? ((k % M) + M) % M : Math.min(M - 1, Math.max(0, k)));
+        let k0 = L.i, k1 = L.i;
+        while (k0 > L.i - 40 && Math.hypot(BP[at(k0)].x - cx, BP[at(k0)].z - cz) < R && (bd.closed || k0 > 0)) k0 -= 3;
+        while (k1 < L.i + 40 && Math.hypot(BP[at(k1)].x - cx, BP[at(k1)].z - cz) < R && (bd.closed || k1 < M - 1)) k1 += 3;
+        const edge = (k, sgn) => { const q = BP[at(k)], hw = bd.half(at(k)); return [q.x + BN[at(k)].x * sgn * hw, q.y + 0.05, q.z + BN[at(k)].z * sgn * hw]; };
+        for (let k = k0; k < k1; k += 3) {
+          const a0 = edge(k, -1), a1 = edge(k, 1), b0 = edge(Math.min(k + 3, k1), -1), b1 = edge(Math.min(k + 3, k1), 1);
+          pool.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+          for (const v of [a0, b0, b1, a0, b1, a1]) poolUv.push((v[0] - cx) / (2 * R) + 0.5, (v[2] - cz) / (2 * R) + 0.5);
+        }
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
       const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -654,7 +664,7 @@ export function buildOsakaMap(data) {
       const halos = new THREE.Points(hg, new THREE.PointsMaterial({ map: glow, size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff1d6 }));
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pool, 3));
-      const uvs = []; for (let k = 0; k < pool.length / 18; k++) uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      pg.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2));
       const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.44,   // 路面の光だまり(いちばん明るい所は前の半分)
         depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));   // 面が下向きでも見えるように
       pools.name = 'osaka-lamp-pool'; pools.renderOrder = 2; scenery.add(pools);
