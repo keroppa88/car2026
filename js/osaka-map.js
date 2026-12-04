@@ -260,6 +260,10 @@ export function buildOsakaMap(data) {
     kitahama: [['limit', 0.035, 0.9, 0.9, 7.6], ['kitahama', 0.2, 3.8, 2.3, 6.5], ['board', 0.5, 4.2, 2.5, 6.5], ['limit', 0.965, 0.9, 0.9, 7.6]],
     moriguchi200: [['moriguchi', 0.3, 4.6, 2.7, 6.45], ['jct200', 0.5, 1.1, 3.2, 6.2], ['loop', 0.72, 4.6, 2.7, 6.45]],
     moriguchiNext: [['moriguchiNext', 0.22, 4.6, 2.7, 6.45], ['jct', 0.5, 1.0, 3.0, 6.2], ['loopRight', 0.78, 4.6, 2.7, 6.45]],
+    // 自動で置いた門(tools/osaka/gantries_auto.py)。t: 文字(出口の名前・左右、次の出口の名前、電光掲示板の文の番号)
+    exitAdv: (t) => [['limit', 0.035, 0.9, 0.9, 7.6], ['exit|' + t[0] + '|' + t[1], t[1] === 'R' ? 0.75 : 0.25, 4.2, 2.5, 6.45], ['limit', 0.965, 0.9, 0.9, 7.6]],
+    afterMerge: (t) => [['loopNext|' + t[0], 0.3, 4.6, 2.7, 6.45], ['board|' + t[1], 0.72, 4.2, 2.5, 6.5]],
+    midBoard: (t) => [['board|' + t[0], 0.5, 4.2, 2.5, 6.5]],
     boxes: [['box', 0.17, 1.6, 1.3, 7.95], ['box', 0.39, 1.6, 1.3, 7.95], ['box', 0.61, 1.6, 1.3, 7.95], ['box', 0.83, 1.6, 1.3, 7.95]],
   };
   const signTex = (() => {
@@ -270,13 +274,24 @@ export function buildOsakaMap(data) {
     const draw = {
       kitahama: (g, W, H) => { g.font = `bold ${H * 0.4}px sans-serif`; g.fillText('北 浜', W * 0.4, H * 0.3); g.font = `${H * 0.13}px sans-serif`; g.fillText('Kitahama EXIT', W * 0.4, H * 0.58);
         g.font = `bold ${H * 0.2}px sans-serif`; g.fillText('出口 300m', W * 0.4, H * 0.8); arrow(g, W * 0.84, H * 0.42, H * 0.3, -0.7); },
-      board: (g, W, H) => { g.fillStyle = '#111'; g.fillRect(0, 0, W, H); g.fillStyle = '#d22'; g.beginPath(); g.arc(H * 0.22, H * 0.25, H * 0.15, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(H * 0.12, H * 0.22, H * 0.2, H * 0.06);
+      board: (g, W, H, v) => { g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
+        if (v !== undefined) {   // 自動の門の電光掲示板(文を 3 通り)
+          const L = [[['#ff8a1e', '環状線'], ['#3ad060', '渋滞なし']], [['#ff4630', 'この先 工事'], ['#ff8a1e', '車線規制']], [['#ff8a1e', '安全運転で'], ['#3ad060', '速度注意']]][+v % 3];
+          g.font = `bold ${H * 0.28}px sans-serif`; L.forEach(([c, tx], r) => { g.fillStyle = c; g.fillText(tx, W / 2, H * (0.3 + r * 0.42)); }); return;
+        }
+        g.fillStyle = '#d22'; g.beginPath(); g.arc(H * 0.22, H * 0.25, H * 0.15, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(H * 0.12, H * 0.22, H * 0.2, H * 0.06);
         g.font = `bold ${H * 0.2}px sans-serif`; g.fillStyle = '#ff8a1e'; g.fillText('森之宮 一二号', W * 0.58, H * 0.2); g.fillStyle = '#ff4630'; g.fillText('工事規制中', W * 0.58, H * 0.45);
         g.fillStyle = '#ff8a1e'; g.fillText('17/1〜6/1', W * 0.3, H * 0.75); g.fillStyle = '#3ad060'; g.fillText('安全 一 規制', W * 0.72, H * 0.75); },
       moriguchi: (g, W, H) => { shield(g, W * 0.12, H * 0.27, H * 0.17, '12'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('守口', W * 0.4, H * 0.27); g.font = `${H * 0.1}px sans-serif`; g.fillText('Moriguchi', W * 0.4, H * 0.47);
         g.fillStyle = '#1a4fb0'; g.fillRect(W * 0.66, H * 0.16, W * 0.3, H * 0.24); g.fillStyle = '#fff'; g.font = `bold ${H * 0.13}px sans-serif`; g.fillText('E26 近畿道', W * 0.81, H * 0.28); arrow(g, W * 0.2, H * 0.78, H * 0.17, Math.PI); arrow(g, W * 0.75, H * 0.78, H * 0.17, Math.PI); },
       moriguchiNext: (g, W, H) => { shield(g, W * 0.31, H * 0.24, H * 0.14, '12'); g.font = `bold ${H * 0.24}px sans-serif`; g.fillText('守口', W * 0.56, H * 0.24); g.fillStyle = '#1a4fb0'; g.fillRect(W * 0.725, H * 0.14, W * 0.25, H * 0.2); g.fillStyle = '#fff'; g.font = `bold ${H * 0.1}px sans-serif`; g.fillText('E26 近畿道', W * 0.85, H * 0.24);
         g.font = `bold ${H * 0.18}px sans-serif`; g.fillText('次は 扇町', W * 0.6, H * 0.7); g.font = `${H * 0.09}px sans-serif`; g.fillText('NEXT Ogimachi', W * 0.6, H * 0.88); arrow(g, W * 0.12, H * 0.5, H * 0.28, -0.9); },
+      exit: (g, W, H, name, side) => {   // 〇〇 出口 300m(JCT は 〇〇 JCT 300m)
+        const jct = /JCT$/.test(name), base = name.replace(/出口$|JCT$/, ''), R = side === 'R', tx = R ? W * 0.4 : W * 0.6;
+        g.font = `bold ${H * Math.min(0.4, 2.2 / Math.max(2, base.length) * 0.27)}px sans-serif`; g.fillText(base.split('').join(base.length <= 2 ? ' ' : ''), tx, H * 0.32);
+        g.font = `bold ${H * 0.2}px sans-serif`; g.fillText((jct ? 'JCT' : '出口') + ' 300m', tx, H * 0.75); arrow(g, R ? W * 0.86 : W * 0.14, H * 0.45, H * 0.3, R ? 0.7 : -0.7); },
+      loopNext: (g, W, H, next) => { shield(g, W * 0.12, H * 0.22, H * 0.15, '1'); g.font = `bold ${H * 0.27}px sans-serif`; g.fillText('環状線', W * 0.5, H * 0.24); g.font = `${H * 0.1}px sans-serif`; g.fillText('Loop', W * 0.5, H * 0.43);
+        const nb = next.replace(/出口$/, ''); g.font = `bold ${H * Math.min(0.2, 0.75 / Math.max(3, nb.length + 3))}px sans-serif`; g.fillText('次は ' + nb, W * 0.5, H * 0.73); },
       loop: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.5, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.5, H * 0.48);
         g.font = `bold ${H * 0.15}px sans-serif`; g.fillText('13奈良  16天保山', W * 0.45, H * 0.76); arrow(g, W * 0.88, H * 0.5, H * 0.35, 0); },
       loopRight: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.5, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.5, H * 0.48);
@@ -293,15 +308,16 @@ export function buildOsakaMap(data) {
     };
     return (k, w, h) => {
       if (cache.has(k)) return cache.get(k);
+      const [kind, ...args] = k.split('|');
       const c = document.createElement('canvas'), PX = 128; c.width = Math.round(w * PX); c.height = Math.round(h * PX); const g = c.getContext('2d');
       const W = c.width, H = c.height; g.textAlign = 'center'; g.textBaseline = 'middle';
-      if (k === 'limit') g.clearRect(0, 0, W, H); else { g.fillStyle = '#1d7a45'; g.fillRect(0, 0, W, H); g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, H * 0.025); g.strokeRect(H * 0.03, H * 0.03, W - H * 0.06, H - H * 0.06); }
-      g.fillStyle = '#fff'; draw[k](g, W, H);
+      if (kind === 'limit') g.clearRect(0, 0, W, H); else { g.fillStyle = '#1d7a45'; g.fillRect(0, 0, W, H); g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, H * 0.025); g.strokeRect(H * 0.03, H * 0.03, W - H * 0.06, H - H * 0.06); }
+      g.fillStyle = '#fff'; draw[kind](g, W, H, ...args);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; cache.set(k, t); return t;
     };
   })();
   for (const gt of (typeof document === 'undefined' ? [] : data.gantries || [])) {
-    const cx = gt.o.reduce((a, q) => a + q[0], 0) / gt.o.length, cz = gt.o.reduce((a, q) => a + q[1], 0) / gt.o.length;
+    const cx = gt.x ?? gt.o.reduce((a, q) => a + q[0], 0) / gt.o.length, cz = gt.z ?? gt.o.reduce((a, q) => a + q[1], 0) / gt.o.length;   // 自動の門は点(x, z)
     const hs = bandsAt(cx, cz); let near = hs.get(0);
     if (!near || near.d > near.half + 8) { near = null; for (const h of hs.values()) if (!near || h.d < near.d) near = h; }
     if (!near) continue;
@@ -319,7 +335,7 @@ export function buildOsakaMap(data) {
       for (const f of [-0.45, 0.45]) { seg(gFrame, P(s, 5.9, f), P(s, 7.2, f), 0.08); if (k < nb) seg(gFrame, P(s, 5.9, f), P(s + st, 7.2, f), 0.07); }
       seg(gFrame, P(s, 7.2, -0.45), P(s, 7.2, 0.45), 0.08); seg(gFrame, P(s, 5.9, -0.45), P(s, 5.9, 0.45), 0.08);
     }
-    for (const [k, fr, w, h, hy] of SIGN_LAYOUT[gt.k] || []) {
+    const lay = SIGN_LAYOUT[gt.k]; for (const [k, fr, w, h, hy] of (typeof lay === 'function' ? lay(gt.t || []) : lay) || []) {
       const s = sL + (sR - sL) * fr, isBox = k === 'box', f = isBox ? 0 : -0.62;
       if (isBox) { const b = []; box(b, ...P(s, hy, 0), w, h, 1.1, ux, uz); gFrame.push(...b); }
       else if (k !== 'limit') { const b = []; box(b, ...P(s, hy, -0.5), w, h, 0.1, ux, uz); gFrame.push(...b); }
@@ -336,7 +352,7 @@ export function buildOsakaMap(data) {
       for (let q = 0; q < n6; q++) uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
       geo.setAttribute('position', new THREE.Float32BufferAttribute(v.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
       const tex = signTex(k, v.w, v.h);
-      const mat = k === 'board' ? new THREE.MeshBasicMaterial({ map: tex })   // 電光掲示板は自分で光る
+      const mat = k.startsWith('board') ? new THREE.MeshBasicMaterial({ map: tex })   // 電光掲示板は自分で光る
         : new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: k === 'box' ? 0.08 : 0.22, transparent: k === 'limit', alphaTest: k === 'limit' ? 0.5 : 0 });   // 案内標識は夜も少し見える(反射材)
       const m = new THREE.Mesh(geo, mat); m.name = 'osaka-gantry-' + k; scenery.add(m);
     }

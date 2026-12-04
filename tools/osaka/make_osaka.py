@@ -406,6 +406,7 @@ if streets is not None and CASTLE_PARK is not None:
     streets = streets.difference(CASTLE_PARK).difference(PITS)
     print('大阪城公園の中の道を緑に', round(CASTLE_ROADS.area), 'm²')
 else: CASTLE_ROADS = None
+import gantries_auto   # 標識の門(自動)
 import edits   # 利用者が塗った所(水色・赤): アスファルト(地面の道)を消す
 if streets is not None: streets = streets.difference(unary_union([Polygon(p).buffer(0) for p in edits.BLUE + edits.RED]))
 
@@ -751,6 +752,6 @@ for n, st, pts in edits.BRIDGES:
     q = max(getattr(piece, 'geoms', [piece]), key=lambda g: g.intersection(water).area if g.geom_type == 'Polygon' else 0).simplify(0.2)
     bridgeOut.append({'name': n, 'st': st, 'o': [[round(x_, 2), round(z_, 2)] for x_, z_ in list(q.exterior.coords)[:-1]], 'dir': [round(ux, 4), round(uz, 4)]})
     print('橋', n, '幅', round(wid, 1), 'm 長さ', round(q.area / wid), 'm')
-d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'bridges': bridgeOut, 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'gantries': [{'k': k, 'o': [list(q) for q in o]} for k, o in edits.GANTRIES], 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
+d = {'origin': [lat0, lon0], 'route': route, 'lanes': [round(float(v), 2) for v in ln], 'start': 0, 'water': waterOut, 'spurs': spurs, 'bridges': bridgeOut, 'pits': [{'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'd': handmade.DRY_MOAT_DEPTH} for g in getattr(PITS, 'geoms', [PITS])], 'rails': rails, 'tolls': tolls, 'gantries': [{'k': k, 'o': [list(q) for q in o]} for k, o in edits.GANTRIES] + gantries_auto.auto_gantries(route, spurs, osm, [(sum(p[0] for p in o) / len(o), sum(p[1] for p in o) / len(o)) for _, o in edits.GANTRIES]), 'streets': streetOut, 'green': greenOut, 'buildings': B, 'landmarks': LM}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('道', len(route), '点  建物', len(B), '棟  ', OUT.stat().st_size // 1024, 'KB')
