@@ -659,13 +659,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 暗い空(夜の曲)はそのまま。ビルが常に薄暗くなるよう、地平線の明るさに上限をつける
   const OSAKA_SKY_TOP_MAX = 0.24, OSAKA_SKY_HORIZON_MAX = 0.25;
   const osakaTopHsl = { h: 0, s: 0, l: 0 }, osakaHorizonHsl = { h: 0, s: 0, l: 0 };
+  const OSAKA_DAY_TOP = { h: 0.58, s: 0.55, l: 0.62 }, OSAKA_DAY_HORIZON = { h: 0.56, s: 0.35, l: 0.86 };   // 開発ツール中の昼の空(曲の空に関係なく晴れた昼)
   function skyTopHsl() {
+    if (OSAKA_COURSE && osakaDay) return OSAKA_DAY_TOP;
     if (!OSAKA_COURSE) return weatherTopHsl;
     Object.assign(osakaTopHsl, weatherTopHsl);
     if (osakaTopHsl.l > OSAKA_SKY_TOP_MAX) { osakaTopHsl.l = OSAKA_SKY_TOP_MAX; osakaTopHsl.h = 0.66; osakaTopHsl.s = Math.min(osakaTopHsl.s, 0.45); }   // 暮れた紺色
     return osakaTopHsl;
   }
   function skyHorizonHsl() {
+    if (OSAKA_COURSE && osakaDay) return OSAKA_DAY_HORIZON;
     if (!OSAKA_COURSE) return weatherHorizonHsl;
     Object.assign(osakaHorizonHsl, weatherHorizonHsl);
     if (osakaHorizonHsl.l > OSAKA_SKY_HORIZON_MAX) {
@@ -680,7 +683,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     weatherHorizonColor.setHSL(hH.h, hH.s, hH.l);
     const top = weatherTopColor.clone();
     const horizon = weatherHorizonColor.clone();
-    if (nightMode || OSAKA_COURSE) {
+    if (OSAKA_COURSE ? !osakaDay : nightMode) {
       // 大阪: 夜の暗さが基本。地平線には夕焼け・夜明けの光が少し残る(曲の空が明るいほど、地平線の光が見える)
       top.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.09 : 0.108) : 0.075);   // 大阪で N を押すと空も 2 割明るく
       horizon.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.42 : 0.5) : 0.12);
@@ -689,7 +692,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const gunmaHaze = new THREE.Color(COURSE_KEY === 'moor' ? 0x9ea596 : 0xaebdb4);
     // 空の明るさ(1 = いつもの昼、0 = 曲で空を暗くして車のライトがつく暗さ)。暗いほどモヤ・遠景の山も夜に近い暗さに(白く光って見えないように)
     const skyShade = clamp((Math.max(skyTopHsl().l, skyHorizonHsl().l) - 0.45) / (0.894 - 0.45), 0, 1);
-    gunmaHaze.multiplyScalar(nightMode || OSAKA_COURSE ? 0.12 : 0.12 + 0.88 * skyShade);
+    gunmaHaze.multiplyScalar((OSAKA_COURSE ? !osakaDay : nightMode) ? 0.12 : 0.12 + 0.88 * skyShade);
     gunmaHaze.lerp(horizon, 0.18);
     if (TOUGE_COURSE && gunmaCourse?.mistColor) {
       gunmaCourse.mistColor.copy(gunmaHaze);
@@ -968,6 +971,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // N キーで夜間モードを切り替える。空・道路・オブジェクトを暗くし、
   // 全車(自車+CPU)のヘッドライトとテールランプが控えめに発光する
   // (車体のランプが光って見えるだけで、路面や周囲は照らさない)。
+  let osakaDay = false, osakaNightBeforeDay = true;   // 大阪: 開発ツール(U)を開いている間は昼の明るさ(塗りの指示を描きやすいように。利用者の指示)
   let nightMode = OSAKA_COURSE;   // 大阪は夜間モード(N を押した状態)から始める(利用者の指示)
   // Pボタンの手動点灯/消灯。null は自動(夜間モード・空の暗さ)に任せる。
   let lampOverride = null;
@@ -983,7 +987,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const HEADLIGHT_AIM_X = 0.2;
 
   function autoVehicleLightsVisible() {
-    return nightMode || OSAKA_COURSE || weatherDimVehicleLights;
+    return nightMode || (OSAKA_COURSE && !osakaDay) || weatherDimVehicleLights;
   }
   function vehicleLightsShouldBeVisible() {
     return lampOverride ?? autoVehicleLightsVisible();
@@ -992,7 +996,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 首都高速では、空の暗さで車両灯火が自動点灯した場合も街灯を連動させる。
   // 他コースは従来どおり、夜間モードまたは手動点灯時だけ街灯を点ける。
   function streetLightsShouldBeVisible() {
-    return lampOverride ?? (nightMode || OSAKA_COURSE   // 大阪はいつも夕方・夜なので、ふだんから点ける
+    return lampOverride ?? (nightMode || (OSAKA_COURSE && !osakaDay)   // 大阪はいつも夕方・夜なので、ふだんから点ける
       || (COURSE_KEY === 'tokyo' && weatherDimVehicleLights));
   }
 
@@ -1363,7 +1367,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return clamp((skyHorizonHsl().l - 0.1) / 0.88, 0, 1);
   }
   function weatherDuskLevel() {
-    if (nightMode || OSAKA_COURSE) return 1;   // 大阪はいつも夜の暗さ
+    if (OSAKA_COURSE) return osakaDay ? 0 : 1;   // 大阪はいつも夜の暗さ(開発ツールを開いている間は昼)
+    if (nightMode) return 1;
     // パネルの「明暗」メーターの表示値(0〜1)で判定する。HSLのlは0.10〜0.98へ
     // 割り当てられているので、生のlで比べるとメーターの%とずれる。
     const meter = horizonMeter();
@@ -2532,6 +2537,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       dev.on = !dev.on; panel.style.display = dev.on ? 'block' : 'none'; group.visible = dev.on;
       if (!dev.on) { endLine(); dev.tool = 'hand'; renderButtons(); }
       document.body.dataset.devTool = String(dev.on);
+      if (OSAKA_COURSE && osakaDay !== dev.on) {   // 夜間モード(星・窓明かり・街灯など)も開いている間だけ切る。閉じたら元に戻す
+        osakaDay = dev.on;
+        if (osakaDay) { osakaNightBeforeDay = nightMode; nightMode = false; } else nightMode = osakaNightBeforeDay;
+        applyNight();
+      }   // 大阪: 開発ツールを開いている間は昼の明るさ
     };
     window.__devTool = dev;
   }
