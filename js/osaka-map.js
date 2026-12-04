@@ -740,17 +740,47 @@ export function buildOsakaMap(data) {
         poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
         const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
         haloPos.push(hx, L.y + POLE - 0.3, hz);
-        // 路面の光だまり(半径 28m)。高速道路の路面だけを照らす: 街灯の道の、まわり 28m の路面の形にそって光を貼る(下の地面は照らさない)
-        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 28.08, bd = bands[L.bi], BP = bd.P, BN = bd.N, M = BP.length;
-        const at = (k) => (bd.closed ? ((k % M) + M) % M : Math.min(M - 1, Math.max(0, k)));
-        let k0 = L.i, k1 = L.i;
-        while (k0 > L.i - 40 && Math.hypot(BP[at(k0)].x - cx, BP[at(k0)].z - cz) < R && (bd.closed || k0 > 0)) k0 -= 3;
-        while (k1 < L.i + 40 && Math.hypot(BP[at(k1)].x - cx, BP[at(k1)].z - cz) < R && (bd.closed || k1 < M - 1)) k1 += 3;
-        const edge = (k, sgn) => { const q = BP[at(k)], hw = bd.half(at(k)); return [q.x + BN[at(k)].x * sgn * hw, q.y + 0.05, q.z + BN[at(k)].z * sgn * hw]; };
-        for (let k = k0; k < k1; k += 3) {
-          const a0 = edge(k, -1), a1 = edge(k, 1), b0 = edge(Math.min(k + 3, k1), -1), b1 = edge(Math.min(k + 3, k1), 1);
-          pool.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
-          for (const v of [a0, b0, b1, a0, b1, a1]) poolUv.push((v[0] - cx) / (2 * R) + 0.5, (v[2] - cz) / (2 * R) + 0.5);
+        // 路面の光だまり(半径 28m)。高速道路の路面だけを照らす: まわり 28m にある同じ高さの路面(合流・分岐で重なる道も全部)の形にそって光を貼る(下の地面は照らさない)
+        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 28.08, y0 = bands[L.bi].P[L.i].y, near = new Map();
+        for (let ox = -R; ox <= R; ox += 14) for (let oz = -R; oz <= R; oz += 14)
+          for (const h of bandsAt(cx + ox, cz + oz).values()) if (Math.abs(h.y - y0) < 3) { const o = near.get(h.bi); if (!o || h.d < o.d) near.set(h.bi, h); }
+        for (const h of near.values()) {
+          const bd = bands[h.bi], BP = bd.P, BN = bd.N, M = BP.length;
+          const at = (k) => (bd.closed ? ((k % M) + M) % M : Math.min(M - 1, Math.max(0, k)));
+          if (h.bi !== L.bi) {   // ほかの道は、街灯の道とつながっている(重なっている)ときだけ照らす(すき間のある並んだ高架は照らさない)
+            let touch = false;
+            for (let k = h.i - 12; k <= h.i + 12 && !touch; k++) { const q = BP[at(k)]; if (Math.hypot(q.x - cx, q.z - cz) > R) continue;
+              const o = bandsAt(q.x, q.z).get(L.bi); if (o && o.d < o.half + bd.half(at(k)) + 0.3 && Math.abs(o.y - q.y) < 1.5) touch = true; }
+            if (!touch) continue;
+          }
+          let i0 = h.i, best = Infinity;   // 光の中心にいちばん近い点から広げる
+          for (let k = h.i - 30; k <= h.i + 30; k++) { const q = BP[at(k)], dd = Math.hypot(q.x - cx, q.z - cz); if (dd < best) { best = dd; i0 = k; } }
+          let k0 = i0, k1 = i0;
+          while (k0 > i0 - 40 && Math.hypot(BP[at(k0)].x - cx, BP[at(k0)].z - cz) < R && (bd.closed || k0 > 0)) k0 -= 3;
+          while (k1 < i0 + 40 && Math.hypot(BP[at(k1)].x - cx, BP[at(k1)].z - cz) < R && (bd.closed || k1 < M - 1)) k1 += 3;
+          // 横断面ごとに、番号の小さい道(環状線が先)と重なる所を除いた幅 [a, b] を求める(同じ街灯の光が重なって 2 倍に光らないように)
+          const lowerAt = (x, z) => { for (const o of bandsAt(x, z).values()) if (o.bi < h.bi && Math.abs(o.y - y0) < 3 && o.d < o.half) return true; return false; };
+          const span = (k) => {
+            const q = BP[at(k)], N = BN[at(k)], hw = bd.half(at(k)), n = Math.ceil(hw * 4);
+            let a = null, b = null, ba = null, bb = null;
+            for (let t = 0; t <= n; t++) {
+              const o = -hw + (2 * hw) * t / n, free = !lowerAt(q.x + N.x * o, q.z + N.z * o);
+              if (free) { if (a === null) a = o; b = o; if (ba === null || b - a > bb - ba) { ba = a; bb = b; } } else a = null;
+            }
+            if (ba === null || bb - ba < 0.3) return null;
+            const P0 = (o) => [q.x + N.x * o, q.y + 0.05, q.z + N.z * o];
+            return [P0(ba === -hw ? ba : ba - hw / n), P0(bb === hw ? bb : bb + hw / n)];
+          };
+          let prev = span(k0);
+          for (let k = k0; k < k1; k++) {
+            const cur = span(k + 1);
+            if (prev && cur) {
+              const [a0, a1] = prev, [b0, b1] = cur;
+              pool.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
+              for (const v of [a0, b0, b1, a0, b1, a1]) poolUv.push((v[0] - cx) / (2 * R) + 0.5, (v[2] - cz) / (2 * R) + 0.5);
+            }
+            prev = cur;
+          }
         }
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
