@@ -157,13 +157,25 @@ export function buildOsakaMap(data) {
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
       mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (bi && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
-      for (const [i, j] of segs) {   // まとめた区切りごと(高欄の有無は区切りの中で同じ)
-        const i0 = s * h(i), i1 = s * h(j), o0 = s * (h(i) + 0.4), o1 = s * (h(j) + 0.4);
-        if ((s < 0 ? fl[i] : fr[i])) {
-          quad(wall, pt(i, i0, -0.1), pt(j, i1, -0.1), pt(j, i1, PARAPET_H), pt(i, i0, PARAPET_H));
-          quad(wall, pt(i, i0, PARAPET_H), pt(j, i1, PARAPET_H), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
-          quad(wall, pt(i, o0, -1.9), pt(j, o1, -1.9), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));
+      // 区切りの途中の位置(t: 0〜1)の点
+      const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
+        return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
+      const hT = (i, j, t) => h(i) + (h(j) - h(i)) * t;
+      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi); };
+      for (const [i, j] of segs) {   // まとめた区切りごと
+        const fi = s < 0 ? fl[i] : fr[i], fj = s < 0 ? fl[j] : fr[j];
+        if (!fi && !fj) continue;
+        let t0 = 0, t1 = 1;
+        if (fi !== fj) {   // 区切りの途中で相手の路面にかかる: かかり始めの所まで(分岐で壁が相手の路面に飛び出ないように)
+          let a = 0, b = 1; for (let it = 0; it < 14; it++) { const c = (a + b) / 2; if (freeT(i, j, c) === fi) a = c; else b = c; }
+          if (fi) t1 = a; else t0 = b;
+          if (t1 - t0 < 1e-3) continue;
         }
+        const A = (off, y) => ptT(i, j, t0, off, y), Bp = (off, y) => ptT(i, j, t1, off, y);
+        const i0 = s * hT(i, j, t0), i1 = s * hT(i, j, t1), o0 = s * (hT(i, j, t0) + 0.4), o1 = s * (hT(i, j, t1) + 0.4);
+        quad(wall, A(i0, -0.1), Bp(i1, -0.1), Bp(i1, PARAPET_H), A(i0, PARAPET_H));
+        quad(wall, A(i0, PARAPET_H), Bp(i1, PARAPET_H), Bp(o1, PARAPET_H), A(o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
+        quad(wall, A(o0, -1.9), Bp(o1, -1.9), Bp(o1, PARAPET_H), A(o0, PARAPET_H));
       }
     }
     // 車線の境(破線: 8m 引いて 12m あける)。車線数は点ごとに切り捨て
