@@ -615,7 +615,7 @@ export function buildOsakaMap(data) {
         poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
         const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
         haloPos.push(hx, L.y + POLE - 0.3, hz);
-        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 11.7, y = L.y + 0.05;   // 路面の光だまり(範囲は前の 1.3 倍)
+        const cx = L.x + L.ix * 4.5, cz = L.z + L.iz * 4.5, R = 14.04, y = L.y + 0.05;   // 路面の光だまり(範囲ははじめの 1.3 × 1.2 倍)
         pool.push(cx - R, y, cz - R, cx + R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz - R, cx + R, y, cz + R, cx - R, y, cz + R);
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
