@@ -230,7 +230,7 @@ def make_spurs(path, rx, ry, rz, rln):
     for g in segs:
         yy = Y[g['o']:g['o'] + len(g['x'])]
         out.append({'p': [[round(a, 2), round(b, 2), round(c, 2)] for a, b, c in zip(g['x'], yy, g['z'])],
-                    'ln': [round(float(v), 2) for v in g['ln']], 'end': g['end']})
+                    'ln': [round(float(v), 2) for v in g['ln']], 'end': g['end'], 'g': 1 if g['g'] else 0})   # g: 地面(下の道)へつながる道 = 降り口・登り口
     print('分岐・ランプ', len(out), '区間', collections.Counter(o['end'] for o in out), round(sum(math.dist(o['p'][i][::2], o['p'][i + 1][::2]) for o in out for i in range(len(o['p']) - 1))), 'm')
     return out
 

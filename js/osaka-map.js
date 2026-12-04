@@ -74,7 +74,7 @@ export function buildOsakaMap(data) {
   for (const sp of data.spurs || []) {
     const P = sp.p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), m = P.length, ln = sp.ln;
     const N = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: dz / l, z: -dx / l }; });
-    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
+    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
   }
   const SB = 16, segIdx = new Map(), SK = (gx, gz) => (gx + 50000) * 100000 + gz + 50000;
   bands.forEach((bd, bi) => {
@@ -574,7 +574,7 @@ export function buildOsakaMap(data) {
   const startPoint = route[data.start || 0], startNext = route[ring((data.start || 0) + 1)];
   const start = { x: startPoint.x, z: startPoint.z, heading: Math.atan2(startNext.x - startPoint.x, startNext.z - startPoint.z) };
   // ---- 街灯: 高欄の外側の面にぴったり付けた柱(路面から 10m)と、道路側へ出る腕、灯具。夜は光の玉と路面の光だまり ----
-  // 本コース: 左右に約 34m おき。下の道へ降りるランプ: 外側(環状線から遠い側)だけ。
+  // 本コース: 左右に約 34m おき。降り口・登り口(下の道へつながる道): 外側(環状線から遠い側)だけ。
   // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
   const lamps = [];
   {
@@ -589,13 +589,13 @@ export function buildOsakaMap(data) {
         const h = bd.half(i);
         let sides = [-1, 1];
         if (bi) {
-          if (bd.end === 'ground') {   // 下の道へ降りるランプ: 外側だけ
+          if (bd.toGround || bd.end === 'ground') {   // 降り口・登り口(下の道へつながる道): 外側だけ
             const dl = loopNear(P[i].x + Nn[i].x * h, P[i].z + Nn[i].z * h), dr = loopNear(P[i].x - Nn[i].x * h, P[i].z - Nn[i].z * h);
             sides = [dl > dr ? 1 : -1];
           } else if (!(bd.wl?.[i])) sides = [1];   // 本コースから 200m より先は片側だけ
         }
         for (const sd of sides) {
-          const ox = P[i].x + Nn[i].x * sd * (h + 0.55), oz = P[i].z + Nn[i].z * sd * (h + 0.55);
+          const ox = P[i].x + Nn[i].x * sd * (h + 0.51), oz = P[i].z + Nn[i].z * sd * (h + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
           if (onOther(P[i].x + Nn[i].x * sd * (h + 0.2), P[i].y, P[i].z + Nn[i].z * sd * (h + 0.2), bi)) continue;   // 高欄のない所
           lamps.push({ x: ox, y: P[i].y, z: oz, ix: -Nn[i].x * sd, iz: -Nn[i].z * sd });   // i: 道路側の向き
         }
@@ -626,7 +626,8 @@ export function buildOsakaMap(data) {
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pool, 3));
       const uvs = []; for (let k = 0; k < pool.length / 18; k++) uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 }));
+      const pools = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xfff2c8, transparent: true, opacity: 0.88,   // 路面の光だまり(前の 4 倍の明るさ)
+        depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));   // 面が下向きでも見えるように
       pools.name = 'osaka-lamp-pool'; pools.renderOrder = 2; scenery.add(pools);
       lampNight = (on) => { halos.visible = on; pools.visible = on; headMesh.material.color.setHex(on ? 0xfff6e2 : 0xd8dadc); };
     }
