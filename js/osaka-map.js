@@ -95,7 +95,7 @@ export function buildOsakaMap(data) {
       const bi = list[k], i = list[k + 1], bd = bands[bi], m = bd.P.length, A = bd.P[i], Q = bd.P[(i + 1) % m];
       const dx = Q.x - A.x, dz = Q.z - A.z, t = THREE.MathUtils.clamp(((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
       const d = Math.hypot(A.x + dx * t - x, A.z + dz * t - z), o = best.get(bi);
-      if (!o || d < o.d) best.set(bi, { bi, d, y: A.y + (Q.y - A.y) * t, half: bd.half(i) + (bd.half(i + 1) - bd.half(i)) * t });
+      if (!o || d < o.d) best.set(bi, { bi, i, d, y: A.y + (Q.y - A.y) * t, half: bd.half(i) + (bd.half(i + 1) - bd.half(i)) * t });
     }
     return best;
   };
@@ -244,6 +244,102 @@ export function buildOsakaMap(data) {
     box(tollRoof, t.x, t.y + 6.1, t.z, w, 0.6, 14, ux, uz);
     for (const s of [-1, 1]) box(tollBand, t.x + fx * s * 7.05, t.y + 5.9, t.z + fz * s * 7.05, w + 0.2, 1.0, 0.15, ux, uz);
     for (const s of [-1, 1]) for (const f of [-5, 5]) box(tollPost, t.x + ux * s * (t.h + 0.2) + fx * f, t.y + 2.9, t.z + uz * s * (t.h + 0.2) + fz * f, 0.5, 5.8, 0.5, ux, uz);
+  }
+  // ---- 標識の門(data.gantries): 利用者が塗った所に、道に直角に渡す白い骨組み。両側の高欄の外に柱。
+  // 写真(利用者)の見た目: 緑の案内標識・電光掲示板・天神橋JCT の縦の標識・骨組みの上の白い箱。文字はぼんやりでよい(利用者の指示)
+  const gFrame = [], gPanels = [];
+  const seg = (arr, a, b, w) => {   // a→b の細い角材
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(); d.normalize();
+    const p1 = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(w / 2);
+    const p2 = new THREE.Vector3().crossVectors(d, p1).normalize().multiplyScalar(w / 2), c = [];
+    for (const [e, i, j] of [[0, -1, -1], [0, 1, -1], [0, 1, 1], [0, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]])
+      c.push([a[0] + d.x * L * e + p1.x * i + p2.x * j, a[1] + d.y * L * e + p1.y * i + p2.y * j, a[2] + d.z * L * e + p1.z * i + p2.z * j]);
+    for (const [q0, q1, q2, q3] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) quad(arr, c[q0], c[q1], c[q2], c[q3]);
+  };
+  const SIGN_LAYOUT = {   // f: 柱から柱までの割合(運転席から見て左 = 0)、w・h: 大きさ(m)、y: 中心の高さ(路面から)
+    kitahama: [['limit', 0.035, 0.9, 0.9, 7.6], ['kitahama', 0.2, 3.8, 2.3, 6.5], ['board', 0.5, 4.2, 2.5, 6.5], ['limit', 0.965, 0.9, 0.9, 7.6]],
+    moriguchi200: [['moriguchi', 0.3, 4.6, 2.7, 6.45], ['jct200', 0.5, 1.1, 3.2, 6.2], ['loop', 0.72, 4.6, 2.7, 6.45]],
+    moriguchiNext: [['moriguchiNext', 0.22, 4.6, 2.7, 6.45], ['jct', 0.5, 1.0, 3.0, 6.2], ['loopRight', 0.78, 4.6, 2.7, 6.45]],
+    boxes: [['box', 0.17, 1.6, 1.3, 7.95], ['box', 0.39, 1.6, 1.3, 7.95], ['box', 0.61, 1.6, 1.3, 7.95], ['box', 0.83, 1.6, 1.3, 7.95]],
+  };
+  const signTex = (() => {
+    const cache = new Map();
+    const shield = (g, x, y, r, t) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1d6d40'; g.font = `bold ${r * 1.2}px sans-serif`; g.fillText(t, x, y + r * 0.05); g.fillStyle = '#fff'; };
+    const arrow = (g, x, y, s, ang) => { g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath();
+      g.moveTo(0, -s); g.lineTo(s * 0.6, -s * 0.3); g.lineTo(s * 0.2, -s * 0.3); g.lineTo(s * 0.2, s); g.lineTo(-s * 0.2, s); g.lineTo(-s * 0.2, -s * 0.3); g.lineTo(-s * 0.6, -s * 0.3); g.closePath(); g.fill(); g.restore(); };
+    const draw = {
+      kitahama: (g, W, H) => { g.font = `bold ${H * 0.4}px sans-serif`; g.fillText('北 浜', W * 0.4, H * 0.3); g.font = `${H * 0.13}px sans-serif`; g.fillText('Kitahama EXIT', W * 0.4, H * 0.58);
+        g.font = `bold ${H * 0.2}px sans-serif`; g.fillText('出口 300m', W * 0.4, H * 0.8); arrow(g, W * 0.84, H * 0.42, H * 0.3, -0.7); },
+      board: (g, W, H) => { g.fillStyle = '#111'; g.fillRect(0, 0, W, H); g.fillStyle = '#d22'; g.beginPath(); g.arc(H * 0.22, H * 0.25, H * 0.15, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(H * 0.12, H * 0.22, H * 0.2, H * 0.06);
+        g.font = `bold ${H * 0.2}px sans-serif`; g.fillStyle = '#ff8a1e'; g.fillText('森之宮 一二号', W * 0.58, H * 0.2); g.fillStyle = '#ff4630'; g.fillText('工事規制中', W * 0.58, H * 0.45);
+        g.fillStyle = '#ff8a1e'; g.fillText('17/1〜6/1', W * 0.3, H * 0.75); g.fillStyle = '#3ad060'; g.fillText('安全 一 規制', W * 0.72, H * 0.75); },
+      moriguchi: (g, W, H) => { shield(g, W * 0.12, H * 0.27, H * 0.17, '12'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('守口', W * 0.42, H * 0.28); g.font = `${H * 0.11}px sans-serif`; g.fillText('Moriguchi', W * 0.42, H * 0.5);
+        g.font = `bold ${H * 0.17}px sans-serif`; g.fillText('E26 近畿道', W * 0.76, H * 0.3); arrow(g, W * 0.2, H * 0.78, H * 0.17, Math.PI); arrow(g, W * 0.75, H * 0.78, H * 0.17, Math.PI); },
+      moriguchiNext: (g, W, H) => { shield(g, W * 0.3, H * 0.22, H * 0.15, '12'); g.font = `bold ${H * 0.28}px sans-serif`; g.fillText('守口', W * 0.55, H * 0.24); g.font = `bold ${H * 0.13}px sans-serif`; g.fillText('E26 近畿道', W * 0.84, H * 0.24);
+        g.font = `bold ${H * 0.18}px sans-serif`; g.fillText('次は 扇町', W * 0.6, H * 0.7); g.font = `${H * 0.09}px sans-serif`; g.fillText('NEXT Ogimachi', W * 0.6, H * 0.88); arrow(g, W * 0.12, H * 0.5, H * 0.28, -0.9); },
+      loop: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.45, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.45, H * 0.48);
+        g.font = `bold ${H * 0.15}px sans-serif`; g.fillText('13奈良  16天保山', W * 0.45, H * 0.76); arrow(g, W * 0.88, H * 0.5, H * 0.35, 0); },
+      loopRight: (g, W, H) => { shield(g, W * 0.12, H * 0.25, H * 0.17, '1'); g.font = `bold ${H * 0.3}px sans-serif`; g.fillText('環状線', W * 0.45, H * 0.26); g.font = `${H * 0.11}px sans-serif`; g.fillText('Loop', W * 0.45, H * 0.48);
+        g.font = `bold ${H * 0.15}px sans-serif`; g.fillText('13奈良  16天保山', W * 0.45, H * 0.76); arrow(g, W * 0.88, H * 0.5, H * 0.35, 0.6); },
+      jct: (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#1d6d40'; g.font = `bold ${W * 0.62}px sans-serif`; ['天', '神', '橋'].forEach((c, k) => g.fillText(c, W / 2, H * (0.13 + k * 0.2)));
+        g.font = `bold ${W * 0.36}px sans-serif`; g.fillText('JCT', W / 2, H * 0.78); },
+      jct200: (g, W, H) => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#1d6d40'; g.font = `bold ${W * 0.6}px sans-serif`; ['天', '神', '橋'].forEach((c, k) => g.fillText(c, W / 2, H * (0.11 + k * 0.18)));
+        g.font = `bold ${W * 0.34}px sans-serif`; g.fillText('JCT', W / 2, H * 0.68); g.fillText('200m', W / 2, H * 0.86); },
+      limit: (g, W, H) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(W / 2, H / 2, W * 0.48, 0, 7); g.fill(); g.strokeStyle = '#d22'; g.lineWidth = W * 0.1; g.beginPath(); g.arc(W / 2, H / 2, W * 0.4, 0, 7); g.stroke();
+        g.fillStyle = '#1a4fb0'; g.font = `bold ${W * 0.42}px sans-serif`; g.fillText('60', W / 2, H * 0.53); },
+      box: (g, W, H) => { g.fillStyle = '#e9ebec'; g.fillRect(0, 0, W, H); g.strokeStyle = '#9a9ea2'; g.lineWidth = W * 0.03; g.strokeRect(W * 0.02, H * 0.02, W * 0.96, H * 0.96);
+        const r = H * 0.38; const gr = g.createRadialGradient(W / 2, H / 2, r * 0.1, W / 2, H / 2, r); gr.addColorStop(0, '#f4f5f6'); gr.addColorStop(1, '#b5b9bd'); g.fillStyle = gr; g.beginPath(); g.arc(W / 2, H / 2, r, 0, 7); g.fill();
+        g.fillStyle = '#333'; g.fillRect(W * 0.07, H * 0.1, W * 0.09, H * 0.12); },
+    };
+    return (k, w, h) => {
+      if (cache.has(k)) return cache.get(k);
+      const c = document.createElement('canvas'), PX = 56; c.width = Math.round(w * PX); c.height = Math.round(h * PX); const g = c.getContext('2d');
+      const W = c.width, H = c.height; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (k === 'limit') g.clearRect(0, 0, W, H); else { g.fillStyle = '#1d7a45'; g.fillRect(0, 0, W, H); g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, H * 0.025); g.strokeRect(H * 0.03, H * 0.03, W - H * 0.06, H - H * 0.06); }
+      g.fillStyle = '#fff'; draw[k](g, W, H);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; cache.set(k, t); return t;
+    };
+  })();
+  for (const gt of (typeof document === 'undefined' ? [] : data.gantries || [])) {
+    const cx = gt.o.reduce((a, q) => a + q[0], 0) / gt.o.length, cz = gt.o.reduce((a, q) => a + q[1], 0) / gt.o.length;
+    const hs = bandsAt(cx, cz); let near = hs.get(0);
+    if (!near || near.d > near.half + 8) { near = null; for (const h of hs.values()) if (!near || h.d < near.d) near = h; }
+    if (!near) continue;
+    const bd = bands[near.bi], A = bd.P[near.i], Q = bd.P[(near.i + 1) % bd.P.length];
+    let tx = Q.x - A.x, tz = Q.z - A.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;   // 進む向き
+    const ux = -tz, uz = tx, y = near.y;   // u: 運転席から見て右
+    const covered = (x, z) => { for (const h of bandsAt(x, z).values()) if (Math.abs(h.y - y) < 2.5 && h.d < h.half + 0.2) return true; return false; };
+    const reach = (sg) => { let last = 0; for (let s = 0; s <= 45 && s - last <= 8; s += 0.5) if (covered(cx + ux * s * sg, cz + uz * s * sg)) last = s; return last; };
+    const sL = -(reach(-1) + 0.9), sR = reach(1) + 0.9, P = (s, h, f = 0) => [cx + ux * s + tx * f, y + h, cz + uz * s + tz * f];
+    for (const s of [sL, sR]) { seg(gFrame, P(s, 0), P(s, 7.7), 0.5); seg(gFrame, P(s, 0), P(s, 0.25), 0.9); }
+    for (const f of [-0.45, 0.45]) { seg(gFrame, P(sL, 7.2, f), P(sR, 7.2, f), 0.16); seg(gFrame, P(sL, 5.9, f), P(sR, 5.9, f), 0.16); }
+    const nb = Math.max(2, Math.round((sR - sL) / 1.6)), st = (sR - sL) / nb;
+    for (let k = 0; k <= nb; k++) {
+      const s = sL + st * k;
+      for (const f of [-0.45, 0.45]) { seg(gFrame, P(s, 5.9, f), P(s, 7.2, f), 0.08); if (k < nb) seg(gFrame, P(s, 5.9, f), P(s + st, 7.2, f), 0.07); }
+      seg(gFrame, P(s, 7.2, -0.45), P(s, 7.2, 0.45), 0.08); seg(gFrame, P(s, 5.9, -0.45), P(s, 5.9, 0.45), 0.08);
+    }
+    for (const [k, fr, w, h, hy] of SIGN_LAYOUT[gt.k] || []) {
+      const s = sL + (sR - sL) * fr, isBox = k === 'box', f = isBox ? 0 : -0.62;
+      if (isBox) { const b = []; box(b, ...P(s, hy, 0), w, h, 1.1, ux, uz); gFrame.push(...b); }
+      else if (k !== 'limit') { const b = []; box(b, ...P(s, hy, -0.5), w, h, 0.1, ux, uz); gFrame.push(...b); }
+      const c = P(s, hy, isBox ? -0.56 : f), hw = w / 2 - (isBox ? 0.05 : 0), hh = h / 2 - (isBox ? 0.05 : 0);
+      const LB = [c[0] - ux * hw, c[1] - hh, c[2] - uz * hw], RB = [c[0] + ux * hw, c[1] - hh, c[2] + uz * hw], RT = [c[0] + ux * hw, c[1] + hh, c[2] + uz * hw], LT = [c[0] - ux * hw, c[1] + hh, c[2] - uz * hw];
+      gPanels.push({ k, w, h, pos: [...LB, ...RB, ...RT, ...LB, ...RT, ...LT] });
+    }
+  }
+  if (gFrame.length) {
+    mesh(gFrame, 'osaka-gantry', lam({ color: 0xd3d6d8 }), scenery);
+    const byK = new Map(); for (const p of gPanels) { if (!byK.has(p.k)) byK.set(p.k, { w: p.w, h: p.h, pos: [] }); byK.get(p.k).pos.push(...p.pos); }
+    for (const [k, v] of byK) {
+      const geo = new THREE.BufferGeometry(), n6 = v.pos.length / 18, uv = [];
+      for (let q = 0; q < n6; q++) uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(v.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+      const tex = signTex(k, v.w, v.h);
+      const mat = k === 'board' ? new THREE.MeshBasicMaterial({ map: tex })   // 電光掲示板は自分で光る
+        : new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: k === 'box' ? 0.08 : 0.22, transparent: k === 'limit', alphaTest: k === 'limit' ? 0.5 : 0 });   // 案内標識は夜も少し見える(反射材)
+      const m = new THREE.Mesh(geo, mat); m.name = 'osaka-gantry-' + k; scenery.add(m);
+    }
   }
   const concrete = lam({ color: 0xb9b8b2 });
   // 夜の霞(A): 1.25km 先は霞に隠れるので、その先の高架・線路・低いビルは描かない(高いビルの壁は霞をかけず、遠くの灯りを残す)
