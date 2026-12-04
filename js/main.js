@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261204-s5';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261204-s6';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,7 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261204-10';
+import { buildOsakaMap } from './osaka-map.js?v=20261204-11';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -680,15 +680,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     weatherHorizonColor.setHSL(hH.h, hH.s, hH.l);
     const top = weatherTopColor.clone();
     const horizon = weatherHorizonColor.clone();
-    if (nightMode) {
-      top.multiplyScalar(0.075);
-      horizon.multiplyScalar(0.12);
+    if (nightMode || OSAKA_COURSE) {
+      // 大阪: 夜の暗さが基本。地平線には夕焼け・夜明けの光が少し残る(曲の空が明るいほど、地平線の光が見える)
+      top.multiplyScalar(OSAKA_COURSE ? 0.09 : 0.075);
+      horizon.multiplyScalar(OSAKA_COURSE ? 0.42 : 0.12);
     }
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
     const gunmaHaze = new THREE.Color(COURSE_KEY === 'moor' ? 0x9ea596 : 0xaebdb4);
     // 空の明るさ(1 = いつもの昼、0 = 曲で空を暗くして車のライトがつく暗さ)。暗いほどモヤ・遠景の山も夜に近い暗さに(白く光って見えないように)
     const skyShade = clamp((Math.max(skyTopHsl().l, skyHorizonHsl().l) - 0.45) / (0.894 - 0.45), 0, 1);
-    gunmaHaze.multiplyScalar(nightMode ? 0.12 : 0.12 + 0.88 * skyShade);
+    gunmaHaze.multiplyScalar(nightMode || OSAKA_COURSE ? 0.12 : 0.12 + 0.88 * skyShade);
     gunmaHaze.lerp(horizon, 0.18);
     if (TOUGE_COURSE && gunmaCourse?.mistColor) {
       gunmaCourse.mistColor.copy(gunmaHaze);
@@ -982,7 +983,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const HEADLIGHT_AIM_X = 0.2;
 
   function autoVehicleLightsVisible() {
-    return nightMode || weatherDimVehicleLights;
+    return nightMode || OSAKA_COURSE || weatherDimVehicleLights;
   }
   function vehicleLightsShouldBeVisible() {
     return lampOverride ?? autoVehicleLightsVisible();
@@ -1362,7 +1363,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return clamp((skyHorizonHsl().l - 0.1) / 0.88, 0, 1);
   }
   function weatherDuskLevel() {
-    if (nightMode) return 1;
+    if (nightMode || OSAKA_COURSE) return 1;   // 大阪はいつも夜の暗さ
     // パネルの「明暗」メーターの表示値(0〜1)で判定する。HSLのlは0.10〜0.98へ
     // 割り当てられているので、生のlで比べるとメーターの%とずれる。
     const meter = horizonMeter();
@@ -1385,10 +1386,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const dusk = weatherDuskLevel();
     const nightLike = dusk >= 1;
     if (nightLike) {
-      hemi.intensity = 0.13;
+      // 大阪: 曲の空が明るいときだけ、夜の明るさから最大 2 割明るく(ビルのグレーの濃さが少し変わるくらい)
+      const osakaLift = OSAKA_COURSE ? 1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1) : 1;
+      hemi.intensity = 0.13 * osakaLift;
       hemi.color.copy(NIGHT_HEMI_SKY);
       hemi.groundColor.copy(NIGHT_HEMI_GROUND);
-      sun.intensity = 0.04;
+      sun.intensity = 0.04 * osakaLift;
       sun.color.copy(NIGHT_SUN);
     } else {
       hemi.intensity = 0.55 + (0.20 - 0.55) * dusk;
@@ -6126,6 +6129,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     let sequenceLayout = null;
     try {
       if (TOUGE_COURSE) {
+        if (OSAKA_COURSE) scene.fog = new THREE.Fog(0x000000, 650, 1250);   // 大阪: 夜の霞(1.25km 先は見えない。色は空に合わせて applyWeatherSky が決める)
         gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json())
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)

@@ -420,7 +420,8 @@ for k, mem in GR:
 greenOut = []
 gw = unary_union(gp['wood'] + ([CASTLE_ROADS] if CASTLE_ROADS is not None else [])).intersection(MAPBOX).difference(water).difference(PITS)
 gg = unary_union(gp['grass'] + ([CASTLE_PARK] if CASTLE_PARK is not None else [])).intersection(MAPBOX).difference(water).difference(gw).difference(PITS)   # 大阪城公園の中は基本的に緑地
-for kind, G in (('wood', gw), ('grass', gg)):
+_L500 = LineString(list(zip(x, z)) + [(x[0], z[0])]).buffer(500)
+for kind, G in (('wood', gw.intersection(_L500)), ('grass', gg.intersection(_L500))):   # 緑地も本コースから 500m 以内だけ
     G = G.buffer(0.2).buffer(-0.2).simplify(0.6)
     X0, Z0, X1, Z1 = MAPBOX.bounds
     for gx in np.arange(X0, X1, 250):
@@ -433,6 +434,9 @@ print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
 
 # 緑地にかぶる道(公園の中の道など)は描かない(軽くするため・利用者の指示)
 if streets is not None: streets = streets.difference(unary_union([gw, gg]).buffer(0.3))
+# 本コースから 500m より遠い地面は、道も緑地も描かない(川だけ残す。軽くするため・利用者の指示)
+LOOP500 = LineString(list(zip(x, z)) + [(x[0], z[0])]).buffer(500)
+if streets is not None: streets = streets.intersection(LOOP500)
 streetOut = []
 # 地図の範囲で切り、250m の升目に分ける(大きな 1 つの形だと、穴が多すぎて三角形に分けるのが遅い)
 if streets:

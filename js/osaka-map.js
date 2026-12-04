@@ -110,6 +110,27 @@ export function buildOsakaMap(data) {
   const wall = [], girder = [], pier = [], endFace = [];
   const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
   const dash = (i) => (i * 3) % 20 < 8;
+  // まっすぐな所の区切りをまとめる(軽くするため・見た目は変わらない): 点 a から、間の点がどれも a〜c の線から tol 以内で、
+  // 印(flags)が同じあいだ c を伸ばす。戻り: 残す点の番号の並び(閉じた輪は最後が cnt = 0 番に戻る)
+  const keepIdx = (P3, cnt, m, extra, flags, tol = 0.05, maxRun = 40) => {
+    const id = (k) => k % m, K = [0]; let a = 0;
+    while (a < cnt) {
+      let b = a + 1;
+      for (let c = a + 2; c <= cnt && c - a <= maxRun; c++) {
+        const A = P3(id(a)), C = P3(id(c)); let L = 0; const cum = [0];
+        for (let k = a; k < c; k++) { const p = P3(id(k)), q = P3(id(k + 1)); L += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); cum.push(L); }
+        let ok = flags(id(c)) === flags(id(a));
+        for (let k = a + 1; k < c && ok; k++) {
+          const t = cum[k - a] / (L || 1), p = P3(id(k));
+          if (flags(id(k)) !== flags(id(a)) || Math.hypot(A[0] + (C[0] - A[0]) * t - p[0], A[1] + (C[1] - A[1]) * t - p[1], A[2] + (C[2] - A[2]) * t - p[2]) > tol
+            || Math.abs(extra(id(a)) + (extra(id(c)) - extra(id(a))) * t - extra(id(k))) > tol) ok = false;
+        }
+        if (!ok) break; b = c;
+      }
+      K.push(b); a = b;
+    }
+    return K;
+  };
   bands.forEach((bd, bi) => {
     const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1, nx = (i) => (i + 1) % m;
     const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y, P[i].z + Nn[i].z * off];
@@ -124,15 +145,21 @@ export function buildOsakaMap(data) {
       return v;
     };
     const h = (i) => bd.half(i);
-    mesh(strip((i) => -h(i), (i) => h(i), 0), bi ? 'GunmaRoad' : 'GunmaRoad', bi ? mats.spurRoad : mats.road, group);
+    // 区切りをまとめる点: 両側の高欄の有無と、桁の有無が変わる所では区切る
+    const fl = [], fr = [];
+    for (let i = 0; i < m; i++) { fl.push(free(i, -(h(i) + 0.2))); fr.push(free(i, h(i) + 0.2)); }
+    const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0));
+    const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);
+    { const v = []; for (const [i, j] of segs) v.push(...pt(i, -h(i), 0), ...pt(j, -h(j), 0), ...pt(i, h(i), 0), ...pt(i, h(i), 0), ...pt(j, -h(j), 0), ...pt(j, h(j), 0));
+      mesh(v, 'GunmaRoad', bi ? mats.spurRoad : mats.road, group); }   // 路面(まとめた区切り)
     for (const s of [-1, 1]) {
       const at = (i) => s * (h(i) - SHOULDER);
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
       mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (bi && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
-      for (let i = 0; i < cnt; i++) {
-        const j = nx(i), i0 = s * h(i), i1 = s * h(j), o0 = s * (h(i) + 0.4), o1 = s * (h(j) + 0.4);
-        if (free(i, s * (h(i) + 0.2)) && free(j, s * (h(j) + 0.2))) {
+      for (const [i, j] of segs) {   // まとめた区切りごと(高欄の有無は区切りの中で同じ)
+        const i0 = s * h(i), i1 = s * h(j), o0 = s * (h(i) + 0.4), o1 = s * (h(j) + 0.4);
+        if ((s < 0 ? fl[i] : fr[i])) {
           quad(wall, pt(i, i0, -0.1), pt(j, i1, -0.1), pt(j, i1, PARAPET_H), pt(i, i0, PARAPET_H));
           quad(wall, pt(i, i0, PARAPET_H), pt(j, i1, PARAPET_H), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
           quad(wall, pt(i, o0, -1.9), pt(j, o1, -1.9), pt(j, o1, PARAPET_H), pt(i, o0, PARAPET_H));
@@ -145,7 +172,7 @@ export function buildOsakaMap(data) {
       const off = (i) => -h(i) + SHOULDER + k * OSAKA_LANE;
       mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (bd.wl?.[i] && bd.wl?.[nx(i)] && free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
     }
-    for (let i = 0; i < cnt; i++) { const j = nx(i); if (P[i].y > 2) quad(girder, pt(i, -h(i) - 0.4, -1.9), pt(j, -h(j) - 0.4, -1.9), pt(j, h(j) + 0.4, -1.9), pt(i, h(i) + 0.4, -1.9)); }
+    for (const [i, j] of segs) { if (P[i].y > 2) quad(girder, pt(i, -h(i) - 0.4, -1.9), pt(j, -h(j) - 0.4, -1.9), pt(j, h(j) + 0.4, -1.9), pt(i, h(i) + 0.4, -1.9)); }
     // 分岐の終わり(通行止め)の路面の切り口
     if (bd.end === 'cone') { const i = m - 1; quad(endFace, pt(i, -h(i) - 0.4, -1.9), pt(i, h(i) + 0.4, -1.9), pt(i, h(i) + 0.4, 0), pt(i, -h(i) - 0.4, 0)); }
   });
@@ -195,20 +222,20 @@ export function buildOsakaMap(data) {
     const m = line.length;
     const Nr = line.map((_, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(m - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1; return [dz / l, -dx / l]; });
     const pt = (i, off, dy) => [line[i][0] + Nr[i][0] * off, line[i][1] + dy, line[i][2] + Nr[i][1] * off];
-    for (let i = 0; i < m - 1; i++) {
-      const j = i + 1, up = line[i][1] > 1.2 || line[j][1] > 1.2, base = up ? 0.05 : 0.03;
+    // 区切りをまとめる(B): 高架かどうか・両側の壁の有無が変わる所で区切る。レールは描かない(夜は見えない。D)
+    const wl = [], wr = [];
+    for (let i = 0; i < m; i++) { const a = pt(i, -RH - 0.1, 0), b = pt(i, RH + 0.1, 0); wl.push(!inOtherRail(a[0], line[i][1], a[2], li)); wr.push(!inOtherRail(b[0], line[i][1], b[2], li)); }
+    const K = keepIdx((i) => line[i], m - 1, m, () => 0, (i) => (line[i][1] > 1.2 ? 1 : 0) + (wl[i] ? 2 : 0) + (wr[i] ? 4 : 0), 0.08, 30);
+    for (let k = 0; k < K.length - 1; k++) {
+      const i = K[k], j = K[k + 1], up = line[i][1] > 1.2 || line[j][1] > 1.2, base = up ? 0.05 : 0.03;
       quad(railBed, pt(i, -RH, base), pt(j, -RH, base), pt(j, RH, base), pt(i, RH, base));
-      for (const r of [-0.56, 0.56]) quad(railSteel, pt(i, r - 0.06, base + 0.16), pt(j, r - 0.06, base + 0.16), pt(j, r + 0.06, base + 0.16), pt(i, r + 0.06, base + 0.16));
       if (up) {
-        for (const sd of [-RH - 0.1, RH + 0.1]) {
-          const p0 = pt(i, sd, 0), p1 = pt(j, sd, 0);
-          if (inOtherRail(p0[0], line[i][1], p0[2], li) || inOtherRail(p1[0], line[j][1], p1[2], li)) continue;   // となりの線路とつながっている側は壁なし
-          quad(railSide, pt(i, sd, -1.4), pt(j, sd, -1.4), pt(j, sd, 0.45), pt(i, sd, 0.45));
-        }
+        if (wl[i]) quad(railSide, pt(i, -RH - 0.1, -1.4), pt(j, -RH - 0.1, -1.4), pt(j, -RH - 0.1, 0.45), pt(i, -RH - 0.1, 0.45));   // となりの線路とつながっている側は壁なし
+        if (wr[i]) quad(railSide, pt(i, RH + 0.1, -1.4), pt(j, RH + 0.1, -1.4), pt(j, RH + 0.1, 0.45), pt(i, RH + 0.1, 0.45));
         quad(railSide, pt(i, -RH, -1.4), pt(i, RH, -1.4), pt(j, RH, -1.4), pt(j, -RH, -1.4));
       }
-      if (i % 6 === 3 && line[i][1] > 4) box(railPier, line[i][0], (line[i][1] - 1.4) / 2, line[i][2], 1.6, line[i][1] - 1.4, 1.6, Nr[i][0], Nr[i][1]);
     }
+    for (let i = 3; i < m - 1; i += 6) if (line[i][1] > 4) box(railPier, line[i][0], (line[i][1] - 1.4) / 2, line[i][2], 1.6, line[i][1] - 1.4, 1.6, Nr[i][0], Nr[i][1]);
   });
   // ---- 料金所(data.tolls): 道の上の屋根(白、ふちに緑の帯)と 4 本の柱。車線の上には何も置かない ----
   const tollRoof = [], tollBand = [], tollPost = [];
@@ -219,14 +246,15 @@ export function buildOsakaMap(data) {
     for (const s of [-1, 1]) for (const f of [-5, 5]) box(tollPost, t.x + ux * s * (t.h + 0.2) + fx * f, t.y + 2.9, t.z + uz * s * (t.h + 0.2) + fz * f, 0.5, 5.8, 0.5, ux, uz);
   }
   const concrete = lam({ color: 0xb9b8b2 });
-  const parapet = mesh(wall, 'osaka-parapet', concrete, scenery);
-  mesh(girder.concat(endFace), 'osaka-girder', lam({ color: 0x9c9b96 }), scenery);
-  mesh(pier, 'osaka-pier', lam({ color: 0xa7a6a0 }), scenery);
+  // 夜の霞(A): 1.25km 先は霞に隠れるので、その先の高架・線路・低いビルは描かない(高いビルの壁は霞をかけず、遠くの灯りを残す)
+  const FAR_NIGHT = 1300;
+  const parapet = mesh(wall, 'osaka-parapet', concrete, scenery, null, FAR_NIGHT);
+  mesh(girder.concat(endFace), 'osaka-girder', lam({ color: 0x9c9b96 }), scenery, null, FAR_NIGHT);
+  mesh(pier, 'osaka-pier', lam({ color: 0xa7a6a0 }), scenery, null, FAR_NIGHT);
   if (railBed.length) {
-    mesh(railBed, 'osaka-rail-bed', lam({ color: 0x7a5a3e, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery);
-    mesh(railSteel, 'osaka-rail-steel', lam({ color: 0x3c3d40 }), scenery, null, 700);   // レールは細いので遠くでは見えない
-    mesh(railSide, 'osaka-rail-viaduct', lam({ color: 0xb3b1ab }), scenery);
-    mesh(railPier, 'osaka-rail-pier', lam({ color: 0xa9a7a1 }), scenery);
+    mesh(railBed, 'osaka-rail-bed', lam({ color: 0x7a5a3e, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery, null, FAR_NIGHT);
+    mesh(railSide, 'osaka-rail-viaduct', lam({ color: 0xb3b1ab }), scenery, null, FAR_NIGHT);
+    mesh(railPier, 'osaka-rail-pier', lam({ color: 0xa9a7a1 }), scenery, null, FAR_NIGHT);
   }
   if (tollRoof.length) {
     mesh(tollRoof, 'osaka-toll-roof', lam({ color: 0xf1f2ef }), scenery);
@@ -455,7 +483,7 @@ export function buildOsakaMap(data) {
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
     const rcol = col.clone().multiplyScalar(0.85);   // b.rc: 屋上の色(阪急の土台の緑地など)
-    for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }
+    if (y1 <= 26 || b.rc != null) for (const t of tris) for (const k of t) { RV.push(P[k][0], y1, P[k][1]); RC.push(rcol.r, rcol.g, rcol.b); }   // 高架(路面から見る高さ約 25m)より高いビルの屋上は見えないので描かない(E)。阪急の緑の屋上は残す
   }
   // 名のある高層ビル(data.landmarks): 詳しい形(PLATEAU LOD2)の壁(w: 窓の模様)と屋根など(r)の面。k: 濃い色の帯、c: 壁の色(あべのハルカスは写真を見て作った形)
   const flatTris = (poly) => {   // 3 次元の平らな多角形を三角形に分ける(いちばん広く見える向きに映して分ける)
@@ -519,11 +547,12 @@ export function buildOsakaMap(data) {
         }`);
     };
     const wallMats = [winTex, plainTex, glassTex].map((tex) => { const m = lam({ map: tex, vertexColors: true }); m.onBeforeCompile = litShader; return m; });
+    const wallMatsTall = [winTex, plainTex, glassTex].map((tex) => { const m = lam({ map: tex, vertexColors: true, fog: false }); m.onBeforeCompile = litShader; return m; });   // 高いビルは霞をかけない(遠くの灯りの街並み)
     WS.forEach((W, k) => {
       if (!W.v.length) return;
-      tiled({ position: W.v, color: W.c, uv: W.u, lit: W.l }, ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k % 3], wallMats[k % 3], scenery, k >= 3 ? 1500 : 0);   // 40m 未満の建物は 1.5km より先を描かない
+      tiled({ position: W.v, color: W.c, uv: W.u, lit: W.l }, ['osaka-building-walls', 'osaka-building-walls-plain', 'osaka-building-walls-glass'][k % 3], k >= 3 ? wallMats[k % 3] : wallMatsTall[k % 3], scenery, k >= 3 ? FAR_NIGHT : 0);   // 40m 未満の建物は霞の先(1.3km)を描かない
     });
-    if (rvL.length) mesh(rvL, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rcL, 1500);
+    if (rvL.length) mesh(rvL, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rcL, FAR_NIGHT);
     mesh(rv, 'osaka-building-roofs', lam({ vertexColors: true }), scenery, rc);
   }
 
