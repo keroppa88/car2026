@@ -967,7 +967,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // N キーで夜間モードを切り替える。空・道路・オブジェクトを暗くし、
   // 全車(自車+CPU)のヘッドライトとテールランプが控えめに発光する
   // (車体のランプが光って見えるだけで、路面や周囲は照らさない)。
-  let nightMode = false;
+  let nightMode = OSAKA_COURSE;   // 大阪は夜間モード(N を押した状態)から始める(利用者の指示)
   // Pボタンの手動点灯/消灯。null は自動(夜間モード・空の暗さ)に任せる。
   let lampOverride = null;
   const nightLampGroups = [];        // 車両・街灯を含む完全夜間用の灯火
