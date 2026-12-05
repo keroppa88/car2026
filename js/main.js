@@ -593,6 +593,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     weatherTopColor.setHSL(0.60, 0.95, 0.1 + 0.60 * 0.88);
     weatherHorizonColor.setHSL(0.55, 0.40, 0.1 + 0.80 * 0.88);
   }
+  if (OSAKA_COURSE) {   // 大阪の既定の空(曲に空の色がない時・デモ): 夜の紺色。表示はこの明るさの 1/4(利用者: もっと暗く)
+    weatherTopColor.setHSL(0.63, 0.5, 0.12);
+    weatherHorizonColor.setHSL(0.6, 0.35, 0.32);
+  }
   const weatherTopHsl = { h: 0, s: 0, l: 0 };
   const weatherHorizonHsl = { h: 0, s: 0, l: 0 };
   weatherTopColor.getHSL(weatherTopHsl);
