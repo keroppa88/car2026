@@ -688,12 +688,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // 大阪: 夜の暗さが基本。地平線には夕焼け・夜明けの光が少し残る(曲の空が明るいほど、地平線の光が見える)
       top.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.09 : 0.108) : 0.075);   // 大阪で N を押すと空も 2 割明るく
       horizon.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.42 : 0.5) : 0.12);
-      if (OSAKA_COURSE) {   // 大阪(大都市の夜): 上空はほぼ黒、地平線あたりは街の光が空に映って少し明るい。利用者の指示
+      if (OSAKA_COURSE) {   // 大阪(大都市の夜): 空の色は曲の設定のまま暗く(上空は地平線より暗く)。道路・建物の明るさは変えない
         const k = nightMode ? 1 : 1.2;
         // 色あいは曲ごとの空の色から(地平線は曲の地平線の色、上空は曲の空の色)。明るさだけ夜の都市の明るさに変える(利用者の指示)
-        const sT = weatherTopHsl, sH = weatherHorizonHsl;   // 曲の空の色(そのまま)
-        top.setHSL(sT.h, Math.min(sT.s, 0.5), 0.008 * k);
-        horizon.setHSL(sH.h, sH.s < 0.05 ? 0.06 : clamp(sH.s, 0.22, 0.6), 0.14 * k);   // 灰色の空の曲は灰色のまま
+        // 曲ごとの空の設定をそのまま使い、明るさだけ下げる: 地平線は 1/4、上空は 1/8(上空が地平線より明るくならないように)。利用者の指示
+        const sT = weatherTopHsl, sH = weatherHorizonHsl;
+        const lH = sH.l / 4 * k, lT = Math.min(sT.l / 8, lH) * k;
+        top.setHSL(sT.h, sT.s, lT);
+        horizon.setHSL(sH.h, sH.s, lH);
       }
     }
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
