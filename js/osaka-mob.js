@@ -139,8 +139,8 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   }
   bodyMesh.instanceColor.needsUpdate = true;
   const laneFree = (s, lane, gap, me) => { for (const c of cars) if (c !== me && c.placed && !c.spur && c.lane === lane && Math.abs(rel(c.s, s)) < gap) return false; return true; };
-  const planExit = (c) => {   // 3 割の車は、先の分岐で本コースから出ていく
-    c.exit = null; if (rnd() > 0.3) return;
+  const planExit = (c) => {   // 6 割の車は、先の分岐で本コースから出ていく
+    c.exit = null; if (rnd() > 0.6) return;   // 6 割(利用者: 分岐に入っていく車を増やす)
     const cand = divs.filter((dv) => { const d = rel(dv.s, c.s); return d > 150 && d < 1500; });
     if (cand.length) c.exit = cand[Math.floor(rnd() * cand.length)];
   };

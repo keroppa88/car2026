@@ -22,7 +22,7 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261205-9';
-import { createOsakaMob } from './osaka-mob.js?v=20261205-2';
+import { createOsakaMob } from './osaka-mob.js?v=20261205-3';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -4651,7 +4651,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     if (OSAKA_COURSE && !osakaMob) {   // 大阪: vox の CPU 車はライバル(抜きつ抜かれつ)、簡易な車はモブ(自車のまわりにたくさん)
       osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs },
-        { count: 80, playerTopSpeed: PLAYER_TOP_SPEED });
+        { count: 53, playerTopSpeed: PLAYER_TOP_SPEED });   // 80 台の 2/3(利用者の指示)
       document.body.dataset.osakaMobCars = String(osakaMob.cars.length);
     }
     document.body.dataset.gunmaCpuSameDirection = String(FUJI_COURSE ? created : AKAGI_COURSE ? AKAGI_CPU_DOWNHILL : GUNMA_CPU_SAME);
@@ -7510,6 +7510,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         car2AutoRoute = gunmaLane.concat(gunmaLane.slice(0, 67).map((point) => ({
           ...point, x: point.x + gunmaSeam.x, z: point.z + gunmaSeam.z,
         }))).map((point) => ({ ...point, width: 8.64 }));
+        if (OSAKA_COURSE) {   // 大阪: 自動運転は道の真ん中(2 車線なら車線の境)ではなく、いちばん左の車線の真ん中を走る(利用者の指示)
+          const R = gunmaCourse.route, Nn = gunmaCourse.tangents, LN = gunmaCourse.lanes;   // Nn は右向き
+          const lane = R.map((p, i) => { const off = -(LN[i] ?? 2) * 3.5 / 2 + 3.5 / 2; return { x: p.x + Nn[i].x * off, y: p.y, z: p.z + Nn[i].z * off, width: 8.64 }; });
+          car2AutoRoute = lane.concat(lane.slice(0, 67));
+        }
         document.body.dataset.akagiAutoDriveDirection = uphillStart ? 'uphill' : 'downhill';
         spawnGunmaTrafficCpuCars(cpuCars);
         if (AKAGI_COURSE) placeAkagiParkedCars();
