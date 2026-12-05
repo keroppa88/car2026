@@ -779,7 +779,7 @@ export function buildOsakaMap(data) {
   // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
   const lamps = [];
   {
-    const SP = 34, loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+    const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
     bands.forEach((bd, bi) => {
       const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1;
       let acc = SP / 2;
@@ -825,7 +825,7 @@ export function buildOsakaMap(data) {
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
       // 路面の光だまり(半径 28m): 形を作らず、路面と白線の色の計算で足す(三角形 0。重なった道も 1 回だけ光る = 本コースが上に見える所は本コースの光)
       // 街灯の光の中心を 28m の升目に分けて、升目ごとに近い街灯(最大 S 本)を表(テクスチャ)に入れる。点ごとに自分の升目の街灯だけを足す
-      const R = 22.46, C = R,   // 照らす半径(28.08m から 20% 減らす。利用者の指示)
+      const R = 28.08, C = R,   // 照らす半径(20% 減らしたのは取り消し。利用者の指示)
        lc = lamps.map((L) => [L.x + L.ix * 4.5, bands[L.bi].P[L.i].y, L.z + L.iz * 4.5]);
       let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
       for (const [x, , z] of lc) { gx0 = Math.min(gx0, x - R); gz0 = Math.min(gz0, z - R); gx1 = Math.max(gx1, x + R); gz1 = Math.max(gz1, z + R); }
