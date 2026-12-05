@@ -305,6 +305,10 @@ export function buildOsakaMap(data) {
         g.fillStyle = '#1a4fb0'; g.fillRect(W * 0.66, H * 0.16, W * 0.3, H * 0.24); g.fillStyle = '#fff'; g.font = `bold ${H * 0.13}px sans-serif`; g.fillText('E26 近畿道', W * 0.81, H * 0.28); arrow(g, W * 0.2, H * 0.78, H * 0.17, Math.PI); arrow(g, W * 0.75, H * 0.78, H * 0.17, Math.PI); },
       moriguchiNext: (g, W, H) => { shield(g, W * 0.31, H * 0.24, H * 0.14, '12'); g.font = `bold ${H * 0.24}px sans-serif`; g.fillText('守口', W * 0.56, H * 0.24); g.fillStyle = '#1a4fb0'; g.fillRect(W * 0.725, H * 0.14, W * 0.25, H * 0.2); g.fillStyle = '#fff'; g.font = `bold ${H * 0.1}px sans-serif`; g.fillText('E26 近畿道', W * 0.85, H * 0.24);
         g.font = `bold ${H * 0.18}px sans-serif`; g.fillText('次は 扇町', W * 0.6, H * 0.7); g.font = `${H * 0.09}px sans-serif`; g.fillText('NEXT Ogimachi', W * 0.6, H * 0.88); arrow(g, W * 0.12, H * 0.5, H * 0.28, -0.9); },
+      gore: (g, W, H, name, side) => {   // 分かれ目の看板: 名前と「出口」(JCT は JCT)、分かれる向きの矢印
+        const jct = /JCT$/.test(name), base = name.replace(/出口$|JCT$/, ''), R = side === 'R', tx = R ? W * 0.4 : W * 0.6;
+        g.font = `bold ${H * Math.min(0.34, 1.5 / Math.max(2, base.length) * 0.3)}px sans-serif`; g.fillText(base, tx, H * 0.32);
+        g.font = `bold ${H * 0.24}px sans-serif`; g.fillText(jct ? 'JCT' : '出口', tx, H * 0.7); arrow(g, R ? W * 0.84 : W * 0.16, H * 0.5, H * 0.34, R ? 0.7 : -0.7); },
       exit: (g, W, H, name, side) => {   // 〇〇 出口 300m(JCT は 〇〇 JCT 300m)
         const jct = /JCT$/.test(name), base = name.replace(/出口$|JCT$/, ''), R = side === 'R', tx = R ? W * 0.4 : W * 0.6;
         g.font = `bold ${H * Math.min(0.4, 2.2 / Math.max(2, base.length) * 0.27)}px sans-serif`; g.fillText(base.split('').join(base.length <= 2 ? ' ' : ''), tx, H * 0.32);
@@ -346,6 +350,26 @@ export function buildOsakaMap(data) {
     const covered = (x, z) => { for (const h of bandsAt(x, z).values()) if (Math.abs(h.y - y) < 2.5 && h.d < h.half + 0.2) return true; return false; };
     const reach = (sg) => { let last = 0; for (let s = 0; s <= 45 && s - last <= 8; s += 0.5) if (covered(cx + ux * s * sg, cz + uz * s * sg)) last = s; return last; };
     const sL = -(reach(-1) + 0.9), sR = reach(1) + 0.9, P = (s, h, f = 0) => [cx + ux * s + tx * f, y + h, cz + uz * s + tz * f];
+    const panel = (k, s, hy, w, h, f) => {   // 看板の面(運転席に向ける)と裏の板
+      const b = []; box(b, ...P(s, hy, f + 0.07), w, h, 0.1, ux, uz); gFrame.push(...b);
+      const c = P(s, hy, f), hw = w / 2, hh = h / 2;
+      const LB = [c[0] - ux * hw, c[1] - hh, c[2] - uz * hw], RB = [c[0] + ux * hw, c[1] - hh, c[2] + uz * hw], RT = [c[0] + ux * hw, c[1] + hh, c[2] + uz * hw], LT = [c[0] - ux * hw, c[1] + hh, c[2] - uz * hw];
+      gPanels.push({ k, w, h, pos: [...LB, ...RB, ...RT, ...LB, ...RT, ...LT] });
+    };
+    if (gt.k === 'gore') {   // 分かれ目(高欄が合わさる所)の柱の看板: 〇〇 出口(JCT)と分かれる向きの矢印
+      const yb = gt.y ?? y, Pg = (h, f = 0) => [cx + tx * f, yb + h, cz + tz * f];
+      seg(gFrame, Pg(-0.2), Pg(3.9), 0.22);
+      const k = 'gore|' + gt.t[0] + '|' + gt.t[1], c = Pg(3.25, -0.2), hw = 1.05, hh = 0.75;
+      { const b = []; box(b, ...Pg(3.25, -0.13), 2.1, 1.5, 0.1, ux, uz); gFrame.push(...b); }
+      gPanels.push({ k, w: 2.1, h: 1.5, pos: [c[0] - ux * hw, c[1] - hh, c[2] - uz * hw, c[0] + ux * hw, c[1] - hh, c[2] + uz * hw, c[0] + ux * hw, c[1] + hh, c[2] + uz * hw,
+        c[0] - ux * hw, c[1] - hh, c[2] - uz * hw, c[0] + ux * hw, c[1] + hh, c[2] + uz * hw, c[0] - ux * hw, c[1] + hh, c[2] - uz * hw] });
+      continue;
+    }
+    if (gt.k === 'sideNext') {   // 合流して少し先の道ばた(左の高欄の外)の柱の看板: 環状線・次は〇〇
+      seg(gFrame, P(sL, 0), P(sL, 7.4), 0.4); seg(gFrame, P(sL, 7.2), P(sL + 4.6, 7.2), 0.18);
+      panel('loopNext|' + gt.t[0], sL + 2.7, 6.0, 4.0, 2.4, -0.25);
+      continue;
+    }
     for (const s of [sL, sR]) { seg(gFrame, P(s, 0), P(s, 7.7), 0.5); seg(gFrame, P(s, 0), P(s, 0.25), 0.9); }
     for (const f of [-0.45, 0.45]) { seg(gFrame, P(sL, 7.2, f), P(sR, 7.2, f), 0.16); seg(gFrame, P(sL, 5.9, f), P(sR, 5.9, f), 0.16); }
     const nb = Math.max(2, Math.round((sR - sL) / 1.6)), st = (sR - sL) / nb;

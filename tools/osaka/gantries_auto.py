@@ -23,10 +23,11 @@ def junctions(osm_files):
                 if abs(x) < 4000 and abs(z) < 5000: J.append((x, z, t['name']))
     return J
 
-def auto_gantries(route, spurs, osm_files, painted):
+def auto_gantries(route, spurs, osm_files, painted, lanes):
+    global DATA_LANES; DATA_LANES = lanes
     n = len(route); J = junctions(osm_files)
     near_i = lambda x, z: min(range(n), key=lambda i: (route[i][0] - x) ** 2 + (route[i][2] - z) ** 2)
-    ev = []   # (環状線の点, 'div' | 'mrg', 名前, 'L' | 'R')
+    ev = []   # (環状線の点, 'div' | 'mrg', 名前, 'L' | 'R', 道, 端)
     for s in spurs:
         P = s['p']
         for end in (0, -1):
@@ -38,26 +39,47 @@ def auto_gantries(route, spurs, osm_files, painted):
             side = 'L' if tx * vz - tz * vx < 0 else 'R'
             jn = min(J, key=lambda j: (j[0] - p[0]) ** 2 + (j[1] - p[2]) ** 2) if J else None
             name = jn[2] if jn and math.hypot(jn[0] - p[0], jn[1] - p[2]) < 60 else None
-            ev.append((i, 'div' if dot > 0 else 'mrg', name, side))
+            if dot > 0 and not name and jn and math.hypot(jn[0] - p[0], jn[1] - p[2]) < 300: name = jn[2]   # 同じ JCT の 2 本目の分かれ道
+            ev.append((i, 'div' if dot > 0 else 'mrg', name, side, s, end))
     ev.sort()
     taken = [near_i(*o) for o in painted]   # 塗って置いた門
     def free(i): return all(min((i - t) % n, (t - i) % n) >= NEAR for t in taken)
     out = []
     def put(i, k, **kw):
         i %= n
-        if not free(i): return
-        taken.append(i); out.append({'k': k, 'x': round(route[i][0], 2), 'z': round(route[i][2], 2), **kw})
+        if not free(i): return False
+        taken.append(i); out.append({'k': k, 'x': round(route[i][0], 2), 'z': round(route[i][2], 2), **kw}); return True
     divs = [e for e in ev if e[1] == 'div']
     # 1. 出口・分岐の 300m 手前(同じ名前がすぐ続く所は最初だけ)
     seen = []
-    for i, _, name, side in divs:
+    for i, _, name, side, *_ in divs:
         if not name or any(nm == name and min((i - j) % n, (j - i) % n) < 150 for j, nm in seen): continue
         seen.append((i, name))
         put(i - ADV, 'exitAdv', t=[name, side])
     # 2. 合流して 135m 先: 環状線・次は〇〇・電光掲示板
-    for i, _, _, _ in [e for e in ev if e[1] == 'mrg']:
-        nxt = next((nm for j, _, nm, _ in sorted(divs, key=lambda e: (e[0] - i) % n) if nm and (j - i) % n > AFTER + 60), None)   # 門から 180m 以上先の出口
-        if nxt: put(i + AFTER, 'afterMerge', t=[nxt, str(len(out) % 3)])   # 2 つめ: 電光掲示板の文の番号(順に変える)
+    # 門を置けない(ほかの門に近い)合流は、道ばた(左の高欄の外)の柱の看板にする(利用者: 入口からしばらく走って看板、全部同じ形で)
+    side_taken = []
+    for i, *_ in [e for e in ev if e[1] == 'mrg']:
+        nxt = next((nm for j, _, nm, *_r in sorted(divs, key=lambda e: (e[0] - i) % n) if nm and (j - i) % n > AFTER + 60), None)   # 門から 180m 以上先の出口
+        if not nxt: continue
+        if not put(i + AFTER, 'afterMerge', t=[nxt, str(len(out) % 3)]):   # 2 つめ: 電光掲示板の文の番号(順に変える)
+            k = (i + AFTER) % n
+            if any(min((k - j) % n, (j - k) % n) < NEAR for j in side_taken) or any(min((k - j) % n, (j - k) % n) < 14 for j in taken): continue   # 道ばたの看板どうし 120m、門と 40m はあける
+            side_taken.append(k); out.append({'k': 'sideNext', 'x': round(route[k][0], 2), 'z': round(route[k][2], 2), 't': [nxt]})
+    # 4. 出口・分岐の分かれ目(本線と分かれ道の高欄が合わさる所)に柱の看板(利用者の指示)
+    def lane_half(ln): return ln * 3.5 / 2 + 1.0
+    for i, _, name, side, sp, end in divs:
+        if not name: continue
+        P = sp['p']; order = range(len(P)) if end == 0 else range(len(P) - 1, -1, -1); j0 = i
+        for k in order:
+            q = P[k]
+            j = min(((j0 + d) % n for d in range(-40, 41)), key=lambda j: (route[j][0] - q[0]) ** 2 + (route[j][2] - q[2]) ** 2)
+            R = route[j]; dist = math.hypot(q[0] - R[0], q[2] - R[2])
+            hm = lane_half(DATA_LANES[j]); hs = lane_half(sp['ln'][min(k, len(sp['ln']) - 1)])
+            if dist - hm - hs >= 0.8:   # 高欄どうしが離れ始める所 = 分かれ目
+                ux, uz = (q[0] - R[0]) / dist, (q[2] - R[2]) / dist; r = (hm + 0.4 + dist - hs - 0.4) / 2
+                out.append({'k': 'gore', 'x': round(R[0] + ux * r, 2), 'z': round(R[2] + uz * r, 2), 'y': round(R[1], 2), 't': [name, side]})
+                break
     # 3. 分岐・合流の間が長い所の真ん中(電光掲示板と白い箱を交互に)
     idx = sorted({e[0] for e in ev}); alt = 0
     for a, b in zip(idx, idx[1:] + [idx[0] + n]):
@@ -71,7 +93,7 @@ if __name__ == '__main__':
     DIRS = sys.argv[1:] or ['/mnt/user-data/attachments/0561a10a-9173-57c4-885b-5a9b3770069e', '/mnt/user-data/uploads']
     d = json.loads(OUT.read_text())
     painted = [(sum(p[0] for p in o) / len(o), sum(p[1] for p in o) / len(o)) for _, o in edits.GANTRIES]
-    auto = auto_gantries(d['route'], d['spurs'], [f for D in DIRS for f in glob.glob(D + '/*.osm')], painted)
+    auto = auto_gantries(d['route'], d['spurs'], [f for D in DIRS for f in glob.glob(D + '/*.osm')], painted, d['lanes'])
     d['gantries'] = [{'k': k, 'o': [list(q) for q in o]} for k, o in edits.GANTRIES] + auto
     OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
     for g in auto: print(g)
