@@ -11555,7 +11555,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const R = gunmaCourse.route;
         const onLoop = (p) => { let bd = Infinity, by = 0; for (let i = 0; i < R.length; i += 2) { const d = (R[i].x - p.x) ** 2 + (R[i].z - p.z) ** 2; if (d < bd) { bd = d; by = R[i].y; } } return Math.sqrt(bd) < 10 && Math.abs(by - p.y) < 3; };
         for (const sp of gunmaCourse.spurs || []) for (const end of [0, 1]) {
-          const P = end ? sp.slice().reverse() : sp; if (P.length < 2 || !onLoop(P[0])) continue;
+          const P0 = end ? sp.slice().reverse() : sp; if (P0.length < 2 || !onLoop(P0[0])) continue;
+          // 本コースの太い線の中に入っている所(本コースに沿って重なっている所)は描かない: 本コースからはみ出し始める所から描く
+          const inMain = (p) => { let bd = Infinity; for (let i = 0; i < R.length; i += 2) { const d = (R[i].x - p.x) ** 2 + (R[i].z - p.z) ** 2; if (d < bd) bd = d; } return Math.sqrt(bd) + 4.5 <= 8 + 0.5; };
+          let k0 = 0; while (k0 < P0.length - 2 && inMain(P0[k0 + 1])) k0++;
+          const P = P0.slice(k0);
           // 200m の所で切る。切り口は閉じない(利用者の指示): 少し先(215m)まで描いてから、200m より先を消す
           const cutAt = (len) => { const pts = [[P[0].x, P[0].z]]; let d = 0;
             for (let k = 1; k < P.length && d < len; k++) { const st = Math.hypot(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z); if (d + st > len) { const t = (len - d) / st; pts.push([P[k - 1].x + (P[k].x - P[k - 1].x) * t, P[k - 1].z + (P[k].z - P[k - 1].z) * t]); d = len; break; } d += st; pts.push([P[k].x, P[k].z]); }
@@ -11568,7 +11572,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
             const e = a.pts[a.pts.length - 1], f = a.pts[a.pts.length - 2], l = Math.hypot(e[0] - f[0], e[1] - f[1]) || 1, ux = (e[0] - f[0]) / l, uz = (e[1] - f[1]) / l;
             cut = [e, [e[0] + ux * 15, e[1] + uz * 15]];   // 端は開ける
           }
-          lines.push({ pts, w: 9, open: true, cut });
+          lines.push({ pts, w: 9, open: true, cut, keep: a.pts });
         }
       } else for (const sp of gunmaCourse.spurs || []) lines.push({ pts: sp.map((p) => [p.x, p.z]), w: 6, open: true });
     } else {
@@ -11587,7 +11591,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 道路の絵を 1 度だけ作る。rot: 地図を回す角度(富士の全体図)
   function buildRoadMapImage(rot = 0) {
     const { lines, tris } = roadMapShapes(), c = Math.cos(rot), sn = Math.sin(rot), tr = ([x, z]) => [x * c - z * sn, x * sn + z * c];
-    const L = lines.map((l) => ({ w: l.w, pts: l.pts.map(tr), cut: l.cut?.map(tr), main: l.main })), T = tris.map((t) => t.map(tr));
+    const L = lines.map((l) => ({ w: l.w, pts: l.pts.map(tr), cut: l.cut?.map(tr), keep: l.keep?.map(tr), main: l.main })), T = tris.map((t) => t.map(tr));
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const p of L.flatMap((l) => l.pts).concat(T.flat())) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
     if (!isFinite(x0)) return null;
@@ -11605,14 +11609,24 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       e.drawImage(cv, 0, 0); e.globalCompositeOperation = 'destination-in';
       for (const [dx, dy] of [[t, 0], [-t, 0], [0, t], [0, -t], [t, t], [t, -t], [-t, t], [-t, -t]]) e.drawImage(cv, dx, dy);
       g.globalCompositeOperation = 'destination-out'; g.drawImage(er, 0, 0);
-      // 脇道の切り口は閉じない: 200m より先(ふちの線が回りこむ所)を消す
-      // 消す所から本コース(ふちの線は本コースの幅の内側にある)はよける
+      // 脇道の切り口は閉じない: 200m より先(ふちの線が回りこむ所)を消す。
+      // 消した所では、本コースだけのふちの線を描き直す(脇道が本コースに沿って重なる所で、本コースのふちが途切れないように)
       const cm = document.createElement('canvas'); cm.width = W; cm.height = H; const q = cm.getContext('2d'); q.lineJoin = 'round';
       q.lineCap = 'butt'; q.strokeStyle = '#fff';
-      for (const l of L) if (l.cut?.length > 1) { q.lineWidth = (l.w + 6) * ppm; q.beginPath(); l.cut.forEach(([x, z], i) => (i ? q.lineTo : q.moveTo).call(q, (x - x0) * ppm, (z - z0) * ppm)); q.stroke(); }
-      q.globalCompositeOperation = 'destination-out'; q.lineCap = 'round';
-      for (const l of L) if (l.main) { q.lineWidth = l.w * ppm + 1; q.beginPath(); l.pts.forEach(([x, z], i) => (i ? q.lineTo : q.moveTo).call(q, (x - x0) * ppm, (z - z0) * ppm)); q.stroke(); }
-      g.drawImage(cm, 0, 0);
+      let anyCut = false;
+      for (const l of L) if (l.cut?.length > 1) { anyCut = true; q.lineWidth = (l.w + 6) * ppm; q.beginPath(); l.cut.forEach(([x, z], i) => (i ? q.lineTo : q.moveTo).call(q, (x - x0) * ppm, (z - z0) * ppm)); q.stroke(); }
+      if (anyCut) g.drawImage(cm, 0, 0);   // 消す(destination-out のまま)
+      // 本コースのふちの線は、残した脇道(200m まで)が重なる所(分かれ口)のほかは必ず描く(途切れないように)
+      const mo = document.createElement('canvas'); mo.width = W; mo.height = H; const m = mo.getContext('2d');
+      m.strokeStyle = MINIMAP_ROAD; m.lineJoin = 'round'; m.lineCap = 'round';
+      for (const l of L) if (l.main) { m.lineWidth = Math.max(2, l.w * ppm); m.beginPath(); l.pts.forEach(([x, z], i) => (i ? m.lineTo : m.moveTo).call(m, (x - x0) * ppm, (z - z0) * ppm)); m.stroke(); }
+      const me = document.createElement('canvas'); me.width = W; me.height = H; const n2 = me.getContext('2d');
+      n2.drawImage(mo, 0, 0); n2.globalCompositeOperation = 'destination-in';
+      for (const [dx, dy] of [[t, 0], [-t, 0], [0, t], [0, -t], [t, t], [t, -t], [-t, t], [-t, -t]]) n2.drawImage(mo, dx, dy);
+      m.globalCompositeOperation = 'destination-out'; m.drawImage(me, 0, 0);
+      m.lineCap = 'butt';
+      for (const l of L) if (l.keep?.length > 1) { m.lineWidth = l.w * ppm - 2 * t; m.beginPath(); l.keep.forEach(([x, z], i) => (i ? m.lineTo : m.moveTo).call(m, (x - x0) * ppm, (z - z0) * ppm)); m.stroke(); }   // 脇道の中(分かれ口)は開ける
+      g.globalCompositeOperation = 'source-over'; g.drawImage(mo, 0, 0);
       g.globalCompositeOperation = 'source-over';
     }
     document.body.dataset.miniMapRoad = `${L.length} lines, ${T.length} tris, ${W}x${H}, ${x0.toFixed(0)},${z0.toFixed(0)},${x1.toFixed(0)},${z1.toFixed(0)}`;
