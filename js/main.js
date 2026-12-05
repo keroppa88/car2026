@@ -688,6 +688,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // 大阪: 夜の暗さが基本。地平線には夕焼け・夜明けの光が少し残る(曲の空が明るいほど、地平線の光が見える)
       top.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.09 : 0.108) : 0.075);   // 大阪で N を押すと空も 2 割明るく
       horizon.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.42 : 0.5) : 0.12);
+      if (OSAKA_COURSE) {   // 大阪(大都市の夜): 上空はほぼ黒、地平線あたりは街の光が空に映って少し明るい(だいだい色がかった灰色)。利用者の指示
+        const k = nightMode ? 1 : 1.2;
+        top.setHSL(0.64, 0.35, 0.008 * k);
+        horizon.setHSL(0.07, 0.38, 0.14 * k);
+      }
     }
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
     const gunmaHaze = new THREE.Color(COURSE_KEY === 'moor' ? 0x9ea596 : 0xaebdb4);
@@ -940,6 +945,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 夜間モード(N)では星を必ず出す。パネルの星スイッチとは独立に点ける。
     const starsVisible = weatherStars || nightMode;
     document.body.dataset.weatherStarsVisible = String(starsVisible);
+    if (OSAKA_COURSE && weatherStarSystem && !weatherStarSystem.userData.osakaFew) {   // 大阪(大都市): 星は少なく(4000 → 120 と 80)。利用者の指示
+      weatherStarSystem.geometry.setDrawRange(0, 120); weatherSmallStarSystem?.geometry.setDrawRange(0, 80); weatherStarSystem.userData.osakaFew = true;
+    }
     if (weatherStarSystem) {
       weatherStarSystem.visible = starsVisible;
       weatherStarSystem.position.copy(camera.position);
