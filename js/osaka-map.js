@@ -202,7 +202,20 @@ export function buildOsakaMap(data) {
     return (data.noPier?.o || []).some(inP) || (data.noPier?.l || []).some(nearL);
   };
   bands.forEach((bd, bi) => {
-    for (let i = bi ? 5 : 0; i < bd.P.length; i += 10) {
+    // 柱が下を通る別の道の路面を突き抜けないか(柱の太さ 2.2m と、上の横はり)
+    const pierClear = (i) => {
+      const p = bd.P[i], t = bd.N[i], top = p.y - 1.9, hw = bd.half(i) * 0.8;
+      const hit = (x, z, y0, y1) => { for (const h of bandsAt(x, z).values()) { if (h.bi === bi || h.d >= h.half + 1.6 || h.y <= y0 || h.y - 1.9 >= y1) continue;
+        const N2 = bands[h.bi].N[h.i]; if (Math.abs(N2.x * t.x + N2.z * t.z) > 0.95) continue;   // 上下に重なって同じ向きに走る道(2 階建て)はそのまま
+        return true; } return false; };
+      if (hit(p.x, p.z, 0.5, top - 1.2)) return false;   // 柱
+      for (const o of [-hw, -hw / 2, hw / 2, hw]) if (hit(p.x + t.x * o, p.z + t.z * o, top - 3.5, Math.min(top, p.y - 2.9))) return false;   // 横はり
+      return true;
+    };
+    for (let i0 = bi ? 5 : 0; i0 < bd.P.length; i0 += 10) {
+      // 交差する別の道を突き抜ける所は、前後 24m までずらす(だめなら作らない)。利用者: めり込む柱はずらすか消す
+      let i = -1; for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8]) { const k = i0 + d; if (k >= 0 && k < bd.P.length && pierClear(k)) { i = k; break; } }
+      if (i < 0) continue;
       const p = bd.P[i], t = bd.N[i], top = p.y - 1.9;
       if (top < 3 || (bi && onOther(p.x, p.y, p.z, bi))) continue;
       if (noPier(p.x, p.z)) continue;   // 利用者が消すように塗った柱
