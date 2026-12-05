@@ -715,6 +715,17 @@ for lm in LM:
         for pa in (lm.get('parts') or [lm]): pa['L'] = 1
 for b in B:
     if b.get('rc') == edits.HANKYU_ROOF_COLOR: b['L'] = 1   # 阪急の土台
+def apply_lit_2floors(B, LM):   # 塗った所の建物は 2 フロアだけ全部点ける(L = 5)。真ん中が塗った所の中にある建物
+    from shapely.geometry import Polygon as _P, Point as _Pt
+    areas = [_P(o) for o in edits.LIT_2FLOORS]
+    for b in B:
+        c = _P(b['p']).buffer(0).centroid
+        if any(a.contains(c) for a in areas): b['L'] = 5
+    for lm in LM:
+        parts = lm.get('parts') or [lm]; pts = [q for pa in parts for poly in pa.get('w', []) for q in poly]
+        if pts and any(a.contains(_Pt(sum(q[0] for q in pts) / len(pts), sum(q[2] for q in pts) / len(pts))) for a in areas):
+            for pa in parts: pa['L'] = 5
+apply_lit_2floors(B, LM)
 print('夜の灯り', dict(_co.Counter(b['L'] for b in B)))
 
 rails = make_rails()

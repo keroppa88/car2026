@@ -695,7 +695,7 @@ export function buildOsakaMap(data) {
   }
   {
     // 夜の灯り: 壁の uv(横 3m・縦 3.6m ごとに 1 つの窓)から窓の場所を決め、灯りの種類(lit.x)と乱数(lit.y)で点ける窓を選ぶ。
-    // 1 フロアごと全部 / 2 窓がまばら / 3 フロアの 3 分の 1 / 4 遠くの大きなビルのまばら(少なめ)。光る色は照明に関係なく足す
+    // 1 フロアごと全部 / 2 窓がまばら / 3 フロアの 3 分の 1 / 4 遠くの大きなビルのまばら(少なめ) / 5 2 フロアだけ全部。光る色は照明に関係なく足す
     const litShader = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lit; varying vec2 vLit; varying vec2 vWinUv;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vWinUv = uv;');
@@ -712,7 +712,8 @@ export function buildOsakaMap(data) {
           if (L > 0.5 && L < 1.5) on = step(fl, rate);                                   // フロアごと全部
           else if (L > 1.5 && L < 2.5) on = step(wn, rate * 0.5);                        // 窓がまばら(半分の量)
           else if (L > 2.5 && L < 3.5) on = step(fl, rate * 3.0) * step(mod(c.x + floor(fl * 40.0), 9.0), 2.5);   // フロアの 3 分の 1
-          else if (L > 3.5) on = step(wn, rate);                                        // 遠くの大きなビルのまばら
+          else if (L > 3.5 && L < 4.5) on = step(wn, rate);                             // 遠くの大きなビルのまばら
+          else if (L > 4.5) { float A = 3.0 + mod(sd, 5.0), B = A + 2.0 + mod(sd * 3.0, 3.0); on = (abs(c.y - A) < 0.5 || abs(c.y - B) < 0.5) ? 1.0 : 0.0; }   // 2 フロアだけ全部(利用者の指示: 大阪市役所)
           on *= step(1.0, c.y) * win;                                                   // 1 階より上の窓だけ
           vec3 lc = fract(sd * 0.3819660 + 0.11) < 0.2 ? vec3(1.0, 0.8, 0.52) : vec3(0.95, 0.97, 1.0);   // 色はビルごと: 白 8 割・暖色 2 割
           totalEmissiveRadiance += on * lc * 0.9;
