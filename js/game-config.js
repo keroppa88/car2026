@@ -434,7 +434,7 @@ export const MAP_CONFIGS = {
   osaka: {
     renderShadows: false,   // 影を受ける地図の物がないので、影の計算を止めて軽くする
     ...commonMap,
-    label: '阪神高速 環状線',
+    label: '阪神高速1号環状線',
     file: 'procedural:osaka',
     preview: 'picture/osaka.png?v=20261202',
     courseData: 'map/osaka-course.json?v=20261205-5',
@@ -831,10 +831,10 @@ export const MENU_GROUPS = [
     ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
-    ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'],
+    ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'], ['osaka', '地理データ、大阪の環状線'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['osaka', '地理データ、大阪の環状線'],
+    ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'],
   ] },
 ];
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている
