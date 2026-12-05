@@ -736,6 +736,34 @@ export function buildOsakaMap(data) {
     const sm = new THREE.Mesh(sg, lam({ color: 0x45474a, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); sm.name = 'osaka-street'; scenery.add(sm);
   }
 
+  // ---- 足した道(data.roadAdd: 利用者が塗った形のまま。緑地・地面の道の上に塗る) ----
+  if (data.roadAdd?.length) {
+    const g = new THREE.ShapeGeometry(data.roadAdd.map((o) => new THREE.Shape(o.map(V2)))).rotateX(-Math.PI / 2).translate(0, 0.04, 0);
+    const m = new THREE.Mesh(g, lam({ color: 0x45474a, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.name = 'osaka-road-add'; scenery.add(m);
+  }
+  // ---- 細い橋(data.footbridges: 塗った形のまま)。床は地面の高さ、厚さ 0.9m の横の面、長い 2 辺に柱と手すり ----
+  for (const O of data.footbridges || []) {
+    const top = 0.05, bot = -0.9, deck = [], side = [], rl = [];
+    const g = new THREE.ShapeGeometry(new THREE.Shape(O.map(V2))).rotateX(-Math.PI / 2).translate(0, top, 0);
+    const dm = new THREE.Mesh(g, lam({ color: 0x55575a, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); dm.name = 'osaka-footbridge-deck'; scenery.add(dm);
+    const gb = new THREE.ShapeGeometry(new THREE.Shape(O.map(V2))).rotateX(-Math.PI / 2).translate(0, bot, 0);
+    deck.push(...gb.toNonIndexed().attributes.position.array);   // 床の裏
+    const E = O.map((a, k) => { const b = O[(k + 1) % O.length]; return { a, b, L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; });
+    for (const { a, b } of E) quad(side, [a[0], bot, a[1]], [b[0], bot, b[1]], [b[0], top, b[1]], [a[0], top, a[1]]);
+    const cx = O.reduce((s2, p) => s2 + p[0], 0) / O.length, cz = O.reduce((s2, p) => s2 + p[1], 0) / O.length;
+    const longE = [...E].sort((p, q) => q.L - p.L).slice(0, 2);   // 長い 2 辺 = 橋の両わき
+    for (const { a, b, L } of longE) {
+      let ix = -(b[1] - a[1]) / L, iz = (b[0] - a[0]) / L; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if ((cx - mx) * ix + (cz - mz) * iz < 0) { ix = -ix; iz = -iz; }   // 内向き
+      const P0 = [a[0] + ix * 0.15, a[1] + iz * 0.15], P1 = [b[0] + ix * 0.15, b[1] + iz * 0.15], n = Math.max(2, Math.round(L / 2.5));
+      for (let k = 0; k <= n; k++) { const t = k / n, x = P0[0] + (P1[0] - P0[0]) * t, z = P0[1] + (P1[1] - P0[1]) * t; box(rl, x, top + 0.55, z, 0.1, 1.1, 0.1, (b[0] - a[0]) / L, (b[1] - a[1]) / L); }
+      box(rl, (P0[0] + P1[0]) / 2, top + 1.1, (P0[1] + P1[1]) / 2, L, 0.08, 0.12, (b[0] - a[0]) / L, (b[1] - a[1]) / L);   // 手すり
+      box(rl, (P0[0] + P1[0]) / 2, top + 0.55, (P0[1] + P1[1]) / 2, L, 0.05, 0.06, (b[0] - a[0]) / L, (b[1] - a[1]) / L);   // 中の横棒
+    }
+    mesh(side.concat(deck), 'osaka-footbridge-side', lam({ color: 0xb9b6ad }), scenery);
+    mesh(rl, 'osaka-footbridge-rail', lam({ color: 0x8a8f94 }), scenery);
+  }
+
   // ---- 緑地(公園・芝生は明るい緑、林・森は濃い緑)。地面の道より下に塗る ----
   for (const [kind, color] of [['grass', 0x7f9f5c], ['wood', 0x587a41]]) {
     const ws = (data.green || []).filter((w) => w.k === kind);
