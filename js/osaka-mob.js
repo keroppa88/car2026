@@ -174,15 +174,15 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   const respawn = (c, ploc, px, pz) => { c.placed = false; c.spur = null; if (rnd() < 0.3 && spawnMerge(c, ploc.s, px, pz)) return; spawn(c, ploc.s, 600, 950); };
   return {
     cars, divs, mrgs, stat, _place: (s, lat) => ({ ...place(s, lat) }),
-    // ぶつかった: モブの車は大きく速さを落とす
-    hit(c) { c.v *= 0.5; },
+    // ぶつかった: CPU の車は自車の動きに影響されない(利用者の指示)。はね返るのは自車だけ
+    hit() {},
     update(dt, player, rivals = []) {
       dt = Math.min(dt, 0.1);
       const px = player.pos.x, pz = player.pos.z;
       const ploc = locate(px, pz, pHint); pHint = ploc.i;
       const pv = Math.hypot(player.vel.x, player.vel.z);
-      // 自車とライバルも「前にいる車」として見る
-      others.length = 0; others.push({ s: ploc.s, lat: ploc.lat, v: pv });
+      // ライバルも「前にいる車」として見る。自車は見ない(CPU の車は自車の動きに影響されない。利用者の指示)
+      others.length = 0; void pv;
       for (const r of rivals) { const l = locate(r.group.position.x, r.group.position.z, r._mobHint); r._mobHint = l.i; r._loc = l; others.push({ s: l.s, lat: l.lat, v: r.v ?? 0, rival: r }); }
       // 最初: 自車の前後に散らす
       for (const c of cars) if (!c.placed) spawn(c, ploc.s, -200, 900) || spawn(c, ploc.s, 60, 900);
