@@ -1,0 +1,259 @@
+// 大阪: モブの車(簡易な車をたくさん)。利用者の絵: 車体(先が斜めの箱)と屋根(台形)の 13 面 + タイヤ 4 つ。
+// 自車のまわり(後ろ 260m〜前 900m)にだけ置き、後ろへ遠ざかった車は前の見えない所へ出し直す(遭遇する形)。
+// 環状線の車線に並べ、前の車・自車・ライバル(vox の CPU 車)に近づくとブレーキ、後ろから速い車が来たら空いている隣の車線へよける。
+// 本コースを走る車のほか、入口から本コースへ合流する車、分岐で本コースから離れていく車もいる(利用者の指示)。
+// 形はみな同じで、車体の色だけ車ごとにかえる。窓(屋根の部分)は濃いグレー。描画は 3 回(車体・窓とタイヤ・灯り)。
+export function createOsakaMob(THREE, scene, course, opt = {}) {
+  const N_CARS = opt.count ?? 80, LANE = opt.laneWidth ?? 3.5;
+  const P = course.route, NRM = course.tangents, LN = course.lanes, n = P.length;
+  const top = opt.playerTopSpeed ?? 50;   // 自車の最高速(m/s)
+  // ---- 道の長さ(輪) ----
+  const S = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; S[i + 1] = S[i] + Math.hypot(b.x - a.x, b.z - a.z); }
+  const L = S[n];
+  const wrap = (s) => ((s % L) + L) % L;
+  const rel = (s, s0) => { let d = wrap(s - s0); if (d > L / 2) d -= L; return d; };   // s0 から見た前(+)後(-)の距離
+  const idxAt = (s) => { s = wrap(s); let lo = 0, hi = n; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; } return lo; };
+  const lanesAt = (i) => Math.max(1, Math.floor((LN[i % n] ?? 2) + 0.01));
+  const laneLat = (k, i) => -lanesAt(i) * LANE / 2 + (k + 0.5) * LANE;   // 車線の真ん中(道の真ん中からの横の位置)
+  // 道の上の位置 s・横 lat の点と向き
+  const tmp = { x: 0, y: 0, z: 0, h: 0 };
+  const place = (s, lat) => {
+    const i = idxAt(s), j = (i + 1) % n, t = (wrap(s) - S[i]) / ((S[i + 1] - S[i]) || 1), a = P[i], b = P[j];
+    const nx = NRM[i].x + (NRM[j].x - NRM[i].x) * t, nz = NRM[i].z + (NRM[j].z - NRM[i].z) * t, nl = Math.hypot(nx, nz) || 1;
+    tmp.x = a.x + (b.x - a.x) * t + nx / nl * lat; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + (b.z - a.z) * t + nz / nl * lat;
+    tmp.h = Math.atan2(b.x - a.x, b.z - a.z); return tmp;
+  };
+  // 点 (x, z) の道の上の位置(前の場所から近くを探す)
+  const locate = (x, z, hint) => {
+    let bi = hint ?? 0, bd = Infinity;
+    if (hint == null) { for (let i = 0; i < n; i += 4) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < bd) { bd = d; bi = i; } } }
+    for (let k = -40; k <= 40; k++) { const i = (bi + k + n) % n, d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < bd || k === -40) { if (d < bd) { bd = d; bi = i; } } }
+    const a = P[bi], b = P[(bi + 1) % n], tx = b.x - a.x, tz = b.z - a.z, tl = Math.hypot(tx, tz) || 1;
+    const t = ((x - a.x) * tx + (z - a.z) * tz) / tl;
+    return { i: bi, s: wrap(S[bi] + t), lat: (x - a.x) * NRM[bi].x + (z - a.z) * NRM[bi].z };
+  };
+
+  // ---- 形(利用者の絵から。前は +z) ----
+  // 車体の色: 下の帯(グレー)より上の車体・屋根・窓の間の柱。窓は濃いグレー。前: 丸いライト 2 つと黒い格子、下は薄いグレー。
+  // 後ろ: 外がオレンジ・内が赤のテールランプ 2 組と白いナンバー。タイヤは黒にグレーのホイール
+  const B = { p: [] }, D = { p: [], c: [] }, Lm = { p: [], c: [] };   // 車体(車ごとの色) / 色つき(窓・帯・タイヤなど) / 光る灯り
+  const tri = (o, a, b, c, k) => { o.p.push(...a, ...b, ...c); if (o.c) for (let q = 0; q < 3; q++) o.c.push(...k); };
+  const quadF = (o, a, b, c, d, k) => { tri(o, a, b, c, k); tri(o, a, c, d, k); };
+  const prism = (o, prof, hw, k, faceKinds) => {   // 横から見た形(z, y)を幅 2hw で押し出す。faceKinds[q]: q 番目のまわりの面をどこに描くか(null = 描かない)
+    const m = prof.length, side = faceKinds?.side ?? o;
+    for (let q = 1; q + 1 < m; q++) {
+      tri(side, [hw, prof[0][1], prof[0][0]], [hw, prof[q][1], prof[q][0]], [hw, prof[q + 1][1], prof[q + 1][0]], k);
+      tri(side, [-hw, prof[0][1], prof[0][0]], [-hw, prof[q + 1][1], prof[q + 1][0]], [-hw, prof[q][1], prof[q][0]], k);
+    }
+    for (let q = 0; q < m; q++) {
+      const tgt = faceKinds?.[q] === undefined ? o : faceKinds[q]; if (!tgt) continue;
+      const [z0, y0] = prof[q], [z1, y1] = prof[(q + 1) % m];
+      quadF(tgt, [-hw, y0, z0], [hw, y0, z0], [hw, y1, z1], [-hw, y1, z1], k);
+    }
+  };
+  const WIN = [0.23, 0.24, 0.26], BAND = [0.55, 0.56, 0.58], LIGHTG = [0.78, 0.78, 0.8], TIRE = [0.04, 0.04, 0.045], HUB = [0.5, 0.5, 0.52], BLACK = [0.02, 0.02, 0.02], WHITE = [0.95, 0.95, 0.95];
+  // 車体(前の少し上 → 鼻先の上(斜め) → 後ろの上 → 後ろの下 → 前の下)
+  prism(B, [[2.2, 0.45], [2.2, 0.73], [1.54, 0.96], [-2.2, 0.96], [-2.2, 0.45]], 0.88, null);
+  // 下の帯(前は薄いグレーのバンパー、横はグレー、後ろは白いバンパー)
+  prism(D, [[2.2, 0.3], [2.2, 0.45], [-2.2, 0.45], [-2.2, 0.3]], 0.885, BAND);
+  quadF(D, [-0.885, 0.3, 2.205], [0.885, 0.3, 2.205], [0.885, 0.45, 2.205], [-0.885, 0.45, 2.205], LIGHTG);
+  quadF(D, [0.885, 0.3, -2.205], [-0.885, 0.3, -2.205], [-0.885, 0.45, -2.205], [0.885, 0.45, -2.205], WHITE);
+  // 屋根(台形): 横と前後のガラスは濃いグレー、屋根の上は車体の色
+  const cab = [[0.97, 0.96], [0.24, 1.45], [-1.45, 1.44], [-1.87, 0.96]];
+  const winSide = { p: D.p, c: D.c };
+  prism(D, cab, 0.76, WIN, { side: winSide, 0: D, 1: null, 2: D, 3: null });
+  quadF(B, [-0.76, 1.45, 0.24], [0.76, 1.45, 0.24], [0.76, 1.44, -1.45], [-0.76, 1.44, -1.45], null);   // 屋根の上
+  for (const sx of [-1, 1]) {   // 窓の間の柱(車体の色)
+    const x = sx * 0.77, zz0 = -0.28, zz1 = -0.55, yr = (z) => 0.96 + (1.45 - 0.96) * Math.min(1, (0.97 - z) / 0.73);
+    const a = [x, 0.96, zz0], b = [x, 0.96, zz1], c = [x, 1.445, zz1], d = [x, 1.445, zz0];
+    if (sx > 0) quadF(B, a, b, c, d, null); else quadF(B, b, a, d, c, null);
+    void yr;
+  }
+  // 前: 黒い格子と、丸いライト(灰色のふち)
+  quadF(D, [-0.4, 0.5, 2.206], [0.4, 0.5, 2.206], [0.4, 0.68, 2.206], [-0.4, 0.68, 2.206], BLACK);
+  const disk = (o, cx, cy, z, r, seg, k, face) => { for (let q = 0; q < seg; q++) { const a0 = q / seg * Math.PI * 2, a1 = (q + 1) / seg * Math.PI * 2;
+    const A = [cx, cy, z], P0 = [cx + Math.cos(a0) * r, cy + Math.sin(a0) * r, z], P1 = [cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, z];
+    if (face > 0) tri(o, A, P0, P1, k); else tri(o, A, P1, P0, k); } };
+  for (const sx of [-0.64, 0.64]) { disk(D, sx, 0.6, 2.206, 0.13, 10, BAND, 1); disk(Lm, sx, 0.6, 2.21, 0.1, 10, [1.0, 0.97, 0.88], 1); }
+  // 後ろ: テールランプ(外オレンジ・内赤)と白いナンバー
+  for (const sx of [-1, 1]) {
+    const o0 = sx * 0.8, o1 = sx * 0.64, r1 = sx * 0.42, yb = 0.66, yt = 0.86, z = -2.21;
+    const rect = (x0, x1, k) => { const a = [x0, yb, z], b = [x1, yb, z], c = [x1, yt, z], d = [x0, yt, z]; if (sx > 0) quadF(Lm, b, a, d, c, k); else quadF(Lm, a, b, c, d, k); };
+    rect(Math.min(o0, o1), Math.max(o0, o1), [0.95, 0.45, 0.08]); rect(Math.min(o1, r1), Math.max(o1, r1), [1.0, 0.08, 0.05]);
+  }
+  quadF(D, [0.2, 0.68, -2.207], [-0.2, 0.68, -2.207], [-0.2, 0.8, -2.207], [0.2, 0.8, -2.207], WHITE);
+  // タイヤ 4 つ(8 角の筒)と、外側のホイール
+  for (const [wz, side] of [[1.16, 1], [1.16, -1], [-1.36, 1], [-1.36, -1]]) {
+    const R = 0.32, x0 = side * 0.7, x1 = side * 0.92, seg = 8;
+    for (let q = 0; q < seg; q++) {
+      const a0 = q / seg * Math.PI * 2, a1 = (q + 1) / seg * Math.PI * 2;
+      const p0 = [wz + Math.cos(a0) * R, 0.32 + Math.sin(a0) * R], p1 = [wz + Math.cos(a1) * R, 0.32 + Math.sin(a1) * R];
+      quadF(D, [x0, p0[1], p0[0]], [x1, p0[1], p0[0]], [x1, p1[1], p1[0]], [x0, p1[1], p1[0]], TIRE);
+      tri(D, [x1, 0.32, wz], [x1, p0[1], p0[0]], [x1, p1[1], p1[0]], TIRE);
+    }
+    for (let q = 0; q < 8; q++) { const a0 = q / 8 * Math.PI * 2, a1 = (q + 1) / 8 * Math.PI * 2, xx = x1 + side * 0.005;
+      tri(D, [xx, 0.32, wz], [xx, 0.32 + Math.sin(a0) * 0.19, wz + Math.cos(a0) * 0.19], [xx, 0.32 + Math.sin(a1) * 0.19, wz + Math.cos(a1) * 0.19], HUB); }
+  }
+  const geo = (o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); if (o.c) g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.computeVertexNormals(); return g; };
+  const bodyMesh = new THREE.InstancedMesh(geo(B), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), N_CARS);   // 車体(車ごとの色)
+  const darkMesh = new THREE.InstancedMesh(geo(D), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), N_CARS);   // 窓・帯・タイヤなど
+  const lampMesh = new THREE.InstancedMesh(geo(Lm), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), N_CARS);   // ライト・テールランプ(光る)
+  for (const m of [bodyMesh, darkMesh, lampMesh]) { m.frustumCulled = false; m.name = 'osaka-mob-cars'; scene.add(m); }
+
+  // ---- 分岐(出口・JCT)と合流(入口)の道 ----
+  // 分かれ道の端が環状線の上にある所: 環状線と同じ向きに離れていくのが分岐、逆向きから来るのが合流
+  const divs = [], mrgs = [];
+  for (const SP of course.spurs || []) {
+    if (SP.length < 12) continue;
+    for (const end of [0, 1]) {
+      const p = end ? SP[SP.length - 1] : SP[0], l = locate(p.x, p.z, null);
+      if (Math.abs(l.lat) > 10 || Math.abs(p.y - P[l.i].y) > 3) continue;
+      const q = end ? SP[SP.length - 8] : SP[7], a = P[l.i], b = P[(l.i + 1) % n];
+      const dot = (b.x - a.x) * (q.x - p.x) + (b.z - a.z) * (q.z - p.z);
+      const pts = end ? SP.slice().reverse() : SP.slice();   // 環状線の側から外へ
+      const lq = locate(pts[12].x, pts[12].z, l.i), side = lq.lat < 0 ? -1 : 1;   // 環状線のどちら側へ分かれるか
+      const path = dot > 0 ? pts : pts.slice().reverse();   // 走る向きに並べる
+      const cum = [0]; for (let k = 1; k < path.length; k++) cum.push(cum[k - 1] + Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z));
+      (dot > 0 ? divs : mrgs).push({ path, cum, len: cum[cum.length - 1], s: l.s, side });
+    }
+  }
+  const onPath = (pa, d, off) => {   // 分かれ道の上の位置 d、横 off
+    let k = 0; while (k < pa.cum.length - 2 && pa.cum[k + 1] < d) k++;
+    const a = pa.path[k], b = pa.path[k + 1], t = Math.min(1, Math.max(0, (d - pa.cum[k]) / ((pa.cum[k + 1] - pa.cum[k]) || 1)));
+    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+    tmp.x = a.x + dx * t + dz / l * off; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + dz * t - dx / l * off; tmp.h = Math.atan2(dx, dz); return tmp;
+  };
+  const edgeLane = (side, i) => (side < 0 ? 0 : lanesAt(i) - 1);
+
+  // ---- 車 ----
+  const COLORS = [0xe8e8e8, 0xe8e8e8, 0x1c1c1e, 0x1c1c1e, 0xa7abb0, 0xa7abb0, 0x7d1d1d, 0x1f3a6b, 0xf2c41a, 0x2f4a3a, 0xc9b88f, 0x5a5d62];   // 車体の色(黄色はタクシーのつもり)
+  let seed = 12345; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const cars = [];
+  const c3 = new THREE.Color();
+  for (let k = 0; k < N_CARS; k++) {
+    const fast = rnd() < 0.12;
+    const base = top * (fast ? 1.02 + rnd() * 0.1 : 0.5 + rnd() * 0.3);   // 大半は自車より遅い(追いついて抜く)、少しだけ速い(後ろから抜いていく)
+    cars.push({ s: 0, lane: 0, lat: 0, v: base, base, fast, x: 0, y: 0, z: 0, heading: 0, halfL: 2.2, halfW: 0.9, placed: false, spur: null, d: 0, off: 0, exit: null });
+    bodyMesh.setColorAt(k, c3.setHex(COLORS[k % COLORS.length]));
+  }
+  bodyMesh.instanceColor.needsUpdate = true;
+  const laneFree = (s, lane, gap, me) => { for (const c of cars) if (c !== me && c.placed && !c.spur && c.lane === lane && Math.abs(rel(c.s, s)) < gap) return false; return true; };
+  const planExit = (c) => {   // 3 割の車は、先の分岐で本コースから出ていく
+    c.exit = null; if (rnd() > 0.3) return;
+    const cand = divs.filter((dv) => { const d = rel(dv.s, c.s); return d > 150 && d < 1500; });
+    if (cand.length) c.exit = cand[Math.floor(rnd() * cand.length)];
+  };
+  const spawn = (c, s0, a, b) => {   // s0 から a〜b m の所の、空いている車線へ
+    for (let tries = 0; tries < 12; tries++) {
+      const s = wrap(s0 + a + (b - a) * rnd()), i = idxAt(s), lane = Math.floor(rnd() * lanesAt(i));
+      if (laneFree(s, lane, 22, c)) { c.s = s; c.lane = lane; c.lat = laneLat(lane, i); c.v = c.base; c.placed = true; c.spur = null; planExit(c); return true; }
+    }
+    return false;
+  };
+  const spawnMerge = (c, s0, px, pz) => {   // 自車の前 150〜900m で合流する入口の、合流の 100〜220m 手前に出す(自車から 250m 以上離れた所)
+    const cand = mrgs.filter((m) => { const d = rel(m.s, s0); return d > 150 && d < 900 && m.len > 60; });
+    if (!cand.length) { stat.mergeFail++; return false; }
+    const m = cand[Math.floor(rnd() * cand.length)], d = Math.max(0, m.len - (100 + rnd() * 120)), p = onPath(m, d, 0);
+    if (Math.hypot(p.x - px, p.z - pz) < 250) return false;
+    if (cars.some((o) => o !== c && o.placed && o.spur === m && Math.abs(o.d - d) < 25)) return false;
+    c.spur = m; c.d = d; c.off = 0; c.v = Math.min(c.base, top * 0.6); c.placed = true; c.exit = null; stat.mergeSpawn++; return true;
+  };
+  const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), vp = new THREE.Vector3();
+  let pHint = null; const others = []; const stat = { mergeSpawn: 0, merged: 0, exited: 0, mergeFail: 0 };
+  const respawn = (c, ploc, px, pz) => { c.placed = false; c.spur = null; if (rnd() < 0.3 && spawnMerge(c, ploc.s, px, pz)) return; spawn(c, ploc.s, 600, 950); };
+  return {
+    cars, divs, mrgs, stat,
+    // ぶつかった: モブの車は大きく速さを落とす
+    hit(c) { c.v *= 0.5; },
+    update(dt, player, rivals = []) {
+      dt = Math.min(dt, 0.1);
+      const px = player.pos.x, pz = player.pos.z;
+      const ploc = locate(px, pz, pHint); pHint = ploc.i;
+      const pv = Math.hypot(player.vel.x, player.vel.z);
+      // 自車とライバルも「前にいる車」として見る
+      others.length = 0; others.push({ s: ploc.s, lat: ploc.lat, v: pv });
+      for (const r of rivals) { const l = locate(r.group.position.x, r.group.position.z, r._mobHint); r._mobHint = l.i; others.push({ s: l.s, lat: l.lat, v: r.v ?? 0 }); }
+      // 最初: 自車の前後に散らす
+      for (const c of cars) if (!c.placed) spawn(c, ploc.s, -200, 900) || spawn(c, ploc.s, 60, 900);
+      for (const c of cars) {
+        if (!c.placed) continue;
+        if (c.spur) {   // 分かれ道の上(合流してくる車・分岐で出ていく車)
+          const m = c.spur;
+          let gap = Infinity, gv = 0;
+          for (const o of cars) if (o !== c && o.placed && o.spur === m && o.d > c.d && o.d - c.d < gap) { gap = o.d - c.d; gv = o.v; }
+          const want = gap < 9 + c.v * 0.9 ? gv : (mrgs.includes(m) ? top * 0.6 : c.base * 0.8);
+          c.v += Math.max(-9 * dt, Math.min(3 * dt, want - c.v)); if (c.v < 0) c.v = 0;
+          c.d += c.v * dt; c.off -= Math.sign(c.off) * Math.min(Math.abs(c.off), 1.5 * dt);
+          const p = onPath(m, c.d, c.off);
+          if (mrgs.includes(m)) {   // 合流: 本コースの端の車線の上まで来たら、本コースの車になる
+            const l = locate(p.x, p.z, null), i = l.i, el = laneLat(edgeLane(m.side, i), i);
+            if (c.d >= m.len - 1 || (Math.abs(rel(l.s, m.s)) < 400 && Math.abs(l.lat) <= Math.abs(el) + 0.3)) {
+              c.spur = null; c.s = l.s; c.lat = l.lat; c.lane = edgeLane(m.side, i); planExit(c); stat.merged++;
+            }
+          } else if (c.d >= m.len - 2 || (c.d > 250 && Math.hypot(p.x - px, p.z - pz) > 200)) respawn(c, ploc, px, pz);   // 分岐で出ていった車は、遠くで消す
+          continue;
+        }
+        const i = idxAt(c.s), nl = lanesAt(i);
+        if (c.lane >= nl) c.lane = nl - 1;   // 車線が減る所
+        // 前の車(同じ車線のモブ・自車・ライバル)との間
+        let gap = Infinity, gv = 0, behindFast = null;
+        for (const o of cars) {
+          if (o === c || !o.placed || o.spur || Math.abs(o.lat - c.lat) > 2.2) continue;
+          const d = rel(o.s, c.s);
+          if (d > 0 && d < gap) { gap = d; gv = o.v; }
+        }
+        for (const o of others) {
+          if (Math.abs(o.lat - c.lat) > 2.4) continue;
+          const d = rel(o.s, c.s);
+          if (d > 0 && d < gap) { gap = d; gv = o.v; }
+          if (d < 0 && d > -40 && o.v > c.v + 3) behindFast = o;   // 後ろから速い車
+        }
+        const safe = 9 + c.v * 0.9;
+        const want = gap < safe ? Math.min(c.base, gv * (gap < safe * 0.5 ? 0.85 : 1)) : c.base;
+        c.v += Math.max(-9 * dt, Math.min(3 * dt, want - c.v));
+        if (c.v < 0) c.v = 0;
+        // 分岐で出ていく車: 400m 手前から出口側の端の車線へ寄せ、分かれ始めの所で分かれ道へ移る
+        let lanePref = null;
+        if (c.exit) {
+          const de = rel(c.exit.s, c.s);
+          if (de < -60) c.exit = null;
+          else if (de < 400) lanePref = edgeLane(c.exit.side, i);
+          if (c.exit && de < 0 && c.lane === edgeLane(c.exit.side, i)) {
+            const m = c.exit; let bk = 0, bd = Infinity;
+            for (let k = 0; k < Math.min(80, m.path.length); k++) { const dd = (m.path[k].x - c.x) ** 2 + (m.path[k].z - c.z) ** 2; if (dd < bd) { bd = dd; bk = k; } }
+            const a = m.path[bk], b = m.path[Math.min(bk + 1, m.path.length - 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+            c.spur = m; c.d = m.cum[bk]; c.off = (c.x - a.x) * (dz / l) + (c.z - a.z) * (-dx / l); c.exit = null; stat.exited++; continue;
+          }
+        }
+        // 車線をかえる: 後ろから速い車が来たらよける / 出口へ向かう車は端の車線へ
+        const tryLane = (k) => {
+          if (k < 0 || k >= nl || !laneFree(c.s, k, 18, c)) return false;
+          if (others.some((o) => Math.abs(o.lat - laneLat(k, i)) < 2.2 && Math.abs(rel(o.s, c.s)) < 15)) return false;
+          c.lane = k; c.changing = true; return true;
+        };
+        if (!c.changing) {
+          if (lanePref !== null && lanePref !== c.lane) tryLane(c.lane + Math.sign(lanePref - c.lane));
+          else if (behindFast) tryLane(c.lane + 1) || tryLane(c.lane - 1);
+        }
+        // 横の位置を車線の真ん中へ(ゆっくり)
+        const tl = laneLat(c.lane, i), dl = tl - c.lat;
+        c.lat += Math.sign(dl) * Math.min(Math.abs(dl), 2.2 * dt);
+        if (Math.abs(dl) < 0.05) c.changing = false;
+        c.s = wrap(c.s + c.v * dt);
+        // 出し直し: 後ろへ遠ざかった車は前の見えない所へ(3 割は前の入口から合流してくる車に)。速い車が前へ行きすぎたら後ろへ
+        const d = rel(c.s, ploc.s);
+        if (d < -260) respawn(c, ploc, px, pz);
+        else if (d > 1000) { c.placed = false; if (!(c.fast && spawn(c, ploc.s, -260, -200))) spawn(c, ploc.s, 600, 950); }
+      }
+      // 描く
+      cars.forEach((c, k) => {
+        if (!c.placed) { mt.makeScale(0, 0, 0); bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt); return; }
+        const p = c.spur ? onPath(c.spur, c.d, c.off) : place(c.s, c.lat); c.x = p.x; c.y = p.y; c.z = p.z; c.heading = p.h;
+        q.setFromAxisAngle(up, p.h); mt.compose(vp.set(p.x, p.y, p.z), q, one);
+        bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt);
+      });
+      bodyMesh.instanceMatrix.needsUpdate = true; darkMesh.instanceMatrix.needsUpdate = true; lampMesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}

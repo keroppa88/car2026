@@ -21,7 +21,8 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261205-8';
+import { buildOsakaMap } from './osaka-map.js?v=20261205-9';
+import { createOsakaMob } from './osaka-mob.js?v=20261205-2';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -2311,6 +2312,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const PLAYER_TRACK_HALF = 0.78;
 
   const aiCars = []; // { group, tilt, pos, heading, v, base, wps, idx, radius }
+  let osakaMob = null;   // 大阪のモブの車(簡易な車をたくさん。js/osaka-mob.js)
 
   // デモ自動運転のルートと、切り替え式デモカメラの状態
   let demoRoute = null;
@@ -4646,6 +4648,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         aiCars.push(ai);
         created++;
       }
+    }
+    if (OSAKA_COURSE && !osakaMob) {   // 大阪: vox の CPU 車はライバル(抜きつ抜かれつ)、簡易な車はモブ(自車のまわりにたくさん)
+      osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs },
+        { count: 80, playerTopSpeed: PLAYER_TOP_SPEED });
+      document.body.dataset.osakaMobCars = String(osakaMob.cars.length);
     }
     document.body.dataset.gunmaCpuSameDirection = String(FUJI_COURSE ? created : AKAGI_COURSE ? AKAGI_CPU_DOWNHILL : GUNMA_CPU_SAME);
     document.body.dataset.gunmaCpuSpeedsKmh = aiCars.filter((a) => a.gunmaTraffic).map((a) => Math.round(a.speedKmh)).join(',');
@@ -7586,7 +7593,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }),
       };
       window.__mapDebug = {
-        gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player,
+        gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player, getOsakaMob: () => osakaMob,
         freeze: () => { __debugFreezeCam = true; },
         unfreeze: () => { __debugFreezeCam = false; },
         weather: { top: weatherTopHsl, horizon: weatherHorizonHsl, apply: () => applyWeatherSky() },   // 確認用(空の明るさを変える)
@@ -10038,6 +10045,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           );
         }
       }
+      if (osakaMob) for (const m of osakaMob.cars) {   // 大阪のモブの車
+        if (m.placed && Math.abs(m.x - player.pos.x) < 8 && Math.abs(m.z - player.pos.z) < 8 && Math.abs(m.y - player.pos.y) < 3
+          && collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW)) osakaMob.hit(m);
+      }
     }
 
     // 犯人車への接触判定は、犯人が updateAI で動く前(=衝突を解決したこの時点)で行う。
@@ -10519,6 +10530,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     let indyCpuMaxSlipNow = 0;
     // 出現タイマーと、離れすぎた車の引き上げ。
     if (CAR2_MODE) updateCar2CpuTraffic(dt);
+    if (osakaMob) osakaMob.update(dt, player, aiCars);
     for (const ai of aiCars) {
       // 出番待ちの車は動かさない（描画もしない）。
       if (ai.appearManaged && !ai.active) continue;

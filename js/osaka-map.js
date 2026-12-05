@@ -907,7 +907,7 @@ export function buildOsakaMap(data) {
   }
   const colliders = blocker ? [parapet, blocker] : [parapet];   // 高欄と通行止めにぶつかる
   const softGroundAt = () => false;
-  return { colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb, start,
+  return { colliders, softGroundAt, group, ground, scenery, route, tangents, lanes, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
     setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
