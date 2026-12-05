@@ -22,7 +22,7 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261205-9';
-import { createOsakaMob } from './osaka-mob.js?v=20261205-3';
+import { createOsakaMob } from './osaka-mob.js?v=20261205-5';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -10459,7 +10459,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       let lo = 0, hi = path.points.length;
       const d0 = ((ai.gunmaDistance % path.length) + path.length) % path.length;
       while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (path.distances[mid] <= d0) lo = mid; else hi = mid; }
-      const target = Math.min(ai.base, PLAYER_TOP_SPEED, path.fujiSpeed[lo]);   // 直線の上限は自車の最高速まで
+      const target = Math.min(ai.base, PLAYER_TOP_SPEED, path.fujiSpeed[lo], ai.osSpeedCap ?? Infinity);   // 直線の上限は自車の最高速まで(大阪: 抜けない時は前の車に合わせる)
       ai.v += THREE.MathUtils.clamp(target - ai.v, -6 * dt, 3.5 * dt);
     }
     const endDistance = path.distances[path.points.length - 1];
@@ -10489,6 +10489,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     ai.pos.set(at.x + seam.x * shift, at.y, at.z + seam.z * shift);
     ai.heading = Math.atan2(ahead.x - at.x, ahead.z - at.z);
+    if (OSAKA_COURSE && ai.osLat != null) {   // 大阪: 車線を変えながら走る(横の位置は js/osaka-mob.js が決める)。道の中心線から右へ osLat
+      const hx = Math.cos(ai.heading), hz = -Math.sin(ai.heading);
+      ai.pos.x += hx * ai.osLat; ai.pos.z += hz * ai.osLat;
+      const prevLat = ai.osLatPrev ?? ai.osLat; ai.osLatPrev = ai.osLat;
+      ai.heading += Math.atan2((ai.osLat - prevLat) / Math.max(dt, 1e-3), Math.max(ai.v, 5)) * 0.8;   // 車線を変える時は少し斜めを向く
+    }
     ai.group.position.copy(ai.pos);
     ai.group.rotation.y = ai.heading;
     ai.tilt.rotation.x = -Math.atan2(ahead.y - behind.y, 8);

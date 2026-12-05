@@ -163,7 +163,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   let pHint = null; const others = []; const stat = { mergeSpawn: 0, merged: 0, exited: 0, mergeFail: 0 };
   const respawn = (c, ploc, px, pz) => { c.placed = false; c.spur = null; if (rnd() < 0.3 && spawnMerge(c, ploc.s, px, pz)) return; spawn(c, ploc.s, 600, 950); };
   return {
-    cars, divs, mrgs, stat,
+    cars, divs, mrgs, stat, _place: (s, lat) => ({ ...place(s, lat) }),
     // ぶつかった: モブの車は大きく速さを落とす
     hit(c) { c.v *= 0.5; },
     update(dt, player, rivals = []) {
@@ -173,7 +173,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
       const pv = Math.hypot(player.vel.x, player.vel.z);
       // 自車とライバルも「前にいる車」として見る
       others.length = 0; others.push({ s: ploc.s, lat: ploc.lat, v: pv });
-      for (const r of rivals) { const l = locate(r.group.position.x, r.group.position.z, r._mobHint); r._mobHint = l.i; others.push({ s: l.s, lat: l.lat, v: r.v ?? 0 }); }
+      for (const r of rivals) { const l = locate(r.group.position.x, r.group.position.z, r._mobHint); r._mobHint = l.i; r._loc = l; others.push({ s: l.s, lat: l.lat, v: r.v ?? 0, rival: r }); }
       // 最初: 自車の前後に散らす
       for (const c of cars) if (!c.placed) spawn(c, ploc.s, -200, 900) || spawn(c, ploc.s, 60, 900);
       for (const c of cars) {
@@ -245,6 +245,35 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
         const d = rel(c.s, ploc.s);
         if (d < -260) respawn(c, ploc, px, pz);
         else if (d > 1000) { c.placed = false; if (!(c.fast && spawn(c, ploc.s, -260, -200))) spawn(c, ploc.s, 600, 950); }
+      }
+      // ライバル(vox の CPU 車): 車線を変えながら、モブの車や自車を縫うように追い越す(利用者の指示)
+      // 今の車線の前がつまっていたら、前の空いた隣の車線へ移る(横がふさがっていない時だけ)。どこもつまっていたら前の車に合わせて減速
+      for (const r of rivals) {
+        const l = r._loc; if (!l) continue;
+        const i = l.i, nl = lanesAt(i);
+        if (r.osLat == null) { r.osLat = laneLat(Math.floor(rnd() * nl), i); r.osLane = null; }
+        const near = (lat) => { let k = 0, bd = Infinity; for (let q = 0; q < nl; q++) { const d = Math.abs(laneLat(q, i) - lat); if (d < bd) { bd = d; k = q; } } return k; };
+        const cur = r.osLane == null || r.osLane >= nl ? near(r.osLat) : r.osLane;
+        const laneGap = (k) => {   // 車線 k の前のあき(m)と、その車の速さ。横(-8〜+10m)に車がいれば -1
+          const lt = laneLat(k, i); let gap = 150, gv = Infinity;
+          const chk = (s2, lat2, v2) => { if (Math.abs(lat2 - lt) > 2.0) return true; const d = rel(s2, l.s); if (d > -8 && d < 10 && k !== cur) return false; if (d > 0 && d < gap) { gap = d; gv = v2; } return true; };
+          for (const c of cars) if (c.placed && !c.spur && !chk(c.s, c.lat, c.v)) return { gap: -1, gv: 0 };
+          for (const o of others) if (o.rival !== r && !chk(o.s, o.lat, o.v)) return { gap: -1, gv: 0 };
+          return { gap, gv };
+        };
+        const here = laneGap(cur);
+        let lane = cur;
+        if (here.gap < 70 && !(r.osCool > 0)) {   // 前がつまってきた: 前が空いている隣の車線へ
+          let best = here.gap + 20;
+          for (const k of [cur - 1, cur + 1]) { if (k < 0 || k >= nl) continue; const g = laneGap(k); if (g.gap > best) { best = g.gap; lane = k; } }
+          if (lane !== cur) r.osCool = 1.2;   // 車線を変えたあと少しは続けて変えない
+        }
+        r.osCool = (r.osCool || 0) - dt;
+        r.osLane = lane;
+        const tl = laneLat(lane, i), dl = tl - r.osLat;
+        r.osLat += Math.sign(dl) * Math.min(Math.abs(dl), 4.0 * dt);   // すばやく横へ
+        const g2 = lane === cur ? here : laneGap(lane);
+        r.osSpeedCap = g2.gap >= 0 && g2.gap < 12 + (r.v ?? 0) * 0.6 ? g2.gv : Infinity;   // 抜けない時は前の車に合わせる
       }
       // 描く
       cars.forEach((c, k) => {
