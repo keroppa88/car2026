@@ -102,8 +102,8 @@ export function buildOsakaMap(data) {
   const onOther = (x, y, z, self) => { for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
 
   const mats = {
-    road: lam({ name: 'GunmaRoad', color: 0x4a4c4f }),
-    spurRoad: lam({ name: 'GunmaRoad', color: 0x4a4c4f, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),   // 環状線と重なる所は環状線を上に見せる
+    road: lam({ name: 'GunmaRoad', color: 0x3a3c3f }),   // 少し濃く(利用者の指示)
+    spurRoad: lam({ name: 'GunmaRoad', color: 0x3a3c3f, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),   // 環状線と重なる所は環状線を上に見せる
     line: lam({ name: 'GunmaEdgeLine', color: 0xe8e8e2, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
   const lineMat = mats.line;
@@ -808,7 +808,7 @@ export function buildOsakaMap(data) {
       const armGeo = new THREE.BoxGeometry(ARM, 0.14, 0.14).translate(ARM / 2, POLE, 0);
       const headGeo = new THREE.BoxGeometry(0.9, 0.16, 0.42).translate(ARM - 0.1, POLE - 0.12, 0);
       const poleMesh = new THREE.InstancedMesh(mergeBox([poleGeo, armGeo]), lam({ color: 0x5a5f66 }), lamps.length);
-      const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xfff6e2 }), lamps.length);
+      const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a }), lamps.length);
       const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
       const haloPos = [];
       lamps.forEach((L, k) => {
@@ -821,7 +821,7 @@ export function buildOsakaMap(data) {
       const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
         gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,240,210,0.45)'); gr.addColorStop(1, 'rgba(255,230,190,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
       const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(haloPos, 3));
-      const halos = new THREE.Points(hg, new THREE.PointsMaterial({ map: glow, size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff1d6 }));
+      const halos = new THREE.Points(hg, new THREE.PointsMaterial({ map: glow, size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffb060 }));   // オレンジ色の街灯(利用者の写真)
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
       // 路面の光だまり(半径 28m): 形を作らず、路面と白線の色の計算で足す(三角形 0。重なった道も 1 回だけ光る = 本コースが上に見える所は本コースの光)
       // 街灯の光の中心を 28m の升目に分けて、升目ごとに近い街灯(最大 S 本)を表(テクスチャ)に入れる。点ごとに自分の升目の街灯だけを足す
@@ -841,7 +841,7 @@ export function buildOsakaMap(data) {
       cells.forEach((c, ci) => { const cx = ci % NX, cz = (ci - cx) / NX; c.slice(0, S).forEach((k, s2) => { const o = ((cz * NX + cx) * S + s2) * 4; tex[o] = lc[k][0]; tex[o + 1] = lc[k][1]; tex[o + 2] = lc[k][2]; tex[o + 3] = 1; }); });
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
       // lampCol: 前の光だまり(重ねて足す絵)と同じ明るさに合わせた値
-      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xfff2c8).multiplyScalar(0.2) } };
+      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffb070).multiplyScalar(0.13) } };
       const addLampLight = (mat) => {
         mat.customProgramCacheKey = () => 'osakaLampPool' + S;
         mat.onBeforeCompile = (sh) => {
@@ -861,7 +861,7 @@ export function buildOsakaMap(data) {
                   float d = length(vLampW.xz - L.xz) / ${R.toFixed(2)};
                   if (d < 1.0 && abs(vLampW.y - L.y) < 2.5) {   // 同じ高さの路面だけ(下の道・上の高架は照らさない)
                     float a = d < 0.35 ? mix(1.35, 0.45, d / 0.35) : mix(0.45, 0.0, (d - 0.35) / 0.65);   // 前の光だまりの絵と同じ明るさの減り方
-                    vec3 tint = d < 0.35 ? mix(vec3(1.0), vec3(1.0, 0.97, 0.9), d / 0.35) : mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.95, 0.86), (d - 0.35) / 0.65);
+                    vec3 tint = vec3(1.0);
                     sum += tint * a;
                   }
                 }
@@ -872,7 +872,7 @@ export function buildOsakaMap(data) {
         mat.needsUpdate = true;
       };
       for (const m of [mats.road, mats.spurRoad, mats.line]) addLampLight(m);
-      lampNight = (on) => { halos.visible = on; lampU.lampOn.value = on ? 1 : 0; headMesh.material.color.setHex(on ? 0xfff6e2 : 0xd8dadc); };
+      lampNight = (on) => { halos.visible = on; lampU.lampOn.value = on ? 1 : 0; headMesh.material.color.setHex(on ? 0xffc27a : 0xd8dadc); };
     }
   }
   const colliders = blocker ? [parapet, blocker] : [parapet];   // 高欄と通行止めにぶつかる
