@@ -819,10 +819,17 @@ export function buildOsakaMap(data) {
         const h = bd.half(i);
         let sides = [-1, 1];
         if (bi) {
-          if (bd.toGround || bd.end === 'ground') {   // 降り口・登り口(下の道へつながる道): 外側だけ
-            const dl = loopNear(P[i].x + Nn[i].x * h, P[i].z + Nn[i].z * h), dr = loopNear(P[i].x - Nn[i].x * h, P[i].z - Nn[i].z * h);
-            sides = [dl > dr ? 1 : -1];
+          if (bd.toGround || bd.end === 'ground') {   // 降り口・登り口(下の道へつながる道): 外側(本コースから遠い側)だけ。道ごとに 1 つの側に決める(途中で入れかわらない)
+            if (bd.outerSide == null) {
+              let vote = 0;
+              for (let k = 0; k < m; k += 3) { const hk = bd.half(k), dl = loopNear(P[k].x + Nn[k].x * hk, P[k].z + Nn[k].z * hk), dr = loopNear(P[k].x - Nn[k].x * hk, P[k].z - Nn[k].z * hk);
+                if (Math.min(dl, dr) < 150) vote += dl > dr ? 1 : -1; }
+              bd.outerSide = vote >= 0 ? 1 : -1;
+            }
+            sides = [bd.outerSide];
           } else if (!(bd.wl?.[i])) sides = [1];   // 本コースから 200m より先は片側だけ
+          // 出口・入口・分かれ道の、本コースに面した側(本コースのすぐそば)には付けない(利用者の指示)
+          sides = sides.filter((sd) => { const dIn = loopNear(P[i].x + Nn[i].x * sd * h, P[i].z + Nn[i].z * sd * h), dOut = loopNear(P[i].x - Nn[i].x * sd * h, P[i].z - Nn[i].z * sd * h); return !(dIn < dOut && dIn < 40); });
         }
         for (const sd of sides) {
           const ox = P[i].x + Nn[i].x * sd * (h + 0.51), oz = P[i].z + Nn[i].z * sd * (h + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
