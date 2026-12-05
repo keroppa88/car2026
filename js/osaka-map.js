@@ -102,8 +102,8 @@ export function buildOsakaMap(data) {
   const onOther = (x, y, z, self) => { for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
 
   const mats = {
-    road: lam({ name: 'GunmaRoad', color: 0x3a3c3f }),   // 少し濃く(利用者の指示)
-    spurRoad: lam({ name: 'GunmaRoad', color: 0x3a3c3f, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),   // 環状線と重なる所は環状線を上に見せる
+    road: lam({ name: 'GunmaRoad', color: 0x2c2e31 }),   // 少し濃く(利用者の指示)
+    spurRoad: lam({ name: 'GunmaRoad', color: 0x2c2e31, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),   // 環状線と重なる所は環状線を上に見せる
     line: lam({ name: 'GunmaEdgeLine', color: 0xe8e8e2, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
   const lineMat = mats.line;
@@ -825,7 +825,8 @@ export function buildOsakaMap(data) {
       halos.name = 'osaka-lamp-halo'; scenery.add(halos);
       // 路面の光だまり(半径 28m): 形を作らず、路面と白線の色の計算で足す(三角形 0。重なった道も 1 回だけ光る = 本コースが上に見える所は本コースの光)
       // 街灯の光の中心を 28m の升目に分けて、升目ごとに近い街灯(最大 S 本)を表(テクスチャ)に入れる。点ごとに自分の升目の街灯だけを足す
-      const R = 28.08, C = R, lc = lamps.map((L) => [L.x + L.ix * 4.5, bands[L.bi].P[L.i].y, L.z + L.iz * 4.5]);
+      const R = 22.46, C = R,   // 照らす半径(28.08m から 20% 減らす。利用者の指示)
+       lc = lamps.map((L) => [L.x + L.ix * 4.5, bands[L.bi].P[L.i].y, L.z + L.iz * 4.5]);
       let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
       for (const [x, , z] of lc) { gx0 = Math.min(gx0, x - R); gz0 = Math.min(gz0, z - R); gx1 = Math.max(gx1, x + R); gz1 = Math.max(gz1, z + R); }
       const NX = Math.ceil((gx1 - gx0) / C), NZ = Math.ceil((gz1 - gz0) / C), cells = Array.from({ length: NX * NZ }, () => []);
@@ -841,7 +842,7 @@ export function buildOsakaMap(data) {
       cells.forEach((c, ci) => { const cx = ci % NX, cz = (ci - cx) / NX; c.slice(0, S).forEach((k, s2) => { const o = ((cz * NX + cx) * S + s2) * 4; tex[o] = lc[k][0]; tex[o + 1] = lc[k][1]; tex[o + 2] = lc[k][2]; tex[o + 3] = 1; }); });
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
       // lampCol: 前の光だまり(重ねて足す絵)と同じ明るさに合わせた値
-      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffb070).multiplyScalar(0.13) } };
+      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffcc99).multiplyScalar(0.11) } };
       const addLampLight = (mat) => {
         mat.customProgramCacheKey = () => 'osakaLampPool' + S;
         mat.onBeforeCompile = (sh) => {
