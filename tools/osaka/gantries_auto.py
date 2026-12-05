@@ -23,7 +23,7 @@ def junctions(osm_files):
                 if abs(x) < 4000 and abs(z) < 5000: J.append((x, z, t['name']))
     return J
 
-def auto_gantries(route, spurs, osm_files, painted, lanes):
+def auto_gantries(route, spurs, osm_files, painted, lanes, gore_at=None):
     global DATA_LANES; DATA_LANES = lanes
     n = len(route); J = junctions(osm_files)
     near_i = lambda x, z: min(range(n), key=lambda i: (route[i][0] - x) ** 2 + (route[i][2] - z) ** 2)
@@ -66,7 +66,7 @@ def auto_gantries(route, spurs, osm_files, painted, lanes):
             k = (i + AFTER) % n
             if any(min((k - j) % n, (j - k) % n) < NEAR for j in side_taken) or any(min((k - j) % n, (j - k) % n) < 14 for j in taken): continue   # 道ばたの看板どうし 120m、門と 40m はあける
             side_taken.append(k); out.append({'k': 'sideNext', 'x': round(route[k][0], 2), 'z': round(route[k][2], 2), 't': [nxt]})
-    # 4. 出口・分岐の分かれ目(本線と分かれ道の高欄が合わさる所)に柱の看板(利用者の指示)
+    # 4. 出口・分岐の分岐する地点(本線と分かれ道の路面が重ならなくなる所)に柱の看板(利用者の指示)
     def lane_half(ln): return ln * 3.5 / 2 + 1.0
     for i, _, name, side, sp, end in divs:
         if not name: continue
@@ -76,9 +76,15 @@ def auto_gantries(route, spurs, osm_files, painted, lanes):
             j = min(((j0 + d) % n for d in range(-40, 41)), key=lambda j: (route[j][0] - q[0]) ** 2 + (route[j][2] - q[2]) ** 2)
             R = route[j]; dist = math.hypot(q[0] - R[0], q[2] - R[2])
             hm = lane_half(DATA_LANES[j]); hs = lane_half(sp['ln'][min(k, len(sp['ln']) - 1)])
-            if dist - hm - hs >= 0.8:   # 高欄どうしが離れ始める所 = 分かれ目
-                ux, uz = (q[0] - R[0]) / dist, (q[2] - R[2]) / dist; r = (hm + 0.4 + dist - hs - 0.4) / 2
-                out.append({'k': 'gore', 'x': round(R[0] + ux * r, 2), 'z': round(R[2] + uz * r, 2), 'y': round(R[1], 2), 't': [name, side]})
+            if dist - hm - hs >= 0:   # 本線と分かれ道の路面が重ならなくなる所 = 分岐する地点(利用者の指示: 本町出口で塗った所)
+                ux, uz = (q[0] - R[0]) / dist, (q[2] - R[2]) / dist; r = (hm + dist - hs) / 2   # 2 つの路面の端の真ん中
+                gx, gz = R[0] + ux * r, R[2] + uz * r
+                if name in (gore_at or {}):   # 塗った所があれば、そこ(塗った形の真ん中)に置く
+                    o = gore_at[name]; gx, gz = sum(p[0] for p in o) / len(o), sum(p[1] for p in o) / len(o)
+                import edits as _ed   # 塗って置いた門に同じ名前の看板がある所(天神橋JCT の縦の標識など)には置かない
+                PN = {'moriguchiNext': '天神橋JCT', 'moriguchi200': '天神橋JCT', 'kitahama': '北浜出口'}
+                if any(PN.get(k) == name and math.hypot(gx - sum(p[0] for p in o) / len(o), gz - sum(p[1] for p in o) / len(o)) < 30 for k, o in _ed.GANTRIES): break
+                out.append({'k': 'gore', 'x': round(gx, 2), 'z': round(gz, 2), 'y': round(R[1], 2), 't': [name, side]})
                 break
     # 3. 分岐・合流の間が長い所の真ん中(電光掲示板と白い箱を交互に)
     idx = sorted({e[0] for e in ev}); alt = 0
@@ -93,7 +99,7 @@ if __name__ == '__main__':
     DIRS = sys.argv[1:] or ['/mnt/user-data/attachments/0561a10a-9173-57c4-885b-5a9b3770069e', '/mnt/user-data/uploads']
     d = json.loads(OUT.read_text())
     painted = [(sum(p[0] for p in o) / len(o), sum(p[1] for p in o) / len(o)) for _, o in edits.GANTRIES]
-    auto = auto_gantries(d['route'], d['spurs'], [f for D in DIRS for f in glob.glob(D + '/*.osm')], painted, d['lanes'])
+    auto = auto_gantries(d['route'], d['spurs'], [f for D in DIRS for f in glob.glob(D + '/*.osm')], painted, d['lanes'], edits.GORE_AT)
     d['gantries'] = [{'k': k, 'o': [list(q) for q in o]} for k, o in edits.GANTRIES] + auto
     OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
     for g in auto: print(g)
