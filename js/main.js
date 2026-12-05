@@ -54,7 +54,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const NEO_COURSE = COURSE_KEY === 'neo';
   const OSM_COURSE = COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
   const TOKYOEKI_COURSE = COURSE_KEY === 'tokyoeki' || OSM_COURSE;   // 地図を使わず three.js で組み立てる街
-  const OSAKA_COURSE = COURSE_KEY === 'osaka';   // 阪神高速1号環状線(閉じた高架の輪。富士と同じ走り方)
+  const OSAKA_COURSE = COURSE_KEY === 'osaka';
+  if (COURSE_KEY === 'osaka') {   // 大阪: 自車のライト(スポットライト)は、ライトより 2.5m 以上低い所(高架の下の地面・柱・川)を照らさない(影の計算なしで、高架の路面を突き抜けないように)
+    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometry, directLight );',
+      'getSpotLightInfo( spotLight, geometry, directLight );\n\t\tif ( dot( geometry.position - spotLight.position, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) < -2.5 ) directLight.color = vec3( 0.0 );');
+  }   // 阪神高速1号環状線(閉じた高架の輪。富士と同じ走り方)
   const FUJI_COURSE = COURSE_KEY === 'fuji' || OSAKA_COURSE;   // 富士スピードウェイ(閉じたサーキット)
   // 赤城山(県道4号の下り)と、同じ作りの筑波山(フルーツライン)・榛名山(県道33号)。はじめと終わりがある1本道
   const AKAGI_COURSE = COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna';
@@ -691,9 +695,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (OSAKA_COURSE) {   // 大阪(大都市の夜): 空の色は曲の設定のまま暗く(上空は地平線より暗く)。道路・建物の明るさは変えない
         const k = nightMode ? 1 : 1.2;
         // 色あいは曲ごとの空の色から(地平線は曲の地平線の色、上空は曲の空の色)。明るさだけ夜の都市の明るさに変える(利用者の指示)
-        // 曲ごとの空の設定をそのまま使い、明るさだけ下げる: 地平線は 1/4、上空は 1/8(上空が地平線より明るくならないように)。利用者の指示
+        // 曲ごとの空の設定をそのまま使い、明るさだけ 1/4 に(上限 25%)。利用者の指示
         const sT = weatherTopHsl, sH = weatherHorizonHsl;
-        const lH = sH.l / 4 * k, lT = Math.min(sT.l / 8, lH) * k;
+        const lH = Math.min(0.25, sH.l / 4 * k), lT = Math.min(0.25, sT.l / 4 * k);
         top.setHSL(sT.h, sT.s, lT);
         horizon.setHSL(sH.h, sH.s, lH);
       }
