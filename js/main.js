@@ -22,8 +22,8 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261206-1';
-import { createOsakaMob } from './osaka-mob.js?v=20261205-8';
-import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
+import { createOsakaMob, placeParkedMobCars } from './osaka-mob.js?v=20261206-2';
+import { buildAkagiMap } from './akagi-map.js?v=20261206-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -4565,6 +4565,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const AKAGI_PARKED_VOX = ['nissan3.vox', 'vw04.vox', 'nissan180sx0.vox', 'toyotaprobox.vox', 'volvo_sedan.vox', 'vw01.vox', 'nissan2.vox'];
   async function placeAkagiParkedCars() {
     if (!gunmaCourse?.parkedCars?.length) return;
+    // 赤城山・榛名山: 駐車の車は vox ではなく簡易な車(大阪のモブの車にミラー・バンパーなどを足したもの)。まとめて描くので軽い(利用者の指示)
+    const n = placeParkedMobCars(THREE, scene, gunmaCourse.parkedCars);
+    document.body.dataset.akagiParkedCars = 'mob x' + n;
+    return;
     // 台数が多い所(榛名山の拡張の駐車)は車種を増やす(それでもトラック・軽トラは入れない)
     const names = gunmaCourse.parkedCars.length > AKAGI_PARKED_VOX.length
       ? AKAGI_PARKED_VOX.concat(['vw02.vox', 'nissan4.vox', 'nissan180sx1.vox', 'volvo1.vox', 'toyotahigh03.vox', 'toyotahigh02.vox', 'roadstar0.vox', 'subaru0.vox', 'roadstar01.vox', 'subaru01.vox'])

@@ -1052,7 +1052,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       const y = H(x, z) + 0.05;
       const hit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.6, 4.3), new THREE.MeshBasicMaterial({ visible: false }));
       hit.position.set(x, y + 0.8, z); hit.rotation.y = heading + (rnd() < 0.5 ? 0 : Math.PI); hit.name = 'akagi-parked-car-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
-      parkedCars.push({ x, z, y, heading: hit.rotation.y });
+      parkedCars.push({ x, z, y, heading: hit.rotation.y, hit });
     }
   }
   // ---- 板の駐車場(slabs)のふち: 板の高さから元の地面の下までコンクリートの側面 ----
@@ -1295,7 +1295,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   for (const [x, z, ang] of data.parkCars || []) {
     const y = H(x, z) + 0.05, hit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.6, 4.3), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(x, y + 0.8, z); hit.rotation.y = ang; hit.name = 'akagi-parked-car-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
-    parkedCars.push({ x, z, y, heading: ang });
+    parkedCars.push({ x, z, y, heading: ang, hit });
   }
   // ---- 入口の看板(signBoards: { x, z, text }、写真の「赤城ふれあいの森」): こげ茶の木の枠(鳥居のような上の横木)に白い縦長の板、文字は縦書き。板は道の方を向く ----
   for (const B of data.signBoards || []) {
@@ -1366,7 +1366,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     cars.forEach(([x, z, ang, y]) => {
       const hit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.6, 4.3), new THREE.MeshBasicMaterial({ visible: false }));
       hit.position.set(x, y + 0.8, z); hit.rotation.y = ang; hit.name = 'akagi-parked-car-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
-      parkedCars.push({ x, z, y, heading: ang });
+      parkedCars.push({ x, z, y, heading: ang, hit });
     });
   }
   // ---- 駐車場と道の間の段差: コンクリート色の壁(出入口のスロープの所は除く)。高い側の上面にふたをして、土手の斜面を隠す。当たり判定あり ----
@@ -1887,6 +1887,13 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // くだりの暗転を始める所(fadeAt の近くの道の点。榛名山: 駐車場B)
   const fadeIndex = data.fadeAt ? nearestRoute(data.fadeAt[0], data.fadeAt[1], 4).i : null;
   const loopTopIndex = data.loopTopAt ? nearestRoute(data.loopTopAt[0], data.loopTopAt[1], 4).i : null;   // くだりで端まで来たら、ここへ戻る
+  // 駐車の車は 30 台まで(利用者の指示: 榛名山 38 → 30)。間引いた車は当たり判定も外す。全体から均等に間引く
+  if (parkedCars.length > 30) {
+    const N = parkedCars.length, keep = new Set(Array.from({ length: 30 }, (_, k) => Math.floor(k * N / 30)));
+    const drop = parkedCars.filter((_, k) => !keep.has(k));
+    for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
+    const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
+  }
   return { setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
