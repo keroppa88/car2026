@@ -11550,7 +11550,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const P = end ? sp.slice().reverse() : sp; if (P.length < 2 || !onLoop(P[0])) continue;
           const pts = [[P[0].x, P[0].z]]; let d = 0;
           for (let k = 1; k < P.length && d < 200; k++) { const st = Math.hypot(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z); if (d + st > 200) { const t = (200 - d) / st; pts.push([P[k - 1].x + (P[k].x - P[k - 1].x) * t, P[k - 1].z + (P[k].z - P[k - 1].z) * t]); break; } d += st; pts.push([P[k].x, P[k].z]); }
-          lines.push({ pts, w: 5, open: true });
+          lines.push({ pts, w: 9, open: true });
         }
       } else for (const sp of gunmaCourse.spurs || []) lines.push({ pts: sp.map((p) => [p.x, p.z]), w: 6, open: true });
     } else {
@@ -11581,9 +11581,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     for (const t of T) { g.beginPath(); t.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, (x - x0) * ppm, (z - z0) * ppm)); g.closePath(); g.fill(); g.lineWidth = Math.max(1, 3 * ppm); g.stroke(); }   // ふちを 3m 太らせる(細い所も見えるように)
     for (const l of L) { g.lineWidth = Math.max(2, l.w * ppm); g.beginPath(); l.pts.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, (x - x0) * ppm, (z - z0) * ppm)); g.stroke(); }
     // 道は細い線 2 本(道のふち)で描く: 塗った形から、内側へ t 画素縮めた形を抜く
-    if (rot === 0 && !OSAKA_COURSE) {   // 大阪は太線・細線のまま(ふちの線にしない)
-      // 線の太さはおよそ 1.4m
-      const t = Math.max(1, Math.round(1.4 * ppm)), er = document.createElement('canvas'); er.width = W; er.height = H; const e = er.getContext('2d');
+    if (rot === 0) {   // 大阪は太線 2 本で囲む(利用者の指示)
+      // 線の太さはおよそ 1.4m(大阪は 2.6m)
+      const t = Math.max(1, Math.round((OSAKA_COURSE ? 2.6 : 1.4) * ppm)), er = document.createElement('canvas'); er.width = W; er.height = H; const e = er.getContext('2d');
       e.drawImage(cv, 0, 0); e.globalCompositeOperation = 'destination-in';
       for (const [dx, dy] of [[t, 0], [-t, 0], [0, t], [0, -t], [t, t], [t, -t], [-t, t], [-t, -t]]) e.drawImage(cv, dx, dy);
       g.globalCompositeOperation = 'destination-out'; g.drawImage(er, 0, 0); g.globalCompositeOperation = 'source-over';
