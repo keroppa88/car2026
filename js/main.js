@@ -22,7 +22,7 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261205-9';
-import { createOsakaMob } from './osaka-mob.js?v=20261205-5';
+import { createOsakaMob } from './osaka-mob.js?v=20261205-6';
 import { buildAkagiMap } from './akagi-map.js?v=20261202-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -11542,8 +11542,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       return { lines, tris };
     }
     if (gunmaCourse?.route?.length) {
-      lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: OSAKA_COURSE ? 11 : FUJI_COURSE ? 14 : 9 });   // 富士はサーキットなので道が広い
-      for (const sp of gunmaCourse.spurs || []) lines.push({ pts: sp.map((p) => [p.x, p.z]), w: 6, open: true });   // 大阪: 分岐・降り口・登り口
+      lines.push({ pts: gunmaCourse.route.map((p) => [p.x, p.z]), w: OSAKA_COURSE ? 16 : FUJI_COURSE ? 14 : 9 });   // 富士はサーキットなので道が広い。大阪は本コースを太線で
+      if (OSAKA_COURSE) {   // 大阪: 本コースにつながる分岐・出口・入口だけを細線で、つながる所から 200m まで(ほかの路線の立体部分は描かない。利用者の指示)
+        const R = gunmaCourse.route;
+        const onLoop = (p) => { let bd = Infinity, by = 0; for (let i = 0; i < R.length; i += 2) { const d = (R[i].x - p.x) ** 2 + (R[i].z - p.z) ** 2; if (d < bd) { bd = d; by = R[i].y; } } return Math.sqrt(bd) < 10 && Math.abs(by - p.y) < 3; };
+        for (const sp of gunmaCourse.spurs || []) for (const end of [0, 1]) {
+          const P = end ? sp.slice().reverse() : sp; if (P.length < 2 || !onLoop(P[0])) continue;
+          const pts = [[P[0].x, P[0].z]]; let d = 0;
+          for (let k = 1; k < P.length && d < 200; k++) { const st = Math.hypot(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z); if (d + st > 200) { const t = (200 - d) / st; pts.push([P[k - 1].x + (P[k].x - P[k - 1].x) * t, P[k - 1].z + (P[k].z - P[k - 1].z) * t]); break; } d += st; pts.push([P[k].x, P[k].z]); }
+          lines.push({ pts, w: 5, open: true });
+        }
+      } else for (const sp of gunmaCourse.spurs || []) lines.push({ pts: sp.map((p) => [p.x, p.z]), w: 6, open: true });
     } else {
       // 首都高速: 高速の路面の材質(M06_Steel_Smoke)の三角形。前後のコピー(ループ用)も含める
       const v = new THREE.Vector3(), name = MAP_CONFIG.miniMapRoadMaterial, src = [];
@@ -11572,7 +11581,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     for (const t of T) { g.beginPath(); t.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, (x - x0) * ppm, (z - z0) * ppm)); g.closePath(); g.fill(); g.lineWidth = Math.max(1, 3 * ppm); g.stroke(); }   // ふちを 3m 太らせる(細い所も見えるように)
     for (const l of L) { g.lineWidth = Math.max(2, l.w * ppm); g.beginPath(); l.pts.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, (x - x0) * ppm, (z - z0) * ppm)); g.stroke(); }
     // 道は細い線 2 本(道のふち)で描く: 塗った形から、内側へ t 画素縮めた形を抜く
-    if (rot === 0) {
+    if (rot === 0 && !OSAKA_COURSE) {   // 大阪は太線・細線のまま(ふちの線にしない)
       // 線の太さはおよそ 1.4m
       const t = Math.max(1, Math.round(1.4 * ppm)), er = document.createElement('canvas'); er.width = W; er.height = H; const e = er.getContext('2d');
       e.drawImage(cv, 0, 0); e.globalCompositeOperation = 'destination-in';

@@ -147,6 +147,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   const spawn = (c, s0, a, b) => {   // s0 から a〜b m の所の、空いている車線へ
     for (let tries = 0; tries < 12; tries++) {
       const s = wrap(s0 + a + (b - a) * rnd()), i = idxAt(s), lane = Math.floor(rnd() * lanesAt(i));
+      if (Math.abs(rel(s, s0)) < 40) continue;   // 自車のすぐそばには出さない
       if (laneFree(s, lane, 22, c)) { c.s = s; c.lane = lane; c.lat = laneLat(lane, i); c.v = c.base; c.placed = true; c.spur = null; planExit(c); return true; }
     }
     return false;
