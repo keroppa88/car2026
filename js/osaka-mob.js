@@ -75,7 +75,13 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   const disk = (o, cx, cy, z, r, seg, k, face) => { for (let q = 0; q < seg; q++) { const a0 = q / seg * Math.PI * 2, a1 = (q + 1) / seg * Math.PI * 2;
     const A = [cx, cy, z], P0 = [cx + Math.cos(a0) * r, cy + Math.sin(a0) * r, z], P1 = [cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, z];
     if (face > 0) tri(o, A, P0, P1, k); else tri(o, A, P1, P0, k); } };
-  for (const sx of [-0.64, 0.64]) { disk(D, sx, 0.6, 2.206, 0.13, 10, BAND, 1); disk(Lm, sx, 0.6, 2.21, 0.1, 10, [1.0, 0.97, 0.88], 1); }
+  // 前のライト: 半分の車は丸、半分は四角(利用者の指示)。灰色のふちと光る面を 1 つの形に(光る面だけ明るい色)
+  const HR = { p: [], c: [] }, HS = { p: [], c: [] }, RING = [0.25, 0.25, 0.27], HL = [1.0, 0.97, 0.88];
+  for (const sx of [-0.64, 0.64]) {
+    disk(HR, sx, 0.6, 2.206, 0.13, 10, RING, 1); disk(HR, sx, 0.6, 2.21, 0.1, 10, HL, 1);
+    quadF(HS, [sx - 0.15, 0.5, 2.206], [sx + 0.15, 0.5, 2.206], [sx + 0.15, 0.7, 2.206], [sx - 0.15, 0.7, 2.206], RING);
+    quadF(HS, [sx - 0.12, 0.53, 2.21], [sx + 0.12, 0.53, 2.21], [sx + 0.12, 0.67, 2.21], [sx - 0.12, 0.67, 2.21], HL);
+  }
   // 後ろ: テールランプ(外オレンジ・内赤)と白いナンバー
   for (const sx of [-1, 1]) {
     const o0 = sx * 0.8, o1 = sx * 0.64, r1 = sx * 0.42, yb = 0.66, yt = 0.86, z = -2.21;
@@ -99,7 +105,10 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   const bodyMesh = new THREE.InstancedMesh(geo(B), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), N_CARS);   // 車体(車ごとの色)
   const darkMesh = new THREE.InstancedMesh(geo(D), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), N_CARS);   // 窓・帯・タイヤなど
   const lampMesh = new THREE.InstancedMesh(geo(Lm), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), N_CARS);   // ライト・テールランプ(光る)
-  for (const m of [bodyMesh, darkMesh, lampMesh]) { m.frustumCulled = false; m.name = 'osaka-mob-cars'; scene.add(m); }
+  const headR = new THREE.InstancedMesh(geo(HR), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), N_CARS);   // 丸いライト
+  const headS = new THREE.InstancedMesh(geo(HS), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), N_CARS);   // 四角いライト
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const m of [bodyMesh, darkMesh, lampMesh, headR, headS]) { m.frustumCulled = false; m.name = 'osaka-mob-cars'; scene.add(m); }
 
   // ---- 分岐(出口・JCT)と合流(入口)の道 ----
   // 分かれ道の端が環状線の上にある所: 環状線と同じ向きに離れていくのが分岐、逆向きから来るのが合流
@@ -278,12 +287,13 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
       }
       // 描く
       cars.forEach((c, k) => {
-        if (!c.placed) { mt.makeScale(0, 0, 0); bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt); return; }
+        if (!c.placed) { mt.makeScale(0, 0, 0); bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt); headR.setMatrixAt(k, mt); headS.setMatrixAt(k, mt); return; }
         const p = c.spur ? onPath(c.spur, c.d, c.off) : place(c.s, c.lat); c.x = p.x; c.y = p.y; c.z = p.z; c.heading = p.h;
         q.setFromAxisAngle(up, p.h); mt.compose(vp.set(p.x, p.y, p.z), q, one);
         bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt);
+        (k % 2 ? headS : headR).setMatrixAt(k, mt); (k % 2 ? headR : headS).setMatrixAt(k, zero);   // 奇数番の車は四角いライト
       });
-      bodyMesh.instanceMatrix.needsUpdate = true; darkMesh.instanceMatrix.needsUpdate = true; lampMesh.instanceMatrix.needsUpdate = true;
+      bodyMesh.instanceMatrix.needsUpdate = true; darkMesh.instanceMatrix.needsUpdate = true; lampMesh.instanceMatrix.needsUpdate = true; headR.instanceMatrix.needsUpdate = true; headS.instanceMatrix.needsUpdate = true;
     },
   };
 }
