@@ -12038,8 +12038,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         updateAI(dt, sigStates);
         if (OSAKA_COURSE && gunmaCourse?.onLoop) {   // 本コースを外れたら、画面の中央に白い字で Out of course!(1 秒ごとに点滅。利用者の指示)
           let el = document.getElementById('osaka-out');
-          if (!el) { el = document.createElement('div'); el.id = 'osaka-out'; el.textContent = 'Out of course!';
-            el.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:45;pointer-events:none;color:#fff;font:bold clamp(28px,6vw,72px)/1 sans-serif;letter-spacing:0.04em;text-shadow:0 0 6px rgba(0,0,0,0.9),0 2px 3px rgba(0,0,0,0.9);display:none;';
+          if (!el) { el = document.createElement('div'); el.id = 'osaka-out'; el.textContent = 'Out of course';
+            el.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:45;pointer-events:none;color:#fff;font:bold clamp(14px,3vw,36px)/1 sans-serif;letter-spacing:0.04em;text-shadow:0 0 6px rgba(0,0,0,0.9),0 2px 3px rgba(0,0,0,0.9);display:none;';
             document.body.appendChild(el); }
           const out = !gunmaCourse.onLoop(player.pos.x, player.pos.y, player.pos.z);
           el.style.display = out ? 'block' : 'none'; if (out) el.style.visibility = Math.floor(performance.now() / 1000) % 2 ? 'hidden' : 'visible';
