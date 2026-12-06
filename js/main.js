@@ -9970,6 +9970,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       player.gear = next;
       shiftDown = false;
     }
+    // スマホはオートマ(ギアを自動で切り替える)
+    if (TOUCH_MODE && !demoActive && !autoDrive) touchAutoShift(dt);
     const gear = GEARS[player.gear];
 
     let throttle, brake, handbrake, input;
@@ -9994,7 +9996,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       handbrake = !!keys[' '] || gamepadState.handbrake; // Space / ガムパッドA = ドリフト
       input = clamp((keys['arrowleft'] ? 1 : 0) - (keys['arrowright'] ? 1 : 0) + gamepadState.steer, -1, 1);
       if (TOUCH_MODE) {
-        // スマホ: 十字キーとペダル。アクセル+◀▶でサイドブレーキ
+        // スマホ: ハンドルのスライダーとペダル。アクセル+ハンドルを大きく切るとサイドブレーキ
         const t = touchInput();
         throttle = throttle || t.throttle;
         brake = brake || t.brake;
@@ -12078,19 +12080,51 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // ------------------------------------------------- touch (スマホ) -----
-  // いつも横画面。左に十字キー(◀▶=ハンドル、▲▼=シフトアップ/ダウン)、
+  // いつも横画面。左にハンドルのスライダー(指を離すと真ん中に戻る)、
   // 右端にアクセル、その下にブレーキ。左下にメニュー。
-  // アクセルを押しながら◀▶を押すとサイドブレーキ(ドリフト)。ギアはマニュアル。
+  // アクセルを押しながらハンドルを大きく切るとサイドブレーキ(ドリフト)。
+  // ギアはオートマ。止まってブレーキを押し続けると R(バック)に入り、R ではブレーキで後ろへ進む。
   // 画面の真ん中(ボタン以外)をタップすると視点を切り替える。
-  const touchState = { left: false, right: false, throttle: false, brake: false };
+  const touchState = { steer: 0, throttle: false, brake: false };
+  const TOUCH_DRIFT_STEER = 0.6;   // ハンドルをこれより大きく切ってアクセルならサイドブレーキ
+  let touchShiftWait = 0;          // 自動変速の間隔
+  let touchReverseHold = 0;        // 止まってブレーキを押している時間
   function touchInput() {
-    const steer = (touchState.left ? 1 : 0) - (touchState.right ? 1 : 0);   // 左=+1(←キーと同じ)
+    const reverse = player.gear === 0;
+    const throttle = reverse ? touchState.brake : touchState.throttle;
     return {
-      throttle: touchState.throttle,
-      brake: touchState.brake,
-      handbrake: touchState.throttle && (touchState.left || touchState.right),
-      steer,
+      throttle,
+      brake: reverse ? touchState.throttle : touchState.brake,
+      handbrake: touchState.throttle && !reverse && Math.abs(touchState.steer) > TOUCH_DRIFT_STEER,
+      steer: touchState.steer,
     };
+  }
+  function touchAutoShift(dt) {
+    const vF = player.vel.x * Math.sin(player.heading) + player.vel.z * Math.cos(player.heading);
+    const g = player.gear;
+    const top = GEARS.length - 1;
+    touchShiftWait = Math.max(0, touchShiftWait - dt);
+    const setGear = (next) => {
+      if (next === player.gear) return;
+      player.gear = next;
+      touchShiftWait = 0.45;
+      AUDIO.playGearShift();
+    };
+    if (g === 0) {   // R: アクセルを踏んだら前進の 1 速へ
+      if (touchState.throttle && vF > -0.6) setGear(2);
+      return;
+    }
+    // 止まってブレーキだけを押し続けると R へ
+    if (touchState.brake && !touchState.throttle && Math.abs(vF) < 0.8) {
+      touchReverseHold += dt;
+      if (touchReverseHold > 0.5) { touchReverseHold = 0; setGear(0); return; }
+    } else {
+      touchReverseHold = 0;
+    }
+    if (g === 1) { if (touchState.throttle) setGear(2); return; }   // N から 1 速へ
+    if (touchShiftWait > 0) return;
+    if (g < top && vF > GEARS[g].vmax * 0.9) setGear(g + 1);
+    else if (g > 2 && vF < GEARS[g - 1].vmax * 0.6) setGear(g - 1);
   }
 
   if (TOUCH_MODE) {
@@ -12108,13 +12142,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       body.demo .tc-btn, body[data-music-mode="true"] .tc-btn, body[data-music-mode="true"] #tc-panel { display: none; }
       #tc-accel { right: 12px; bottom: 116px; width: 92px; height: 150px; }
       #tc-brake { right: 12px; bottom: 12px; width: 92px; height: 92px; }
-      /* 十字キー: 1 マス 62px。真ん中の高さは画面の中央より少し上 */
-      #tc-up, #tc-down, #tc-left, #tc-right { width: 62px; height: 62px; font-size: 22px; border-radius: 10px; }
-      #tc-up    { left: 78px;  top: calc(45% - 93px); }
-      #tc-left  { left: 12px;  top: calc(45% - 31px); }
-      #tc-right { left: 144px; top: calc(45% - 31px); }
-      #tc-down  { left: 78px;  top: calc(45% + 35px); }
-      #tc-up small, #tc-down small { display: block; font-size: 10px; font-weight: 700; }
+      /* 画面を2回タップしても拡大しない */
+      body.touch-play { touch-action: manipulation; }
+      /* ハンドル: 横長のスライダー。つまみは指について動き、離すと真ん中へ戻る */
+      #tc-steer { left: 12px; bottom: 64px; width: 250px; height: 84px; border-radius: 42px; }
+      #tc-steer .tc-track { position: absolute; left: 42px; right: 42px; top: 50%; height: 4px; margin-top: -2px;
+        background: rgba(255,255,255,0.35); border-radius: 2px; pointer-events: none; }
+      #tc-steer .tc-knob { position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px;
+        border-radius: 50%; background: rgba(255,255,255,0.85); color: #22303c; font-size: 13px;
+        display: flex; align-items: center; justify-content: center; pointer-events: none; }
+      #tc-steer.on { background: rgba(20,26,34,0.55); }
       #tc-menu  { left: 12px; bottom: 12px; width: 76px; height: 40px; font-size: 13px; border-radius: 10px; }
       #tc-panel { position: fixed; z-index: 10; left: 12px; bottom: 60px; display: none; flex-direction: column; gap: 8px;
         padding: 10px; background: rgba(12,16,22,0.9); border: 2px solid rgba(255,255,255,0.4); border-radius: 12px; }
@@ -12159,11 +12196,45 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
     hold(make('tc-accel', 'アクセル'), 'throttle');
     hold(make('tc-brake', 'ブレーキ'), 'brake');
-    hold(make('tc-left', '◀'), 'left');
-    hold(make('tc-right', '▶'), 'right');
-    // ▲▼は押すたびに 1 段。キーボードの ↑↓ と同じ(自動運転・メニュー中は効かない)
-    touchButton(make('tc-up', '▲<small>UP</small>'), () => { if (!autoDrive && !musicMode && !pauseMode) shiftUp = true; });
-    touchButton(make('tc-down', '▼<small>DOWN</small>'), () => { if (!autoDrive && !musicMode && !pauseMode) shiftDown = true; });
+    // ハンドルのスライダー。最初に触れた指で動かし、離すと真ん中(まっすぐ)へ戻る
+    const steerEl = make('tc-steer', '<div class="tc-track"></div><div class="tc-knob">◀ ▶</div>');
+    const knob = steerEl.querySelector('.tc-knob');
+    let steerPointer = null;
+    const setSteer = (v) => {
+      touchState.steer = v;
+      const range = (steerEl.clientWidth - 84) / 2;   // つまみが動ける幅(片側)
+      knob.style.transform = `translateX(${-v * range}px)`;
+    };
+    const steerFromPointer = (e) => {
+      const r = steerEl.getBoundingClientRect();
+      const [px] = viewPoint(e.clientX, e.clientY);
+      const [left] = viewPoint(r.left, r.top), [right] = viewPoint(r.right, r.bottom);
+      const x0 = Math.min(left, right), w = Math.abs(right - left);
+      const range = Math.max(1, (w - 84) / 2);
+      setSteer(-clamp((px - (x0 + w / 2)) / range, -1, 1));   // 右へずらす = 右へ曲がる(-)
+    };
+    steerEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      AUDIO.unlock();
+      if (steerPointer !== null) return;
+      steerPointer = e.pointerId;
+      try { steerEl.setPointerCapture(e.pointerId); } catch { /* 取れなくても動かす */ }
+      steerEl.classList.add('on');
+      steerFromPointer(e);
+    });
+    steerEl.addEventListener('pointermove', (e) => {
+      e.stopPropagation();
+      if (e.pointerId === steerPointer) steerFromPointer(e);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      steerEl.addEventListener(type, (e) => {
+        e.stopPropagation();
+        if (e.pointerId !== steerPointer) return;
+        steerPointer = null;
+        steerEl.classList.remove('on');
+        setSteer(0);
+      });
+    }
 
     // メニュー: 自動運転 / 音楽画面 / 地図 / 画面の向き反転
     const menuBtn = make('tc-menu', 'メニュー');
@@ -12218,6 +12289,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         cam.lastDrag = 0;   // タップはカメラを動かしたと数えない
       }
     });
+    // iPhone のピンチ拡大を止める(ゲーム中に画面が大きくならないように)
+    for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) vp.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
     document.body.dataset.touchControls = 'true';
   }
 
