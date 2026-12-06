@@ -81,6 +81,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // デモシェル(?demoShell=1)のiframeとして動いているか。曲名など、コース切替の
   // ページ再読込をまたいで出し続けるものはシェル側が受け持つ。
   const DEMO_EMBEDDED = pageQuery.get('demoEmbedded') === '1';
+  // スマホのコース選択から開いたそのコースのデモ(?demoStay=1)。「戻る」を押すまで次のマップへ移らない。
+  // 「戻る」の下に「Music」を出し、音楽画面から曲を選べる。
+  const DEMO_STAY = pageQuery.get('demoStay') === '1';
   const requestedDemoStage = Number.parseInt(pageQuery.get('demoStage') || '', 10);
   const courseDemoStage = DEMO_SEQUENCE.indexOf(COURSE_KEY);
   const DEMO_SEQUENCE_STAGE = Number.isInteger(requestedDemoStage)
@@ -2635,25 +2638,43 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     });
     document.body.append(button);
     demoBackButton = button;
+    if (DEMO_STAY) {
+      // 「戻る」の下の「Music」: 音楽画面を開く(曲を選ぶとデモの曲と替わる)
+      const music = button.cloneNode();
+      music.id = 'demo-music-btn';
+      music.textContent = 'Music';
+      music.style.top = '66px';
+      music.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!musicMode) openMusicMenu();
+        setDemoButtonsVisible(false);   // 音楽画面に重ならないよう隠す
+      });
+      document.body.append(music);
+      demoMusicButton = music;
+    }
     return button;
   }
+  let demoMusicButton = null;
+  // 「戻る」(と「Music」)を出す / 隠す
+  function setDemoButtonsVisible(on) {
+    for (const b of [demoBackButton, demoMusicButton]) {
+      if (!b) continue;
+      b.style.opacity = on ? '1' : '0';
+      b.style.pointerEvents = on ? 'auto' : 'none';
+    }
+    document.body.dataset.demoBackButtonVisible = String(on);
+  }
   function showDemoBackButton() {
-    if (!DEMO_SEQUENCE_ACTIVE || !demoActive) return;
+    if (!DEMO_SEQUENCE_ACTIVE || !demoActive || musicMode) return;   // 音楽画面を開いている間は出さない
     const button = ensureDemoBackButton();
     clearTimeout(demoBackButtonHideTimer);
     demoBackButtonHideTimer = 0;
-    button.style.opacity = '1';
-    button.style.pointerEvents = 'auto';
-    document.body.dataset.demoBackButtonVisible = 'true';
+    setDemoButtonsVisible(true);
   }
   function scheduleHideDemoBackButton() {
     if (!demoBackButton) return;
     clearTimeout(demoBackButtonHideTimer);
-    demoBackButtonHideTimer = setTimeout(() => {
-      demoBackButton.style.opacity = '0';
-      demoBackButton.style.pointerEvents = 'none';
-      document.body.dataset.demoBackButtonVisible = 'false';
-    }, DEMO_BACK_BUTTON_LINGER_MS);
+    demoBackButtonHideTimer = setTimeout(() => setDemoButtonsVisible(false), DEMO_BACK_BUTTON_LINGER_MS);
   }
   window.addEventListener('pointerdown', showDemoBackButton, { capture: true });
   window.addEventListener('pointerup', scheduleHideDemoBackButton);
@@ -8154,7 +8175,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     document.body.dataset.demoSequenceActions = String(demoSequenceActionCount);
     // 2 分たったら次のマップ。デモの外枠の中では、外枠が曲と一緒に次のマップへ移すので、ここでは移さない
-    if (!DEMO_EMBEDDED && elapsed >= DEMO_SEQUENCE_STAGE_MS / 1000) advanceDemoSequence();
+    // コース選択から開いたデモ(DEMO_STAY)は、「戻る」を押すまでこのマップのまま
+    if (!DEMO_EMBEDDED && !DEMO_STAY && elapsed >= DEMO_SEQUENCE_STAGE_MS / 1000) advanceDemoSequence();
   }
 
   // ルートを追い、コーナーでは積極的にサイドブレーキでドリフトする自動運転。
@@ -8427,6 +8449,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     musicAutoQuiet = quiet;
     const it = musicItems[musicSel];
     if (!it || !it.url) return false;
+    // デモの曲(このマップの BGM)が鳴っていれば止めて、選んだ曲に替える
+    if (!isAuto) document.getElementById('demo-sequence-bgm')?.remove();
     musicAutoAdvance = !!isAuto;
     if (!musicAutoAdvance) musicSkipAttempts = 0;
     stopMusic();
@@ -9039,7 +9063,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         row.style.cssText = 'padding:1px 10px;border-radius:0;white-space:nowrap;'
           + 'overflow:hidden;color:#2e342e;cursor:pointer;';
         // マウス操作: クリックで選択、ダブルクリックで再生
-        row.addEventListener('click', () => { musicSel = i; musicMenuRefresh(); });
+        row.addEventListener('click', () => {
+          // スマホは選んである曲をもう一度タップで再生
+          if (IS_MOBILE && musicSel === i) { if (playCurrent()) closeMusicMenu(); return; }
+          musicSel = i; musicMenuRefresh();
+        });
         row.addEventListener('dblclick', () => {
           musicSel = i;
           if (playCurrent()) closeMusicMenu();

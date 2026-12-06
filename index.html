@@ -225,18 +225,19 @@
     font: 800 17px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
     letter-spacing: 0.16em; cursor: pointer;
   }
-  /* スマホはコース選択まで進める。コースを選ぶと「PC PLAY ONLY」を出し、戻るしかできない */
+  /* スマホはコース選択まで進める。コースをダブルタップすると黒い画面に「PC PLAY ONLY」を出し、
+     そのコースのデモ画面へ移る */
   #mobile-pc-only {
     position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
-    background: rgba(0, 0, 0, 0.82);
+    background: #000;
     color: #fff; font: 900 clamp(26px, 7vw, 54px)/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
     letter-spacing: 0.18em; white-space: nowrap;
     animation: pcOnlyBlink 1s steps(1, end) infinite;
   }
   #mobile-pc-only[hidden] { display: none; }
+  /* コースのカードはダブルタップで選ぶので、ダブルタップで画面が拡大しないようにする */
+  body.is-mobile .select-card { touch-action: manipulation; }
   @keyframes pcOnlyBlink { 50% { opacity: 0; } }
-  /* 出している間も「戻る」は上に出して押せるようにする */
-  body.mobile-pc-only #title-back-btn { z-index: 51; }
   #title-guide-overlay {
     position: fixed; inset: 0; z-index: 60;
     display: flex; align-items: center; justify-content: center;
@@ -760,7 +761,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261207-pinch2');
+    import('./js/main.js?v=20261207-stay1');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -780,8 +781,8 @@
     const demoButton = document.getElementById('title-demo-btn');
     const backButton = document.getElementById('title-back-btn');
     const guideOverlay = document.getElementById('title-guide-overlay');
-    // スマホはプレイできない。車・分野・コースのカードは 1 回タップで次へ進めるが、
-    // コースを選ぶとビープ音を鳴らして「PC PLAY ONLY」を出し、「戻る」しかできない。
+    // スマホはプレイできない。車・分野のカードは 1 回タップで次へ進む。コースは 1 回タップで選び、
+    // ダブルタップで「PC PLAY ONLY」を出してからそのコースのデモ画面へ移る。
     // 放置での自動デモはしない。
     const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     if (IS_MOBILE) document.body.classList.add('is-mobile');
@@ -911,36 +912,25 @@
       document.body.dataset.selectionClickCount = String(count);
     };
 
-    // スマホでコースを選んだとき: ビープ音と「PC PLAY ONLY」(白文字・中央・点滅)
+    // スマホでコースをダブルタップしたとき: 黒い画面に白文字の「PC PLAY ONLY」(中央・点滅)を出し、
+    // 2 秒後にそのコースのデモ画面へ。デモは「戻る」を押すまでそのコースのまま(demoStay)。
     const pcOnlyEl = document.getElementById('mobile-pc-only');
-    const playBeep = () => {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      selectionAudioContext ||= new AudioContextClass();
-      const ctx = selectionAudioContext;
-      ctx.resume().catch(() => {});
-      const now = ctx.currentTime + 0.001;
-      for (const at of [0, 0.18]) {   // ピッ・ピッ
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(880, now + at);
-        gain.gain.setValueAtTime(0.08, now + at);
-        gain.gain.setValueAtTime(0, now + at + 0.12);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(now + at);
-        osc.stop(now + at + 0.13);
-      }
-    };
-    const showPcOnly = () => {
-      playBeep();
+    const PC_ONLY_SHOW_MS = 2000;
+    const openCourseDemo = () => {
+      if (starting) return;
+      starting = true;
       pcOnlyEl.hidden = false;
-      document.body.classList.add('mobile-pc-only');
+      const next = new URLSearchParams();
+      next.set('car', carKeys[carIndex]);
+      next.set('course', courseKey());
+      next.set('demo', '1');
+      next.set('demoStay', '1');
+      setTimeout(() => { location.href = `${location.pathname}?${next}`; }, PC_ONLY_SHOW_MS);
     };
-    const hidePcOnly = () => {
-      pcOnlyEl.hidden = true;
-      document.body.classList.remove('mobile-pc-only');
-    };
+    const hidePcOnly = () => { pcOnlyEl.hidden = true; };
+    // 同じカードを続けて 2 回タップしたか(スマホのダブルタップ)
+    const DOUBLE_TAP_MS = 400;
+    let lastCourseTap = { i: -1, t: 0 };
 
     const makeCard = (key, config, type) => {
       const button = document.createElement('button');
@@ -995,7 +985,13 @@
       document.getElementById('course-kicker').textContent = MENU_GROUPS[groupIndex].label.toUpperCase();
       courseButtons = MENU_GROUPS[groupIndex].courses.map(([key, desc], i) => {
         const button = makeCard(key, { ...MAP_CONFIGS[key], desc }, 'course');
-        button.addEventListener('click', () => { courseIndex = i; paint(); if (IS_MOBILE) showPcOnly(); });
+        button.addEventListener('click', () => {
+          courseIndex = i; paint();
+          if (!IS_MOBILE) return;
+          const now = performance.now();
+          if (lastCourseTap.i === i && now - lastCourseTap.t < DOUBLE_TAP_MS) openCourseDemo();
+          lastCourseTap = { i, t: now };
+        });
         button.addEventListener('dblclick', () => { if (!IS_MOBILE) { courseIndex = i; start(); } });
         grid.append(button);
         return button;
@@ -1011,7 +1007,6 @@
       backButton.hidden = stage === 'car';
     };
     const goBack = () => {
-      if (pcOnlyEl && !pcOnlyEl.hidden) { hidePcOnly(); return; }   // スマホ: PC PLAY ONLY を閉じてコース選択へ
       if (starting || stage === 'car') return;
       playSelectionClick();
       if (stage === 'start') {
