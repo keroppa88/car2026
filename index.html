@@ -225,8 +225,18 @@
     font: 800 17px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
     letter-spacing: 0.16em; cursor: pointer;
   }
-  /* スマホではプレイできないので、車・コース選択は押せないようにする */
-  body.is-mobile .select-card { pointer-events: none; cursor: default; }
+  /* スマホはコース選択まで進める。コースを選ぶと「PC PLAY ONLY」を出し、戻るしかできない */
+  #mobile-pc-only {
+    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.82);
+    color: #fff; font: 900 clamp(26px, 7vw, 54px)/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.18em; white-space: nowrap;
+    animation: pcOnlyBlink 1s steps(1, end) infinite;
+  }
+  #mobile-pc-only[hidden] { display: none; }
+  @keyframes pcOnlyBlink { 50% { opacity: 0; } }
+  /* 出している間も「戻る」は上に出して押せるようにする */
+  body.mobile-pc-only #title-back-btn { z-index: 51; }
   #title-guide-overlay {
     position: fixed; inset: 0; z-index: 60;
     display: flex; align-items: center; justify-content: center;
@@ -545,6 +555,7 @@
   <div id="title-bottom-bar"><span id="title-copyright">ⓒKeroppa88 2026</span></div>
   <div id="title-pc-only">PC PLAY ONLY</div>
   <button id="title-back-btn" type="button" hidden>戻る</button>
+  <div id="mobile-pc-only" hidden>PC PLAY ONLY</div>
   <button id="title-guide-btn" type="button" aria-haspopup="dialog">説明</button>
   <button id="title-demo-btn" type="button">デモ画面</button>
 </div>
@@ -769,8 +780,9 @@
     const demoButton = document.getElementById('title-demo-btn');
     const backButton = document.getElementById('title-back-btn');
     const guideOverlay = document.getElementById('title-guide-overlay');
-    // スマホはプレイできないので、タイトルでは「説明」と「デモ画面」の
-    // タッチだけを受け付ける。放置での自動デモも、車・コース選択もしない。
+    // スマホはプレイできない。車・分野・コースのカードは 1 回タップで次へ進めるが、
+    // コースを選ぶとビープ音を鳴らして「PC PLAY ONLY」を出し、「戻る」しかできない。
+    // 放置での自動デモはしない。
     const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     if (IS_MOBILE) document.body.classList.add('is-mobile');
     let selectionAudioContext = null;
@@ -899,6 +911,37 @@
       document.body.dataset.selectionClickCount = String(count);
     };
 
+    // スマホでコースを選んだとき: ビープ音と「PC PLAY ONLY」(白文字・中央・点滅)
+    const pcOnlyEl = document.getElementById('mobile-pc-only');
+    const playBeep = () => {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      selectionAudioContext ||= new AudioContextClass();
+      const ctx = selectionAudioContext;
+      ctx.resume().catch(() => {});
+      const now = ctx.currentTime + 0.001;
+      for (const at of [0, 0.18]) {   // ピッ・ピッ
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(880, now + at);
+        gain.gain.setValueAtTime(0.08, now + at);
+        gain.gain.setValueAtTime(0, now + at + 0.12);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + at);
+        osc.stop(now + at + 0.13);
+      }
+    };
+    const showPcOnly = () => {
+      playBeep();
+      pcOnlyEl.hidden = false;
+      document.body.classList.add('mobile-pc-only');
+    };
+    const hidePcOnly = () => {
+      pcOnlyEl.hidden = true;
+      document.body.classList.remove('mobile-pc-only');
+    };
+
     const makeCard = (key, config, type) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -940,7 +983,7 @@
       for (const [k] of g.courses.slice(0, 4)) mosaic.append(Object.assign(document.createElement('img'), { src: MAP_CONFIGS[k].preview, alt: '' }));
       button.append(mosaic, Object.assign(document.createElement('strong'), { textContent: g.label }));
       if (g.desc) button.append(Object.assign(document.createElement('div'), { className: 'select-desc', textContent: g.desc }));   // マウスを重ねたときの紹介文
-      button.addEventListener('click', () => { if (IS_MOBILE) return; groupIndex = gi; paint(); });
+      button.addEventListener('click', () => { groupIndex = gi; paint(); if (IS_MOBILE) showCourses(); });
       button.addEventListener('dblclick', () => { if (!IS_MOBILE) { groupIndex = gi; showCourses(); } });
       document.getElementById('group-grid').append(button);
       return button;
@@ -952,7 +995,7 @@
       document.getElementById('course-kicker').textContent = MENU_GROUPS[groupIndex].label.toUpperCase();
       courseButtons = MENU_GROUPS[groupIndex].courses.map(([key, desc], i) => {
         const button = makeCard(key, { ...MAP_CONFIGS[key], desc }, 'course');
-        button.addEventListener('click', () => { if (IS_MOBILE) return; courseIndex = i; paint(); });
+        button.addEventListener('click', () => { courseIndex = i; paint(); if (IS_MOBILE) showPcOnly(); });
         button.addEventListener('dblclick', () => { if (!IS_MOBILE) { courseIndex = i; start(); } });
         grid.append(button);
         return button;
@@ -968,6 +1011,7 @@
       backButton.hidden = stage === 'car';
     };
     const goBack = () => {
+      if (pcOnlyEl && !pcOnlyEl.hidden) { hidePcOnly(); return; }   // スマホ: PC PLAY ONLY を閉じてコース選択へ
       if (starting || stage === 'car') return;
       playSelectionClick();
       if (stage === 'start') {
@@ -1044,9 +1088,9 @@
     };
     carButtons.forEach((button, i) => {
       button.addEventListener('click', () => {
-        if (IS_MOBILE) return;
         carIndex = i;
         paint();
+        if (IS_MOBILE) showGroups();
       });
       button.addEventListener('dblclick', () => { if (!IS_MOBILE) showGroups(); });
     });
@@ -1099,6 +1143,7 @@
     // 説明・デモ画面のボタンも車・コース選択も効かなくなる。復元のたびに
     // 操作できる状態へ戻し、放置デモの待ち時間も数え直す。
     window.addEventListener('pageshow', () => {
+      hidePcOnly();
       starting = false;
       guideOpen = false;
       guideOverlay.hidden = true;
