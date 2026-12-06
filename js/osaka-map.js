@@ -688,6 +688,7 @@ export function buildOsakaMap(data) {
   }
   const NOT_BLDG = /天守閣|櫓|通天閣/;
   const glowV = [], glowC = [];   // 夜に光る形(通天閣の照明など。part.glow: 光る色)
+  const TOWER_GLOW_A = new THREE.Color(0xb89cf0), TOWER_GLOW_B = new THREE.Color(0x3fe6d6), towerGlow = TOWER_GLOW_A.clone();   // 通天閣の光: 薄紫 と 水緑色
   const frV = [], frU = [], frS = [], frC = [], frT = [];   // 辺だけ光る形(面は黒)
   for (const lm of (data.landmarks || []).flatMap((l) => (l.parts || [l]).map((p) => (NOT_BLDG.test(l.name) ? { ...p, _keep: true } : p))).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
     if (lm.glow != null) {
@@ -701,7 +702,7 @@ export function buildOsakaMap(data) {
       for (const poly of lm.w) {
         const { tris } = flatTris(poly), a = poly[0], b = poly[1], hx = b[0] - a[0], hz = b[2] - a[2], L = Math.hypot(hx, hz) || 1;
         const ys = poly.map((q) => q[1]), y0 = Math.min(...ys), H = Math.max(...ys) - y0;
-        const st2 = sty === 2 && !(Math.abs(y0 - 90) < 0.6 && Math.abs(H - 5) < 0.6) ? 3 : sty;   // オレンジの窓は展望台の上の段(90〜95m)だけ。ほかの段は黒に紫の線だけ(利用者の指示)
+        const st2 = sty === 2 ? (y0 < 94.5 ? 2 : 3) : sty;   // 展望台(86〜95m)は縁と横の光る帯。最上部(95m より上)は黒に縁の線だけ、窓の光なし(利用者の写真)
         for (const t of tris) for (const k of t) { const q = poly[k]; frV.push(...q); frU.push(((q[0] - a[0]) * hx + (q[2] - a[2]) * hz) / L, q[1] - y0); frS.push(L, H); frC.push(gc.r, gc.g, gc.b); frT.push(st2); }
       }
       for (const poly of lm.r || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { frV.push(...poly[k]); frU.push(0, 0); frS.push(0, 0); frC.push(0, 0, 0); frT.push(0); } }   // ふた: 黒
@@ -720,27 +721,28 @@ export function buildOsakaMap(data) {
     for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
   if (glowV.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowV, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(glowC, 3));
-    const gm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); gm.name = 'osaka-landmark-glow'; scenery.add(gm); }
+    const gm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: towerGlow, side: THREE.DoubleSide, fog: false })); gm.name = 'osaka-landmark-glow'; scenery.add(gm);
+    gm.onBeforeRender = () => { towerGlow.copy(Math.floor(performance.now() / 3000) % 2 ? TOWER_GLOW_B : TOWER_GLOW_A); gm.material.color.copy(towerGlow); };   // 3 秒ごとに薄紫と水緑色を入れかえる(利用者の指示)
+  }
   if (frV.length) {
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(frV, 3)); fg.setAttribute('fuv', new THREE.Float32BufferAttribute(frU, 2));
     fg.setAttribute('fsz', new THREE.Float32BufferAttribute(frS, 2)); fg.setAttribute('fcol', new THREE.Float32BufferAttribute(frC, 3)); fg.setAttribute('fsty', new THREE.Float32BufferAttribute(frT, 1));
-    const fm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { orange: { value: new THREE.Color(0xffa21a) } },
+    const fm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { orange: { value: new THREE.Color(0xffa21a) }, glowCol: { value: towerGlow } },
       vertexShader: `attribute vec2 fuv; attribute vec2 fsz; attribute vec3 fcol; attribute float fsty; varying vec2 vU; varying vec2 vS; varying vec3 vC; varying float vT;
         void main() { vU = fuv; vS = fsz; vC = fcol; vT = fsty; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 orange; varying vec2 vU; varying vec2 vS; varying vec3 vC; varying float vT;
+      fragmentShader: `uniform vec3 orange; uniform vec3 glowCol; varying vec2 vU; varying vec2 vS; varying vec3 vC; varying float vT;
         void main() {
           vec3 c = vec3(0.0);
           if (vT > 0.5) {
             float lw = 0.28, u = vU.x, v = vU.y, L = vS.x, H = vS.y;
             bool edge = u < lw || u > L - lw || v < lw || v > H - lw;
-            if (edge) c = vC;
+            if (edge) c = glowCol;
             else if (vT < 1.5) {   // 土台: 窓のような縦横の線
               float nu = max(1.0, floor(L / 2.2 + 0.5)), nv = max(1.0, floor(H / 1.8 + 0.5));
               float fu = fract(u / L * nu), fv = fract(v / H * nv), wu = 0.07 * nu / L * 2.2, wv = 0.07 * nv / H * 1.8;
-              if (fu < wu || fu > 1.0 - wu || fv < wv || fv > 1.0 - wv) c = vC * 0.85;
-            } else if (vT < 2.5) {   // 展望台: 黒い縁のオレンジの窓
-              float m0 = 0.55, inner = L - 2.0 * m0, n = max(1.0, floor(inner / 1.3)), cell = inner / n, fu = mod(u - m0, cell);   // 縁の線の内側に、同じ幅・同じ間かくで並べる
-              if (u > m0 && u < L - m0 && abs(fu - cell * 0.5) < cell * 0.3 && v > H * 0.25 && v < H * 0.8) c = orange;
+              if (fu < wu || fu > 1.0 - wu || fv < wv || fv > 1.0 - wv) c = glowCol * 0.85;
+            } else if (vT < 2.5) {   // 展望台: 横に光る帯(写真のように)
+              if (abs(v - H * 0.5) < 0.22) c = glowCol;
             }
           }
           gl_FragColor = vec4(c, 1.0);
