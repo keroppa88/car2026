@@ -619,8 +619,14 @@
   const isDemoShell = query.get('demoShell') === '1';
   const hasGameSelection = Object.hasOwn(CAR_CONFIGS, requestedCar)
     && COURSE_ORDER.includes(requestedCourse);
+  // ゲーム中・デモ中にページを読み込み直したら、タイトル画面から始める
+  // (デモの中のマップ(iframe)は外枠が決めるので対象外)。
+  const isReload = performance.getEntriesByType?.('navigation')?.[0]?.type === 'reload';
+  const goTitleOnReload = isReload && window.top === window && location.search !== '';
 
-  if (isDemoShell) {
+  if (goTitleOnReload) {
+    location.replace(location.pathname);
+  } else if (isDemoShell) {
     // デモ専用の外枠。ゲームは全画面 iframe の中で動く。1 マップはその曲が終わるまで。ランダムに巡る。
     // マップごとに曲・空・昼夜が決まっている(game-config.js の DEMO_MAPS)。曲はこの外枠が鳴らす。
     document.body.className = 'demo-shell';
