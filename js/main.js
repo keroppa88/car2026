@@ -2670,14 +2670,18 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     renderer.domElement.style.touchAction = 'none';
     const pinchPts = new Map();
     let pinch = null;   // { d0: 始めの指の間隔, dist0: 始めのカメラ距離 }
+    // 指の本数が変わったら基準を取り直す。ちょうど 2 本ならその 2 本と今の距離から、それ以外はつまむのをやめる
+    const resetPinch = () => {
+      pinch = pinchPts.size === 2 ? { d0: fingerGap(), dist0: cam.dist } : null;
+    };
     const fingerGap = () => {
       const [p1, p2] = [...pinchPts.values()];
       return Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y));
     };
     renderer.domElement.addEventListener('pointerdown', (e) => {
       pinchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinchPts.size === 2) {
-        pinch = { d0: fingerGap(), dist0: cam.dist };
+      resetPinch();
+      if (pinchPts.size >= 2) {
         cam.dragging = false;
         cam.panning = false;
         demoTapMove = 1e9;
@@ -2694,8 +2698,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     });
     for (const type of ['pointerup', 'pointercancel']) {
       window.addEventListener(type, (e) => {
-        pinchPts.delete(e.pointerId);
-        if (pinchPts.size < 2) pinch = null;
+        if (!pinchPts.delete(e.pointerId)) return;
+        resetPinch();
       });
     }
   }
