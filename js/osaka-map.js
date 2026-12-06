@@ -964,7 +964,7 @@ export function buildOsakaMap(data) {
       const bd = bands[bi], P = bd.P, m = P.length;
       const r0 = bandsAt(P[0].x, P[0].z).get(0); if (!r0 || r0.d > 3 || Math.abs(r0.y - P[0].y) > 1.5) continue;   // 本コースから出る・入る道だけ
       const L = [], Rr = [], W = [];
-      let started = false, done = false;
+      let started = false, done = false, prevR = null, prevW = 0;
       for (let j = 1; j < m && !done; j++) {
         const r = bandsAt(P[j].x, P[j].z).get(0); if (!r || Math.abs(r.y - P[j].y) > 2.5) break;
         const hr = r.half, hs = bd.half(j), RN = ring0.N[r.i], A = ring0.P[r.i], B = ring0.P[(r.i + 1) % ring0.P.length];
@@ -973,12 +973,20 @@ export function buildOsakaMap(data) {
         const cx = A.x + dx * t, cz = A.z + dz * t, cy = A.y + (B.y - A.y) * t;
         const sd = Math.sign((P[j].x - cx) * RN.x + (P[j].z - cz) * RN.z) || 1;   // 脇道は本コースのどちら側か
         const SN = bd.N[j], ss = Math.sign((cx - P[j].x) * SN.x + (cz - P[j].z) * SN.z) || 1;   // 脇道から見た本コースの側
-        const w = r.d - (hr - SHOULDER) - (hs - SHOULDER);   // 2 本の白線のあいだ
         if (r.d > hr + hs + 0.3) { done = true; break; }   // 高欄が合わさった(三角の先端)
-        if (w < 0) { if (started) break; continue; }
+        // 脇道の本コース側の白線の点 R と、そこからいちばん近い本コースの端の白線の点 Lp(2 本の線を同じ所で比べる)
+        const Rp = [P[j].x + SN.x * ss * (hs - SHOULDER), P[j].y + 0.03, P[j].z + SN.z * ss * (hs - SHOULDER)];
+        const rr = bandsAt(Rp[0], Rp[2]).get(0); if (!rr) break;
+        const A2 = ring0.P[rr.i], B2 = ring0.P[(rr.i + 1) % ring0.P.length], ex = B2.x - A2.x, ez = B2.z - A2.z, t2 = Math.max(0, Math.min(1, ((Rp[0] - A2.x) * ex + (Rp[2] - A2.z) * ez) / (ex * ex + ez * ez || 1)));
+        const qx = A2.x + ex * t2, qz = A2.z + ez * t2, ql = Math.hypot(Rp[0] - qx, Rp[2] - qz) || 1, he = rr.half - SHOULDER;
+        const Lp = [qx + (Rp[0] - qx) / ql * he, Rp[1], qz + (Rp[2] - qz) / ql * he], w = rr.d - he;   // 2 本の白線のあいだ
+        if (w < 0) { if (started) break; prevR = Rp; prevW = w; continue; }
+        if (!started && prevR) {   // 頂点: 2 本の線が交わる所(w = 0)を前の点とのあいだで求めて、1 点にそろえる
+          const f = -prevW / (w - prevW), ap = [0, 1, 2].map((c) => prevR[c] + (Rp[c] - prevR[c]) * f);
+          L.push(ap); Rr.push(ap); W.push(0);
+        }
         started = true;
-        L.push([cx + RN.x * sd * (hr - SHOULDER), cy + 0.03, cz + RN.z * sd * (hr - SHOULDER)]);
-        Rr.push([P[j].x + SN.x * ss * (hs - SHOULDER), P[j].y + 0.03, P[j].z + SN.z * ss * (hs - SHOULDER)]);
+        L.push(Lp); Rr.push(Rp);
         W.push(w);
       }
       if (!done || L.length < 4) continue;
@@ -1003,7 +1011,10 @@ export function buildOsakaMap(data) {
       const mid = (k) => { const a = L[k], b = Rr[k]; return [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 0.03, (a[2] + b[2]) / 2]; };
       const poles = [];
       for (let k = tipK - 1; k > 0 && poles.length < 8; k -= 1) if (W[k] > 0.5) poles.push(mid(k));
-      goreInfo.push({ drum: mid(Math.max(0, tipK - 1)), poles: poles.slice(1) });   // ドラムは看板の柱と重ならないよう 3m 手前
+      // ドラムは分かれ目の壁のすぐ手前(衝撃をやわらげるため。利用者の指示): 白線のあいだが 2.0m(壁が合わさる直前)になる所
+      let ku = last; for (let k = 1; k <= last; k++) if (W[k] >= 2.0) { ku = k - 1 + (2.0 - W[k - 1]) / ((W[k] - W[k - 1]) || 1); break; }
+      const k0 = Math.min(last - 1, Math.floor(ku)), fk = Math.min(1, ku - k0), ma = mid(k0), mb = mid(k0 + 1), drum = [0, 1, 2].map((c) => ma[c] + (mb[c] - ma[c]) * fk);
+      goreInfo.push({ drum, poles: poles.filter((p) => Math.hypot(p[0] - drum[0], p[2] - drum[2]) > 1.5) });   // ドラムは看板の柱と重ならないよう 3m 手前
     }
     // 利用者が塗った三角(data.goreAdd): 塗った形のまま。いちばん短い辺の向かいが先端、短い辺が高欄の合わさる側(ドラム)
     for (const T of data.goreAdd || []) {
