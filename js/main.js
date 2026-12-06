@@ -8096,6 +8096,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : 'ドラッグ：カメラ移動 クリック：アングル変更';
     }
     enterDemo(car2AutoRoute);
+    if (DEMO_STAY) {
+      // コース選択から開いたデモ: 「Demo」の代わりに「PC PLAY ONLY」を最初の 5 秒だけ点滅させる
+      const word = document.querySelector('#demo .word');
+      if (word) {
+        word.textContent = 'PC PLAY ONLY';
+        setTimeout(() => { word.style.display = 'none'; }, 5000);
+      }
+    }
     document.body.dataset.demoSequence = 'true';
     document.body.dataset.demoSequenceStage = String(DEMO_SEQUENCE_STAGE);
     document.body.dataset.demoSequenceCourse = COURSE_KEY;
