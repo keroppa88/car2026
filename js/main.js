@@ -6216,8 +6216,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           // 姫百合発進は上り方向の左車線中央へ。道路メッシュと同じ法線方向に1.8mずらす。
           // spawnOffsetRight(車両 heading 基準)には依存せず、道路中心線の法線で直接配置する。
           const laneNormal = gunmaCourse.tangents[index];
-          MAP_CONFIG.spawnReferenceX = p.x + laneNormal.x * (isUphill ? -1.8 : 1.2);
-          MAP_CONFIG.spawnReferenceZ = p.z + laneNormal.z * (isUphill ? -1.8 : 1.2);
+          // 大阪: いちばん右の車線のまん中(利用者の指示)。車線の幅 3.5m
+          const osakaRight = OSAKA_COURSE ? (Math.floor((gunmaCourse.lanes?.[index] ?? 2) + 0.3) / 2 - 0.5) * 3.5 : null;
+          const spawnOff = osakaRight ?? (isUphill ? -1.8 : 1.2);
+          MAP_CONFIG.spawnReferenceX = p.x + laneNormal.x * spawnOff;
+          MAP_CONFIG.spawnReferenceZ = p.z + laneNormal.z * spawnOff;
           MAP_CONFIG.spawnOffsetRight = 0;
           // route[index].y は路面高の検索基準値。実際の発進Yは、
           // 車線オフセット後のX/Zで道路メッシュをレイキャストして取得する。
