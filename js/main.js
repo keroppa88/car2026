@@ -8101,6 +8101,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const word = document.querySelector('#demo .word');
       if (word) {
         word.textContent = 'PC PLAY ONLY';
+        // 縦持ちの狭い画面でも 1 行に収める(折り返すと下の説明文と重なる)
+        Object.assign(word.style, { fontSize: 'clamp(20px, 8vw, 51px)', letterSpacing: '0.12em', whiteSpace: 'nowrap' });
         setTimeout(() => { word.style.display = 'none'; }, 5000);
       }
     }
