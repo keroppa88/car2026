@@ -490,6 +490,7 @@ function audioModule() {
     if (!ctx) return;
     stopInteriorNow();
     const t = ctx.currentTime;
+    for (const v of rivalVoices) { v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(0, t); }
     for (const g of [engGain, engNoiseGain, screechGain, toneGain]) {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(0, t);
@@ -598,7 +599,47 @@ function audioModule() {
     bp1.frequency.setTargetAtTime(700 + s.slip * 25 + (brake > drift ? 150 : 0), t, 0.1);
   }
 
+  // ---- ライバル車のエンジン音(近い 3 台まで)。速さから簡単なギアと回転を作り、距離で小さく、左右に振る ----
+  const rivalVoices = [];
+  let rivalWave = null;
+  function rivalVoice(k) {
+    if (rivalVoices[k]) return rivalVoices[k];
+    if (!rivalWave) {
+      const N = 24, wr = new Float32Array(N), wi = new Float32Array(N);
+      for (let n = 1; n < N; n++) { let a = 1 / n; if (n > 5) a *= Math.pow(0.8, n - 5); if (n % 2) a *= 1.15; wi[n] = a; }
+      rivalWave = ctx.createPeriodicWave(wr, wi);
+    }
+    const osc = ctx.createOscillator(); osc.setPeriodicWave(rivalWave); osc.frequency.value = 60;
+    const sub = ctx.createOscillator(); sub.type = 'triangle'; sub.frequency.value = 30;
+    const subG = ctx.createGain(); subG.gain.value = 0.5;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; lp.Q.value = 0.7;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    osc.connect(lp); sub.connect(subG); subG.connect(lp); lp.connect(g);
+    if (pan) { g.connect(pan); pan.connect(master); } else g.connect(master);
+    osc.start(); sub.start();
+    return (rivalVoices[k] = { osc, sub, lp, g, pan, rpm: 0 });
+  }
+  // list: [{ dist (m), pan (-1..1), speed (m/s), accel (true/false) }]
+  function setRivals(list) {
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime, n = Math.max(list.length, rivalVoices.length);
+    for (let k = 0; k < n; k++) {
+      const r = list[k], v = rivalVoice(k);
+      if (!r || muted || engineMuted) { v.g.gain.setTargetAtTime(0, t, 0.15); continue; }
+      // 速さから、ギア(約 16 m/s ごと)とギアの中の回転
+      const g = Math.min(4, Math.floor(r.speed / 16)), frac = Math.min(1, (r.speed - g * 16) / 16);
+      const band = FREQS[Math.min(6, g + 2)], f = band[0] + (band[1] - band[0]) * (0.25 + 0.75 * frac);
+      v.osc.frequency.setTargetAtTime(f, t, 0.08); v.sub.frequency.setTargetAtTime(f / 2, t, 0.08);
+      v.lp.frequency.setTargetAtTime(r.accel ? 1400 : 650, t, 0.1);
+      const vol = 0.22 / (1 + (r.dist / 14) ** 2) * (r.accel ? 1 : 0.7);
+      v.g.gain.setTargetAtTime(vol * volume, t, 0.12);
+      if (v.pan) v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.pan)), t, 0.1);
+    }
+  }
+
   return {
+    setRivals,
     unlock, toggle, setEngineMuted, setVolume, update, silence, playGearShift,
     setGearToneVolume,
     playInterior, stopInterior, preloadInterior, setInteriorVolume, interiorPlaying,

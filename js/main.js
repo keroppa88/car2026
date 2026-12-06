@@ -11,7 +11,7 @@ import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=20261117-tidy-1';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
-import { AUDIO } from './audio.js?v=20260730-interior-equal-power-xfade-1';
+import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
 import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261206-s41';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
@@ -12022,9 +12022,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           gear: 1, rpm: 0, throttle: false, slip: 0, drifting: false, brakeSkid: false,
           speed: 0, autoDrive: autoDrive || demoActive,
         });
+        AUDIO.setRivals([]);   // 止めている間はライバルの音も消す
       } else {
         updatePlayer(dt);
         updateAI(dt, sigStates);
+        if (OSAKA_COURSE) {   // ライバル車(vox)のエンジン音: 近い 3 台(60m 以内)。利用者の指示
+          const rx = Math.cos(player.heading), rz = -Math.sin(player.heading), list = [];
+          for (const ai of aiCars) { if (ai.osLat == null) continue; const dx = ai.pos.x - player.pos.x, dz = ai.pos.z - player.pos.z, d = Math.hypot(dx, dz);
+            if (d < 60 && Math.abs(ai.pos.y - player.pos.y) < 6) list.push({ dist: d, pan: (dx * rx + dz * rz) / Math.max(d, 1), speed: Math.abs(ai.v || 0), accel: (ai.v || 0) > (ai.audioPrevV ?? 0) - 0.01 }); ai.audioPrevV = ai.v; }
+          list.sort((a, b) => a.dist - b.dist); AUDIO.setRivals(list.slice(0, 3));
+        }
         if (COURSE_KEY === 'shonan') { updateShonanTraffic(dt); tokyoEkiCity?.updateEnoden?.(dt, player.pos.x, player.pos.z); }
         updateMission();
       }
