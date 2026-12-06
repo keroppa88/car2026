@@ -432,6 +432,13 @@ for kind, G in (('wood', gw.intersection(_L500)), ('grass', gg.intersection(_L50
             for g in getattr(piece, 'geoms', [piece]):
                 if g.geom_type != 'Polygon' or g.area < 30: continue
                 greenOut.append({'k': kind, 'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors if Polygon(r).area > 4]})
+_GR = unary_union([Polygon(o).buffer(0) for o in edits.GREEN_REMOVE])   # 利用者が消すように塗った緑地
+_go = []
+for g_ in greenOut:
+    r_ = Polygon(g_['o'], g_['h']).buffer(0).difference(_GR)
+    for q_ in getattr(r_, 'geoms', [r_]):
+        if q_.geom_type == 'Polygon' and q_.area > 2: _go.append({'k': g_['k'], 'o': [[round(a, 1), round(c, 1)] for a, c in list(q_.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in q_.interiors]})
+greenOut = _go
 print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
 
 # 緑地にかぶる道(公園の中の道など)は描かない(軽くするため・利用者の指示)
