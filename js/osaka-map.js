@@ -131,6 +131,11 @@ export function buildOsakaMap(data) {
     }
     return K;
   };
+  // 遮音壁(data.soundWalls: 利用者が線を引いた所)。高欄の外側の上の辺が線から 3.5m 以内の所に立てる
+  const swSegs = []; for (const L of data.soundWalls || []) for (let k = 0; k + 1 < L.length; k++) swSegs.push([L[k][0], L[k][1], L[k + 1][0], L[k + 1][1]]);
+  const nearSW = (x, z) => { for (const [ax, az, bx, bz] of swSegs) { if (x < Math.min(ax, bx) - 4 || x > Math.max(ax, bx) + 4 || z < Math.min(az, bz) - 4 || z > Math.max(az, bz) + 4) continue;
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 3.5) return true; } return false; };
+  const swPos = [], swUv = [], SW_H = PARAPET_H * 1.5;
   bands.forEach((bd, bi) => {
     const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1, nx = (i) => (i + 1) % m;
     const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y, P[i].z + Nn[i].z * off];
@@ -162,6 +167,7 @@ export function buildOsakaMap(data) {
         return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
       const hT = (i, j, t) => h(i) + (h(j) - h(i)) * t;
       const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi); };
+      let swAcc = 0;
       for (const [i, j] of segs) {   // まとめた区切りごと
         const fi = s < 0 ? fl[i] : fr[i], fj = s < 0 ? fl[j] : fr[j];
         if (!fi && !fj) continue;
@@ -176,6 +182,12 @@ export function buildOsakaMap(data) {
         quad(wall, A(i0, -0.1), Bp(i1, -0.1), Bp(i1, PARAPET_H), A(i0, PARAPET_H));
         quad(wall, A(i0, PARAPET_H), Bp(i1, PARAPET_H), Bp(o1, PARAPET_H), A(o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
         quad(wall, A(o0, -1.9), Bp(o1, -1.9), Bp(o1, PARAPET_H), A(o0, PARAPET_H));
+        const mo0 = s * (hT(i, j, t0) + 0.2), mo1 = s * (hT(i, j, t1) + 0.2), pa = A(mo0, 0), pb = Bp(mo1, 0);
+        if (swSegs.length && nearSW(pa[0], pa[2]) && nearSW(pb[0], pb[2])) {   // 遮音壁(厚みのない板)
+          const a0 = A(mo0, PARAPET_H), b0 = Bp(mo1, PARAPET_H), a1 = A(mo0, PARAPET_H + SW_H), b1 = Bp(mo1, PARAPET_H + SW_H), len = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]);
+          const u0 = swAcc / 15, u1 = (swAcc + len) / 15; swAcc += len;   // 15m おきに縦の区切り(続けて数える)
+          swPos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1); swUv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+        }
       }
     }
     // 車線の境(破線: 8m 引いて 12m あける)。車線数は点ごとに切り捨て
@@ -188,6 +200,15 @@ export function buildOsakaMap(data) {
     // 分岐の終わり(通行止め)の路面の切り口
     if (bd.end === 'cone') { const i = m - 1; quad(endFace, pt(i, -h(i) - 0.4, -1.9), pt(i, h(i) + 0.4, -1.9), pt(i, h(i) + 0.4, 0), pt(i, -h(i) - 0.4, 0)); }
   });
+  if (swPos.length && typeof document !== 'undefined') {   // 濃いグレーに細かい横線
+    const c = document.createElement('canvas'); c.width = 480; c.height = 64; const g = c.getContext('2d');   // 横 15m ぶん
+    g.fillStyle = '#3a3c3f'; g.fillRect(0, 0, 480, 64); g.fillStyle = '#25272a'; for (let y = 0; y < 64; y += 5) g.fillRect(0, y, 480, 1);
+    g.fillStyle = '#4a4d51'; g.fillRect(0, 0, 480, 2);
+    g.fillStyle = '#7c7f84'; g.fillRect(0, 0, 6, 64);   // 縦の区切り(グレー)
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(swPos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(swUv, 2)); sg.computeVertexNormals();
+    const sm = new THREE.Mesh(sg, lam({ map: t, side: THREE.DoubleSide })); sm.name = 'osaka-sound-wall'; scenery.add(sm);
+  }
   // 橋脚: 約 30m おきに、四角い柱と上の梁(はり)
   const box = (arr, cx, cy, cz, sx, sy, sz, ux, uz) => {   // u: 横向きの単位ベクトル(柱の向き)
     const vx = -uz, vz = ux, c = [];
