@@ -565,18 +565,22 @@ export function buildOsakaMap(data) {
     }
     // 飾り(両はしの 4 すみ)
     const ends = [S[0], S[S.length - 1]];
+    const inP = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+    const noDeco = (x, z) => (data.noDeco || []).some((P) => inP(P, x, z) || P.some((q) => Math.hypot(q[0] - x, q[1] - z) < 2));   // 利用者が消すように塗った所(通り道に立っていた飾り)
     for (const q of ends) for (const side of [0, 1]) {
       const v = side ? q.hi - 0.6 : q.lo + 0.6, [x, , z] = W(q.u, v, 0);
+      if (noDeco(x, z)) continue;
       if (st.deco === 'lantern') {   // 淀屋橋: 石の塔に灯籠
         box(fascia, x, 2.3, z, 1.7, 4.6, 1.7, d.x, d.z); box(decoDark, x, 5.2, z, 1.0, 1.2, 1.0, d.x, d.z); box(fascia, x, 6.0, z, 1.5, 0.4, 1.5, d.x, d.z);
       } else if (st.deco === 'lion') {   // 難波橋: ライオン像の台と像、灯籠の塔
         box(deco, x, 0.9, z, 2.6, 1.8, 1.6, d.x, d.z); box(deco, x, 2.4, z, 1.0, 1.4, 1.9, d.x, d.z); box(deco, x + d.x * 0.0, 3.4, z, 1.1, 1.0, 0.9, d.x, d.z);
-        const [x2, , z2] = W(q.u + (q === S[0] ? 4 : -4), v, 0); box(deco, x2, 3, z2, 1.3, 6, 1.3, d.x, d.z); box(deco, x2, 6.4, z2, 0.9, 0.9, 0.9, d.x, d.z);
+        const [x2, , z2] = W(q.u + (q === S[0] ? 4 : -4), v, 0); if (!noDeco(x2, z2)) { box(deco, x2, 3, z2, 1.3, 6, 1.3, d.x, d.z); box(deco, x2, 6.4, z2, 0.9, 0.9, 0.9, d.x, d.z); }
       }
     }
     if (st.deco === 'lion' || st.deco === 'lamp') {   // 街灯(難波橋は緑の柱に白い玉、栴檀木橋は灰色の柱)
       for (let u = S[0].u + 10; u < S[S.length - 1].u - 6; u += 18) for (const side of [0, 1]) {
         const q = at(u), [x, , z] = W(u, side ? q.hi - 0.6 : q.lo + 0.6, 0);
+        if (noDeco(x, z)) continue;
         box(st.deco === 'lion' ? decoGreen : decoDark, x, 2.4, z, 0.18, 4.8, 0.18, d.x, d.z);
         for (const o of (st.deco === 'lion' ? [-0.45, 0, 0.45] : [0])) box(decoWhite, x + d.x * o, 5.0 + (o ? 0 : 0.35), z + d.z * o, 0.45, 0.45, 0.45, d.x, d.z);
       }
