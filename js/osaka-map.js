@@ -742,6 +742,18 @@ export function buildOsakaMap(data) {
     const sm = new THREE.Mesh(sg, lam({ color: 0x45474a, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); sm.name = 'osaka-street'; scenery.add(sm);
   }
 
+  // ---- 絵の看板(data.picSigns: 利用者の絵をそのまま貼る)。a→b の下の辺に立てる板。夜も見えるように自分で光る(少し暗め)。裏と枠は濃い灰色 ----
+  for (const sg of (typeof document === 'undefined' ? [] : data.picSigns || [])) {
+    const [ax, az] = sg.a, [bx, bz] = sg.b, w = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2, y = sg.y0 + sg.h / 2;
+    const tex = new THREE.TextureLoader().load(sg.img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, sg.h), new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8 }));
+    const ang = Math.atan2(bx - ax, bz - az);   // 板の横の向き a→b
+    face.position.set(mx, y, mz); face.rotation.y = ang - Math.PI / 2; face.name = 'osaka-picture-sign'; scenery.add(face);
+    const nx = -(bz - az) / w, nz = (bx - ax) / w;   // 表の向き
+    const back = []; box(back, mx - nx * 0.25, y, mz - nz * 0.25, w + 0.4, sg.h + 0.4, 0.45, (bx - ax) / w, (bz - az) / w);
+    box(back, mx - nx * 0.6, sg.y0 / 2, mz - nz * 0.6, 0.6, sg.y0, 0.6, (bx - ax) / w, (bz - az) / w);   // 支え
+    mesh(back, 'osaka-picture-sign-frame', lam({ color: 0x2c2e31 }), scenery);
+  }
   // ---- 足した道(data.roadAdd: 利用者が塗った形のまま。緑地・地面の道の上に塗る) ----
   if (data.roadAdd?.length) {
     const g = new THREE.ShapeGeometry(data.roadAdd.map((o) => new THREE.Shape(o.map(V2)))).rotateX(-Math.PI / 2).translate(0, 0.04, 0);
