@@ -1105,6 +1105,15 @@ export function buildOsakaMap(data) {
     let k = secMarks.length - 1; for (let q = 0; q < secMarks.length; q++) if (secMarks[q].i <= i) k = q;
     return secMarks[k].name + '〜' + secMarks[(k + 1) % secMarks.length].name;
   };
+  // 本コース(環状線)の上にいるか: 中心線からの横のずれが路面の半分 + 1m 以内、高さが 3m 以内(利用者の指示: 外れたら Out of course!)
+  let loopHint = -1;
+  const onLoop = (x, y, z) => {
+    const i = nearRouteIdx(x, z, loopHint); loopHint = i; const n = route.length;
+    let best = 1e9, by = 0, bi = i;
+    for (const k of [i - 1, i]) { const A = route[(k + n) % n], B = route[(k + 1 + n) % n], dx = B.x - A.x, dz = B.z - A.z, t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(A.x + dx * t - x, A.z + dz * t - z); if (d < best) { best = d; by = A.y + (B.y - A.y) * t; bi = (k + n) % n; } }
+    return best <= half(bi) + 1 && Math.abs(y - by) < 3;
+  };
   const lamps = [];
   {
     const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
@@ -1223,6 +1232,6 @@ export function buildOsakaMap(data) {
   return { colliders, softGroundAt, group, ground, scenery, route, tangents, lanes, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
-    sectionAt, setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
+    sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
