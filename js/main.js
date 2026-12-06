@@ -692,18 +692,24 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     weatherHorizonColor.setHSL(hH.h, hH.s, hH.l);
     const top = weatherTopColor.clone();
     const horizon = weatherHorizonColor.clone();
+    osakaFogHorizon = null;
     if (OSAKA_COURSE ? !osakaDay : nightMode) {
       // 大阪: 夜の暗さが基本。地平線には夕焼け・夜明けの光が少し残る(曲の空が明るいほど、地平線の光が見える)
       top.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.09 : 0.108) : 0.075);   // 大阪で N を押すと空も 2 割明るく
       horizon.multiplyScalar(OSAKA_COURSE ? (nightMode ? 0.42 : 0.5) : 0.12);
       if (OSAKA_COURSE) {   // 大阪(大都市の夜): 空の色は曲の設定のまま暗く(上空は地平線より暗く)。道路・建物の明るさは変えない
-        const k = nightMode ? 1 : 1.2;
+        const k = 1;
         // 色あいは曲ごとの空の色から(地平線は曲の地平線の色、上空は曲の空の色)。明るさだけ夜の都市の明るさに変える(利用者の指示)
         // 曲ごとの空の設定をそのまま使い、明るさだけ 1/4 に(上限 25%)。利用者の指示
         const sT = weatherTopHsl, sH = weatherHorizonHsl;
         const lH = Math.min(0.25, sH.l / 4 * k), lT = Math.min(0.25, sT.l / 4 * k);
         top.setHSL(sT.h, sT.s, lT);
         horizon.setHSL(sH.h, sH.s, lH);
+        osakaFogHorizon = horizon.clone();   // 霞(遠くのビル・道路にかかる色)は N を押しても変えない
+        if (!nightMode) {   // N を押した時: 空だけ、鮮やかさと明るさを倍に(地平線も)。ビル・道路は暗いまま(利用者の指示)
+          top.setHSL(sT.h, Math.min(1, sT.s * 2), Math.min(0.5, lT * 2));
+          horizon.setHSL(sH.h, Math.min(1, sH.s * 2), Math.min(0.5, lH * 2));
+        }
       }
     }
     // 地表のモヤの色。嵐が丘は曇り空の下の、少し緑がかった灰色。
@@ -736,7 +742,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // 砂漠と同じ色。夜は同じ色相のまま暗くする。
       if (nightMode) fog.color.setHex(ROUTE66_NIGHT_GROUND);   // 夜: 近くの暗い地面と同じ色(地平線に明るい線を残さない)
       else fog.color.setHex(0xc0aa8a).multiplyScalar(route66DesertShade());
-    } else if (fog) fog.color.copy(hazeForCourse);
+    } else if (fog) fog.color.copy(OSAKA_COURSE && osakaFogHorizon ? osakaFogHorizon : hazeForCourse);
     cloudUniforms.uSkyColor.value.copy(top);
     cloudUniforms.uSkyHor.value.copy(horizon);
     document.body.dataset.weatherSkyTarget = weatherColorTarget;
@@ -992,6 +998,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // N キーで夜間モードを切り替える。空・道路・オブジェクトを暗くし、
   // 全車(自車+CPU)のヘッドライトとテールランプが控えめに発光する
   // (車体のランプが光って見えるだけで、路面や周囲は照らさない)。
+  let osakaFogHorizon = null;   // 大阪: 霞の色(N で空を明るくしても変えない)
   let osakaDay = false, osakaNightBeforeDay = true;   // 大阪: 開発ツール(U)を開いている間は昼の明るさ(塗りの指示を描きやすいように。利用者の指示)
   let nightMode = OSAKA_COURSE;   // 大阪は夜間モード(N を押した状態)から始める(利用者の指示)
   // Pボタンの手動点灯/消灯。null は自動(夜間モード・空の暗さ)に任せる。
@@ -1414,7 +1421,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (nightLike) {
       // 大阪: 曲の空が明るいときだけ、夜の明るさから最大 2 割明るく(ビルのグレーの濃さが少し変わるくらい)
       // N を押して夜間モードを切ると、さらに 2 割明るく(少し明るい夜)
-      const osakaLift = OSAKA_COURSE ? (1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1)) * (nightMode ? 1 : 1.2) : 1;
+      const osakaLift = OSAKA_COURSE ? (1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1)) : 1;   // N を押してもビル・道路の明るさは変えない(利用者の指示)
       hemi.intensity = 0.13 * osakaLift;
       hemi.color.copy(NIGHT_HEMI_SKY);
       hemi.groundColor.copy(NIGHT_HEMI_GROUND);
