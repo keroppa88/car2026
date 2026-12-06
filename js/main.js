@@ -12084,7 +12084,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 右端にアクセル、その下にブレーキ。左下にメニュー。
   // アクセルを押しながらハンドルを大きく切るとサイドブレーキ(ドリフト)。
   // ギアはオートマ。止まってブレーキを押し続けると R(バック)に入り、R ではブレーキで後ろへ進む。
-  // 画面の真ん中(ボタン以外)をタップすると視点を切り替える。
+  // 画面をタップしても視点は切り替えない(スワイプでカメラを回すのは残す)。
   const touchState = { steer: 0, throttle: false, brake: false };
   const TOUCH_DRIFT_STEER = 0.6;   // ハンドルをこれより大きく切ってアクセルならサイドブレーキ
   let touchShiftWait = 0;          // 自動変速の間隔
@@ -12274,21 +12274,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     menuBtn.addEventListener('click', () => { refreshMenu(); panel.classList.toggle('open'); });
 
-    // 画面の真ん中(ボタン以外)を、ほとんど動かさずに短くタップしたら視点切替
-    const taps = new Map();
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-      if (panel.classList.contains('open')) closePanel();
-    });
-    window.addEventListener('pointerup', (e) => {
-      const tap = taps.get(e.pointerId);
-      taps.delete(e.pointerId);
-      if (!tap || demoActive || musicMode) return;
-      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && performance.now() - tap.t < 350) {
-        switchBonnetView();
-        cam.lastDrag = 0;   // タップはカメラを動かしたと数えない
-      }
-    });
+    // 画面に触れたらメニューを閉じる(タップで視点は切り替えない)
+    renderer.domElement.addEventListener('pointerdown', () => { if (panel.classList.contains('open')) closePanel(); });
     // iPhone のピンチ拡大を止める(ゲーム中に画面が大きくならないように)
     for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
     const vp = document.querySelector('meta[name="viewport"]');
