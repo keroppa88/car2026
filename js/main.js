@@ -8302,7 +8302,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     weatherFlatSky = saved.flatSky;
     musicTrackVolumeScale = 1;
     applyMusicVolume();
-    nightMode = saved.night;
+    if (!OSAKA_COURSE) nightMode = saved.night;   // 大阪: N の切りかえは曲が変わってもそのまま(次に N を押すまで。利用者の指示)
     // 空だけでなく地表の明るさもやり直す。applyWeatherSky だけだと空が明るく
     // 戻っても道路や車が暗いままになる（明暗に応じた照明は applyNight が持つ）。
     applyNight();
@@ -8351,7 +8351,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     applyMusicVolume();
     // 夜指定の曲は夜間モードへ。
-    if (musicSkyEnabled && effects.night) nightMode = true;
+    if (musicSkyEnabled && effects.night && !OSAKA_COURSE) nightMode = true;
     // 夜指定でなくても applyNight を通す。曲の指定で明暗が下がったときに
     // 地表の照明もそれに追随させるため（applyWeatherSky だけだと空しか変わらず、
     // 明暗10%の曲でも道路や車が昼のまま明るく残ってしまう）。
