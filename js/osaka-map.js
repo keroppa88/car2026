@@ -941,11 +941,13 @@ export function buildOsakaMap(data) {
       edge(L); edge(Rr);
       // しま: 3m おきに、ななめ(進む向きに 45°)の太い白線
       const at3 = (Q, u) => { const k = Math.max(0, Math.min(n - 1.001, u)), k0 = Math.floor(k), f = k - k0; return [0, 1, 2].map((c) => Q[k0][c] + (Q[k0 + 1][c] - Q[k0][c]) * f); };
-      for (let u = 1; u < n - 1.2; u += 1) {   // 点は 3m おき
+      for (let u = 0.5; u < n - 1.2; u += 0.5) {   // 1.5m おき(点は 3m おき)。写真のように V 字を詰めて並べる
         const wu = W[Math.min(n - 1, Math.round(u))]; if (wu < 0.35) continue;
-        const sk = wu / 3;   // ななめにずらす量(点の数)
-        const a1 = at3(L, u), a2 = at3(L, u + 0.15), b1 = at3(Rr, u + sk), b2 = at3(Rr, u + sk + 0.15);
-        quad(zeb, a1, b1, b2, a2);
+        // V 字(利用者の絵): まん中が細い先端の側、両はしがひろい側へ 45° に開く
+        const sk = wu / 6;   // 片側の腕の、進む向きのずれ(点の数。1 点 = 3m)
+        const T = 0.11, c1 = at3(L, u).map((v, c) => (v + at3(Rr, u)[c]) / 2), c2 = at3(L, u + T).map((v, c) => (v + at3(Rr, u + T)[c]) / 2);   // 太さ 0.33m
+        quad(zeb, c1, at3(L, u + sk), at3(L, u + sk + T), c2);
+        quad(zeb, c1, c2, at3(Rr, u + sk + T), at3(Rr, u + sk));
       }
       // 先端(高欄が合わさる所の手前)と、ポールを置く所
       const last = n - 1, tipK = Math.max(0, last - 1);
