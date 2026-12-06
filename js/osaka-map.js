@@ -112,7 +112,7 @@ export function buildOsakaMap(data) {
     line: lam({ name: 'GunmaEdgeLine', color: 0xe8e8e2, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
   const lineMat = mats.line;
-  const wall = [], girder = [], pier = [], endFace = [];
+  const wall = [], girder = [], pier = [], endFace = [], wallEnds = [];   // wallEnds: 相手の路面で切れた壁の端(合わせ目をつなぐのに使う)
   const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
   const dash = (i) => (i * 3) % 20 < 8;
   // まっすぐな所の区切りをまとめる(軽くするため・見た目は変わらない): 点 a から、間の点がどれも a〜c の線から tol 以内で、
@@ -141,6 +141,12 @@ export function buildOsakaMap(data) {
   const nearSW = (x, z) => { for (const [ax, az, bx, bz] of swSegs) { if (x < Math.min(ax, bx) - 4 || x > Math.max(ax, bx) + 4 || z < Math.min(az, bz) - 4 || z > Math.max(az, bz) + 4) continue;
     const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 3.5) return true; } return false; };
   const swPos = [], swUv = [], SW_H = PARAPET_H * 1.5;
+  // 先に作った道の壁(中心の線)。あとの道の壁は、これと重なる所(中心どうし 0.5m 以内・同じ高さ)には作らない(壁が 2 重になって段に見えないように。利用者の指示)
+  const WG = 8, wGrid = new Map(), wKey = (gx, gz) => gx * 100003 + gz;
+  const addWallLine = (a, b, bi) => { for (let gx = Math.floor(Math.min(a[0], b[0]) / WG) - 1; gx <= Math.floor(Math.max(a[0], b[0]) / WG) + 1; gx++) for (let gz = Math.floor(Math.min(a[2], b[2]) / WG) - 1; gz <= Math.floor(Math.max(a[2], b[2]) / WG) + 1; gz++) { const k = wKey(gx, gz); if (!wGrid.has(k)) wGrid.set(k, []); wGrid.get(k).push([a, b, bi]); } };
+  const nearPrevWall = (x, y, z, bi) => { for (const [a, b, bj] of wGrid.get(wKey(Math.floor(x / WG), Math.floor(z / WG))) || []) { if (bj >= bi) continue;
+    const dx = b[0] - a[0], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z) < 0.5 && Math.abs(a[1] + (b[1] - a[1]) * t - y) < 2.5) return true; } return false; };
   bands.forEach((bd, bi) => {
     const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1, nx = (i) => (i + 1) % m;
     const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y, P[i].z + Nn[i].z * off];
@@ -158,7 +164,8 @@ export function buildOsakaMap(data) {
     const h = (i) => bd.half(i);
     // 区切りをまとめる点: 両側の高欄の有無と、桁の有無が変わる所では区切る
     const fl = [], fr = [];
-    for (let i = 0; i < m; i++) { fl.push(free(i, -(h(i) + 0.2))); fr.push(free(i, h(i) + 0.2)); }
+    const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi);   // 壁を作れる所
+    for (let i = 0; i < m; i++) { fl.push(wfree(i, -(h(i) + 0.2))); fr.push(wfree(i, h(i) + 0.2)); }
     const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0));
     const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);
     { const v = []; for (const [i, j] of segs) v.push(...pt(i, -h(i), 0), ...pt(j, -h(j), 0), ...pt(i, h(i), 0), ...pt(i, h(i), 0), ...pt(j, -h(j), 0), ...pt(j, h(j), 0));
@@ -172,7 +179,7 @@ export function buildOsakaMap(data) {
       const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
         return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
       const hT = (i, j, t) => h(i) + (h(j) - h(i)) * t;
-      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi); };
+      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi) && !nearPrevWall(q[0], q[1], q[2], bi); };
       let swAcc = 0;
       for (const [i, j] of segs) {   // まとめた区切りごと
         const fi = s < 0 ? fl[i] : fr[i], fj = s < 0 ? fl[j] : fr[j];
@@ -188,7 +195,10 @@ export function buildOsakaMap(data) {
         quad(wall, A(i0, -0.1), Bp(i1, -0.1), Bp(i1, PARAPET_H), A(i0, PARAPET_H));
         quad(wall, A(i0, PARAPET_H), Bp(i1, PARAPET_H), Bp(o1, PARAPET_H), A(o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
         quad(wall, A(o0, -1.9), Bp(o1, -1.9), Bp(o1, PARAPET_H), A(o0, PARAPET_H));
+        // 壁が相手の路面で切れる所は、切り口をふさぐ(中が見えない、合わせ目が 1 つの塊に見える。利用者の指示)
+        if (fi !== fj) { const C = fi ? Bp : A, ci = fi ? i1 : i0, co = fi ? o1 : o0; quad(wall, C(ci, -0.1), C(co, -1.9), C(co, PARAPET_H), C(ci, PARAPET_H)); wallEnds.push({ bi, s, i: C(ci, 0), o: C(co, 0), m: C(s * ((fi ? hT(i, j, t1) : hT(i, j, t0)) + 0.2), 0), far: fi ? A(ci, 0) : Bp(ci, 0) }); }
         const mo0 = s * (hT(i, j, t0) + 0.2), mo1 = s * (hT(i, j, t1) + 0.2), pa = A(mo0, 0), pb = Bp(mo1, 0);
+        addWallLine(pa, pb, bi);
         if (swSegs.length && nearSW(pa[0], pa[2]) && nearSW(pb[0], pb[2])) {   // 遮音壁(厚みのない板)
           const a0 = A(mo0, PARAPET_H), b0 = Bp(mo1, PARAPET_H), a1 = A(mo0, PARAPET_H + SW_H), b1 = Bp(mo1, PARAPET_H + SW_H), len = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]);
           const u0 = swAcc / 15, u1 = (swAcc + len) / 15; swAcc += len;   // 15m おきに縦の区切り(続けて数える)
@@ -206,6 +216,20 @@ export function buildOsakaMap(data) {
     // 分岐の終わり(通行止め)の路面の切り口
     if (bd.end === 'cone') { const i = m - 1; quad(endFace, pt(i, -h(i) - 0.4, -1.9), pt(i, h(i) + 0.4, -1.9), pt(i, h(i) + 0.4, 0), pt(i, -h(i) - 0.4, 0)); }
   });
+  // 合わせ目: ちがう道の壁の切れた端どうしが 2.5m 以内なら、すき間をつなぐ(内側・外側・上の面)
+  for (let a = 0; a < wallEnds.length; a++) {
+    const A0 = wallEnds[a]; let best = null, bd2 = 2.5;
+    for (let b = 0; b < wallEnds.length; b++) { const B0 = wallEnds[b]; if (B0.bi === A0.bi || B0.bi < A0.bi) continue; const d = Math.hypot(B0.i[0] - A0.i[0], B0.i[2] - A0.i[2]); if (d < bd2 && Math.abs(B0.i[1] - A0.i[1]) < 1.5) { bd2 = d; best = B0; } }
+    if (!best || bd2 < 0.05) continue;
+    const up = (p, y) => [p[0], p[1] + y, p[2]];
+    quad(wall, up(A0.i, -0.1), up(best.i, -0.1), up(best.i, PARAPET_H), up(A0.i, PARAPET_H));
+    quad(wall, up(A0.i, PARAPET_H), up(best.i, PARAPET_H), up(best.o, PARAPET_H), up(A0.o, PARAPET_H));
+    quad(wall, up(A0.o, -1.9), up(best.o, -1.9), up(best.o, PARAPET_H), up(A0.o, PARAPET_H));
+    if (swSegs.length && nearSW(A0.m[0], A0.m[2]) && nearSW(best.m[0], best.m[2])) {   // 遮音壁もつなぐ
+      const a0 = up(A0.m, PARAPET_H), b0 = up(best.m, PARAPET_H), a1 = up(A0.m, PARAPET_H + SW_H), b1 = up(best.m, PARAPET_H + SW_H), u = Math.hypot(b0[0] - a0[0], b0[2] - a0[2]) / 15;
+      swPos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1); swUv.push(0.5, 0, 0.5 + u, 0, 0.5 + u, 1, 0.5, 0, 0.5 + u, 1, 0.5, 1);
+    }
+  }
   if (swPos.length && typeof document !== 'undefined') {   // 濃いグレーに細かい横線
     const c = document.createElement('canvas'); c.width = 480; c.height = 64; const g = c.getContext('2d');   // 横 15m ぶん
     g.fillStyle = '#5a5d61'; g.fillRect(0, 0, 480, 64); g.fillStyle = '#45484c'; for (let y = 0; y < 64; y += 5) g.fillRect(0, y, 480, 1);
