@@ -998,7 +998,7 @@ export function buildOsakaMap(data) {
       cells.forEach((c, ci) => { const cx = ci % NX, cz = (ci - cx) / NX; c.slice(0, S).forEach((k, s2) => { const o = ((cz * NX + cx) * S + s2) * 4; tex[o] = lc[k][0]; tex[o + 1] = lc[k][1]; tex[o + 2] = lc[k][2]; tex[o + 3] = 1; }); });
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
       // lampCol: 前の光だまり(重ねて足す絵)と同じ明るさに合わせた値
-      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffcc99).multiplyScalar(0.11) } };
+      const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffffff).multiplyScalar(0.11) }   /* 色は tint で付ける(真下ほどオレンジ) */ };
       // 路面の細かい粒のムラ(アスファルト感。利用者の指示): 256×256 のつなぎ目のない模様を、地図の位置に合わせて重ねる(4m で 1 回くり返す)
       const grainTex = (() => {
         const N = 256, a = new Float32Array(N * N), b = new Float32Array(N * N), out = new Uint8Array(N * N * 4);
@@ -1039,8 +1039,9 @@ export function buildOsakaMap(data) {
                   if (L.w < 0.5) break;
                   float d = length(vLampW.xz - L.xz) / ${R.toFixed(2)};
                   if (d < 1.0 && abs(vLampW.y - L.y) < 2.5) {   // 同じ高さの路面だけ(下の道・上の高架は照らさない)
-                    float a = d < 0.35 ? mix(1.35, 0.45, d / 0.35) : mix(0.45, 0.0, (d - 0.35) / 0.65);   // 前の光だまりの絵と同じ明るさの減り方
-                    vec3 tint = vec3(1.0);
+                    // 真下(約 8m まで)はオレンジを濃く明るく、その外は白っぽい灰色へ変わりながらすばやく暗く。ライトの間は灰色の路面(利用者の指示)
+                    float a = d < 0.28 ? mix(1.75, 0.9, d / 0.28) : d < 0.6 ? mix(0.9, 0.06, (d - 0.28) / 0.32) : mix(0.06, 0.0, (d - 0.6) / 0.4);
+                    vec3 tint = mix(vec3(1.0, 0.58, 0.24), vec3(0.8, 0.8, 0.78), smoothstep(0.16, 0.45, d));
                     sum += tint * a;
                   }
                 }
