@@ -98,6 +98,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const rot = viewRotation();
     return rot === 90 ? [dy, -dx] : rot === -90 ? [-dy, dx] : [dx, dy];
   }
+  // 指の位置(端末の画面の座標)を、ゲームの画面の座標へ直す
+  function viewPoint(x, y) {
+    const rot = viewRotation();
+    return rot === 90 ? [y, window.innerWidth - x] : rot === -90 ? [window.innerHeight - y, x] : [x, y];
+  }
   function applyViewRotation() {
     if (!LANDSCAPE_ONLY) return;
     const rot = viewRotation();
@@ -11734,12 +11739,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       grip.style.cssText = 'position:absolute;left:0;bottom:0;width:22px;height:22px;cursor:nesw-resize;background:linear-gradient(45deg,#2a2c2a 0 50%,transparent 50%);';
       el.appendChild(grip);
       let drag = null;
-      grip.addEventListener('pointerdown', (ev) => { ev.preventDefault(); grip.setPointerCapture(ev.pointerId); drag = { x: ev.clientX, y: ev.clientY, w: el.offsetWidth, h: el.offsetHeight }; });
-      grip.addEventListener('pointermove', (ev) => { if (!drag) return; if (miniMap.userPos) { const r = el.getBoundingClientRect(); drag.right ??= r.right; } el.style.width = Math.round(Math.max(120, Math.min(viewW() - 16, drag.w + (drag.x - ev.clientX)))) + 'px'; el.style.height = Math.round(Math.max(120, Math.min(viewH() - 16, drag.h + (ev.clientY - drag.y)))) + 'px'; if (drag.right != null) { el.style.left = Math.round(drag.right - el.offsetWidth) + 'px'; miniMap.userPos = [el.style.left, el.style.top]; } });   // 動かした後も右のふちを止めて左下へ広げる
+      // 指の位置は viewPoint でゲームの画面の座標へ直す(スマホで画面を回して見せているとき用)
+      grip.addEventListener('pointerdown', (ev) => { ev.preventDefault(); grip.setPointerCapture(ev.pointerId); const [px, py] = viewPoint(ev.clientX, ev.clientY); drag = { x: px, y: py, w: el.offsetWidth, h: el.offsetHeight }; });
+      grip.addEventListener('pointermove', (ev) => { if (!drag) return; const [px, py] = viewPoint(ev.clientX, ev.clientY); if (miniMap.userPos) drag.right ??= el.offsetLeft + el.offsetWidth; el.style.width = Math.round(Math.max(120, Math.min(viewW() - 16, drag.w + (drag.x - px)))) + 'px'; el.style.height = Math.round(Math.max(120, Math.min(viewH() - 16, drag.h + (py - drag.y)))) + 'px'; if (drag.right != null) { el.style.left = Math.round(drag.right - el.offsetWidth) + 'px'; miniMap.userPos = [el.style.left, el.style.top]; } });   // 動かした後も右のふちを止めて左下へ広げる
       // 地図の上をドラッグすると、枠ごと動かせる(場所は覚えておく)
       let mv = null; el.style.cursor = 'move';
-      el.addEventListener('pointerdown', (ev) => { if (ev.target === grip) return; ev.preventDefault(); el.setPointerCapture(ev.pointerId); const r = el.getBoundingClientRect(); mv = { x: ev.clientX - r.left, y: ev.clientY - r.top }; });
-      el.addEventListener('pointermove', (ev) => { if (!mv) return; const x = Math.max(0, Math.min(viewW() - el.offsetWidth, ev.clientX - mv.x)), y = Math.max(0, Math.min(viewH() - el.offsetHeight, ev.clientY - mv.y)); Object.assign(el.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; });
+      el.addEventListener('pointerdown', (ev) => { if (ev.target === grip) return; ev.preventDefault(); el.setPointerCapture(ev.pointerId); const [px, py] = viewPoint(ev.clientX, ev.clientY); mv = { x: px - el.offsetLeft, y: py - el.offsetTop }; });
+      el.addEventListener('pointermove', (ev) => { if (!mv) return; const [px, py] = viewPoint(ev.clientX, ev.clientY); const x = Math.max(0, Math.min(viewW() - el.offsetWidth, px - mv.x)), y = Math.max(0, Math.min(viewH() - el.offsetHeight, py - mv.y)); Object.assign(el.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; });
       el.addEventListener('pointerup', () => { mv = null; });
       grip.addEventListener('pointerup', () => { if (drag) (miniMap.userSize ||= {})[OSAKA_COURSE ? 1 : miniMap.mode] = [el.style.width, el.style.height]; drag = null; });   // 変えた大きさは覚えておく(Q で切りかえても)
     }
@@ -12159,7 +12165,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     touchButton(make('tc-up', '▲<small>UP</small>'), () => { if (!autoDrive && !musicMode && !pauseMode) shiftUp = true; });
     touchButton(make('tc-down', '▼<small>DOWN</small>'), () => { if (!autoDrive && !musicMode && !pauseMode) shiftDown = true; });
 
-    // メニュー: 自動運転 / 音楽画面 / 画面の向き反転
+    // メニュー: 自動運転 / 音楽画面 / 地図 / 画面の向き反転
     const menuBtn = make('tc-menu', 'メニュー');
     const panel = document.createElement('div');
     panel.id = 'tc-panel';
@@ -12179,6 +12185,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const musicBtn = document.createElement('button');
     musicBtn.textContent = '音楽画面';
     musicBtn.addEventListener('click', () => { closePanel(); if (!musicMode) pressKey('m'); });
+    const mapBtn = document.createElement('button');
+    mapBtn.textContent = '地図';
+    mapBtn.addEventListener('click', () => { closePanel(); pressKey('q'); });   // Q と同じ(押すたびに出す/消す)
     const flipBtn = document.createElement('button');
     flipBtn.textContent = '画面の向き反転';
     flipBtn.addEventListener('click', () => {
@@ -12187,7 +12196,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       closePanel();
       window.dispatchEvent(new Event('resize'));
     });
-    panel.append(autoBtn, musicBtn, flipBtn);
+    panel.append(autoBtn, musicBtn, mapBtn, flipBtn);
     for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
       panel.addEventListener(type, (e) => e.stopPropagation());
       menuBtn.addEventListener(type, (e) => e.stopPropagation());
