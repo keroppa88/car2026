@@ -907,6 +907,76 @@ export function buildOsakaMap(data) {
   // ---- 街灯: 高欄の外側の面にぴったり付けた柱(路面から 10m)と、道路側へ出る腕、灯具。夜は光の玉と路面の光だまり ----
   // 本コース: 左右に約 34m おき。降り口・登り口(下の道へつながる道): 外側(環状線から遠い側)だけ。
   // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
+  // ---- 分かれ目・合流の三角(利用者の指示・写真): 白いしま模様の緩衝地帯(ゼブラ)、赤いポール、先端の黄色と紅白のクッションドラム ----
+  // 三角 = 本コースの端の白線と、脇道の本コース側の白線のあいだ(2 本が離れ始める所から、高欄が合わさる所まで)
+  const goreInfo = [];
+  {
+    const zeb = [], ring0 = bands[0];
+    for (let bi = 1; bi < bands.length; bi++) {
+      const bd = bands[bi], P = bd.P, m = P.length;
+      const r0 = bandsAt(P[0].x, P[0].z).get(0); if (!r0 || r0.d > 3 || Math.abs(r0.y - P[0].y) > 1.5) continue;   // 本コースから出る・入る道だけ
+      const L = [], Rr = [], W = [];
+      let started = false, done = false;
+      for (let j = 1; j < m && !done; j++) {
+        const r = bandsAt(P[j].x, P[j].z).get(0); if (!r || Math.abs(r.y - P[j].y) > 2.5) break;
+        const hr = r.half, hs = bd.half(j), RN = ring0.N[r.i], A = ring0.P[r.i], B = ring0.P[(r.i + 1) % ring0.P.length];
+        // 本コースの中心の、いちばん近い点
+        const dx = B.x - A.x, dz = B.z - A.z, t = Math.max(0, Math.min(1, ((P[j].x - A.x) * dx + (P[j].z - A.z) * dz) / (dx * dx + dz * dz || 1)));
+        const cx = A.x + dx * t, cz = A.z + dz * t, cy = A.y + (B.y - A.y) * t;
+        const sd = Math.sign((P[j].x - cx) * RN.x + (P[j].z - cz) * RN.z) || 1;   // 脇道は本コースのどちら側か
+        const SN = bd.N[j], ss = Math.sign((cx - P[j].x) * SN.x + (cz - P[j].z) * SN.z) || 1;   // 脇道から見た本コースの側
+        const w = r.d - (hr - SHOULDER) - (hs - SHOULDER);   // 2 本の白線のあいだ
+        if (r.d > hr + hs + 0.3) { done = true; break; }   // 高欄が合わさった(三角の先端)
+        if (w < 0) { if (started) break; continue; }
+        started = true;
+        L.push([cx + RN.x * sd * (hr - SHOULDER), cy + 0.03, cz + RN.z * sd * (hr - SHOULDER)]);
+        Rr.push([P[j].x + SN.x * ss * (hs - SHOULDER), P[j].y + 0.03, P[j].z + SN.z * ss * (hs - SHOULDER)]);
+        W.push(w);
+      }
+      if (!done || L.length < 4) continue;
+      const n = L.length;
+      // ふちの白線(2 本)
+      const edge = (Q) => { for (let k = 0; k + 1 < n; k++) { const a = Q[k], b = Q[k + 1], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ox = -(b[2] - a[2]) / l * 0.09, oz = (b[0] - a[0]) / l * 0.09;
+        quad(zeb, [a[0] - ox, a[1], a[2] - oz], [b[0] - ox, b[1], b[2] - oz], [b[0] + ox, b[1], b[2] + oz], [a[0] + ox, a[1], a[2] + oz]); } };
+      edge(L); edge(Rr);
+      // しま: 3m おきに、ななめ(進む向きに 45°)の太い白線
+      const at3 = (Q, u) => { const k = Math.max(0, Math.min(n - 1.001, u)), k0 = Math.floor(k), f = k - k0; return [0, 1, 2].map((c) => Q[k0][c] + (Q[k0 + 1][c] - Q[k0][c]) * f); };
+      for (let u = 1; u < n - 1.2; u += 1) {   // 点は 3m おき
+        const wu = W[Math.min(n - 1, Math.round(u))]; if (wu < 0.35) continue;
+        const sk = wu / 3;   // ななめにずらす量(点の数)
+        const a1 = at3(L, u), a2 = at3(L, u + 0.15), b1 = at3(Rr, u + sk), b2 = at3(Rr, u + sk + 0.15);
+        quad(zeb, a1, b1, b2, a2);
+      }
+      // 先端(高欄が合わさる所の手前)と、ポールを置く所
+      const last = n - 1, tipK = Math.max(0, last - 1);
+      const mid = (k) => { const a = L[k], b = Rr[k]; return [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 0.03, (a[2] + b[2]) / 2]; };
+      const poles = [];
+      for (let k = tipK - 1; k > 0 && poles.length < 8; k -= 1) if (W[k] > 0.5) poles.push(mid(k));
+      goreInfo.push({ drum: mid(tipK), poles });
+    }
+    if (zeb.length) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zeb, 3)); g.computeVertexNormals();
+      const zm = new THREE.Mesh(g, lineMat); zm.name = 'osaka-gore-zebra'; scenery.add(zm);
+    }
+    // クッションドラム(黄色の筒に紅白の市松模様)と赤いポール(白い帯 2 本)
+    if (goreInfo.length && typeof document !== 'undefined') {
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const g2 = cv.getContext('2d');
+      g2.fillStyle = '#f0c020'; g2.fillRect(0, 0, 128, 64);
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 16; c++) { g2.fillStyle = (r + c) % 2 ? '#ffffff' : '#d42a20'; g2.fillRect(c * 8, 18 + r * 14, 8, 14); }
+      const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping;
+      const dGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.95, 16).translate(0, 0.475, 0);
+      const dMesh = new THREE.InstancedMesh(dGeo, new THREE.MeshLambertMaterial({ map: tex, emissive: 0x222222 }), goreInfo.length);
+      const np = goreInfo.reduce((a, q) => a + q.poles.length, 0);
+      const pGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.8, 8).translate(0, 0.4, 0), bGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.08, 8);
+      const bGeo2 = mergeBox([bGeo.clone().translate(0, 0.55, 0), bGeo.clone().translate(0, 0.68, 0)]);
+      const pMesh = new THREE.InstancedMesh(pGeo, new THREE.MeshLambertMaterial({ color: 0xe8452a, emissive: 0x3a0c06 }), Math.max(1, np));
+      const wMesh = new THREE.InstancedMesh(bGeo2, new THREE.MeshLambertMaterial({ color: 0xf4f4f0, emissive: 0x333333 }), Math.max(1, np));
+      const mt = new THREE.Matrix4(); let k = 0;
+      goreInfo.forEach((q, i) => { dMesh.setMatrixAt(i, mt.makeTranslation(...q.drum)); for (const p of q.poles) { mt.makeTranslation(...p); pMesh.setMatrixAt(k, mt); wMesh.setMatrixAt(k, mt); k++; } });
+      pMesh.count = wMesh.count = np;
+      dMesh.name = 'osaka-gore-drum'; pMesh.name = 'osaka-gore-pole'; wMesh.name = 'osaka-gore-pole-band'; scenery.add(dMesh, pMesh, wMesh);
+    }
+  }
   // 街灯(柱・腕・灯具)が、ほかの道路(路面・高欄・桁)にめり込むか: 柱の位置と腕の先で、上下に重なる道路を調べる
   const lampHits = (p, n, sd, h, self) => {
     const pts = [[h + 0.51, 0], [h + 0.51 + 0.6, 0], [h + 0.51 - 1.6, 0], [h - 0.6, 0]];   // 柱・柱の外側・腕の先・灯具
