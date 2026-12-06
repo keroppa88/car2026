@@ -93,3 +93,25 @@ def apply_avoid(route, lanes, spurs, items, W=15, DY=6.0):
         for j in range(m):
             if off[j] > 0: P[j] = [round(float(P[j][0] + dirs[j][0] * off[j]), 2), P[j][1], round(float(P[j][2] + dirs[j][1] * off[j]), 2)]
         print('よけた脇道', (sx, sz), '最大', round(float(off.max()), 2), 'm')
+
+def level(route, spurs, items, BLEND=60.0):
+    """脇道の高さを、始まりから赤線の所まで本コースの路面にそろえる(高低差のすき間をなくす。利用者の指示)。
+    その先は BLEND m かけて元の高さへもどす(坂は急になってよい)。items: [(脇道の始まり (x, z), 赤線 [(x, z), (x, z)])]"""
+    R = np.array(route, dtype=float)
+    for (sx, sz), line in items:
+        sp = next((q for q in spurs if math.dist((q['p'][0][0], q['p'][0][2]), (sx, sz)) < 1.5), None)
+        if sp is None: continue
+        P = sp['p']; m = len(P); (ax, az), (bx, bz) = line
+        # 赤線を横切る点(赤線の左右の向きが変わる所)
+        side = lambda p: (bx - ax) * (p[2] - az) - (bz - az) * (p[0] - ax)
+        jc = next((j for j in range(1, m) if side(P[j - 1]) * side(P[j]) <= 0), None)
+        if jc is None: continue
+        delta = 0.0
+        for j in range(jc + 1):
+            _, i, px, pz, py = seg_near(R, P[j][0], P[j][2], True); delta = py - P[j][1]; P[j][1] = round(py, 2)
+        sacc = 0.0
+        for j in range(jc + 1, m):
+            sacc += math.dist((P[j - 1][0], P[j - 1][2]), (P[j][0], P[j][2]))
+            if sacc >= BLEND: break
+            u = sacc / BLEND; P[j][1] = round(P[j][1] + delta * (1 - u * u * (3 - 2 * u)), 2)
+        print('高さをそろえた脇道', (sx, sz), '赤線の所の差', round(delta, 2), 'm')
