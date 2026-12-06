@@ -239,6 +239,7 @@ spurs = make_spurs(path, x, y, z, ln)
 from shapely.geometry import LineString as _LS
 _loopL = _LS(list(zip(x, z)) + [(x[0], z[0])])
 from shapely.geometry import Point as _Pt
+import edits as _ed, fork_smooth; fork_smooth.apply(spurs, _ed.FORK_SMOOTH)   # 分かれ目をなめらかに(利用者が塗った所)
 for o in spurs: o['wl'] = [1 if _loopL.distance(_Pt(q[0], q[2])) < 200 else 0 for q in o['p']]
 
 # ---- 線路(OpenStreetMap の rail・light_rail・monorail)。地下(tunnel・layer がマイナス)は描かない ----

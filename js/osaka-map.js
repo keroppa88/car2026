@@ -907,6 +907,18 @@ export function buildOsakaMap(data) {
   // ---- 街灯: 高欄の外側の面にぴったり付けた柱(路面から 10m)と、道路側へ出る腕、灯具。夜は光の玉と路面の光だまり ----
   // 本コース: 左右に約 34m おき。降り口・登り口(下の道へつながる道): 外側(環状線から遠い側)だけ。
   // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
+  // 街灯(柱・腕・灯具)が、ほかの道路(路面・高欄・桁)にめり込むか: 柱の位置と腕の先で、上下に重なる道路を調べる
+  const lampHits = (p, n, sd, h, self) => {
+    const pts = [[h + 0.51, 0], [h + 0.51 + 0.6, 0], [h + 0.51 - 1.6, 0], [h - 0.6, 0]];   // 柱・柱の外側・腕の先・灯具
+    for (const [o] of pts) {
+      const x = p.x + n.x * sd * o, z = p.z + n.z * sd * o;
+      for (const b of bandsAt(x, z).values()) {
+        if (b.bi === self || b.d > b.half + 2.5) continue;   // 高欄・すき間を見て 2.5m あける
+        if (b.y > p.y - 3.5 && b.y < p.y + 12.5) return true;   // 柱の下の端(桁の下)から灯具の上まで
+      }
+    }
+    return false;
+  };
   const lamps = [];
   {
     const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
@@ -919,23 +931,30 @@ export function buildOsakaMap(data) {
         if (bi && P[i].y < 2) continue;   // 地面の近く(ランプの下のほう)は付けない
         const h = bd.half(i);
         let sides = [-1, 1];
-        if (bi) {
-          if (bd.toGround || bd.end === 'ground') {   // 降り口・登り口(下の道へつながる道): 外側(本コースから遠い側)だけ。道ごとに 1 つの側に決める(途中で入れかわらない)
-            if (bd.outerSide == null) {
-              let vote = 0;
-              for (let k = 0; k < m; k += 3) { const hk = bd.half(k), dl = loopNear(P[k].x + Nn[k].x * hk, P[k].z + Nn[k].z * hk), dr = loopNear(P[k].x - Nn[k].x * hk, P[k].z - Nn[k].z * hk);
-                if (Math.min(dl, dr) < 150) vote += dl > dr ? 1 : -1; }
-              bd.outerSide = vote >= 0 ? 1 : -1;
-            }
-            sides = [bd.outerSide];
-          } else if (!(bd.wl?.[i])) sides = [1];   // 本コースから 200m より先は片側だけ
+        if (bi) {   // 本コース以外は、どこも片側だけ(利用者の指示)。外側(本コースから遠い側)に、道ごとに 1 つの側に決める(途中で入れかわらない)
+          if (bd.outerSide == null) {
+            let vote = 0;
+            for (let k = 0; k < m; k += 3) { const hk = bd.half(k), dl = loopNear(P[k].x + Nn[k].x * hk, P[k].z + Nn[k].z * hk), dr = loopNear(P[k].x - Nn[k].x * hk, P[k].z - Nn[k].z * hk);
+              if (Math.min(dl, dr) < 150) vote += dl > dr ? 1 : -1; }
+            bd.outerSide = vote >= 0 ? 1 : -1;
+          }
+          sides = [bd.outerSide];
           // 出口・入口・分かれ道の、本コースに面した側(本コースのすぐそば)には付けない(利用者の指示)
           sides = sides.filter((sd) => { const dIn = loopNear(P[i].x + Nn[i].x * sd * h, P[i].z + Nn[i].z * sd * h), dOut = loopNear(P[i].x - Nn[i].x * sd * h, P[i].z - Nn[i].z * sd * h); return !(dIn < dOut && dIn < 40); });
         }
         for (const sd of sides) {
-          const ox = P[i].x + Nn[i].x * sd * (h + 0.51), oz = P[i].z + Nn[i].z * sd * (h + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
-          if (onOther(P[i].x + Nn[i].x * sd * (h + 0.2), P[i].y, P[i].z + Nn[i].z * sd * (h + 0.2), bi)) continue;   // 高欄のない所
-          lamps.push({ x: ox, y: P[i].y, z: oz, ix: -Nn[i].x * sd, iz: -Nn[i].z * sd, bi, i });   // i: 道路側の向き
+          // ほかの道路にめり込む・かぶる所は、前後(最大 ±36m)の空いている所へずらす(利用者の指示)
+          let put = -1;
+          for (let t = 0; t <= 12 && put < 0; t++) for (const q of t ? [i + t, i - t] : [i]) {
+            if (put >= 0 || q < 0 || q >= m) continue;
+            const hq = bd.half(q);
+            if (onOther(P[q].x + Nn[q].x * sd * (hq + 0.2), P[q].y, P[q].z + Nn[q].z * sd * (hq + 0.2), bi)) continue;   // 高欄のない所
+            if (lampHits(P[q], Nn[q], sd, hq, bi)) continue;
+            put = q;
+          }
+          if (put < 0) continue;
+          const hp = bd.half(put), ox = P[put].x + Nn[put].x * sd * (hp + 0.51), oz = P[put].z + Nn[put].z * sd * (hp + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
+          lamps.push({ x: ox, y: P[put].y, z: oz, ix: -Nn[put].x * sd, iz: -Nn[put].z * sd, bi, i: put });   // i: 道路側の向き
         }
       }
     });
