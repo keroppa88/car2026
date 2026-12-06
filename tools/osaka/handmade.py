@@ -170,8 +170,11 @@ def tsutenkaku(cx, cz, ang_deg, g=0.0):
         return w, [[P(x, y1, z) for x, z in pts], [P(x, y0, z) for x, z in reversed(pts)]]
     w1, t1 = octa(7.5, 86, 90); w2, t2 = octa(8.2, 90, 95); w3, t3 = octa(5.0, 95, 99, 12); w4, t4 = octa(3.6, 99, 103, 12)
     steel += beam(P(0, 103, 0), P(0, 108, 0), 0.5)
-    return {'name': '通天閣', 'parts': [part(0xd4d6d8, 0xb8bcc0, bw, deckTop), part(0xc3c8ce, None, [], steel), {'sign': {'text': 'HITACHI', 'quads': white}},
-                                       part(0xd6dade, 0xaeb4ba, w1 + w2 + w3 + w4, t1 + t2 + t3 + t4)]}
+    # 夜の照明(利用者の写真): 脚の上の建物は水色に、塔と展望台は薄い紫に光る(glow: 光る色)
+    return {'name': '通天閣', 'parts': [dict(part(0xd4d6d8, 0xb8bcc0, bw, deckTop), glow=TSUTENKAKU_BASE_GLOW), dict(part(0xc3c8ce, None, [], steel), glow=TSUTENKAKU_TOWER_GLOW),
+                                       {'sign': {'text': 'HITACHI', 'quads': white}},
+                                       dict(part(0xd6dade, 0xaeb4ba, w1 + w2 + w3 + w4, t1 + t2 + t3 + t4), glow=TSUTENKAKU_TOWER_GLOW)]}
+TSUTENKAKU_BASE_GLOW, TSUTENKAKU_TOWER_GLOW = 0x5ec8ec, 0xb89cf0
 
 
 # PLATEAU の建物の番号(頭 8 文字) → 作り直す関数

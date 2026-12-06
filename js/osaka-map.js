@@ -672,21 +672,29 @@ export function buildOsakaMap(data) {
   // 文字の看板(通天閣の HITACHI など): 濃い色の板に白い字を縦書き。角は 見る人から見て 左下・右下・右上・左上
   for (const sg of (data.landmarks || []).flatMap((l) => l.parts || []).filter((p) => p.sign).map((p) => p.sign)) {
     if (typeof document === 'undefined') break;
-    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 96; const g = cv.getContext('2d');
+    // 字は立てたまま上から下へ 1 字ずつ積む(H / I / T / A / C / H / I。利用者の指示)
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 1024; const g = cv.getContext('2d');
     g.fillStyle = '#2b3038'; g.fillRect(0, 0, cv.width, cv.height);
-    g.fillStyle = '#ffffff'; g.font = 'bold 84px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle';
-    const n = sg.text.length, step = (cv.width - 80) / n;   // 字を板いっぱいに等しく並べる
-    for (let k = 0; k < n; k++) { const ch = sg.text[k], w = g.measureText(ch).width; g.fillText(ch, 40 + step * k + (step - w) / 2, cv.height / 2 + 4); }
+    g.fillStyle = '#ffffff'; g.font = 'bold 100px Arial, Helvetica, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
+    const n = sg.text.length, step = (cv.height - 60) / n;   // 字を板いっぱいに等しく並べる
+    for (let k = 0; k < n; k++) g.fillText(sg.text[k], cv.width / 2, 30 + step * (k + 0.5) + 4);
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
     const pos = [], uv = [];
-    for (const [bl, br, tr, tl] of sg.quads) {   // 文字は上(u=0)から下(u=1)へ、字の頭(v=1)が右
-      pos.push(...bl, ...br, ...tr, ...bl, ...tr, ...tl); uv.push(1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0);
+    for (const [bl, br, tr, tl] of sg.quads) {   // 字の頭が上
+      pos.push(...bl, ...br, ...tr, ...bl, ...tr, ...tl); uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
     }
     const sgGeo = new THREE.BufferGeometry(); sgGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sgGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const sm = new THREE.Mesh(sgGeo, new THREE.MeshBasicMaterial({ map: tex, color: 0xe8e8e8 })); sm.name = 'osaka-sign'; scenery.add(sm);   // 表だけ(反対側の看板の裏が透けて、裏返しの字に見えないように)
   }
   const NOT_BLDG = /天守閣|櫓|通天閣/;
+  const glowV = [], glowC = [];   // 夜に光る形(通天閣の照明など。part.glow: 光る色)
   for (const lm of (data.landmarks || []).flatMap((l) => (l.parts || [l]).map((p) => (NOT_BLDG.test(l.name) ? { ...p, _keep: true } : p))).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
+    if (lm.glow != null) {
+      const gc = new THREE.Color(lm.glow), gr = gc.clone().multiplyScalar(0.8);
+      for (const poly of lm.w) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { glowV.push(...poly[k]); glowC.push(gc.r, gc.g, gc.b); } }
+      for (const poly of lm.r || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { glowV.push(...poly[k]); glowC.push(gr.r, gr.g, gr.b); } }
+      continue;
+    }
     const keepColor = lm._keep;   // 大阪城・通天閣など、ビルでない物は元の色
     const col = keepColor ? new THREE.Color(lm.c ?? 0xdcdde0) : new THREE.Color(BLDG_GRAY).multiplyScalar(0.94 + rnd() * 0.12), rcol = keepColor ? (lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82)) : col.clone().multiplyScalar(0.85), kcol = new THREE.Color(0x4a5258);
     for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
@@ -699,6 +707,8 @@ export function buildOsakaMap(data) {
     }
     for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
+  if (glowV.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowV, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(glowC, 3));
+    const gm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); gm.name = 'osaka-landmark-glow'; scenery.add(gm); }
   {
     // 夜の灯り: 壁の uv(横 3m・縦 3.6m ごとに 1 つの窓)から窓の場所を決め、灯りの種類(lit.x)と乱数(lit.y)で点ける窓を選ぶ。
     // 1 フロアごと全部 / 2 窓がまばら / 3 フロアの 3 分の 1 / 4 遠くの大きなビルのまばら(少なめ) / 5 2 フロアだけ全部。光る色は照明に関係なく足す
