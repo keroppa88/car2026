@@ -225,8 +225,8 @@
     font: 800 17px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
     letter-spacing: 0.16em; cursor: pointer;
   }
-  /* スマホではプレイできないので、車・コース選択は押せないようにする */
-  body.is-mobile .select-card { pointer-events: none; cursor: default; }
+  /* スマホはタッチ操作で遊べるので「PC PLAY ONLY」は出さない */
+  body.is-mobile #title-pc-only { display: none; }
   #title-guide-overlay {
     position: fixed; inset: 0; z-index: 60;
     display: flex; align-items: center; justify-content: center;
@@ -743,7 +743,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261207-s104');
+    import('./js/main.js?v=20261207-touch1');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -763,8 +763,8 @@
     const demoButton = document.getElementById('title-demo-btn');
     const backButton = document.getElementById('title-back-btn');
     const guideOverlay = document.getElementById('title-guide-overlay');
-    // スマホはプレイできないので、タイトルでは「説明」と「デモ画面」の
-    // タッチだけを受け付ける。放置での自動デモも、車・コース選択もしない。
+    // スマホは車・分野・コースのカードを 1 回タップで選んで次へ進む。
+    // 放置での自動デモはしない(「デモ画面」ボタンからだけ)。
     const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     if (IS_MOBILE) document.body.classList.add('is-mobile');
     let selectionAudioContext = null;
@@ -934,7 +934,7 @@
       for (const [k] of g.courses.slice(0, 4)) mosaic.append(Object.assign(document.createElement('img'), { src: MAP_CONFIGS[k].preview, alt: '' }));
       button.append(mosaic, Object.assign(document.createElement('strong'), { textContent: g.label }));
       if (g.desc) button.append(Object.assign(document.createElement('div'), { className: 'select-desc', textContent: g.desc }));   // マウスを重ねたときの紹介文
-      button.addEventListener('click', () => { if (IS_MOBILE) return; groupIndex = gi; paint(); });
+      button.addEventListener('click', () => { groupIndex = gi; paint(); if (IS_MOBILE) showCourses(); });
       button.addEventListener('dblclick', () => { if (!IS_MOBILE) { groupIndex = gi; showCourses(); } });
       document.getElementById('group-grid').append(button);
       return button;
@@ -946,7 +946,7 @@
       document.getElementById('course-kicker').textContent = MENU_GROUPS[groupIndex].label.toUpperCase();
       courseButtons = MENU_GROUPS[groupIndex].courses.map(([key, desc], i) => {
         const button = makeCard(key, { ...MAP_CONFIGS[key], desc }, 'course');
-        button.addEventListener('click', () => { if (IS_MOBILE) return; courseIndex = i; paint(); });
+        button.addEventListener('click', () => { courseIndex = i; paint(); if (IS_MOBILE) start(); });
         button.addEventListener('dblclick', () => { if (!IS_MOBILE) { courseIndex = i; start(); } });
         grid.append(button);
         return button;
@@ -1014,7 +1014,7 @@
       startButtons = starts.map((s, i) => {
         const b = document.createElement('div');
         b.className = 'dq-item'; b.append(Object.assign(document.createElement('span'), { textContent: s.label }));
-        b.addEventListener('click', () => { startIndex = i; paint(); });
+        b.addEventListener('click', () => { startIndex = i; paint(); if (IS_MOBILE) start(); });
         b.addEventListener('dblclick', () => start());
         grid.append(b);
         return b;
@@ -1038,9 +1038,9 @@
     };
     carButtons.forEach((button, i) => {
       button.addEventListener('click', () => {
-        if (IS_MOBILE) return;
         carIndex = i;
         paint();
+        if (IS_MOBILE) showGroups();
       });
       button.addEventListener('dblclick', () => { if (!IS_MOBILE) showGroups(); });
     });
