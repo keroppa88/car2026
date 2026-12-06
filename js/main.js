@@ -11728,10 +11728,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     if (OSAKA_COURSE && miniMap.mode === 2 && gunmaCourse?.route) {   // 大阪の全体図: 北が上、回さない。環状線と自車だけ(利用者の指示)
       const R = gunmaCourse.route; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of R) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); }
-      const m = 80, sc = Math.min(W / (b - a + 2 * m), H / (d - c + 2 * m)), ox = (W - (b - a) * sc) / 2 - a * sc, oy = (H - (d - c) * sc) / 2 - c * sc;
+      const bar = gunmaCourse.sectionAt ? Math.max(12, Math.min(W * 0.085, H * 0.06)) * 1.7 : 0, H2 = H - bar;   // 上に区間の名前の帯
+      const m = 80, sc = Math.min(W / (b - a + 2 * m), H2 / (d - c + 2 * m)), ox = (W - (b - a) * sc) / 2 - a * sc, oy = bar + (H2 - (d - c) * sc) / 2 - c * sc;
       g.strokeStyle = MINIMAP_ROAD; g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = Math.max(2.5, Math.min(W, H) * 0.014); g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 8;
       g.beginPath(); R.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, ox + p.x * sc, oy + p.z * sc)); g.closePath(); g.stroke(); g.shadowBlur = 0;
       drawCarMark(g, ox + player.pos.x * sc, oy + player.pos.z * sc, fx, fz, Math.max(8, Math.min(W, H) * 0.035));
+      if (bar) drawSectionBar(g, W, H);
       return;
     }
     // 自車を中心に、進む向きが上になるよう回す。縦 300m(前 200m・後ろ 100m)が枠の高さ
@@ -11741,12 +11743,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     g.imageSmoothingEnabled = true; g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 10; g.drawImage(r.img, -(player.pos.x - r.x0) * r.ppm, -(player.pos.z - r.z0) * r.ppm); g.shadowBlur = 0;
     g.restore();
     drawCarMark(g, cx, cy, 0, -1, Math.max(8, H * 0.04));
-    if (OSAKA_COURSE && gunmaCourse?.sectionAt) {   // 地図の上: 今いる区間の名前(近くの出口・JCT。利用者の指示)
-      const t = gunmaCourse.sectionAt(player.pos.x, player.pos.z), fs = Math.max(12, Math.min(W * 0.085, H * 0.06)), bh = fs * 1.7;
-      g.fillStyle = 'rgba(5,12,9,0.92)'; g.fillRect(0, 0, W, bh); g.fillStyle = 'rgba(61,240,180,0.35)'; g.fillRect(0, bh - 1, W, 1);
-      g.font = `bold ${fs}px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8fff6';
-      g.fillText(t, W / 2, bh / 2, W * 0.94);
-    }
+    if (OSAKA_COURSE && gunmaCourse?.sectionAt) drawSectionBar(g, W, H);   // 地図の上: 今いる区間の名前(近くの出口・JCT。利用者の指示)
+  }
+  function drawSectionBar(g, W, H) {
+    const t = gunmaCourse.sectionAt(player.pos.x, player.pos.z), fs = Math.max(12, Math.min(W * 0.085, H * 0.06)), bh = fs * 1.7;
+    g.fillStyle = 'rgba(5,12,9,0.92)'; g.fillRect(0, 0, W, bh); g.fillStyle = 'rgba(61,240,180,0.35)'; g.fillRect(0, bh - 1, W, 1);
+    g.font = `bold ${fs}px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8fff6';
+    g.fillText(t, W / 2, bh / 2, W * 0.94);
   }
   function drawMiniMap() {
     if (miniMap.mode && miniMap.road) { drawRoadMap(); return; }
