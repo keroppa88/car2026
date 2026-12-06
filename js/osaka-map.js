@@ -999,36 +999,14 @@ export function buildOsakaMap(data) {
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
       // lampCol: 前の光だまり(重ねて足す絵)と同じ明るさに合わせた値
       const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffcc99).multiplyScalar(0.11) } };
-      // 路面の細かい粒のムラ(アスファルト感。利用者の指示): 256×256 のつなぎ目のない模様を、地図の位置に合わせて重ねる(4m で 1 回くり返す)
-      const grainTex = (() => {
-        const N = 256, a = new Float32Array(N * N), b = new Float32Array(N * N), out = new Uint8Array(N * N * 4);
-        let sd = 12345; const rnd = () => ((sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296);
-        for (let k = 0; k < N * N; k++) a[k] = rnd();
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {   // 少しぼかした粒(2〜3cm の小石の大きさ)
-          let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += a[((y + dy + N) % N) * N + (x + dx + N) % N] * (dx || dy ? 1 : 2);
-          b[y * N + x] = t / 10;
-        }
-        for (let k = 0; k < N * N; k++) {
-          const v = Math.max(0, Math.min(255, Math.round(128 + (b[k] - 0.5) * 2.6 * 255 * 0.5 + (a[k] - 0.5) * 60)));
-          out[k * 4] = out[k * 4 + 1] = out[k * 4 + 2] = v; out[k * 4 + 3] = 255;
-        }
-        const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat);
-        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-        return t;
-      })();
-      lampU.grainTex = { value: grainTex };
-      const addLampLight = (mat, grain = 0) => {
-        mat.customProgramCacheKey = () => 'osakaLampPool' + S + '_' + grain;
+      const addLampLight = (mat) => {
+        mat.customProgramCacheKey = () => 'osakaLampPool' + S;
         mat.onBeforeCompile = (sh) => {
           Object.assign(sh.uniforms, lampU);
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampW;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLampW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
           sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-            varying vec3 vLampW; uniform highp sampler2D lampTex; uniform float lampOn; uniform vec4 lampGrid; uniform vec3 lampCol; uniform sampler2D grainTex;`)
-            .replace('#include <color_fragment>', `#include <color_fragment>
-            float grainG = 1.0;
-            ${grain ? `{ float g1 = texture2D(grainTex, vLampW.xz / 4.0).r, g2 = texture2D(grainTex, vLampW.xz / 53.0 + 0.37).r;   // 細かい粒と、大きめのまだら
-              grainG = 1.0 + (g1 - 0.5) * ${(0.55 * grain).toFixed(3)} + (g2 - 0.5) * ${(0.35 * grain).toFixed(3)}; diffuseColor.rgb *= grainG; }` : ''}`)
+            varying vec3 vLampW; uniform highp sampler2D lampTex; uniform float lampOn; uniform vec4 lampGrid; uniform vec3 lampCol;`)
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (lampOn > 0.5) {
               ivec2 c = ivec2(floor((vLampW.xz - lampGrid.xy) / ${C.toFixed(2)}));
@@ -1044,13 +1022,13 @@ export function buildOsakaMap(data) {
                     sum += tint * a;
                   }
                 }
-                totalEmissiveRadiance += lampCol * sum * grainG;   // 光も粒のムラに合わせる
+                totalEmissiveRadiance += lampCol * sum;
               }
             }`);
         };
         mat.needsUpdate = true;
       };
-      addLampLight(mats.road, 1 / 3); addLampLight(mats.spurRoad, 1 / 3);   /* 粒とムラは前の 1/3(利用者の指示) */ addLampLight(mats.line, 0);
+      for (const m of [mats.road, mats.spurRoad, mats.line]) addLampLight(m);
       lampNight = (on) => { halos.visible = on; lampU.lampOn.value = on ? 1 : 0; headMesh.material.color.setHex(on ? 0xffc27a : 0xd8dadc); };
     }
   }
