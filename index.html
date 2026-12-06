@@ -225,19 +225,9 @@
     font: 800 17px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
     letter-spacing: 0.16em; cursor: pointer;
   }
-  /* スマホはコース選択まで進める。コースをダブルタップすると黒い画面に「PC PLAY ONLY」を出し、
-     そのコースのデモ画面へ移る */
-  #mobile-pc-only {
-    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
-    background: #000;
-    color: #fff; font: 900 clamp(26px, 7vw, 54px)/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
-    letter-spacing: 0.18em; white-space: nowrap;
-    animation: pcOnlyBlink 1s steps(1, end) infinite;
-  }
-  #mobile-pc-only[hidden] { display: none; }
+  /* スマホはコース選択まで進める。コースをダブルタップ(決定)すると、そのコースのデモ画面へ移る */
   /* コースのカードはダブルタップで選ぶので、ダブルタップで画面が拡大しないようにする */
   body.is-mobile .select-card { touch-action: manipulation; }
-  @keyframes pcOnlyBlink { 50% { opacity: 0; } }
   #title-guide-overlay {
     position: fixed; inset: 0; z-index: 60;
     display: flex; align-items: center; justify-content: center;
@@ -556,7 +546,6 @@
   <div id="title-bottom-bar"><span id="title-copyright">ⓒKeroppa88 2026</span></div>
   <div id="title-pc-only">PC PLAY ONLY</div>
   <button id="title-back-btn" type="button" hidden>戻る</button>
-  <div id="mobile-pc-only" hidden>PC PLAY ONLY</div>
   <button id="title-guide-btn" type="button" aria-haspopup="dialog">説明</button>
   <button id="title-demo-btn" type="button">デモ画面</button>
 </div>
@@ -783,7 +772,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261207-title1');
+    import('./js/main.js?v=20261207-pconly1');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -935,22 +924,19 @@
       document.body.dataset.selectionClickCount = String(count);
     };
 
-    // スマホでコースをダブルタップしたとき: 黒い画面に白文字の「PC PLAY ONLY」(中央・点滅)を出し、
-    // 2 秒後にそのコースのデモ画面へ。デモは「戻る」を押すまでそのコースのまま(demoStay)。
-    const pcOnlyEl = document.getElementById('mobile-pc-only');
-    const PC_ONLY_SHOW_MS = 2000;
+    // スマホでコースをダブルタップ(決定)したとき: そのコースのデモ画面へ。
+    // デモでは最初の 5 秒だけ「PC PLAY ONLY」を点滅させる。「戻る」を押すまでそのコースのまま(demoStay)。
     const openCourseDemo = () => {
       if (starting) return;
       starting = true;
-      pcOnlyEl.hidden = false;
       const next = new URLSearchParams();
       next.set('car', carKeys[carIndex]);
       next.set('course', courseKey());
       next.set('demo', '1');
       next.set('demoStay', '1');
-      setTimeout(() => { markInAppNav(); location.href = `${location.pathname}?${next}`; }, PC_ONLY_SHOW_MS);
+      markInAppNav();
+      location.href = `${location.pathname}?${next}`;   // 音は鳴らさない
     };
-    const hidePcOnly = () => { pcOnlyEl.hidden = true; };
     // 同じカードを続けて 2 回タップしたか(スマホのダブルタップ)
     const DOUBLE_TAP_MS = 400;
     let lastCourseTap = { i: -1, t: 0 };
@@ -1161,7 +1147,6 @@
     // 説明・デモ画面のボタンも車・コース選択も効かなくなる。復元のたびに
     // 操作できる状態へ戻し、放置デモの待ち時間も数え直す。
     window.addEventListener('pageshow', () => {
-      hidePcOnly();
       starting = false;
       guideOpen = false;
       guideOverlay.hidden = true;
