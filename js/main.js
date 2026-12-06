@@ -2664,6 +2664,42 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.001), 5.5, WIDE_ZOOM_COURSE ? 4000 : 28);
   }, { passive: true });
 
+  // スマホ: 2本指でつまむ/広げるとカメラが寄る/引く(PC のホイールと同じ範囲)。
+  // つまんでいる間は 1 本指のカメラ回転とタップの視点切替はしない。ページ自体は拡大しない。
+  if (IS_MOBILE) {
+    renderer.domElement.style.touchAction = 'none';
+    const pinchPts = new Map();
+    let pinch = null;   // { d0: 始めの指の間隔, dist0: 始めのカメラ距離 }
+    const fingerGap = () => {
+      const [p1, p2] = [...pinchPts.values()];
+      return Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y));
+    };
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pinchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinchPts.size === 2) {
+        pinch = { d0: fingerGap(), dist0: cam.dist };
+        cam.dragging = false;
+        cam.panning = false;
+        demoTapMove = 1e9;
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!pinchPts.has(e.pointerId)) return;
+      pinchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!pinch || pinchPts.size < 2 || musicMode) return;
+      cam.dist = clamp(pinch.dist0 * pinch.d0 / fingerGap(), 5.5, WIDE_ZOOM_COURSE ? 4000 : 28);
+      cam.dragging = false;
+      cam.lastDrag = performance.now();   // デモ中も、つまんだ距離をそのまま保つ
+      demoTapMove = 1e9;
+    });
+    for (const type of ['pointerup', 'pointercancel']) {
+      window.addEventListener(type, (e) => {
+        pinchPts.delete(e.pointerId);
+        if (pinchPts.size < 2) pinch = null;
+      });
+    }
+  }
+
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
