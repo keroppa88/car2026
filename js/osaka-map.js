@@ -197,9 +197,11 @@ export function buildOsakaMap(data) {
   };
   const noPier = (x, z) => {   // data.noPier: 多角形の中、線から 1.5m 以内
     const inP = (P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+    const nearE = (P, r) => P.some((a, i) => { const b = P[(i + 1) % P.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < r; });
     const nearL = (Lp) => Lp.some((a, i) => { const b = Lp[i + 1] || a, dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
       return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < 1.5; });
-    return (data.noPier?.o || []).some(inP) || (data.noPier?.l || []).some(nearL);
+    return (data.noPier?.o || []).some((P) => inP(P) || nearE(P, 4)) || (data.noPier?.l || []).some(nearL);   // 塗った所の中と、そのまわり 4m(柱の横はりが塗った所にかかる柱も)
   };
   bands.forEach((bd, bi) => {
     // 柱が下を通る別の道の路面を突き抜けないか(柱の太さ 2.2m と、上の横はり)
