@@ -701,7 +701,8 @@ export function buildOsakaMap(data) {
       for (const poly of lm.w) {
         const { tris } = flatTris(poly), a = poly[0], b = poly[1], hx = b[0] - a[0], hz = b[2] - a[2], L = Math.hypot(hx, hz) || 1;
         const ys = poly.map((q) => q[1]), y0 = Math.min(...ys), H = Math.max(...ys) - y0;
-        for (const t of tris) for (const k of t) { const q = poly[k]; frV.push(...q); frU.push(((q[0] - a[0]) * hx + (q[2] - a[2]) * hz) / L, q[1] - y0); frS.push(L, H); frC.push(gc.r, gc.g, gc.b); frT.push(sty); }
+        const st2 = sty === 2 && !(Math.abs(y0 - 90) < 0.6 && Math.abs(H - 5) < 0.6) ? 3 : sty;   // オレンジの窓は展望台の上の段(90〜95m)だけ。ほかの段は黒に紫の線だけ(利用者の指示)
+        for (const t of tris) for (const k of t) { const q = poly[k]; frV.push(...q); frU.push(((q[0] - a[0]) * hx + (q[2] - a[2]) * hz) / L, q[1] - y0); frS.push(L, H); frC.push(gc.r, gc.g, gc.b); frT.push(st2); }
       }
       for (const poly of lm.r || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { frV.push(...poly[k]); frU.push(0, 0); frS.push(0, 0); frC.push(0, 0, 0); frT.push(0); } }   // ふた: 黒
       continue;
@@ -737,7 +738,7 @@ export function buildOsakaMap(data) {
               float nu = max(1.0, floor(L / 2.2 + 0.5)), nv = max(1.0, floor(H / 1.8 + 0.5));
               float fu = fract(u / L * nu), fv = fract(v / H * nv), wu = 0.07 * nu / L * 2.2, wv = 0.07 * nv / H * 1.8;
               if (fu < wu || fu > 1.0 - wu || fv < wv || fv > 1.0 - wv) c = vC * 0.85;
-            } else {   // 展望台: 黒い縁のオレンジの窓
+            } else if (vT < 2.5) {   // 展望台: 黒い縁のオレンジの窓
               float n = max(1.0, floor(L / 1.5 + 0.5)), fu = fract(u / L * n) * L / n;
               if (fu > 0.32 && fu < L / n - 0.32 && v > H * 0.28 && v < H * 0.8) c = orange;
             }
