@@ -907,6 +907,12 @@ export function buildOsakaMap(data) {
   // ---- 街灯: 高欄の外側の面にぴったり付けた柱(路面から 10m)と、道路側へ出る腕、灯具。夜は光の玉と路面の光だまり ----
   // 本コース: 左右に約 34m おき。降り口・登り口(下の道へつながる道): 外側(環状線から遠い側)だけ。
   // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
+  const mergeGeoUV = (geos) => {   // 形をまとめる(位置・法線・uv)
+    const P = [], N = [], U = [];
+    for (const g0 of geos) { const g = g0.index ? g0.toNonIndexed() : g0; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); U.push(...g.attributes.uv.array); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); for (let i = 0; i < N.length / 3; i++) if (Math.abs(N[i * 3 + 1]) > 0.9) { U[i * 2] = 0.5; U[i * 2 + 1] = 0.03; }   // ふた(上・下の面)は黄色の所
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g;
+  };
   // ---- 分かれ目・合流の三角(利用者の指示・写真): 白いしま模様の緩衝地帯(ゼブラ)、赤いポール、先端の黄色と紅白のクッションドラム ----
   // 三角 = 本コースの端の白線と、脇道の本コース側の白線のあいだ(2 本が離れ始める所から、高欄が合わさる所まで)
   const goreInfo = [];
@@ -954,7 +960,7 @@ export function buildOsakaMap(data) {
       const mid = (k) => { const a = L[k], b = Rr[k]; return [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 0.03, (a[2] + b[2]) / 2]; };
       const poles = [];
       for (let k = tipK - 1; k > 0 && poles.length < 8; k -= 1) if (W[k] > 0.5) poles.push(mid(k));
-      goreInfo.push({ drum: mid(tipK), poles });
+      goreInfo.push({ drum: mid(Math.max(0, tipK - 1)), poles: poles.slice(1) });   // ドラムは看板の柱と重ならないよう 3m 手前
     }
     if (zeb.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zeb, 3)); g.computeVertexNormals();
@@ -962,12 +968,14 @@ export function buildOsakaMap(data) {
     }
     // クッションドラム(黄色の筒に紅白の市松模様)と赤いポール(白い帯 2 本)
     if (goreInfo.length && typeof document !== 'undefined') {
-      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const g2 = cv.getContext('2d');
-      g2.fillStyle = '#f0c020'; g2.fillRect(0, 0, 128, 64);
-      for (let r = 0; r < 2; r++) for (let c = 0; c < 16; c++) { g2.fillStyle = (r + c) % 2 ? '#ffffff' : '#d42a20'; g2.fillRect(c * 8, 18 + r * 14, 8, 14); }
+      // 写真のとおり: 黄色の筒(高さ 1.1m・直径 0.8m)。まん中に赤白の大きな市松模様 3 段(1 周 10 マス)、上下は黄色。上にふたのふち
+      const cv = document.createElement('canvas'); cv.width = 200; cv.height = 110; const g2 = cv.getContext('2d');
+      g2.fillStyle = '#f2c418'; g2.fillRect(0, 0, 200, 110);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 10; c++) { g2.fillStyle = (r + c) % 2 ? '#f6f6f2' : '#d8202a'; g2.fillRect(c * 20, 16 + r * 25, 20, 25); }
+      g2.fillStyle = 'rgba(0,0,0,0.12)'; g2.fillRect(0, 12, 200, 2); g2.fillRect(0, 93, 200, 2);   // 段の境のみぞ
       const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping;
-      const dGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.95, 16).translate(0, 0.475, 0);
-      const dMesh = new THREE.InstancedMesh(dGeo, new THREE.MeshLambertMaterial({ map: tex, emissive: 0x222222 }), goreInfo.length);
+      const dGeo = mergeGeoUV([new THREE.CylinderGeometry(0.4, 0.42, 1.1, 20).translate(0, 0.55, 0), (() => { const lid = new THREE.CylinderGeometry(0.36, 0.4, 0.08, 20, 1, false).translate(0, 1.14, 0), uv = lid.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.03); return lid; })()]);   // ふたは全部黄色
+      const dMesh = new THREE.InstancedMesh(dGeo, new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.45 })   /* 夜も色が分かるように(反射材) */, goreInfo.length);
       const np = goreInfo.reduce((a, q) => a + q.poles.length, 0);
       const pGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.8, 8).translate(0, 0.4, 0), bGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.08, 8);
       const bGeo2 = mergeBox([bGeo.clone().translate(0, 0.55, 0), bGeo.clone().translate(0, 0.68, 0)]);
