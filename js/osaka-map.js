@@ -990,6 +990,8 @@ export function buildOsakaMap(data) {
         W.push(w);
       }
       if (!done || L.length < 4) continue;
+      { const gp = (data.goreAdd || []).map((G) => Array.isArray(G) ? G : G.o); 
+        if (gp.some((T) => T.some((q) => L.some((e) => Math.hypot(q[0] - e[0], q[1] - e[2]) < 12)))) continue; }   // 塗った三角がある所は、自動の三角を置かない
       { const e = L[L.length - 1]; if ((data.deckFill || []).some((F) => inPF(e[0], e[2], F) || F.some((q) => Math.hypot(q[0] - e[0], q[1] - e[2]) < 8))) continue; }   // 穴をふさいで一体にした所は、三角も置かない
       const n = L.length;
       // ふちの白線(2 本)
@@ -1020,7 +1022,8 @@ export function buildOsakaMap(data) {
       goreInfo.push({ drum: merge ? null : drum, poles: merge ? poles : poles.filter((p) => Math.hypot(p[0] - drum[0], p[2] - drum[2]) > 1.5) });   // ドラムは看板の柱と重ならないよう 3m 手前
     }
     // 利用者が塗った三角(data.goreAdd): 塗った形のまま。いちばん短い辺の向かいが先端、短い辺が高欄の合わさる側(ドラム)
-    for (const T of data.goreAdd || []) {
+    for (const G of data.goreAdd || []) {
+      const T = Array.isArray(G) ? G : G.o, wantDrum = Array.isArray(G) ? null : !!G.d;   // d: 1 = 出口(ドラムあり)、0 = 合流(なし)
       const Y = (x, z) => { let b = null; for (const hh of bandsAt(x, z).values()) { const e = hh.d - hh.half; if (!b || e < b.e) b = { e, y: hh.y }; } return (b ? b.y : 0) + 0.03; };
       const V = T.map(([x, z]) => [x, Y(x, z), z]), nV = V.length;
       // 形のふちの白線
@@ -1039,7 +1042,7 @@ export function buildOsakaMap(data) {
       const poles = []; for (let t = Lx - 3.5; t > 2 && poles.length < 6; t -= 3) if (sl * t / Lx > 0.5) { const q = lerp(tip, bm, t / Lx); q[1] -= 0.03; poles.push(q); }
       const dq = lerp(tip, bm, Math.max(0, (Lx - 0.7) / Lx)); dq[1] -= 0.03;
       const rT = bandsAt(tip[0], tip[2]).get(0), mergeT = rT && ((tip[0] - dq[0]) * (ring0.P[(rT.i + 1) % ring0.P.length].x - ring0.P[rT.i].x) + (tip[2] - dq[2]) * (ring0.P[(rT.i + 1) % ring0.P.length].z - ring0.P[rT.i].z) > 0);
-      goreInfo.push({ drum: mergeT ? null : dq, poles });   // 合流の向きはドラムなし
+      goreInfo.push({ drum: (wantDrum ?? !mergeT) ? dq : null, poles });   // 合流の向きはドラムなし(塗った色で決めた所はそのとおり)
     }
     if (zeb.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zeb, 3)); g.computeVertexNormals();
