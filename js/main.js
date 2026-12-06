@@ -11526,7 +11526,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   function cycleMiniMap() {
     if (miniMapKind() === 'none') { miniMapBeep(); return; }
-    miniMap.mode = miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大きく表示する段はなし)
+    miniMap.mode = OSAKA_COURSE ? (miniMap.mode + 1) % 3 : miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大阪は 2 回目で全体図、3 回目で消す)
     if (!miniMap.el) {
       const el = document.createElement('div'); el.id = 'mini-map';
       el.style.cssText = 'position:fixed;z-index:40;pointer-events:none;border:2px solid rgba(255,255,255,0.7);border-radius:6px;overflow:hidden;box-sizing:border-box;';
@@ -11685,7 +11685,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       el.addEventListener('pointerup', () => { mv = null; });
       grip.addEventListener('pointerup', () => { if (drag) (miniMap.userSize ||= {})[miniMap.mode] = [el.style.width, el.style.height]; drag = null; });   // 変えた大きさは覚えておく(Q で切りかえても)
     }
-    const s = miniMap.el.style, r = miniMap.road, ar = kind === 'fuji' && r ? r.img.width / r.img.height : 2 / 3;
+    let ar0 = 2 / 3;
+    if (OSAKA_COURSE && miniMap.mode === 2 && gunmaCourse?.route) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of gunmaCourse.route) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); } ar0 = (b - a + 160) / (d - c + 160); }   // 全体図: 環状線の形の縦横比
+    const s = miniMap.el.style, r = miniMap.road, ar = kind === 'fuji' && r ? r.img.width / r.img.height : ar0;
     if (miniMap.mode === 1 || miniMap.mode === 2) {
       // 大きさはマウスで変えた後はそのまま(右下の角をドラッグ)。最初は 右上に小さく / 2 回目は大きく
       const k = miniMap.mode === 1 ? 0.42 : 0.85, mh = window.innerHeight * k, mw = window.innerWidth * k;
@@ -11722,6 +11724,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       for (const l of r.lines) { g.beginPath(); l.pts.forEach(([x, z], i) => (i ? g.lineTo : g.moveTo).call(g, ox + (x - r.x0) * q, oy + (z - r.z0) * q)); g.stroke(); }
       const c = Math.cos(r.rot), sn = Math.sin(r.rot), px = player.pos.x * c - player.pos.z * sn, pz = player.pos.x * sn + player.pos.z * c;
       drawCarMark(g, ox + (px - r.x0) * r.ppm * sc, oy + (pz - r.z0) * r.ppm * sc, fx * c - fz * sn, fx * sn + fz * c, Math.max(7, Math.min(W, H) * 0.035));
+      return;
+    }
+    if (OSAKA_COURSE && miniMap.mode === 2 && gunmaCourse?.route) {   // 大阪の全体図: 北が上、回さない。環状線と自車だけ(利用者の指示)
+      const R = gunmaCourse.route; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of R) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); }
+      const m = 80, sc = Math.min(W / (b - a + 2 * m), H / (d - c + 2 * m)), ox = (W - (b - a) * sc) / 2 - a * sc, oy = (H - (d - c) * sc) / 2 - c * sc;
+      g.strokeStyle = MINIMAP_ROAD; g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = Math.max(2.5, Math.min(W, H) * 0.014); g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 8;
+      g.beginPath(); R.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, ox + p.x * sc, oy + p.z * sc)); g.closePath(); g.stroke(); g.shadowBlur = 0;
+      drawCarMark(g, ox + player.pos.x * sc, oy + player.pos.z * sc, fx, fz, Math.max(8, Math.min(W, H) * 0.035));
       return;
     }
     // 自車を中心に、進む向きが上になるよう回す。縦 300m(前 200m・後ろ 100m)が枠の高さ
