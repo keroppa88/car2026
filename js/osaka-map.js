@@ -202,9 +202,9 @@ export function buildOsakaMap(data) {
   });
   if (swPos.length && typeof document !== 'undefined') {   // 濃いグレーに細かい横線
     const c = document.createElement('canvas'); c.width = 480; c.height = 64; const g = c.getContext('2d');   // 横 15m ぶん
-    g.fillStyle = '#3a3c3f'; g.fillRect(0, 0, 480, 64); g.fillStyle = '#25272a'; for (let y = 0; y < 64; y += 5) g.fillRect(0, y, 480, 1);
-    g.fillStyle = '#4a4d51'; g.fillRect(0, 0, 480, 2);
-    g.fillStyle = '#7c7f84'; g.fillRect(0, 0, 6, 64);   // 縦の区切り(グレー)
+    g.fillStyle = '#5a5d61'; g.fillRect(0, 0, 480, 64); g.fillStyle = '#45484c'; for (let y = 0; y < 64; y += 5) g.fillRect(0, y, 480, 1);
+    g.fillStyle = '#6c6f74'; g.fillRect(0, 0, 480, 2);
+    g.fillStyle = '#95989d'; g.fillRect(0, 0, 6, 64);   // 縦の区切り(グレー)
     const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(swPos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(swUv, 2)); sg.computeVertexNormals();
     const sm = new THREE.Mesh(sg, lam({ map: t, side: THREE.DoubleSide })); sm.name = 'osaka-sound-wall'; scenery.add(sm);
