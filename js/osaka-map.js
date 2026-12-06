@@ -688,11 +688,22 @@ export function buildOsakaMap(data) {
   }
   const NOT_BLDG = /天守閣|櫓|通天閣/;
   const glowV = [], glowC = [];   // 夜に光る形(通天閣の照明など。part.glow: 光る色)
+  const frV = [], frU = [], frS = [], frC = [], frT = [];   // 辺だけ光る形(面は黒)
   for (const lm of (data.landmarks || []).flatMap((l) => (l.parts || [l]).map((p) => (NOT_BLDG.test(l.name) ? { ...p, _keep: true } : p))).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
     if (lm.glow != null) {
-      const gc = new THREE.Color(lm.glow), gr = gc.clone().multiplyScalar(0.8);
-      for (const poly of lm.w) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { glowV.push(...poly[k]); glowC.push(gc.r, gc.g, gc.b); } }
-      for (const poly of lm.r || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { glowV.push(...poly[k]); glowC.push(gr.r, gr.g, gr.b); } }
+      const gc = new THREE.Color(lm.glow);
+      if (lm.rc == null) {   // 鉄骨: 光る色のまま
+        for (const poly of [...lm.w, ...(lm.r || [])]) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { glowV.push(...poly[k]); glowC.push(gc.r, gc.g, gc.b); } }
+        continue;
+      }
+      // 建物・展望台: 面は黒、辺だけ光る線。土台は窓のような縦横の線、展望台は黒い縁のオレンジの窓(利用者の写真)
+      const sty = lm.glow === 0x5ec8ec ? 1 : 2;
+      for (const poly of lm.w) {
+        const { tris } = flatTris(poly), a = poly[0], b = poly[1], hx = b[0] - a[0], hz = b[2] - a[2], L = Math.hypot(hx, hz) || 1;
+        const ys = poly.map((q) => q[1]), y0 = Math.min(...ys), H = Math.max(...ys) - y0;
+        for (const t of tris) for (const k of t) { const q = poly[k]; frV.push(...q); frU.push(((q[0] - a[0]) * hx + (q[2] - a[2]) * hz) / L, q[1] - y0); frS.push(L, H); frC.push(gc.r, gc.g, gc.b); frT.push(sty); }
+      }
+      for (const poly of lm.r || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { frV.push(...poly[k]); frU.push(0, 0); frS.push(0, 0); frC.push(0, 0, 0); frT.push(0); } }   // ふた: 黒
       continue;
     }
     const keepColor = lm._keep;   // 大阪城・通天閣など、ビルでない物は元の色
@@ -709,6 +720,33 @@ export function buildOsakaMap(data) {
   }
   if (glowV.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowV, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(glowC, 3));
     const gm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })); gm.name = 'osaka-landmark-glow'; scenery.add(gm); }
+  if (frV.length) {
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(frV, 3)); fg.setAttribute('fuv', new THREE.Float32BufferAttribute(frU, 2));
+    fg.setAttribute('fsz', new THREE.Float32BufferAttribute(frS, 2)); fg.setAttribute('fcol', new THREE.Float32BufferAttribute(frC, 3)); fg.setAttribute('fsty', new THREE.Float32BufferAttribute(frT, 1));
+    const fm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { orange: { value: new THREE.Color(0xffa21a) } },
+      vertexShader: `attribute vec2 fuv; attribute vec2 fsz; attribute vec3 fcol; attribute float fsty; varying vec2 vU; varying vec2 vS; varying vec3 vC; varying float vT;
+        void main() { vU = fuv; vS = fsz; vC = fcol; vT = fsty; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 orange; varying vec2 vU; varying vec2 vS; varying vec3 vC; varying float vT;
+        void main() {
+          vec3 c = vec3(0.0);
+          if (vT > 0.5) {
+            float lw = 0.28, u = vU.x, v = vU.y, L = vS.x, H = vS.y;
+            bool edge = u < lw || u > L - lw || v < lw || v > H - lw;
+            if (edge) c = vC;
+            else if (vT < 1.5) {   // 土台: 窓のような縦横の線
+              float nu = max(1.0, floor(L / 2.2 + 0.5)), nv = max(1.0, floor(H / 1.8 + 0.5));
+              float fu = fract(u / L * nu), fv = fract(v / H * nv), wu = 0.07 * nu / L * 2.2, wv = 0.07 * nv / H * 1.8;
+              if (fu < wu || fu > 1.0 - wu || fv < wv || fv > 1.0 - wv) c = vC * 0.85;
+            } else {   // 展望台: 黒い縁のオレンジの窓
+              float n = max(1.0, floor(L / 1.5 + 0.5)), fu = fract(u / L * n) * L / n;
+              if (fu > 0.32 && fu < L / n - 0.32 && v > H * 0.28 && v < H * 0.8) c = orange;
+            }
+          }
+          gl_FragColor = vec4(c, 1.0);
+          #include <encodings_fragment>
+        }` });
+    const fmh = new THREE.Mesh(fg, fm); fmh.name = 'osaka-landmark-frame'; scenery.add(fmh);
+  }
   {
     // 夜の灯り: 壁の uv(横 3m・縦 3.6m ごとに 1 つの窓)から窓の場所を決め、灯りの種類(lit.x)と乱数(lit.y)で点ける窓を選ぶ。
     // 1 フロアごと全部 / 2 窓がまばら / 3 フロアの 3 分の 1 / 4 遠くの大きなビルのまばら(少なめ) / 5 2 フロアだけ全部。光る色は照明に関係なく足す
