@@ -652,6 +652,12 @@
     try { sessionStorage.setItem(IN_APP_NAV_KEY, String(Date.now())); } catch { /* 使えなければ確かめない */ }
   };
 
+  // ブラウザが前の画面をそのまま覚えていて戻した(BFCache)ときは、上の確かめが動き直さない。
+  // ゲーム・デモの画面がそうして戻ってきたら、ここでタイトルへ。
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && window.top === window && location.search !== '') location.replace(location.pathname);
+  });
+
   if (goTitleFirst) {
     location.replace(location.pathname);
   } else if (isDemoShell) {
