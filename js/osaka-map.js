@@ -769,13 +769,14 @@ export function buildOsakaMap(data) {
     const col = keepColor ? new THREE.Color(lm.c ?? 0xdcdde0) : new THREE.Color(BLDG_GRAY).multiplyScalar(0.94 + rnd() * 0.12), rcol = keepColor ? (lm.rc != null ? new THREE.Color(lm.rc) : col.clone().multiplyScalar(0.82)) : col.clone().multiplyScalar(0.85), kcol = new THREE.Color(0x4a5258);
     for (const poly of lm.k || []) { const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(kcol.r, kcol.g, kcol.b); } }   // 濃い色の帯(窓なし)
     const xw = lm.xw ? new Set(lm.xw) : null, xr = lm.xr ? new Set(lm.xr) : null;   // 見えない面・底面(tools/osaka/hidden_faces.py)
+    const floatOut = (poly) => { const cx = poly.reduce((a, q) => a + q[0], 0) / poly.length, cz = poly.reduce((a, q) => a + q[2], 0) / poly.length; return (data.floatRemove || []).some((F) => inPF(cx, cz, F)); };   // 利用者が塗った、宙に浮いた残りの面
     for (const [pi, poly] of lm.w.entries()) {
-      if (xw?.has(pi)) continue;
+      if (xw?.has(pi) || floatOut(poly)) continue;
       const { tris, n } = flatTris(poly), hl = Math.hypot(n[0], n[2]) || 1, tx = -n[2] / hl, tz = n[0] / hl;   // 壁の横の向き(窓を横に並べる)
       const Wt = lm._keep ? WS[0] : WS[1], lmSeed = lm._seed ?? (lm._seed = Math.floor(rnd() * 97));   // 城・塔は元のまま(窓の模様の壁は城では使わない)   // 窓はなし(大阪は夕方・夜・夜明けだけで、ビルは常に薄暗い。利用者の指示)
       for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; Wt.v.push(x, y, z); Wt.u.push((x * tx + z * tz) / 3, y / 3.6); Wt.c.push(col.r, col.g, col.b); Wt.l.push(lm.L || 0, lmSeed); }
     }
-    for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
+    for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi) || floatOut(poly)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
   if (glowV.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowV, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(glowC, 3));
     const gm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: towerGlow, side: THREE.DoubleSide, fog: false })); gm.name = 'osaka-landmark-glow'; scenery.add(gm);
