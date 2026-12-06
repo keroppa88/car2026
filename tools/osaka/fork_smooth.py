@@ -18,7 +18,7 @@ def apply(spurs, polys):
     for par in spurs:
         if par['end'] != 'fork': continue
         e = par['p'][-1]
-        if not any(inside(o, e[0], e[2]) for o in polys): continue
+        if not any(inside(o, e[0], e[2]) or any(inside(o, e[0] + dx, e[2] + dz) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))) for o in polys): continue   # ふちちょうどでも(1m 以内)
         kids = [k for k in spurs if k is not par and math.dist((k['p'][0][0], k['p'][0][2]), (e[0], e[2])) < 0.5]
         if len(kids) != 2: continue
         a = par['p'][-2]; tx, tz = e[0] - a[0], e[2] - a[2]; l = math.hypot(tx, tz) or 1; nx, nz = tz / l, -tx / l

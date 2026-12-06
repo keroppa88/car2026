@@ -102,6 +102,8 @@ export function buildOsakaMap(data) {
   // data.deckFill: 利用者が塗った、高架の道と道のすき間(穴)。路面でふさいで一体にし、中に来る高欄は作らない
   const inPF = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const inFill = (x, z) => (data.deckFill || []).some((P) => inPF(x, z, P));
+  const noRailAt = (x, z) => (data.noRail || []).some((P) => { if (P.length >= 3 && inPF(x, z, P)) return true;
+    for (let k = 0; k + 1 < P.length; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 2) return true; } return false; });
   const noWallAt = (x, z) => (data.noWall || []).some((P) => inPF(x, z, P));   // 利用者が塗った、壁を作らない所(壁の重なり)
   // data.noLine: 利用者が赤線を置いた所の白線は引かない(線から 1.2m 以内)
   const noLineAt = (x, z) => (data.noLine || []).some((L) => { for (let k = 0; k + 1 < L.length; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1.2) return true; } return false; });
@@ -580,6 +582,7 @@ export function buildOsakaMap(data) {
       for (let m = 0; m < STEP; m++) {
         const f0 = m / STEP, f1 = (m + 1) / STEP, mx = a[0] + (b[0] - a[0]) * (f0 + f1) / 2, mz = a[1] + (b[1] - a[1]) * (f0 + f1) / 2;
         if (!inWater(mx - ix * 1.5, mz - iz * 1.5) || !inWater(mx + ix * 1.5, mz + iz * 1.5)) continue;   // 岸の上・岸に着く辺は欄干なし
+        if (noRailAt(mx, mz)) continue;   // 利用者が消すように塗った・線を引いた所(道路をふさぐ欄干)
         const P0 = [a[0] + (b[0] - a[0]) * f0, a[1] + (b[1] - a[1]) * f0], P1 = [a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1];
         const I0 = [P0[0] + ix * 0.35, P0[1] + iz * 0.35], I1 = [P1[0] + ix * 0.35, P1[1] + iz * 0.35];
         const Y = (p, y) => [p[0], y, p[1]];
