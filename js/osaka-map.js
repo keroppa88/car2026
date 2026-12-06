@@ -99,7 +99,10 @@ export function buildOsakaMap(data) {
     }
     return best;
   };
-  const onOther = (x, y, z, self) => { for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
+  // data.deckFill: 利用者が塗った、高架の道と道のすき間(穴)。路面でふさいで一体にし、中に来る高欄は作らない
+  const inPF = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const inFill = (x, z) => (data.deckFill || []).some((P) => inPF(x, z, P));
+  const onOther = (x, y, z, self) => { if (inFill(x, z)) return true; for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
 
   const mats = {
     road: lam({ name: 'GunmaRoad', color: 0x2c2e31 }),   // 少し濃く(利用者の指示)
@@ -907,6 +910,18 @@ export function buildOsakaMap(data) {
   // ---- 街灯: 高欄の外側の面にぴったり付けた柱(路面から 10m)と、道路側へ出る腕、灯具。夜は光の玉と路面の光だまり ----
   // 本コース: 左右に約 34m おき。降り口・登り口(下の道へつながる道): 外側(環状線から遠い側)だけ。
   // ほかの路線の高架: 本コースから 200m 以内は左右、その先は片側(左)だけ(利用者の指示)。高欄のない所(分かれ目)には付けない
+  // 穴をふさぐ路面(data.deckFill): 形の点ごとの高さは、いちばん近い道の路面の高さ(走れる面)
+  for (const P of data.deckFill || []) {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(P.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2);
+    const pa = g.attributes.position;
+    for (let k = 0; k < pa.count; k++) {
+      const x = pa.getX(k), z = pa.getZ(k); let best = null;
+      for (const hh of bandsAt(x, z).values()) { const e = hh.d - hh.half; if (!best || e < best.e) best = { e, y: hh.y }; }
+      pa.setY(k, (best ? best.y : 0) + 0.005);
+    }
+    g.computeVertexNormals();
+    const fm = new THREE.Mesh(g, mats.road); fm.name = 'osaka-deck-fill'; group.add(fm);
+  }
   const mergeGeoUV = (geos) => {   // 形をまとめる(位置・法線・uv)
     const P = [], N = [], U = [];
     for (const g0 of geos) { const g = g0.index ? g0.toNonIndexed() : g0; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); U.push(...g.attributes.uv.array); }
@@ -940,6 +955,7 @@ export function buildOsakaMap(data) {
         W.push(w);
       }
       if (!done || L.length < 4) continue;
+      { const e = L[L.length - 1]; if ((data.deckFill || []).some((F) => inPF(e[0], e[2], F) || F.some((q) => Math.hypot(q[0] - e[0], q[1] - e[2]) < 8))) continue; }   // 穴をふさいで一体にした所は、三角も置かない
       const n = L.length;
       // ふちの白線(2 本)
       const edge = (Q) => { for (let k = 0; k + 1 < n; k++) { const a = Q[k], b = Q[k + 1], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ox = -(b[2] - a[2]) / l * 0.09, oz = (b[0] - a[0]) / l * 0.09;
