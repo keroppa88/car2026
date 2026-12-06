@@ -115,3 +115,13 @@ def level(route, spurs, items, BLEND=60.0):
             if sacc >= BLEND: break
             u = sacc / BLEND; P[j][1] = round(P[j][1] + delta * (1 - u * u * (3 - 2 * u)), 2)
         print('高さをそろえた脇道', (sx, sz), '赤線の所の差', round(delta, 2), 'm')
+
+def dip(spurs, items):
+    """脇道を、ある所のまわりだけなめらかに下げる(交差する上の道路とのすき間を作る。利用者の指示)。items: [(脇道の始まり (x, z), 中心 (x, z), 下げる m, 半径 m)]"""
+    for (sx, sz), (cx, cz), dy, rad in items:
+        sp = next((q for q in spurs if math.dist((q['p'][0][0], q['p'][0][2]), (sx, sz)) < 1.5), None)
+        if sp is None: continue
+        for p in sp['p']:
+            d = math.dist((p[0], p[2]), (cx, cz))
+            if d < rad: u = d / rad; p[1] = round(p[1] - dy * (1 - u * u * (3 - 2 * u)), 2)
+        print('下げた脇道', (sx, sz), dy, 'm')

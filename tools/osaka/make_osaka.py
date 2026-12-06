@@ -243,6 +243,7 @@ import edits as _ed, fork_smooth; fork_smooth.apply(spurs, _ed.FORK_SMOOTH)   # 
 import spur_push; spur_push.apply([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], list(ln), spurs, _ed.SPUR_PUSH)   # 本コースに沿う脇道を少し離す(利用者の指示)
 spur_push.apply_avoid([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], list(ln), spurs, _ed.SPUR_AVOID)   # 本コースとほかの脇道からよける(利用者の指示)
 spur_push.level([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], spurs, _ed.RAMP_LEVEL)   # 赤線の所まで本コースと同じ高さに(利用者の指示)
+spur_push.dip(spurs, _ed.RAMP_DIP)   # 交差する上の道路の下で下げる(利用者の指示)
 for o in spurs: o['wl'] = [1 if _loopL.distance(_Pt(q[0], q[2])) < 200 else 0 for q in o['p']]
 
 # ---- 線路(OpenStreetMap の rail・light_rail・monorail)。地下(tunnel・layer がマイナス)は描かない ----
@@ -742,6 +743,8 @@ print('夜の灯り', dict(_co.Counter(b['L'] for b in B)))
 rails = make_rails()
 _bands = [(np.array(route), lambda k: ln[k] * 3.5 / 2 + 1)] + [(np.array(o['p']), (lambda L: lambda k: L[k] * 3.5 / 2 + 1)(o['ln'])) for o in spurs]
 tolls = make_tolls(_bands)
+from shapely.geometry import Point as _TP
+tolls = [t for t in tolls if not any(Polygon(o).buffer(6).contains(_TP(t['x'], t['z'])) for o in edits.TOLL_REMOVE)]   # 利用者が消すように塗った料金所
 
 # 橋の形: 塗られた所(橋のある場所)の中の、元の道(PLATEAU 道路)のうち川をまたぐ部分。幅などは元の道のとおり
 bridgeOut = []
