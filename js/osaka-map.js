@@ -1089,6 +1089,22 @@ export function buildOsakaMap(data) {
     }
     return false;
   };
+  // 今いる区間の名前(地図の上に出す。利用者の指示): 本コースの上の出口・JCT の分かれ目(看板)を、本コースの順に並べる
+  const nearRouteIdx = (x, z, hint = -1) => { let b = -1, bd = 1e18; const n = route.length;
+    const scan = (k) => { const p = route[(k + n) % n], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; b = (k + n) % n; } };
+    if (hint >= 0) { for (let k = hint - 40; k <= hint + 40; k++) scan(k); if (bd < 400) return b; }
+    for (let k = 0; k < n; k++) scan(k); return b; };
+  const secMarks = [];
+  for (const g of data.gantries || []) if (g.k === 'gore') secMarks.push({ i: nearRouteIdx(g.x, g.z), name: g.t[0].replace(/出口$/, '') });
+  secMarks.sort((a, b) => a.i - b.i);
+  for (let k = secMarks.length - 1; k > 0; k--) if (secMarks[k].name === secMarks[k - 1].name) secMarks.splice(k, 1);
+  let secHint = -1;
+  const sectionAt = (x, z) => {
+    if (secMarks.length < 2) return '';
+    const i = nearRouteIdx(x, z, secHint); secHint = i;
+    let k = secMarks.length - 1; for (let q = 0; q < secMarks.length; q++) if (secMarks[q].i <= i) k = q;
+    return secMarks[k].name + '〜' + secMarks[(k + 1) % secMarks.length].name;
+  };
   const lamps = [];
   {
     const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
@@ -1207,6 +1223,6 @@ export function buildOsakaMap(data) {
   return { colliders, softGroundAt, group, ground, scenery, route, tangents, lanes, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
-    setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
+    sectionAt, setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

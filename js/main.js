@@ -21,7 +21,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261206-42';
+import { buildOsakaMap } from './osaka-map.js?v=20261206-43';
 import { createOsakaMob, placeParkedMobCars } from './osaka-mob.js?v=20261206-2';
 import { buildAkagiMap } from './akagi-map.js?v=20261206-1';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
@@ -11717,11 +11717,18 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       return;
     }
     // 自車を中心に、進む向きが上になるよう回す。縦 300m(前 200m・後ろ 100m)が枠の高さ
-    const s = H / (FUJI_COURSE && !OSAKA_COURSE ? 600 : 300), cx = W / 2, cy = H * 2 / 3;   // 富士は前 400m・後ろ 200m(ほかは前 200m・後ろ 100m)
+    const topBar = OSAKA_COURSE && gunmaCourse?.sectionAt ? Math.max(12, Math.min(W * 0.085, H * 0.06)) * 1.7 : 0;   // 大阪: 上に区間の名前の帯
+    const s = (H - topBar) / (FUJI_COURSE && !OSAKA_COURSE ? 600 : 300), cx = W / 2, cy = topBar + (H - topBar) * 2 / 3;   // 富士は前 400m・後ろ 200m(ほかは前 200m・後ろ 100m)
     g.save(); g.translate(cx, cy); g.rotate(-Math.PI / 2 - Math.atan2(fz, fx)); g.scale(s / r.ppm, s / r.ppm);
     g.imageSmoothingEnabled = true; g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 10; g.drawImage(r.img, -(player.pos.x - r.x0) * r.ppm, -(player.pos.z - r.z0) * r.ppm); g.shadowBlur = 0;
     g.restore();
     drawCarMark(g, cx, cy, 0, -1, Math.max(8, H * 0.04));
+    if (OSAKA_COURSE && gunmaCourse?.sectionAt) {   // 地図の上: 今いる区間の名前(近くの出口・JCT。利用者の指示)
+      const t = gunmaCourse.sectionAt(player.pos.x, player.pos.z), fs = Math.max(12, Math.min(W * 0.085, H * 0.06)), bh = fs * 1.7;
+      g.fillStyle = 'rgba(5,12,9,0.92)'; g.fillRect(0, 0, W, bh); g.fillStyle = 'rgba(61,240,180,0.35)'; g.fillRect(0, bh - 1, W, 1);
+      g.font = `bold ${fs}px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e8fff6';
+      g.fillText(t, W / 2, bh / 2, W * 0.94);
+    }
   }
   function drawMiniMap() {
     if (miniMap.mode && miniMap.road) { drawRoadMap(); return; }
