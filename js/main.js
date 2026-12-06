@@ -707,8 +707,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         horizon.setHSL(sH.h, sH.s, lH);
         osakaFogHorizon = horizon.clone();   // 霞(遠くのビル・道路にかかる色)は N を押しても変えない
         if (!nightMode) {   // N を押した時: 空だけ、鮮やかさと明るさを倍に(地平線も)。ビル・道路は暗いまま(利用者の指示)
-          top.setHSL(sT.h, Math.min(1, sT.s * 2), Math.min(0.5, lT * 2));
-          horizon.setHSL(sH.h, Math.min(1, sH.s * 2), Math.min(0.5, lH * 2));
+          top.setHSL(sT.h, Math.min(1, sT.s * 2), Math.min(0.55, lT * 2.2));   // 明るさは倍からさらに 1 割上げる(利用者の指示)
+          horizon.setHSL(sH.h, Math.min(1, sH.s * 2), Math.min(0.55, lH * 2.2));
         }
       }
     }
@@ -1421,7 +1421,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (nightLike) {
       // 大阪: 曲の空が明るいときだけ、夜の明るさから最大 2 割明るく(ビルのグレーの濃さが少し変わるくらい)
       // N を押して夜間モードを切ると、さらに 2 割明るく(少し明るい夜)
-      const osakaLift = OSAKA_COURSE ? (1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1)) : 1;   // N を押してもビル・道路の明るさは変えない(利用者の指示)
+      // N を押した時は、曲の空が明るいほどビル・道路も明るく(いちばん明るい曲で 8 倍、黒と濃いグレーの間)。利用者の指示
+      const songBright = clamp((Math.max(weatherHorizonHsl.l, weatherTopHsl.l) - 0.2) / 0.6, 0, 1);
+      const osakaLift = OSAKA_COURSE ? (1 + 0.2 * clamp((weatherHorizonHsl.l - 0.25) / 0.6, 0, 1)) * (nightMode ? 1 : 1 + 7 * songBright) : 1;
       hemi.intensity = 0.13 * osakaLift;
       hemi.color.copy(NIGHT_HEMI_SKY);
       hemi.groundColor.copy(NIGHT_HEMI_GROUND);
@@ -7633,7 +7635,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player, getOsakaMob: () => osakaMob, aiCars,
         freeze: () => { __debugFreezeCam = true; },
         unfreeze: () => { __debugFreezeCam = false; },
-        weather: { top: weatherTopHsl, horizon: weatherHorizonHsl, apply: () => applyWeatherSky() },   // 確認用(空の明るさを変える)
+        weather: { top: weatherTopHsl, horizon: weatherHorizonHsl, apply: () => applyNight() },   // 確認用(空の明るさを変える)
       };
       document.body.dataset.aiCarCount = String(aiCars.length);
       document.body.dataset.aiSpeedAverageKmh = aiCars.length
