@@ -12103,7 +12103,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         background: rgba(20,26,34,0.42); border: 2px solid rgba(255,255,255,0.55); border-radius: 14px;
         touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; text-align: center; }
       .tc-btn.on { background: rgba(255,140,26,0.65); border-color: #fff; }
-      body.demo .tc-btn, body[data-music-mode="true"] .tc-btn, body[data-music-mode="true"] #tc-panel { display: none; }
+      body.demo #tc-start, body.demo .tc-btn, body[data-music-mode="true"] .tc-btn, body[data-music-mode="true"] #tc-panel { display: none; }
       #tc-accel { right: 12px; bottom: 116px; width: 92px; height: 150px; }
       #tc-brake { right: 12px; bottom: 12px; width: 92px; height: 92px; }
       #tc-hand  { left: 12px; top: 50%; transform: translateY(-50%); width: 92px; height: 110px; }
@@ -12204,7 +12204,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const start = document.createElement('div');
     start.id = 'tc-start';
     start.innerHTML = 'タップしてスタート<small>傾けてハンドル操作 / 画面の真ん中をタップで視点切替</small>';
-    document.body.appendChild(start);
+    // デモ(?demo=1)は見るだけなので出さない
+    if (!DEMO_SEQUENCE_ACTIVE) document.body.appendChild(start);
     start.addEventListener('pointerdown', (e) => e.stopPropagation());
     start.addEventListener('click', async () => {
       AUDIO.unlock();
