@@ -11683,16 +11683,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       el.addEventListener('pointerdown', (ev) => { if (ev.target === grip) return; ev.preventDefault(); el.setPointerCapture(ev.pointerId); const r = el.getBoundingClientRect(); mv = { x: ev.clientX - r.left, y: ev.clientY - r.top }; });
       el.addEventListener('pointermove', (ev) => { if (!mv) return; const x = Math.max(0, Math.min(window.innerWidth - el.offsetWidth, ev.clientX - mv.x)), y = Math.max(0, Math.min(window.innerHeight - el.offsetHeight, ev.clientY - mv.y)); Object.assign(el.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; });
       el.addEventListener('pointerup', () => { mv = null; });
-      grip.addEventListener('pointerup', () => { if (drag) (miniMap.userSize ||= {})[miniMap.mode] = [el.style.width, el.style.height]; drag = null; });   // 変えた大きさは覚えておく(Q で切りかえても)
+      grip.addEventListener('pointerup', () => { if (drag) (miniMap.userSize ||= {})[OSAKA_COURSE ? 1 : miniMap.mode] = [el.style.width, el.style.height]; drag = null; });   // 変えた大きさは覚えておく(Q で切りかえても)
     }
-    let ar0 = 2 / 3;
-    if (OSAKA_COURSE && miniMap.mode === 2 && gunmaCourse?.route) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of gunmaCourse.route) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); } ar0 = (b - a + 160) / (d - c + 160); }   // 全体図: 環状線の形の縦横比
+    const ar0 = 2 / 3;   // 大阪の全体図も、最初の地図と同じ枠(利用者の指示)
     const s = miniMap.el.style, r = miniMap.road, ar = kind === 'fuji' && r ? r.img.width / r.img.height : ar0;
     if (miniMap.mode === 1 || miniMap.mode === 2) {
       // 大きさはマウスで変えた後はそのまま(右下の角をドラッグ)。最初は 右上に小さく / 2 回目は大きく
       const k = miniMap.mode === 1 || OSAKA_COURSE ? 0.42 : 0.85,   /* 大阪の全体図もふつうの大きさ(利用者の指示) */ mh = window.innerHeight * k, mw = window.innerWidth * k;
       let w = mw, h = w / ar; if (h > mh) { h = mh; w = h * ar; }
-      if (miniMap.lastMode !== miniMap.mode) { const u = miniMap.userSize?.[miniMap.mode]; Object.assign(s, u ? { width: u[0], height: u[1] } : { width: Math.round(w) + 'px', height: Math.round(h) + 'px' }); }
+      if (miniMap.lastMode !== miniMap.mode) { const u = miniMap.userSize?.[OSAKA_COURSE ? 1 : miniMap.mode]; Object.assign(s, u ? { width: u[0], height: u[1] } : { width: Math.round(w) + 'px', height: Math.round(h) + 'px' }); }
       Object.assign(s, { display: 'block' }, miniMap.userPos ? { left: miniMap.userPos[0], top: miniMap.userPos[1], right: 'auto' } : { top: '8px', right: '8px', left: 'auto' });
     } else s.display = 'none';
     miniMap.lastMode = miniMap.mode;
