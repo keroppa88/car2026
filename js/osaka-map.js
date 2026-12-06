@@ -102,6 +102,7 @@ export function buildOsakaMap(data) {
   // data.deckFill: 利用者が塗った、高架の道と道のすき間(穴)。路面でふさいで一体にし、中に来る高欄は作らない
   const inPF = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const inFill = (x, z) => (data.deckFill || []).some((P) => inPF(x, z, P));
+  const noWallAt = (x, z) => (data.noWall || []).some((P) => inPF(x, z, P));   // 利用者が塗った、壁を作らない所(壁の重なり)
   // data.noLine: 利用者が赤線を置いた所の白線は引かない(線から 1.2m 以内)
   const noLineAt = (x, z) => (data.noLine || []).some((L) => { for (let k = 0; k + 1 < L.length; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1.2) return true; } return false; });
   const onOther = (x, y, z, self) => { if (inFill(x, z)) return true; for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
@@ -164,7 +165,7 @@ export function buildOsakaMap(data) {
     const h = (i) => bd.half(i);
     // 区切りをまとめる点: 両側の高欄の有無と、桁の有無が変わる所では区切る
     const fl = [], fr = [];
-    const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi);   // 壁を作れる所
+    const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi) && !noWallAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 壁を作れる所
     for (let i = 0; i < m; i++) { fl.push(wfree(i, -(h(i) + 0.2))); fr.push(wfree(i, h(i) + 0.2)); }
     const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0));
     const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);
@@ -179,7 +180,7 @@ export function buildOsakaMap(data) {
       const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
         return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
       const hT = (i, j, t) => h(i) + (h(j) - h(i)) * t;
-      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi) && !nearPrevWall(q[0], q[1], q[2], bi); };
+      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi) && !nearPrevWall(q[0], q[1], q[2], bi) && !noWallAt(q[0], q[2]); };
       let swAcc = 0;
       for (const [i, j] of segs) {   // まとめた区切りごと
         const fi = s < 0 ? fl[i] : fr[i], fj = s < 0 ? fl[j] : fr[j];
@@ -219,7 +220,9 @@ export function buildOsakaMap(data) {
   // 合わせ目: ちがう道の壁の切れた端どうしが 2.5m 以内なら、すき間をつなぐ(内側・外側・上の面)
   for (let a = 0; a < wallEnds.length; a++) {
     const A0 = wallEnds[a]; let best = null, bd2 = 2.5;
-    for (let b = 0; b < wallEnds.length; b++) { const B0 = wallEnds[b]; if (B0.bi === A0.bi || B0.bi < A0.bi) continue; const d = Math.hypot(B0.i[0] - A0.i[0], B0.i[2] - A0.i[2]); if (d < bd2 && Math.abs(B0.i[1] - A0.i[1]) < 1.5) { bd2 = d; best = B0; } }
+    const nw = (e) => (data.noWall || []).some((P) => P.some((q, k) => { const r = P[(k + 1) % P.length], dx = r[0] - q[0], dz = r[1] - q[1], t = Math.max(0, Math.min(1, ((e.m[0] - q[0]) * dx + (e.m[2] - q[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(q[0] + dx * t - e.m[0], q[1] + dz * t - e.m[2]) < 0.8; }));
+    const lim = nw(A0) ? 7 : 2.5;   // 壁を作らない所(塗った所)のふちで切れた端は、向こう側の端と 7m までつなぐ
+    for (let b = 0; b < wallEnds.length; b++) { const B0 = wallEnds[b]; if (b === a || B0.bi === A0.bi) continue; if (lim === 2.5 ? B0.bi < A0.bi : (!nw(B0) || b < a)) continue; const d = Math.hypot(B0.i[0] - A0.i[0], B0.i[2] - A0.i[2]); if (d < Math.max(bd2, lim) && d < (best ? bd2 : lim) && Math.abs(B0.i[1] - A0.i[1]) < 1.5) { bd2 = d; best = B0; } }
     if (!best || bd2 < 0.05) continue;
     const up = (p, y) => [p[0], p[1] + y, p[2]];
     quad(wall, up(A0.i, -0.1), up(best.i, -0.1), up(best.i, PARAPET_H), up(A0.i, PARAPET_H));
@@ -991,7 +994,9 @@ export function buildOsakaMap(data) {
       }
       if (!done || L.length < 4) continue;
       { const gp = (data.goreAdd || []).map((G) => Array.isArray(G) ? G : G.o); 
-        if (gp.some((T) => T.some((q) => L.some((e) => Math.hypot(q[0] - e[0], q[1] - e[2]) < 12)))) continue; }   // 塗った三角がある所は、自動の三角を置かない
+        if (gp.some((T) => T.some((q) => L.some((e) => Math.hypot(q[0] - e[0], q[1] - e[2]) < 12)))) continue; }
+      { const nearLine = (x, z) => (data.goreRemove || []).some((Ln) => { for (let k = 0; k + 1 < Ln.length; k++) { const [ax, az] = Ln[k], [bx, bz] = Ln[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 3) return true; } return false; });
+        if (L.some((e) => nearLine(e[0], e[2]))) continue; }   // 利用者が消すように線を引いた三角   // 塗った三角がある所は、自動の三角を置かない
       { const e = L[L.length - 1]; if ((data.deckFill || []).some((F) => inPF(e[0], e[2], F) || F.some((q) => Math.hypot(q[0] - e[0], q[1] - e[2]) < 8))) continue; }   // 穴をふさいで一体にした所は、三角も置かない
       const n = L.length;
       // ふちの白線(2 本)
