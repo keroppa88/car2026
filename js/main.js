@@ -76,6 +76,46 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const DEMO_SEQUENCE = DEMO_MAPS.map((d) => d.course);   // デモのマップ(game-config.js の DEMO_MAPS。曲・空・昼夜もそこに)
   const DEMO_MAP = DEMO_MAPS.find((d) => d.course === COURSE_KEY) || null;
   const DEMO_SEQUENCE_ACTIVE = pageQuery.get('demo') === '1';
+
+  // ---- スマホはいつも横画面 ----
+  // iPhone はページから画面の向きを固定できない。そこで、ブラウザが縦の画面のときは
+  // ゲーム全体を 90 度回して横画面で見せる(端末をどう持っても縦の画面には切り替えない)。
+  // 向きは 2 通り。メニューの「画面の向き反転」で入れ替える。
+  const LANDSCAPE_ONLY = TOUCH_MODE && !DEMO_SEQUENCE_ACTIVE;
+  const ROTATE_FLIP_KEY = 'car2026.rotateFlip';
+  let rotateFlip = false;
+  try { rotateFlip = localStorage.getItem(ROTATE_FLIP_KEY) === '1'; } catch { /* 保存できなくても動く */ }
+  // いま回して見せているか: 0=回さない / 90=右回り / -90=左回り
+  function viewRotation() {
+    if (!LANDSCAPE_ONLY || window.innerHeight <= window.innerWidth) return 0;
+    return rotateFlip ? -90 : 90;
+  }
+  // ゲームの画面の幅と高さ(回して見せているときは入れ替える)
+  function viewW() { return viewRotation() ? window.innerHeight : window.innerWidth; }
+  function viewH() { return viewRotation() ? window.innerWidth : window.innerHeight; }
+  // 指の動き(端末の画面の向き)を、ゲームの画面の向きへ直す
+  function viewDelta(dx, dy) {
+    const rot = viewRotation();
+    return rot === 90 ? [dy, -dx] : rot === -90 ? [-dy, dx] : [dx, dy];
+  }
+  function applyViewRotation() {
+    if (!LANDSCAPE_ONLY) return;
+    const rot = viewRotation();
+    const st = document.body.style;
+    if (!rot) {
+      st.position = st.top = st.left = st.width = st.height = st.transform = st.transformOrigin = st.overflow = '';
+      document.body.dataset.viewRotation = '0';
+      return;
+    }
+    Object.assign(st, {
+      position: 'fixed', top: '0', left: '0', overflow: 'hidden', transformOrigin: '0 0',
+      width: window.innerHeight + 'px', height: window.innerWidth + 'px',
+      transform: rot === 90 ? 'rotate(90deg) translateY(-100%)' : 'rotate(-90deg) translateX(-100%)',
+    });
+    document.body.dataset.viewRotation = String(rot);
+  }
+  applyViewRotation();
+  window.addEventListener('resize', applyViewRotation);
   // 直近5コースをURLで引き継ぎ、同じマップが6コース以内に再登場しないようにする。
   const DEMO_RECENT_COURSES = (pageQuery.get('demoRecentCourses') || '')
     .split(',').filter((course) => DEMO_SEQUENCE.includes(course)).slice(-5);
@@ -531,7 +571,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   // 街並みは建物が多くて重いので、画面の細かさの上限を1倍(高解像度画面でも等倍)にする。
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE || OSAKA_COURSE ? 1 : 2));   // 大阪も等倍(建物が多くて重い)
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(viewW(), viewH());
   renderer.shadowMap.enabled = MAP_CONFIG.renderShadows !== false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.dataset.mapShadows = renderer.shadowMap.enabled ? 'enabled' : 'disabled';
@@ -562,7 +602,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       : new THREE.Fog(SKY, 130, 480);
 
   // near=0.5 keeps enough depth precision at 300 m for the thin road layers
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, COURSE_KEY === 'haruna' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
+  const camera = new THREE.PerspectiveCamera(60, viewW() / viewH(), 0.5, COURSE_KEY === 'haruna' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
 
   // 色付きの強い環境光はマテリアル色を青白く飽和させるため、昼は中立色で抑える。
   const hemi = new THREE.HemisphereLight(0xffffff, 0x6f7168, 0.55);
@@ -2599,15 +2639,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // 画面の左右・上下の動きを、カメラの向きに合わせた地面の向きへ(遠いほど大きく動く)
       const a = player.heading + Math.PI + cam.yaw, k = Math.max(0.05, cam.dist * 0.0022);
       const rx = Math.cos(a), rz = -Math.sin(a), fx = -Math.sin(a), fz = -Math.cos(a);
-      cam.panX += (-e.movementX * rx + e.movementY * fx) * k * 2;
-      cam.panZ += (-e.movementX * rz + e.movementY * fz) * k * 2;
+      const [mx, my] = viewDelta(e.movementX, e.movementY);
+      cam.panX += (-mx * rx + my * fx) * k * 2;
+      cam.panZ += (-mx * rz + my * fz) * k * 2;
       return;
     }
     if (!cam.dragging) return;
     demoTapMove += Math.abs(e.movementX) + Math.abs(e.movementY);
-    cam.yaw -= e.movementX * 0.005;
+    const [mx, my] = viewDelta(e.movementX, e.movementY);
+    cam.yaw -= mx * 0.005;
     const pitchMin = bonnetView === 2 ? CAM_PITCH_MIN_FIRST_PERSON : CAM_PITCH_MIN;
-    cam.pitch = clamp(cam.pitch + e.movementY * 0.004, pitchMin, CAM_PITCH_MAX);
+    cam.pitch = clamp(cam.pitch + my * 0.004, pitchMin, CAM_PITCH_MAX);
     cam.lastDrag = performance.now();
   });
 
@@ -2667,9 +2709,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }, { passive: true });
 
   window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+    applyViewRotation();
+    camera.aspect = viewW() / viewH();
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(viewW(), viewH());
   });
 
   // Follow the map's road surface: cast a ray down from above the car —
@@ -11560,11 +11603,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const s = miniMap.el.style, ar = miniMap.img ? miniMap.img.width / miniMap.img.height : 1;
     const fit = (maxW, maxH) => { let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; } return [Math.round(w), Math.round(h)]; };
     if (miniMap.mode === 1) {
-      const [w, h] = fit(window.innerWidth * 0.5, window.innerHeight * 0.5);
+      const [w, h] = fit(viewW() * 0.5, viewH() * 0.5);
       Object.assign(s, { display: 'block', top: '8px', right: '8px', left: 'auto', width: w + 'px', height: h + 'px' });
     } else if (miniMap.mode === 2) {
-      const [w, h] = fit(window.innerWidth, window.innerHeight);
-      Object.assign(s, { display: 'block', top: Math.round((window.innerHeight - h) / 2) + 'px', left: Math.round((window.innerWidth - w) / 2) + 'px', right: 'auto', width: w + 'px', height: h + 'px' });
+      const [w, h] = fit(viewW(), viewH());
+      Object.assign(s, { display: 'block', top: Math.round((viewH() - h) / 2) + 'px', left: Math.round((viewW() - w) / 2) + 'px', right: 'auto', width: w + 'px', height: h + 'px' });
     } else s.display = 'none';
     document.body.dataset.miniMap = String(miniMap.mode);
   }
@@ -11695,11 +11738,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       el.appendChild(grip);
       let drag = null;
       grip.addEventListener('pointerdown', (ev) => { ev.preventDefault(); grip.setPointerCapture(ev.pointerId); drag = { x: ev.clientX, y: ev.clientY, w: el.offsetWidth, h: el.offsetHeight }; });
-      grip.addEventListener('pointermove', (ev) => { if (!drag) return; if (miniMap.userPos) { const r = el.getBoundingClientRect(); drag.right ??= r.right; } el.style.width = Math.round(Math.max(120, Math.min(window.innerWidth - 16, drag.w + (drag.x - ev.clientX)))) + 'px'; el.style.height = Math.round(Math.max(120, Math.min(window.innerHeight - 16, drag.h + (ev.clientY - drag.y)))) + 'px'; if (drag.right != null) { el.style.left = Math.round(drag.right - el.offsetWidth) + 'px'; miniMap.userPos = [el.style.left, el.style.top]; } });   // 動かした後も右のふちを止めて左下へ広げる
+      grip.addEventListener('pointermove', (ev) => { if (!drag) return; if (miniMap.userPos) { const r = el.getBoundingClientRect(); drag.right ??= r.right; } el.style.width = Math.round(Math.max(120, Math.min(viewW() - 16, drag.w + (drag.x - ev.clientX)))) + 'px'; el.style.height = Math.round(Math.max(120, Math.min(viewH() - 16, drag.h + (ev.clientY - drag.y)))) + 'px'; if (drag.right != null) { el.style.left = Math.round(drag.right - el.offsetWidth) + 'px'; miniMap.userPos = [el.style.left, el.style.top]; } });   // 動かした後も右のふちを止めて左下へ広げる
       // 地図の上をドラッグすると、枠ごと動かせる(場所は覚えておく)
       let mv = null; el.style.cursor = 'move';
       el.addEventListener('pointerdown', (ev) => { if (ev.target === grip) return; ev.preventDefault(); el.setPointerCapture(ev.pointerId); const r = el.getBoundingClientRect(); mv = { x: ev.clientX - r.left, y: ev.clientY - r.top }; });
-      el.addEventListener('pointermove', (ev) => { if (!mv) return; const x = Math.max(0, Math.min(window.innerWidth - el.offsetWidth, ev.clientX - mv.x)), y = Math.max(0, Math.min(window.innerHeight - el.offsetHeight, ev.clientY - mv.y)); Object.assign(el.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; });
+      el.addEventListener('pointermove', (ev) => { if (!mv) return; const x = Math.max(0, Math.min(viewW() - el.offsetWidth, ev.clientX - mv.x)), y = Math.max(0, Math.min(viewH() - el.offsetHeight, ev.clientY - mv.y)); Object.assign(el.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; });
       el.addEventListener('pointerup', () => { mv = null; });
       grip.addEventListener('pointerup', () => { if (drag) (miniMap.userSize ||= {})[OSAKA_COURSE ? 1 : miniMap.mode] = [el.style.width, el.style.height]; drag = null; });   // 変えた大きさは覚えておく(Q で切りかえても)
     }
@@ -11707,7 +11750,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const s = miniMap.el.style, r = miniMap.road, ar = kind === 'fuji' && r ? r.img.width / r.img.height : ar0;
     if (miniMap.mode === 1 || miniMap.mode === 2) {
       // 大きさはマウスで変えた後はそのまま(右下の角をドラッグ)。最初は 右上に小さく / 2 回目は大きく
-      const k = miniMap.mode === 1 || OSAKA_COURSE ? 0.42 : 0.85,   /* 大阪の全体図もふつうの大きさ(利用者の指示) */ mh = window.innerHeight * k, mw = window.innerWidth * k;
+      const k = miniMap.mode === 1 || OSAKA_COURSE ? 0.42 : 0.85,   /* 大阪の全体図もふつうの大きさ(利用者の指示) */ mh = viewH() * k, mw = viewW() * k;
       let w = mw, h = w / ar; if (h > mh) { h = mh; w = h * ar; }
       if (miniMap.lastMode !== miniMap.mode) { const u = miniMap.userSize?.[OSAKA_COURSE ? 1 : miniMap.mode]; Object.assign(s, u ? { width: u[0], height: u[1] } : { width: Math.round(w) + 'px', height: Math.round(h) + 'px' }); }
       Object.assign(s, { display: 'block' }, miniMap.userPos ? { left: miniMap.userPos[0], top: miniMap.userPos[1], right: 'auto' } : { top: '8px', right: '8px', left: 'auto' });
@@ -11960,7 +12003,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const mirrorCam = new THREE.PerspectiveCamera(55, 3.4, 0.5, TOUGE_COURSE ? 2200 : 1200);
   function renderMirror() {
     if (!mirrorView || topView) return;
-    const W = window.innerWidth, H = window.innerHeight;
+    const W = viewW(), H = viewH();
     const w = Math.round(W * 0.34), h = Math.round(w * 0.26);
     const x = Math.round((W - w) / 2), y = H - h - 12;   // WebGLのYは下から
     const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
@@ -12032,8 +12075,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // ------------------------------------------------- touch (スマホ) -----
-  // 横画面: 右端にアクセル、その下にブレーキ。左端にサイドブレーキ、左下にメニュー。
-  // 縦画面: 右下にアクセルとブレーキ、左下にサイドブレーキとメニュー。
+  // いつも横画面: 右端にアクセル、その下にブレーキ。左端にサイドブレーキ、左下にメニュー。
   // ハンドルは端末の傾き。画面の真ん中(ボタン以外)をタップすると視点を切り替える。
   // ギアはオートマ。止まってブレーキを押し続けると R(バック)に入る。
   const touchState = { steer: 0, throttle: false, brake: false, handbrake: false };
@@ -12075,7 +12117,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 傾き: 端末の向きから「下への引き」を計算し、画面の右向きの成分をハンドルにする。
   // 平らに持っても、立てて(ハンドルのように)持っても同じように効く。
   function screenAngle() {
-    const a = screen.orientation?.angle ?? window.orientation ?? 0;
+    const a = (screen.orientation?.angle ?? window.orientation ?? 0) + viewRotation();   // 回して見せている分も足す
     return ((a % 360) + 360) % 360;
   }
   function onDeviceOrientation(e) {
@@ -12108,12 +12150,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       #tc-brake { right: 12px; bottom: 12px; width: 92px; height: 92px; }
       #tc-hand  { left: 12px; top: 50%; transform: translateY(-50%); width: 92px; height: 110px; }
       #tc-menu  { left: 12px; bottom: 12px; width: 76px; height: 44px; font-size: 13px; border-radius: 10px; }
-      @media (orientation: portrait) {
-        #tc-accel { right: 12px; bottom: 112px; width: 96px; height: 130px; }
-        #tc-brake { right: 12px; bottom: 12px; width: 96px; height: 88px; }
-        #tc-hand  { left: 12px; top: auto; bottom: 68px; transform: none; width: 96px; height: 100px; }
-        #tc-menu  { left: 12px; bottom: 12px; width: 96px; height: 44px; }
-      }
       #tc-panel { position: fixed; z-index: 10; left: 12px; bottom: 64px; display: none; flex-direction: column; gap: 8px;
         padding: 10px; background: rgba(12,16,22,0.9); border: 2px solid rgba(255,255,255,0.4); border-radius: 12px; }
       #tc-panel.open { display: flex; }
@@ -12177,7 +12213,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const tiltBtn = document.createElement('button');
     tiltBtn.textContent = '傾きリセット';
     tiltBtn.addEventListener('click', () => { tiltZeroDeg = tiltRawDeg; closePanel(); });
-    panel.append(autoBtn, musicBtn, tiltBtn);
+    const flipBtn = document.createElement('button');
+    flipBtn.textContent = '画面の向き反転';
+    flipBtn.addEventListener('click', () => {
+      rotateFlip = !rotateFlip;
+      try { localStorage.setItem(ROTATE_FLIP_KEY, rotateFlip ? '1' : '0'); } catch { /* 保存できなくても動く */ }
+      closePanel();
+      window.dispatchEvent(new Event('resize'));
+    });
+    panel.append(autoBtn, musicBtn, tiltBtn, flipBtn);
     for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
       panel.addEventListener(type, (e) => e.stopPropagation());
       menuBtn.addEventListener(type, (e) => e.stopPropagation());
