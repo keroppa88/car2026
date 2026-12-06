@@ -828,6 +828,10 @@ export function buildOsakaMap(data) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, sg.h), new THREE.MeshBasicMaterial({ map: tex, color: 0xd8d8d8 }));
     const ang = Math.atan2(bx - ax, bz - az);   // 板の横の向き a→b
     face.position.set(mx, y, mz); face.rotation.y = ang - Math.PI / 2; face.name = 'osaka-picture-sign'; scenery.add(face);
+    if (sg.img2) {   // 2 枚の絵を sg.blink 秒おきに入れかえる(利用者の指示)
+      const tex2 = new THREE.TextureLoader().load(sg.img2); tex2.colorSpace = THREE.SRGBColorSpace; tex2.anisotropy = 4;
+      face.onBeforeRender = () => { const t = Math.floor(performance.now() / 1000 / sg.blink) % 2 ? tex2 : tex; if (face.material.map !== t) { face.material.map = t; } };
+    }
     const nx = -(bz - az) / w, nz = (bx - ax) / w;   // 表の向き
     const back = []; box(back, mx - nx * 0.25, y, mz - nz * 0.25, w + 0.4, sg.h + 0.4, 0.45, (bx - ax) / w, (bz - az) / w);
     box(back, mx - nx * 0.6, sg.y0 / 2, mz - nz * 0.6, 0.6, sg.y0, 0.6, (bx - ax) / w, (bz - az) / w);   // 支え
