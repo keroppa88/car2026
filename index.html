@@ -631,12 +631,34 @@
   const isDemoShell = query.get('demoShell') === '1';
   const hasGameSelection = Object.hasOwn(CAR_CONFIGS, requestedCar)
     && COURSE_ORDER.includes(requestedCourse);
-  // ゲーム中・デモ中にページを読み込み直したら、タイトル画面から始める
-  // (デモの中のマップ(iframe)は外枠が決めるので対象外)。
-  const isReload = performance.getEntriesByType?.('navigation')?.[0]?.type === 'reload';
-  const goTitleOnReload = isReload && window.top === window && location.search !== '';
+  // いつもタイトル画面から始める。ゲーム・デモの画面へは、タイトルなどの中のボタンで移ったときだけ入れる。
+  // 移る直前に印(時刻)を残し、開いた側で 1 回だけ使って消す。印がない・古い(読み込み直し、
+  // ブラウザが前の画面を覚えていて開き直した、URL を直接開いた)ときはタイトルへ。
+  // デモの中のマップ(iframe)は外枠が決めるので対象外。
+  const IN_APP_NAV_KEY = 'car2026.inAppNav';
+  const IN_APP_NAV_MS = 15000;
+  const cameInApp = (() => {
+    try {
+      sessionStorage.setItem('car2026.storageCheck', '1');   // 保存が使えないブラウザでは確かめない(ゲームに入れなくなるため)
+      sessionStorage.removeItem('car2026.storageCheck');
+    } catch { return true; }
+    const at = Number(sessionStorage.getItem(IN_APP_NAV_KEY));
+    sessionStorage.removeItem(IN_APP_NAV_KEY);
+    return at > 0 && Date.now() - at < IN_APP_NAV_MS;
+  })();
+  const goTitleFirst = window.top === window && location.search !== '' && !cameInApp;
+  // ゲーム・デモの画面へ移る直前に呼ぶ
+  const markInAppNav = () => {
+    try { sessionStorage.setItem(IN_APP_NAV_KEY, String(Date.now())); } catch { /* 使えなければ確かめない */ }
+  };
 
-  if (goTitleOnReload) {
+  // ブラウザが前の画面をそのまま覚えていて戻した(BFCache)ときは、上の確かめが動き直さない。
+  // ゲーム・デモの画面がそうして戻ってきたら、ここでタイトルへ。
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && window.top === window && location.search !== '') location.replace(location.pathname);
+  });
+
+  if (goTitleFirst) {
     location.replace(location.pathname);
   } else if (isDemoShell) {
     // デモ専用の外枠。ゲームは全画面 iframe の中で動く。1 マップはその曲が終わるまで。ランダムに巡る。
@@ -761,7 +783,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261207-stay1');
+    import('./js/main.js?v=20261207-title1');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -802,6 +824,7 @@
       demoQuery.set('demoShell', '1');
       if (byTap) demoQuery.set('demoTap', '1');
       if (query.get('debugMap') === '1') demoQuery.set('debugMap', '1');
+      markInAppNav();
       location.href = `${location.pathname}?${demoQuery}`;
     };
 
@@ -925,7 +948,7 @@
       next.set('course', courseKey());
       next.set('demo', '1');
       next.set('demoStay', '1');
-      setTimeout(() => { location.href = `${location.pathname}?${next}`; }, PC_ONLY_SHOW_MS);
+      setTimeout(() => { markInAppNav(); location.href = `${location.pathname}?${next}`; }, PC_ONLY_SHOW_MS);
     };
     const hidePcOnly = () => { pcOnlyEl.hidden = true; };
     // 同じカードを続けて 2 回タップしたか(スマホのダブルタップ)
@@ -1079,7 +1102,7 @@
       const destination = `${location.pathname}?${next}`;
       playSelectionClick();
       // 生成音は約0.04秒。音を切らず、体感遅延のない60ms後に遷移する。
-      setTimeout(() => { location.href = destination; }, 60);
+      setTimeout(() => { markInAppNav(); location.href = destination; }, 60);
     };
     carButtons.forEach((button, i) => {
       button.addEventListener('click', () => {

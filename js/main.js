@@ -8150,6 +8150,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (DEMO_EMBEDDED) nextQuery.set('demoEmbedded', '1');
     if (DEBUG_MAP) nextQuery.set('debugMap', '1');
     document.body.dataset.demoNextCar = nextCar;
+    // 次のマップへは中から移るので、タイトルへ戻されないよう印を残す(index.html の markInAppNav と同じ)
+    try { sessionStorage.setItem('car2026.inAppNav', String(Date.now())); } catch { /* 使えなければ確かめない */ }
     location.replace(`${location.pathname}?${nextQuery}`);
   }
 

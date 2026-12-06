@@ -32,6 +32,8 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required'],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+// ゲームの URL を直接開くとタイトルへ戻されるので、タイトルから移ったときの印を毎回置いておく
+await page.addInitScript(() => { try { sessionStorage.setItem('car2026.inAppNav', String(Date.now())); } catch {} });
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => {
