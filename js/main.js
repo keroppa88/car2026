@@ -11690,7 +11690,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const s = miniMap.el.style, r = miniMap.road, ar = kind === 'fuji' && r ? r.img.width / r.img.height : ar0;
     if (miniMap.mode === 1 || miniMap.mode === 2) {
       // 大きさはマウスで変えた後はそのまま(右下の角をドラッグ)。最初は 右上に小さく / 2 回目は大きく
-      const k = miniMap.mode === 1 ? 0.42 : 0.85, mh = window.innerHeight * k, mw = window.innerWidth * k;
+      const k = miniMap.mode === 1 || OSAKA_COURSE ? 0.42 : 0.85,   /* 大阪の全体図もふつうの大きさ(利用者の指示) */ mh = window.innerHeight * k, mw = window.innerWidth * k;
       let w = mw, h = w / ar; if (h > mh) { h = mh; w = h * ar; }
       if (miniMap.lastMode !== miniMap.mode) { const u = miniMap.userSize?.[miniMap.mode]; Object.assign(s, u ? { width: u[0], height: u[1] } : { width: Math.round(w) + 'px', height: Math.round(h) + 'px' }); }
       Object.assign(s, { display: 'block' }, miniMap.userPos ? { left: miniMap.userPos[0], top: miniMap.userPos[1], right: 'auto' } : { top: '8px', right: '8px', left: 'auto' });
