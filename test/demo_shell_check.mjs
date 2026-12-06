@@ -4,6 +4,8 @@ import { startServer } from './lib/harness.mjs';
 const s = await startServer();
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1243/chrome-linux/chrome' }).catch(() => chromium.launch());
 const p = await b.newPage({ viewport: { width: 640, height: 400 } });
+// ゲームの URL を直接開くとタイトルへ戻されるので、タイトルから移ったときの印を毎回置いておく
+await p.addInitScript(() => { try { sessionStorage.setItem('car2026.inAppNav', String(Date.now())); } catch {} });
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 await p.goto(`${s.url}/index.html?demoShell=1&demoMapMs=${process.argv[2] || 40000}`);
 const seen = [];

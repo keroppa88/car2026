@@ -6,6 +6,8 @@ const server=await startServer();let browser;
 try {
   browser=await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:320,height:200}});
+  // ゲームの URL を直接開くとタイトルへ戻されるので、タイトルから移ったときの印を毎回置いておく
+  await page.addInitScript(() => { try { sessionStorage.setItem('car2026.inAppNav', String(Date.now())); } catch {} });
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>r.request().url().startsWith(server.url+'/')?r.continue():r.abort());
   await page.goto(server.url+'/index.html?course=shonan&car=toyota86',{waitUntil:'domcontentloaded'});

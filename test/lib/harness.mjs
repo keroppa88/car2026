@@ -96,6 +96,8 @@ export async function openCourse(server, { course, car = 'toyota86', head = fals
   });
   const viewport = head ? VIEWPORT.default : (VIEWPORT[course] ?? VIEWPORT.default);
   const page = await browser.newPage({ viewport });
+  // ゲームの URL を直接開くとタイトルへ戻されるので、タイトルから移ったときの印を毎回置いておく
+  await page.addInitScript(() => { try { sessionStorage.setItem('car2026.inAppNav', String(Date.now())); } catch {} });
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
