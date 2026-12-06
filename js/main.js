@@ -999,8 +999,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 全車(自車+CPU)のヘッドライトとテールランプが控えめに発光する
   // (車体のランプが光って見えるだけで、路面や周囲は照らさない)。
   let osakaFogHorizon = null;   // 大阪: 霞の色(N で空を明るくしても変えない)
-  let osakaDay = false, osakaNightBeforeDay = true;   // 大阪: 開発ツール(U)を開いている間は昼の明るさ(塗りの指示を描きやすいように。利用者の指示)
-  let nightMode = OSAKA_COURSE;   // 大阪は夜間モード(N を押した状態)から始める(利用者の指示)
+  let osakaDay = false, osakaNightBeforeDay = false;   // 大阪: 開発ツール(U)を開いている間は昼の明るさ(塗りの指示を描きやすいように。利用者の指示)
+  let nightMode = false;   // 大阪も N を押した状態(空が明るい方)から始める(利用者の指示)
   // Pボタンの手動点灯/消灯。null は自動(夜間モード・空の暗さ)に任せる。
   let lampOverride = null;
   const nightLampGroups = [];        // 車両・街灯を含む完全夜間用の灯火
