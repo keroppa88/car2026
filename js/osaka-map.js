@@ -754,10 +754,10 @@ export function buildOsakaMap(data) {
     // 夜の灯り: 壁の uv(横 3m・縦 3.6m ごとに 1 つの窓)から窓の場所を決め、灯りの種類(lit.x)と乱数(lit.y)で点ける窓を選ぶ。
     // 1 フロアごと全部 / 2 窓がまばら / 3 フロアの 3 分の 1 / 4 遠くの大きなビルのまばら(少なめ) / 5 2 フロアだけ全部。光る色は照明に関係なく足す
     const litShader = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lit; varying vec2 vLit; varying vec2 vWinUv;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vWinUv = uv;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lit; varying vec2 vLit; varying vec2 vWinUv; varying vec3 vWPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vWinUv = uv; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vLit; varying vec2 vWinUv;
+        varying vec2 vLit; varying vec2 vWinUv; varying vec3 vWPos;
         float lh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
@@ -766,7 +766,14 @@ export function buildOsakaMap(data) {
           float fl = lh(vec3(c.y, sd, 1.7)), wn = lh(vec3(c.x, c.y, sd));
           float rate = 0.10 + 0.10 * fract(sd * 0.6180339);   // 点く窓の割合: ビルごとに 10〜20%(利用者の指示)
           float on = 0.0;
-          if (L > 0.5 && L < 1.5) on = step(fl, rate);                                   // フロアごと全部
+          if (L > 0.5 && L < 1.5) {                                                       // フロアごと全部(半分のフロアは、ひとつの面だけ。利用者の指示)
+            on = step(fl, rate);
+            if (on > 0.5 && lh(vec3(c.y, sd, 4.1)) < 0.5) {
+              vec3 wn = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
+              float bin = mod(floor((atan(wn.z, wn.x) + 3.14159265) / 1.5707963 + fract(sd * 0.137)), 4.0);   // 面の向き(4 つに分ける。ビルごとに少しずらす)
+              on *= step(abs(bin - floor(lh(vec3(c.y, sd, 7.3)) * 4.0)), 0.5);
+            }
+          }
           else if (L > 1.5 && L < 2.5) on = step(wn, rate * 0.5);                        // 窓がまばら(半分の量)
           else if (L > 2.5 && L < 3.5) on = step(fl, rate * 3.0) * step(mod(c.x + floor(fl * 40.0), 9.0), 2.5);   // フロアの 3 分の 1
           else if (L > 3.5 && L < 4.5) on = step(wn, rate);                             // 遠くの大きなビルのまばら
