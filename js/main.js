@@ -8414,21 +8414,26 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ぐんまー・赤城山・榛名山・嵐が丘・ルート66: 最初にアクセルを踏んだとき、musiclist.txt のコースの曲を流す。
   // すでに別の曲を流していれば邪魔しない。YouTubeの準備中は1秒おきに再試行する。
   // 街並み(neo)は既定の曲なし。
+  // 阪神高速: 3 曲から 1 曲をランダムに(どれも 1/3。利用者の指示)
+  const OSAKA_THEMES = ['上田正樹,悲しい色やね (1983)', 'やしきたかじん,やっぱ好きやねん (1986)', '海原千里・万里,大阪ラプソディー (1976)'];
+  const OSAKA_THEME_PICK = OSAKA_THEMES[Math.floor(Math.random() * OSAKA_THEMES.length)];
   const GUNMA_THEME_LABEL = {
     gunma: 'NIKO,Night of Fire (1997)',
     akagi: 'NIKO,Night of Fire (1997)',
     haruna: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',
     route66: 'David Ferguson,The Housebuilding Song (2021)',
-  }[COURSE_KEY] ?? null;
+  }[COURSE_KEY] ?? (OSAKA_COURSE ? OSAKA_THEME_PICK : null);
   // ルート66はステージ既定の空のまま流す(曲の空色は当てない)。
   const GUNMA_THEME_KEEP_SKY = ROUTE66_COURSE;
   let gunmaThemeDone = false;
   let gunmaThemeRetryAt = 0;
   function startGunmaTheme() {
     if (gunmaThemeDone || performance.now() < gunmaThemeRetryAt) return;
-    const idx = musicItems.findIndex((it) => it.label === GUNMA_THEME_LABEL);
-    if (idx < 0 || (nowPlayingText && !nowPlayingText.startsWith(GUNMA_THEME_LABEL))) {
+    let label = GUNMA_THEME_LABEL;
+    if (OSAKA_COURSE) { const ok = OSAKA_THEMES.filter((l) => musicItems.some((it) => it.label === l)); if (ok.length && !ok.includes(label)) label = ok[Math.floor(Math.random() * ok.length)]; }   // リストにない曲なら、ある曲から
+    const idx = musicItems.findIndex((it) => it.label === label);
+    if (idx < 0 || (nowPlayingText && !nowPlayingText.startsWith(label))) {
       gunmaThemeDone = true;
       return;
     }
