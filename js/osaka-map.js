@@ -102,6 +102,8 @@ export function buildOsakaMap(data) {
   // data.deckFill: 利用者が塗った、高架の道と道のすき間(穴)。路面でふさいで一体にし、中に来る高欄は作らない
   const inPF = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const inFill = (x, z) => (data.deckFill || []).some((P) => inPF(x, z, P));
+  // data.noLine: 利用者が赤線を置いた所の白線は引かない(線から 1.2m 以内)
+  const noLineAt = (x, z) => (data.noLine || []).some((L) => { for (let k = 0; k + 1 < L.length; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1.2) return true; } return false; });
   const onOther = (x, y, z, self) => { if (inFill(x, z)) return true; for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
 
   const mats = {
@@ -143,6 +145,7 @@ export function buildOsakaMap(data) {
     const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1, nx = (i) => (i + 1) % m;
     const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y, P[i].z + Nn[i].z * off];
     const free = (i, off) => !onOther(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi);   // 相手の路面の上でない
+    const lineOff = (i, off) => noLineAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 赤線を置いた所(白線なし)
     // 路面と白線(帯: 法線方向の位置 from〜to、路面からの高さ y)
     const strip = (from, to, y, keep = () => true) => {
       const v = [];
@@ -163,7 +166,7 @@ export function buildOsakaMap(data) {
     for (const s of [-1, 1]) {
       const at = (i) => s * (h(i) - SHOULDER);
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
-      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (bi && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
+      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { if (lineOff(i, at(i)) || lineOff(nx(i), at(nx(i)))) return false; const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (bi && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
       // 区切りの途中の位置(t: 0〜1)の点
       const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
@@ -197,7 +200,7 @@ export function buildOsakaMap(data) {
     const lnAt = bd.closed ? (i) => lanes[ring(i)] : bd.ln;
     for (let k = 1; k < 4; k++) {
       const off = (i) => -h(i) + SHOULDER + k * OSAKA_LANE;
-      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (bd.wl?.[i] && bd.wl?.[nx(i)] && free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
+      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && !lineOff(i, off(i)) && !lineOff(nx(i), off(nx(i))) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (bd.wl?.[i] && bd.wl?.[nx(i)] && free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
     }
     for (const [i, j] of segs) { if (P[i].y > 2) quad(girder, pt(i, -h(i) - 0.4, -1.9), pt(j, -h(j) - 0.4, -1.9), pt(j, h(j) + 0.4, -1.9), pt(i, h(i) + 0.4, -1.9)); }
     // 分岐の終わり(通行止め)の路面の切り口
@@ -977,6 +980,27 @@ export function buildOsakaMap(data) {
       const poles = [];
       for (let k = tipK - 1; k > 0 && poles.length < 8; k -= 1) if (W[k] > 0.5) poles.push(mid(k));
       goreInfo.push({ drum: mid(Math.max(0, tipK - 1)), poles: poles.slice(1) });   // ドラムは看板の柱と重ならないよう 3m 手前
+    }
+    // 利用者が塗った三角(data.goreAdd): 塗った形のまま。いちばん短い辺の向かいが先端、短い辺が高欄の合わさる側(ドラム)
+    for (const T of data.goreAdd || []) {
+      const Y = (x, z) => { let b = null; for (const hh of bandsAt(x, z).values()) { const e = hh.d - hh.half; if (!b || e < b.e) b = { e, y: hh.y }; } return (b ? b.y : 0) + 0.03; };
+      const V = T.map(([x, z]) => [x, Y(x, z), z]), nV = V.length;
+      // 形のふちの白線
+      for (let k = 0; k < nV; k++) { const a = V[k], b = V[(k + 1) % nV], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ox = -(b[2] - a[2]) / l * 0.09, oz = (b[0] - a[0]) / l * 0.09;
+        quad(zeb, [a[0] - ox, a[1], a[2] - oz], [b[0] - ox, b[1], b[2] - oz], [b[0] + ox, b[1], b[2] + oz], [a[0] + ox, a[1], a[2] + oz]); }
+      if (nV !== 3) continue;
+      let sk = 0, sl = 1e9; for (let k = 0; k < 3; k++) { const a = V[(k + 1) % 3], b = V[(k + 2) % 3], l = Math.hypot(b[0] - a[0], b[2] - a[2]); if (l < sl) { sl = l; sk = k; } }
+      const tip = V[sk], bA = V[(sk + 1) % 3], bB = V[(sk + 2) % 3], bm = [0, 1, 2].map((c) => (bA[c] + bB[c]) / 2), Lx = Math.hypot(bm[0] - tip[0], bm[2] - tip[2]);
+      const lerp = (p, q, f) => [0, 1, 2].map((c) => p[c] + (q[c] - p[c]) * f);
+      for (let t = 1.5; t < Lx - 0.3; t += 1.5) {   // V 字(頂点は先端の側)
+        const f = t / Lx, wHalf = sl / 2 * f, f2 = Math.min(1, (t + wHalf) / Lx), T2 = 0.33 / Lx;
+        const c1 = lerp(tip, bm, f), c2 = lerp(tip, bm, f + T2);
+        quad(zeb, c1, lerp(tip, bA, f2), lerp(tip, bA, Math.min(1, f2 + T2)), c2);
+        quad(zeb, c1, c2, lerp(tip, bB, Math.min(1, f2 + T2)), lerp(tip, bB, f2));
+      }
+      const poles = []; for (let t = Lx - 3.5; t > 2 && poles.length < 6; t -= 3) if (sl * t / Lx > 0.5) { const q = lerp(tip, bm, t / Lx); q[1] -= 0.03; poles.push(q); }
+      const dq = lerp(tip, bm, Math.max(0, (Lx - 0.7) / Lx)); dq[1] -= 0.03;
+      goreInfo.push({ drum: dq, poles });
     }
     if (zeb.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zeb, 3)); g.computeVertexNormals();
