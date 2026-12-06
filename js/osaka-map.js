@@ -1014,7 +1014,10 @@ export function buildOsakaMap(data) {
       // ドラムは分かれ目の壁のすぐ手前(衝撃をやわらげるため。利用者の指示): 白線のあいだが 2.0m(壁が合わさる直前)になる所
       let ku = last; for (let k = 1; k <= last; k++) if (W[k] >= 2.0) { ku = k - 1 + (2.0 - W[k - 1]) / ((W[k] - W[k - 1]) || 1); break; }
       const k0 = Math.min(last - 1, Math.floor(ku)), fk = Math.min(1, ku - k0), ma = mid(k0), mb = mid(k0 + 1), drum = [0, 1, 2].map((c) => ma[c] + (mb[c] - ma[c]) * fk);
-      goreInfo.push({ drum, poles: poles.filter((p) => Math.hypot(p[0] - drum[0], p[2] - drum[2]) > 1.5) });   // ドラムは看板の柱と重ならないよう 3m 手前
+      // 合流(とがった先が本コースの進む向き = わき道から入ってくる所)は、壁にぶつかる向きではないのでドラムなし(利用者の指示)
+      const ap = L[0], rA = bandsAt(ap[0], ap[2]).get(0), q0 = ring0.P[rA.i], q1 = ring0.P[(rA.i + 1) % ring0.P.length];
+      const merge = (ap[0] - drum[0]) * (q1.x - q0.x) + (ap[2] - drum[2]) * (q1.z - q0.z) > 0;
+      goreInfo.push({ drum: merge ? null : drum, poles: merge ? poles : poles.filter((p) => Math.hypot(p[0] - drum[0], p[2] - drum[2]) > 1.5) });   // ドラムは看板の柱と重ならないよう 3m 手前
     }
     // 利用者が塗った三角(data.goreAdd): 塗った形のまま。いちばん短い辺の向かいが先端、短い辺が高欄の合わさる側(ドラム)
     for (const T of data.goreAdd || []) {
@@ -1035,7 +1038,8 @@ export function buildOsakaMap(data) {
       }
       const poles = []; for (let t = Lx - 3.5; t > 2 && poles.length < 6; t -= 3) if (sl * t / Lx > 0.5) { const q = lerp(tip, bm, t / Lx); q[1] -= 0.03; poles.push(q); }
       const dq = lerp(tip, bm, Math.max(0, (Lx - 0.7) / Lx)); dq[1] -= 0.03;
-      goreInfo.push({ drum: dq, poles });
+      const rT = bandsAt(tip[0], tip[2]).get(0), mergeT = rT && ((tip[0] - dq[0]) * (ring0.P[(rT.i + 1) % ring0.P.length].x - ring0.P[rT.i].x) + (tip[2] - dq[2]) * (ring0.P[(rT.i + 1) % ring0.P.length].z - ring0.P[rT.i].z) > 0);
+      goreInfo.push({ drum: mergeT ? null : dq, poles });   // 合流の向きはドラムなし
     }
     if (zeb.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(zeb, 3)); g.computeVertexNormals();
@@ -1057,8 +1061,8 @@ export function buildOsakaMap(data) {
       const pMesh = new THREE.InstancedMesh(pGeo, new THREE.MeshLambertMaterial({ color: 0xe8452a, emissive: 0x3a0c06 }), Math.max(1, np));
       const wMesh = new THREE.InstancedMesh(bGeo2, new THREE.MeshLambertMaterial({ color: 0xf4f4f0, emissive: 0x333333 }), Math.max(1, np));
       const mt = new THREE.Matrix4(); let k = 0;
-      goreInfo.forEach((q, i) => { dMesh.setMatrixAt(i, mt.makeTranslation(...q.drum)); for (const p of q.poles) { mt.makeTranslation(...p); pMesh.setMatrixAt(k, mt); wMesh.setMatrixAt(k, mt); k++; } });
-      pMesh.count = wMesh.count = np;
+      let nd = 0; goreInfo.forEach((q, i) => { if (q.drum) dMesh.setMatrixAt(nd++, mt.makeTranslation(...q.drum)); for (const p of q.poles) { mt.makeTranslation(...p); pMesh.setMatrixAt(k, mt); wMesh.setMatrixAt(k, mt); k++; } });
+      pMesh.count = wMesh.count = np; dMesh.count = nd;
       dMesh.name = 'osaka-gore-drum'; pMesh.name = 'osaka-gore-pole'; wMesh.name = 'osaka-gore-pole-band'; scenery.add(dMesh, pMesh, wMesh);
     }
   }
