@@ -49,3 +49,47 @@ def apply(route, lanes, spurs, items):
         n_done += 1
         print('押し出した脇道', (sx, sz), '最大', round(float(off.max()), 2), 'm')
     return n_done
+
+def seg_near(Q, x, z, closed=False):
+    """折れ線 Q(点の並び [x,y,z])の、(x, z) にいちばん近い点: 距離, 番号, 近い点 x, z, 高さ"""
+    A = Q if closed else Q[:-1]; B = np.roll(Q, -1, axis=0) if closed else Q[1:]
+    dx = B[:, 0] - A[:, 0]; dz = B[:, 2] - A[:, 2]
+    t = np.clip(((x - A[:, 0]) * dx + (z - A[:, 2]) * dz) / (dx * dx + dz * dz + 1e-9), 0, 1)
+    px = A[:, 0] + dx * t; pz = A[:, 2] + dz * t; dd = np.hypot(px - x, pz - z); i = int(np.argmin(dd))
+    return float(dd[i]), i, float(px[i]), float(pz[i]), float(A[i, 1] + (B[i, 1] - A[i, 1]) * t[i])
+
+def apply_avoid(route, lanes, spurs, items, W=15, DY=6.0):
+    """本コースとほかの脇道(avoid)の両方から離す。高さが DY m 以上ちがう所(上下に重なる)は気にしない。
+    items: [(脇道の始まり (x, z), 分かれ目の長さ m, [よける脇道の始まり (x, z), ...])]"""
+    R = np.array(route, dtype=float)
+    for (sx, sz), gore, avoid in items:
+        sp = next((q for q in spurs if math.dist((q['p'][0][0], q['p'][0][2]), (sx, sz)) < 1.5), None)
+        if sp is None: continue
+        obs = [(R, lambda i: lanes[i], True, True)]
+        for ax, az in avoid:
+            o = next((q for q in spurs if math.dist((q['p'][0][0], q['p'][0][2]), (ax, az)) < 1.5), None)
+            if o is not None: obs.append((np.array(o['p'], dtype=float), (lambda L: lambda i: L[min(i, len(L) - 1)])(o['ln']), False, False))
+        P = sp['p']; m = len(P); s_acc = [0.0]
+        for j in range(1, m): s_acc.append(s_acc[-1] + math.dist((P[j - 1][0], P[j - 1][2]), (P[j][0], P[j][2])))
+        raw = np.zeros(m); away = [(0.0, 0.0)] * m
+        for j, p in enumerate(P):
+            best = 0.0
+            for Q, lnf, closed, isRing in obs:
+                if isRing and s_acc[j] < gore: continue   # 本コースとの分かれ目(合流する所)はそのまま
+                dd, i, px, pz, py = seg_near(Q, p[0], p[2], closed)
+                if abs(py - p[1]) >= DY: continue
+                need = lnf(i) * LANE / 2 + SHOULDER + sp['ln'][j] * LANE / 2 + SHOULDER + CLEAR
+                if need - dd > best:
+                    l = math.hypot(p[0] - px, p[2] - pz) or 1; best = need - dd; away[j] = ((p[0] - px) / l, (p[2] - pz) / l)
+            raw[j] = best
+        if raw.max() <= 0: continue
+        off = np.zeros(m); dirs = [list(a) for a in away]
+        for j in range(m):
+            for k in range(max(0, j - W), min(m, j + W + 1)):
+                if raw[k] > 0:
+                    w = 0.5 - 0.5 * math.cos(math.pi * (1 - abs(j - k) / (W + 1)))
+                    if raw[k] * w > off[j]: off[j] = raw[k] * w; dirs[j] = away[k]
+        off = np.maximum(off, raw); off[m - 3:] = 0
+        for j in range(m):
+            if off[j] > 0: P[j] = [round(float(P[j][0] + dirs[j][0] * off[j]), 2), P[j][1], round(float(P[j][2] + dirs[j][1] * off[j]), 2)]
+        print('よけた脇道', (sx, sz), '最大', round(float(off.max()), 2), 'm')

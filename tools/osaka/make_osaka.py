@@ -241,6 +241,7 @@ _loopL = _LS(list(zip(x, z)) + [(x[0], z[0])])
 from shapely.geometry import Point as _Pt
 import edits as _ed, fork_smooth; fork_smooth.apply(spurs, _ed.FORK_SMOOTH)   # 分かれ目をなめらかに(利用者が塗った所)
 import spur_push; spur_push.apply([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], list(ln), spurs, _ed.SPUR_PUSH)   # 本コースに沿う脇道を少し離す(利用者の指示)
+spur_push.apply_avoid([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], list(ln), spurs, _ed.SPUR_AVOID)   # 本コースとほかの脇道からよける(利用者の指示)
 for o in spurs: o['wl'] = [1 if _loopL.distance(_Pt(q[0], q[2])) < 200 else 0 for q in o['p']]
 
 # ---- 線路(OpenStreetMap の rail・light_rail・monorail)。地下(tunnel・layer がマイナス)は描かない ----
