@@ -739,8 +739,8 @@ export function buildOsakaMap(data) {
               float fu = fract(u / L * nu), fv = fract(v / H * nv), wu = 0.07 * nu / L * 2.2, wv = 0.07 * nv / H * 1.8;
               if (fu < wu || fu > 1.0 - wu || fv < wv || fv > 1.0 - wv) c = vC * 0.85;
             } else if (vT < 2.5) {   // 展望台: 黒い縁のオレンジの窓
-              float n = max(1.0, floor(L / 1.5 + 0.5)), fu = fract(u / L * n) * L / n;
-              if (fu > 0.32 && fu < L / n - 0.32 && v > H * 0.28 && v < H * 0.8) c = orange;
+              float m0 = 0.55, inner = L - 2.0 * m0, n = max(1.0, floor(inner / 1.3)), cell = inner / n, fu = mod(u - m0, cell);   // 縁の線の内側に、同じ幅・同じ間かくで並べる
+              if (u > m0 && u < L - m0 && abs(fu - cell * 0.5) < cell * 0.3 && v > H * 0.25 && v < H * 0.8) c = orange;
             }
           }
           gl_FragColor = vec4(c, 1.0);
