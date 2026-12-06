@@ -1078,12 +1078,25 @@ export function buildOsakaMap(data) {
     }
   }
   // 街灯(柱・腕・灯具)が、ほかの道路(路面・高欄・桁)にめり込むか: 柱の位置と腕の先で、上下に重なる道路を調べる
+  // 柱を立てられる高さ(上に別の道路がかぶる所は、その桁の下まで。横・すぐ下に道路がある所は 0)
+  const lampClear = (p, n, sd, h, self) => {
+    let lim = 10;
+    for (const o of [h + 0.51, h + 0.51 + 0.2, h + 0.51 - 1.6, h - 0.6]) {
+      const x = p.x + n.x * sd * o, z = p.z + n.z * sd * o;
+      for (const b of bandsAt(x, z).values()) {
+        if (b.bi === self || b.d > b.half + 1.5) continue;
+        if (b.y > p.y - 3.5 && b.y <= p.y + 2.5) return 0;
+        if (b.y > p.y + 2.5 && b.y < p.y + 12.5) lim = Math.min(lim, b.y - p.y - 2.4);
+      }
+    }
+    return lim;
+  };
   const lampHits = (p, n, sd, h, self) => {
-    const pts = [[h + 0.51, 0], [h + 0.51 + 0.6, 0], [h + 0.51 - 1.6, 0], [h - 0.6, 0]];   // 柱・柱の外側・腕の先・灯具
+    const pts = [[h + 0.51, 0], [h + 0.51 + 0.2, 0], [h + 0.51 - 1.6, 0], [h - 0.6, 0]];   // 柱・柱の外側・腕の先・灯具
     for (const [o] of pts) {
       const x = p.x + n.x * sd * o, z = p.z + n.z * sd * o;
       for (const b of bandsAt(x, z).values()) {
-        if (b.bi === self || b.d > b.half + 2.5) continue;   // 高欄・すき間を見て 2.5m あける
+        if (b.bi === self || b.d > b.half + 1.5) continue;   // 高欄・すき間を見て 1.5m あける
         if (b.y > p.y - 3.5 && b.y < p.y + 12.5) return true;   // 柱の下の端(桁の下)から灯具の上まで
       }
     }
@@ -1137,19 +1150,25 @@ export function buildOsakaMap(data) {
           // 出口・入口・分かれ道の、本コースに面した側(本コースのすぐそば)には付けない(利用者の指示)
           sides = sides.filter((sd) => { const dIn = loopNear(P[i].x + Nn[i].x * sd * h, P[i].z + Nn[i].z * sd * h), dOut = loopNear(P[i].x - Nn[i].x * sd * h, P[i].z - Nn[i].z * sd * h); return !(dIn < dOut && dIn < 40); });
         }
-        for (const sd of sides) {
+        for (let sd of sides) {
           // ほかの道路にめり込む・かぶる所は、前後(最大 ±36m)の空いている所へずらす(利用者の指示)
-          let put = -1;
-          for (let t = 0; t <= 12 && put < 0; t++) for (const q of t ? [i + t, i - t] : [i]) {
-            if (put >= 0 || q < 0 || q >= m) continue;
+          const tryPut = (sd) => { for (let t = 0; t <= 12; t++) for (const q of t ? [i + t, i - t] : [i]) {
+            if (q < 0 || q >= m) continue;
             const hq = bd.half(q);
             if (onOther(P[q].x + Nn[q].x * sd * (hq + 0.2), P[q].y, P[q].z + Nn[q].z * sd * (hq + 0.2), bi)) continue;   // 高欄のない所
             if (lampHits(P[q], Nn[q], sd, hq, bi)) continue;
-            put = q;
+            return q;
+          } return -1; };
+          let put = tryPut(sd);
+          if (put < 0 && bi && sides.length === 1) { put = tryPut(-sd); if (put >= 0) sd = -sd; }   // 片側だけの道: 置けない時は反対側に(上の道路にかぶる所など。利用者の指示)
+          let hgt = 10;
+          if (put < 0 && bi) {   // それでも置けない(上に道路がかぶる)所: 上の桁の下に収まる低い街灯(3.5m 以上あく所だけ)
+            for (const s2 of sides.length === 1 ? [sd, -sd] : [sd]) { const hq = bd.half(i), c = lampClear(P[i], Nn[i], s2, hq, bi);
+              if (c >= 3.5 && !onOther(P[i].x + Nn[i].x * s2 * (hq + 0.2), P[i].y, P[i].z + Nn[i].z * s2 * (hq + 0.2), bi)) { put = i; sd = s2; hgt = c; break; } }
           }
           if (put < 0) continue;
           const hp = bd.half(put), ox = P[put].x + Nn[put].x * sd * (hp + 0.51), oz = P[put].z + Nn[put].z * sd * (hp + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
-          lamps.push({ x: ox, y: P[put].y, z: oz, ix: -Nn[put].x * sd, iz: -Nn[put].z * sd, bi, i: put });   // i: 道路側の向き
+          lamps.push({ x: ox, y: P[put].y, z: oz, ix: -Nn[put].x * sd, iz: -Nn[put].z * sd, bi, i: put, hgt });   // i: 道路側の向き、hgt: 柱の高さ
         }
       }
     });
@@ -1163,10 +1182,13 @@ export function buildOsakaMap(data) {
       const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
       const haloPos = [];
       lamps.forEach((L, k) => {
-        q.setFromAxisAngle(up, Math.atan2(-L.iz, L.ix)); mt.compose(v.set(L.x, L.y, L.z), q, one);
-        poleMesh.setMatrixAt(k, mt); headMesh.setMatrixAt(k, mt);
+        const H = L.hgt ?? POLE, ks = (H + 1.9) / (POLE + 1.9);   // 低い街灯: 柱を縮め、灯具を下げる
+        q.setFromAxisAngle(up, Math.atan2(-L.iz, L.ix));
+        mt.compose(v.set(L.x, L.y, L.z), q, one).multiply(new THREE.Matrix4().makeTranslation(0, -1.9, 0)).multiply(new THREE.Matrix4().makeScale(1, ks, 1)).multiply(new THREE.Matrix4().makeTranslation(0, 1.9, 0));
+        poleMesh.setMatrixAt(k, mt);
+        mt.compose(v.set(L.x, L.y - (POLE - H), L.z), q, one); headMesh.setMatrixAt(k, mt);
         const hx = L.x + L.ix * (ARM - 0.1), hz = L.z + L.iz * (ARM - 0.1);
-        haloPos.push(hx, L.y + POLE - 0.3, hz);
+        haloPos.push(hx, L.y + H - 0.3, hz);
       });
       poleMesh.name = 'osaka-lamp-pole'; headMesh.name = 'osaka-lamp-head'; scenery.add(poleMesh, headMesh);
       const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
