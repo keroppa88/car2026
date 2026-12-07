@@ -7938,7 +7938,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   window.addEventListener('touchstart', notifyDemoUserGesture, { capture: true, passive: true });
   window.addEventListener('keydown', notifyDemoUserGesture, { capture: true });
 
-  // スマホ: 曲が始まる前(デモ開始から 7 秒)に画面に触れたかを覚えておく
+  // スマホ: 曲が始まる前(デモ開始から 3 秒)に画面に触れたかを覚えておく
   let demoPageGestured = false;
   if (IS_MOBILE) {
     const markGesture = () => { demoPageGestured = true; };
@@ -8124,13 +8124,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     document.body.dataset.demoSequenceStage = String(DEMO_SEQUENCE_STAGE);
     document.body.dataset.demoSequenceCourse = COURSE_KEY;
     document.body.dataset.demoSequenceElapsed = '0.0';
-    document.body.dataset.demoBgmDelayMs = '7000';
+    document.body.dataset.demoBgmDelayMs = '3000';
     applyDemoMapLook();   // このマップの空・雲・雨・昼夜
     setTimeout(() => {
       if (demoActive && DEMO_SEQUENCE_ACTIVE && !demoSequenceLeaving) {
         requestDemoBackgroundMusic();
       }
-    }, 7000);
+    }, 3000);   // デモが走り始めて 3 秒後に曲を鳴らす
     return true;
   }
 
