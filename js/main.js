@@ -7952,6 +7952,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   window.addEventListener('touchstart', notifyDemoUserGesture, { capture: true, passive: true });
   window.addEventListener('keydown', notifyDemoUserGesture, { capture: true });
 
+  // スマホ: 曲が始まる前(デモ開始から 7 秒)に画面に触れたかを覚えておく
+  let demoPageGestured = false;
+  if (IS_MOBILE) {
+    const markGesture = () => { demoPageGestured = true; };
+    window.addEventListener('pointerdown', markGesture, { capture: true });
+    window.addEventListener('touchstart', markGesture, { capture: true, passive: true });
+  }
   function requestDemoBackgroundMusic() {
     if (postDemoShellMessage('vox-demo-bgm-start')) return;
     // demoShellを経由しないデバッグURLでも、指定曲の再生を試みる。
@@ -7970,13 +7977,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     frame.src =
       `https://www.youtube.com/embed/${vid}`
       + `?autoplay=1&loop=1&playlist=${vid}&controls=0&playsinline=1&enablejsapi=1`
-      + (IS_MOBILE ? '&mute=1' : '')
+      + (IS_MOBILE && !demoPageGestured ? '&mute=1' : '')   // もう触っていれば音ありで始める
       + `&origin=${encodeURIComponent(location.origin)}`;
     document.body.appendChild(frame);
     document.body.dataset.demoBgmVolume = '80';
     const applyVolume = () => {
       const target = frame.contentWindow;
       if (!target) return;
+      if (IS_MOBILE && demoPageGestured) {
+        target.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), 'https://www.youtube.com');
+      }
       target.postMessage(JSON.stringify({
         event: 'command',
         func: 'setVolume',
