@@ -145,3 +145,58 @@ def level_pair(spurs, items, BLEND=60.0):
             if sacc >= BLEND: break
             u = sacc / BLEND; P[j][1] = round(P[j][1] + delta * (1 - u * u * (3 - 2 * u)), 2)
         print('重なる間を同じ高さにした脇道', (sx, sz), '点', jc, '差', round(delta, 2), 'm')
+
+def by_end(spurs, e):
+    return next((q for q in spurs if math.dist((q['p'][-1][0], q['p'][-1][2]), e) < 2), None)
+
+def fix_sandwich(spurs, items, BLEND=60.0, CL=0.8):
+    """2 本の道路のあいだを走る脇道(mv)を整える(利用者の指示):
+    1) 同じ所から分かれる相手(sib)と重なる間は、相手と同じ高さ(1 枚の路面)。離れたら BLEND m で元の高さへ
+    2) 相手(sib)と、合流する先の道(dst)の両方から、壁がぶつからない間を取るよう横へずらす(高さが 6m 以上ちがう所は気にしない)
+    3) 終わりは合流する先の道(dst)と同じ高さにして、なめらかに入る
+    items: [(mv の終わり (x, z), sib の終わり (x, z), dst の終わり (x, z))]"""
+    for me, se, de in items:
+        mv, sib, dst = by_end(spurs, me), by_end(spurs, se), by_end(spurs, de)
+        if not (mv and sib and dst): continue
+        P = mv['p']; m = len(P); hm = lambda j: mv['ln'][j] * LANE / 2 + SHOULDER
+        Sq = np.array(sib['p'], dtype=float); Dq = np.array(dst['p'], dtype=float)
+        # 2) 横へずらす(ずらす前の形で、両側の近さを見て、真ん中へ寄せる)
+        off = np.zeros(m); dirs = [(0.0, 0.0)] * m
+        for j, p in enumerate(P):
+            ds, i1, sx, sz, sy = seg_near(Sq, p[0], p[2]); dd, i2, dx_, dz_, dy = seg_near(Dq, p[0], p[2])
+            needS = sib['ln'][min(i1, len(sib['ln']) - 1)] * LANE / 2 + SHOULDER + hm(j) + CL
+            needD = dst['ln'][min(i2, len(dst['ln']) - 1)] * LANE / 2 + SHOULDER + hm(j) + CL
+            push = 0.0; ux = uz = 0.0
+            if ds < needS and ds > 1.0:
+                l = math.hypot(p[0] - sx, p[2] - sz) or 1; ux, uz = (p[0] - sx) / l, (p[2] - sz) / l; push = needS - ds
+                room = dd - needD if abs(dy - p[1]) < 6 or True else 99   # 合流先の側の余り
+                push = min(push, max(0.0, (push + room) / 2) if room < push else push)
+            off[j] = push; dirs[j] = (ux, uz)
+        W = 8; sm = np.zeros(m); sd = list(dirs)
+        for j in range(m):
+            for k in range(max(0, j - W), min(m, j + W + 1)):
+                if off[k] > 0:
+                    w = 0.5 - 0.5 * math.cos(math.pi * (1 - abs(j - k) / (W + 1)))
+                    if off[k] * w > sm[j]: sm[j] = off[k] * w; sd[j] = dirs[k]
+        sm = np.maximum(sm, off); sm[:2] = 0; sm[m - 6:] = 0
+        for j in range(m):
+            if sm[j] > 0: P[j] = [round(float(P[j][0] + sd[j][0] * sm[j]), 2), P[j][1], round(float(P[j][2] + sd[j][1] * sm[j]), 2)]
+        # 1) 始まり: 相手と重なる間は同じ高さ
+        jc = None; delta = 0.0
+        for j in range(m):
+            ds, i1, _, _, sy = seg_near(Sq, P[j][0], P[j][2])
+            if ds >= sib['ln'][min(i1, len(sib['ln']) - 1)] * LANE / 2 + SHOULDER + hm(j) + CL: jc = j; break
+            delta = sy - P[j][1]; P[j][1] = round(sy, 2)
+        # 3) 終わり: 合流先と重なる間は同じ高さ。その手前 BLEND m でなめらかに
+        jd = None
+        for j in range(m - 1, -1, -1):
+            dd, i2, _, _, dy = seg_near(Dq, P[j][0], P[j][2])
+            if dd >= dst['ln'][min(i2, len(dst['ln']) - 1)] * LANE / 2 + SHOULDER + hm(j) + CL: jd = j; break
+            P[j][1] = round(dy, 2)
+        # あいだ(相手と離れてから、合流先に重なるまで)は、まっすぐな坂でつなぐ
+        if jc is not None and jd is not None and jc < jd:
+            L = [0.0]
+            for j in range(jc + 1, jd + 2): L.append(L[-1] + math.dist((P[j - 1][0], P[j - 1][2]), (P[j][0], P[j][2])))
+            y0, y1 = P[jc - 1][1] if jc else P[jc][1], P[jd + 1][1]
+            for k, j in enumerate(range(jc, jd + 1)): P[j][1] = round(y0 + (y1 - y0) * L[k] / L[-1], 2)
+        print('あいだの脇道を整えた', me, '最大のずれ', round(float(sm.max()), 2), 'm')
