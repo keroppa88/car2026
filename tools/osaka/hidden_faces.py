@@ -15,12 +15,27 @@ NB = 7200            # 向きの細かさ(0.05°)
 MARGIN = 1.0         # さえぎる縁が、見る線よりこれだけ上を通る時だけ隠れたとする(m)
 STEP = 6             # 見る位置の間かく(環状線の点 3m × 6 = 18m)
 
-def views(route, lanes):
+SW_TOP = 1.1 + 1.65   # 遮音壁の上の端(路面から): 高欄 1.1m + 遮音壁 1.65m
+
+def near_sw(segs, x, z):
+    for ax, az, bx, bz in segs:
+        dx, dz = bx - ax, bz - az; t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1)))
+        if math.hypot(ax + dx * t - x, az + dz * t - z) < 3.5: return True
+    return False
+
+def wall_side(route, lanes, i, segs):
+    """route[i] の左右(+1 / -1)に遮音壁があるか"""
+    n = len(route); p = route[i]; q = route[(i + 1) % n]; tx, tz = q[0] - p[0], q[2] - p[2]; l = math.hypot(tx, tz) or 1; nx, nz = tz / l, -tx / l
+    h = lanes[i] * 3.5 / 2 + 1.0 + 0.3
+    return {sd for sd in (1, -1) if near_sw(segs, p[0] + nx * sd * h, p[2] + nz * sd * h)}, (nx, nz), h
+
+def views(route, lanes, segs):
     n = len(route); V = []
     for i in range(0, n, STEP):
-        p = route[i]; q = route[(i + 1) % n]; tx, tz = q[0] - p[0], q[2] - p[2]; l = math.hypot(tx, tz) or 1; nx, nz = tz / l, -tx / l
+        p = route[i]; ws, (nx, nz), _ = wall_side(route, lanes, i, segs)
         half = lanes[i] * 3.5 / 2 + 2.5
         for off, h in [(0, 1.2), (half - 1, 1.2), (-half + 1, 1.2), (half, 5.5), (-half, 5.5), (half + 6, 5.5), (-half - 6, 5.5), (0, 5.5)]:
+            if h > 5 and abs(off) >= half and (1 if off > 0 else -1) in ws: continue   # 遮音壁のある側は、壁の外からは見ない(カメラは路面の上)
             V.append((p[0] + nx * off, p[1] + h, p[2] + nz * off))
     return np.array(V, dtype=np.float64)
 
@@ -33,9 +48,16 @@ def inside(poly, x, z):
 
 def main():
     d = json.loads(OUT.read_text()); B = d['buildings']; LM = d['landmarks']
-    V = views(d['route'], d['lanes'])
-    # ---- さえぎる縁(建物の屋上の縁) ----
+    segs = [(L[k][0], L[k][1], L[k + 1][0], L[k + 1][1]) for L in d.get('soundWalls', []) for k in range(len(L) - 1)]
+    V = views(d['route'], d['lanes'], segs)
+    # ---- さえぎる縁(建物の屋上の縁 + 遮音壁の上の端) ----
     E = []
+    R = d['route']; n = len(R); wsl = [wall_side(R, d['lanes'], i, segs) for i in range(n)]
+    for i in range(n):
+        j = (i + 1) % n; ws, (nx, nz), h = wsl[i]; ws2, (nx2, nz2), h2 = wsl[j]
+        for sd in ws & ws2:
+            E.append((R[i][0] + nx * sd * h, R[i][2] + nz * sd * h, R[j][0] + nx2 * sd * h2, R[j][2] + nz2 * sd * h2, min(R[i][1], R[j][1]) + SW_TOP))
+    print('遮音壁の縁', len(E), flush=True)
     for b in B:
         P = b['p']; top = (b.get('g') or 0) + b['h']
         for k in range(len(P)):
