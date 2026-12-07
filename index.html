@@ -337,6 +337,7 @@
     position: absolute; top: calc(42% + 38px); left: 0; right: 0; text-align: center;
     font-size: 12px; letter-spacing: 2.4px; white-space: pre-line; line-height: 1.6; color: rgba(255,255,255,0.85);
     text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+    transition: opacity 0.3s;   /* 触らなければ「戻る」と同じく消える */
   }
   @keyframes demoBlink { 0%,49.9%{opacity:1} 50%,100%{opacity:0} }
 
@@ -772,7 +773,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261207-pconly1');
+    import('./js/main.js?v=20261207-hint1');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

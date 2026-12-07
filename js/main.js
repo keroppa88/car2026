@@ -2656,12 +2656,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   let demoMusicButton = null;
   // 「戻る」(と「Music」)を出す / 隠す
+  // 操作の説明(スワイプでカメラ / タップで視点切替)も一緒に出す/隠す
   function setDemoButtonsVisible(on) {
     for (const b of [demoBackButton, demoMusicButton]) {
       if (!b) continue;
       b.style.opacity = on ? '1' : '0';
       b.style.pointerEvents = on ? 'auto' : 'none';
     }
+    const hint = document.querySelector('#demo .hint');
+    if (hint) hint.style.opacity = on ? '1' : '0';
     document.body.dataset.demoBackButtonVisible = String(on);
   }
   function showDemoBackButton() {
@@ -2672,7 +2675,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     setDemoButtonsVisible(true);
   }
   function scheduleHideDemoBackButton() {
-    if (!demoBackButton) return;
+    if (!demoBackButton || !DEMO_SEQUENCE_ACTIVE) return;
     clearTimeout(demoBackButtonHideTimer);
     demoBackButtonHideTimer = setTimeout(() => setDemoButtonsVisible(false), DEMO_BACK_BUTTON_LINGER_MS);
   }
@@ -8096,6 +8099,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : 'ドラッグ：カメラ移動 クリック：アングル変更';
     }
     enterDemo(car2AutoRoute);
+    // 操作の説明は始めに少し見せて、触らなければ「戻る」と同じく消す(触ると出る)
+    clearTimeout(demoBackButtonHideTimer);
+    demoBackButtonHideTimer = setTimeout(() => setDemoButtonsVisible(false), DEMO_BACK_BUTTON_LINGER_MS);
     if (DEMO_STAY) {
       // コース選択から開いたデモ: 「Demo」の代わりに「PC PLAY ONLY」を最初の 5 秒だけ点滅させる
       const word = document.querySelector('#demo .word');
