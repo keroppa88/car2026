@@ -23,7 +23,7 @@ import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261207-48';
 import { createOsakaMob, placeParkedMobCars } from './osaka-mob.js?v=20261206-2';
-import { buildAkagiMap } from './akagi-map.js?v=20261207-6';
+import { buildAkagiMap } from './akagi-map.js?v=20261207-7';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -12219,6 +12219,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
       }
       moorFog?.update(dt, camera, gunmaCourse?.mistColor, topView);
+      gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
       renderer.render(scene, camera);
       renderMirror();
       drawMiniMap();

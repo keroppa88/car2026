@@ -12,6 +12,8 @@ const RAIL = AKAGI_ROAD_HALF + SHOULDER + 0.35;   // ガードレールの位置
 export const akagiGrove = (x, z) => THREE.MathUtils.smoothstep(Math.sin(x * 0.035 + Math.sin(z * 0.048)), -0.4, 0.65);
 
 export function buildAkagiMap(data, { akagi = true } = {}) {
+  const tuftTiles = [];   // 草の株の区画(近くだけ描く)
+  const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R; };   // 区画の中心から 130m(区画の半分 + 100m)
   // 山の地面の色。赤城山はもとの暗い森の影。ほかの峠(榛名山など)は、草地の色より少し暗いくらい(木々の色となじむ)
   const AKAGI_FOREST = akagi ? [0.02, 0.035, 0.015] : [0.09, 0.14, 0.042], AKAGI_BUSH = akagi ? [0.035, 0.055, 0.02] : [0.105, 0.16, 0.048];   // akagi=false: 筑波山など、赤城山だけの物(トイレ・自販機・街灯)を置かない
   const route = data.route.map(([x, y, z]) => new THREE.Vector3(x, y, z));
@@ -1071,7 +1073,16 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       spots.forEach(([x, y, z], i) => { const w = 0.7 + rnd() * 0.7; Q.setFromAxisAngle(Y, rnd() * Math.PI); im.setMatrixAt(i, M.compose(V.set(x, y, z), Q, S.set(w, 0.35 + rnd() * 0.45, w))); im.setColorAt(i, C.setHSL(0, 0, 0.95 + rnd() * 0.05)); });   // 色は絵のまま、明るさだけ少しばらつかせる
       im.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal );\nvec3 geometryNormal = normal;'); };   // 裏から見ても上向きの法線のまま(裏面が黒くならない)
       im.material.customProgramCacheKey = () => 'akagi-tuft-up-normal';
-      im.name = 'akagi-grass-tufts'; im.frustumCulled = false; scenery.add(im);
+      // 区画(60m 四方)ごとに分けて、車(カメラ)から 100m 以内の区画だけ描く(遠くの株は小さすぎて見えない。軽くするため。利用者の指示)
+      const TILE = 60, tiles = new Map(), mt = new THREE.Matrix4(), cl = new THREE.Color(), pv = new THREE.Vector3();
+      for (let i = 0; i < spots.length; i++) { im.getMatrixAt(i, mt); pv.setFromMatrixPosition(mt); const key = Math.floor(pv.x / TILE) + ',' + Math.floor(pv.z / TILE); if (!tiles.has(key)) tiles.set(key, []); tiles.get(key).push(i); }
+      for (const [key, ids] of tiles) {
+        const t = new THREE.InstancedMesh(geo, im.material, ids.length); let cx = 0, cz = 0;
+        ids.forEach((i, j) => { im.getMatrixAt(i, mt); t.setMatrixAt(j, mt); im.getColorAt(i, cl); t.setColorAt(j, cl); pv.setFromMatrixPosition(mt); cx += pv.x; cz += pv.z; });
+        t.name = 'akagi-grass-tufts'; t.frustumCulled = false; t.userData.cx = cx / ids.length; t.userData.cz = cz / ids.length; t.visible = false;
+        tuftTiles.push(t); scenery.add(t);
+      }
+      im.dispose?.();
     }
   }
   const parkedCars = [];   // 駐車場に停まっている車の位置と向き(main.js が CPU 車の模型を置く)
@@ -1937,7 +1948,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
-  return { setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
