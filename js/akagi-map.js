@@ -405,8 +405,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   for (let k = 0; k < bc * bl; k++) if (ridge[k] && sp[k] === 4 && RIDGE_FINE) sp[k] = 1;
   for (let by = 0; by + 1 < bl; by += 2) for (let bx = 0; bx + 1 < bc; bx += 2) if (allFar(bx * CB, by * CB, 2 * CB, FAR_D2) && !ridge[by * bc + bx] && !ridge[by * bc + bx + 1] && !ridge[(by + 1) * bc + bx] && !ridge[(by + 1) * bc + bx + 1]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sp[(by + dy) * bc + bx + dx] = 8;
   const spAt = (bx, by) => (bx < 0 || by < 0 || bx >= bc || by >= bl ? 8 : sp[by * bc + bx]);
+  // コースから絶対に見えない区画(tools/gunma/hidden_ground.mjs で前もって求めた所)は描かない(利用者の指示)
+  const hideB = new Uint8Array(bc * bl);
+  for (const [x, z] of data.hideGround || []) { const bx = Math.round((x - minX) / G.cell / CB), by = Math.round((z - minZ) / G.cell / CB); if (bx >= 0 && by >= 0 && bx < bc && by < bl) hideB[by * bc + bx] = 1; }
   for (let iz = 0; iz < lines; iz++) for (let ix = 0; ix < cols; ix++) {
-    const bx = Math.floor(ix / CB), by = Math.floor(iz / CB); if (bx < bc && by < bl && sp[by * bc + bx] > 1) continue;
+    const bx = Math.floor(ix / CB), by = Math.floor(iz / CB); if (bx < bc && by < bl && (sp[by * bc + bx] > 1 || hideB[by * bc + bx])) continue;
     const a = VI(ix, iz), b = a + cols + 1; idx.push(a, b, a + 1, a + 1, b, b + 1);
   }
   // 扇形: 区画(左上 x0, z0、大きさ n 升目、細かさ S)のふちを、時計回りに 4 本の辺で回る。辺は 4 升目ごとに、となりの細かさ(と自分の細かさの小さい方)で点を打つ
@@ -427,8 +430,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   };
   for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
     const S = sp[by * bc + bx];
-    if (S === 4) fan(bx * CB, by * CB, CB, 4, bx, by);
-    else if (S === 8 && bx % 2 === 0 && by % 2 === 0) fan(bx * CB, by * CB, 2 * CB, 8, bx, by);
+    if (S === 4) { if (!hideB[by * bc + bx]) fan(bx * CB, by * CB, CB, 4, bx, by); }
+    else if (S === 8 && bx % 2 === 0 && by % 2 === 0 && !(hideB[by * bc + bx] && hideB[by * bc + bx + 1] && hideB[(by + 1) * bc + bx] && hideB[(by + 1) * bc + bx + 1])) fan(bx * CB, by * CB, 2 * CB, 8, bx, by);
   }
   const groundGeo = new THREE.BufferGeometry();
   groundGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
