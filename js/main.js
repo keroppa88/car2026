@@ -4754,7 +4754,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     if (OSAKA_COURSE && !osakaMob) {   // 大阪: vox の CPU 車はライバル(抜きつ抜かれつ)、簡易な車はモブ(自車のまわりにたくさん)
       osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs },
-        { count: 53, playerTopSpeed: PLAYER_TOP_SPEED });   // 80 台の 2/3(利用者の指示)
+        { count: 35, playerTopSpeed: PLAYER_TOP_SPEED });   // 53 台の 2/3(利用者の指示)
       document.body.dataset.osakaMobCars = String(osakaMob.cars.length);
     }
     document.body.dataset.gunmaCpuSameDirection = String(FUJI_COURSE ? created : AKAGI_COURSE ? AKAGI_CPU_DOWNHILL : GUNMA_CPU_SAME);
