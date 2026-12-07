@@ -155,7 +155,8 @@ def fix_sandwich(spurs, items, BLEND=60.0, CL=0.8):
     2) 相手(sib)と、合流する先の道(dst)の両方から、壁がぶつからない間を取るよう横へずらす(高さが 6m 以上ちがう所は気にしない)
     3) 終わりは合流する先の道(dst)と同じ高さにして、なめらかに入る
     items: [(mv の終わり (x, z), sib の終わり (x, z), dst の終わり (x, z))]"""
-    for me, se, de in items:
+    for it in items:
+        me, se, de = it[:3]; merge = it[3] if len(it) > 3 else True   # merge: False = 隣の道(dst)はよけるだけで、合流しない
         mv, sib, dst = by_end(spurs, me), by_end(spurs, se), by_end(spurs, de)
         if not (mv and sib and dst): continue
         P = mv['p']; m = len(P); hm = lambda j: mv['ln'][j] * LANE / 2 + SHOULDER
@@ -187,6 +188,14 @@ def fix_sandwich(spurs, items, BLEND=60.0, CL=0.8):
             ds, i1, _, _, sy = seg_near(Sq, P[j][0], P[j][2])
             if ds >= sib['ln'][min(i1, len(sib['ln']) - 1)] * LANE / 2 + SHOULDER + hm(j) + CL: jc = j; break
             delta = sy - P[j][1]; P[j][1] = round(sy, 2)
+        if not merge:   # 合流しない: 相手から離れたら BLEND m で元の高さへ
+            if jc is not None:
+                sacc = 0.0
+                for j in range(jc, m):
+                    if j > jc: sacc += math.dist((P[j - 1][0], P[j - 1][2]), (P[j][0], P[j][2]))
+                    if sacc >= BLEND: break
+                    u = sacc / BLEND; P[j][1] = round(P[j][1] + delta * (1 - u * u * (3 - 2 * u)), 2)
+            print('あいだの脇道を整えた', me, '最大のずれ', round(float(sm.max()), 2), 'm'); continue
         # 3) 終わり: 合流先と重なる間は同じ高さ。その手前 BLEND m でなめらかに
         jd = None
         for j in range(m - 1, -1, -1):
@@ -200,3 +209,26 @@ def fix_sandwich(spurs, items, BLEND=60.0, CL=0.8):
             y0, y1 = P[jc - 1][1] if jc else P[jc][1], P[jd + 1][1]
             for k, j in enumerate(range(jc, jd + 1)): P[j][1] = round(y0 + (y1 - y0) * L[k] / L[-1], 2)
         print('あいだの脇道を整えた', me, '最大のずれ', round(float(sm.max()), 2), 'm')
+
+def push_from(spurs, items, W=10, CL=0.8, DY=6.0):
+    """脇道(mv)を、もう 1 本(ref)から壁が当たらない間まで離す(高さが DY m 以上ちがう所は気にしない)。始まり・終わりの 3 点は動かさない。
+    items: [(mv の終わり (x, z), ref の終わり (x, z))]"""
+    for me, re_ in items:
+        mv, ref = by_end(spurs, me), by_end(spurs, re_)
+        if not (mv and ref): continue
+        Q = np.array(ref['p'], dtype=float); P = mv['p']; m = len(P); raw = np.zeros(m); dirs = [(0.0, 0.0)] * m
+        for j, p in enumerate(P):
+            dd, i, qx, qz, qy = seg_near(Q, p[0], p[2])
+            if abs(qy - p[1]) >= DY or dd < 0.5: continue
+            need = ref['ln'][min(i, len(ref['ln']) - 1)] * LANE / 2 + SHOULDER + mv['ln'][j] * LANE / 2 + SHOULDER + CL
+            if need > dd: l = math.hypot(p[0] - qx, p[2] - qz) or 1; raw[j] = need - dd; dirs[j] = ((p[0] - qx) / l, (p[2] - qz) / l)
+        off = np.zeros(m); sd = list(dirs)
+        for j in range(m):
+            for k in range(max(0, j - W), min(m, j + W + 1)):
+                if raw[k] > 0:
+                    w = 0.5 - 0.5 * math.cos(math.pi * (1 - abs(j - k) / (W + 1)))
+                    if raw[k] * w > off[j]: off[j] = raw[k] * w; sd[j] = dirs[k]
+        off = np.maximum(off, raw); off[:3] = 0; off[m - 3:] = 0
+        for j in range(m):
+            if off[j] > 0: P[j] = [round(float(P[j][0] + sd[j][0] * off[j]), 2), P[j][1], round(float(P[j][2] + sd[j][1] * off[j]), 2)]
+        print('離した脇道', me, '最大', round(float(off.max()), 2), 'm')
