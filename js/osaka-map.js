@@ -39,11 +39,13 @@ export function buildOsakaMap(data) {
   };
   const TILE = 500;
   // far: その距離より遠い升目は描かない(細い白線・レールだけ 700m。その距離では画面で 1 点より小さく、見た目は変わらない。建物などは遠くでも描く)
+  // 区切らずに 1 つで描く物(三角形が少なく、画面の外まで描いても損が小さい): 川岸・桁・料金所・橋など(屋上・線路は数が多いので区切ったまま)
+  const ONE_PIECE = /^osaka-(river-bank|girder|toll-|blocker|bridge-|picture-sign)/;
   const tiled = (attrs, name, mat, parent, far = 0) => {   // attrs: { position: [..], color?: [..], uv?: [..] }(三角形ごとに 3 点)
     const pos = attrs.position, nT = pos.length / 9, buckets = new Map(), sizes = { position: 3, color: 3, uv: 2, lit: 2 };
     for (let t = 0; t < nT; t++) {
       const cx = (pos[t * 9] + pos[t * 9 + 3] + pos[t * 9 + 6]) / 3, cz = (pos[t * 9 + 2] + pos[t * 9 + 5] + pos[t * 9 + 8]) / 3;
-      const k = Math.floor(cx / TILE) * 100000 + Math.floor(cz / TILE);
+      const k = ONE_PIECE.test(name) ? 0 : Math.floor(cx / TILE) * 100000 + Math.floor(cz / TILE);   // 三角形の少ない物は区切らず 1 回で描く(描く回数を減らす。利用者の指示)
       let b = buckets.get(k); if (!b) buckets.set(k, (b = []));
       b.push(t);
     }
