@@ -125,3 +125,23 @@ def dip(spurs, items):
             d = math.dist((p[0], p[2]), (cx, cz))
             if d < rad: u = d / rad; p[1] = round(p[1] - dy * (1 - u * u * (3 - 2 * u)), 2)
         print('下げた脇道', (sx, sz), dy, 'm')
+
+def level_pair(spurs, items, BLEND=60.0):
+    """同じ所から分かれる 2 本の脇道の、重なっている間(中心のあいだが sep m より近い間)を同じ高さにする(上下から合流して路面が重なるのを、1 枚の路面にする。利用者の指示)。
+    動かすのは車線の少ない方(ln_move)。重なりが終わったら BLEND m かけて元の高さへ(坂は急になってよい)。items: [(始まり (x, z), ln_move, ln_ref, sep)]"""
+    for (sx, sz), lm, lr, sep in items:
+        st = [q for q in spurs if math.dist((q['p'][0][0], q['p'][0][2]), (sx, sz)) < 1.5]
+        mv = next((q for q in st if q['ln'][0] == lm), None); rf = next((q for q in st if q['ln'][0] == lr), None)
+        if mv is None or rf is None: continue
+        R = np.array(rf['p'], dtype=float); P = mv['p']; m = len(P); jc = None; delta = 0.0
+        for j in range(m):
+            dd, _, _, _, py = seg_near(R, P[j][0], P[j][2])
+            if dd >= sep: jc = j; break
+            delta = py - P[j][1]; P[j][1] = round(py, 2)
+        if jc is None: continue
+        sacc = 0.0
+        for j in range(jc, m):
+            if j > jc: sacc += math.dist((P[j - 1][0], P[j - 1][2]), (P[j][0], P[j][2]))
+            if sacc >= BLEND: break
+            u = sacc / BLEND; P[j][1] = round(P[j][1] + delta * (1 - u * u * (3 - 2 * u)), 2)
+        print('重なる間を同じ高さにした脇道', (sx, sz), '点', jc, '差', round(delta, 2), 'm')

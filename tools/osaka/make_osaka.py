@@ -244,6 +244,7 @@ import spur_push; spur_push.apply([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)],
 spur_push.apply_avoid([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], list(ln), spurs, _ed.SPUR_AVOID)   # 本コースとほかの脇道からよける(利用者の指示)
 spur_push.level([[a_, b_, c_] for a_, b_, c_ in zip(x, y, z)], spurs, _ed.RAMP_LEVEL)   # 赤線の所まで本コースと同じ高さに(利用者の指示)
 spur_push.dip(spurs, _ed.RAMP_DIP)   # 交差する上の道路の下で下げる(利用者の指示)
+spur_push.level_pair(spurs, _ed.PAIR_LEVEL)   # 分かれた 2 本の重なる間を同じ高さに(利用者の指示)
 for o in spurs: o['wl'] = [1 if _loopL.distance(_Pt(q[0], q[2])) < 200 else 0 for q in o['p']]
 
 # ---- 線路(OpenStreetMap の rail・light_rail・monorail)。地下(tunnel・layer がマイナス)は描かない ----
