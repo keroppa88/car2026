@@ -15,7 +15,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const nightSwap = [];   // 夜(N)だけ、粗い作りに入れかえる物: [昼の物, 夜の物](夜は暗くて細かさが見えない。軽くするため。利用者の指示)
   const nightHide = [];   // 夜は描かない物
   const tuftTiles = [];   // 草の株の区画(近くだけ描く)
-  const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R; };   // 区画の中心から 130m(区画の半分 + 100m)
+  const roadsideChunks = [];   // 道わきの斜面の区切り(遠い区切りは粗い作り)
+  const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R;
+    for (const c of roadsideChunks) { const near = Math.hypot(c.x - x, c.z - z) < 260; c.fine.visible = near; c.coarse.visible = !near; } };   // 道わきの斜面: 区切りの中心から 260m(= 車から 200m くらい)までは細かい作り   // 区画の中心から 130m(区画の半分 + 100m)
   // 山の地面の色。赤城山はもとの暗い森の影。ほかの峠(榛名山など)は、草地の色より少し暗いくらい(木々の色となじむ)
   const AKAGI_FOREST = akagi ? [0.02, 0.035, 0.015] : [0.09, 0.14, 0.042], AKAGI_BUSH = akagi ? [0.035, 0.055, 0.02] : [0.105, 0.16, 0.048];   // akagi=false: 筑波山など、赤城山だけの物(トイレ・自販機・街灯)を置かない
   const route = data.route.map(([x, y, z]) => new THREE.Vector3(x, y, z));
@@ -450,6 +452,34 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
 
   const farHazeU = { value: new THREE.Color(0.49, 0.56, 0.62) };   // 遠景の山のモヤの色
   // 地図の外の遠い地面。data.far(80m 升目、tools/haruna/make_far.py)があれば、その本当の高さ。なければ 60m 升目・半径 6km で地形の端のまま。内側と重なる所は下げる
+  // 地図の外の遠い地面の三角形(利用者の指示): 中の地面の下に沈めた所は描かない。B×B 升目を 1 区画にまとめて扇形に張る。
+  //   コースから見える稜線(data.ridgeKeepFar)と、中の地面とのさかい目の区画は細かいまま。となりが細かい辺は、ふちの点をすべて使う(すき間なし)
+  const farIndex = (nx, nz, ox, oz, cell, inside, B) => {
+    const V = (i, j) => j * nx + i, bw = Math.floor((nx - 1) / B), bh = Math.floor((nz - 1) / B), st = new Uint8Array(bw * bh);   // 0 = 粗い、1 = 細かい、2 = 描かない
+    const keep = new Uint8Array(nx * nz);
+    for (const [x, z] of data.ridgeKeepFar || []) { const i = Math.round((x - ox) / cell), j = Math.round((z - oz) / cell); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (i + di >= 0 && j + dj >= 0 && i + di < nx && j + dj < nz) keep[V(i + di, j + dj)] = 1; }
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      let nIn = 0, nK = 0; for (let j = by * B; j <= by * B + B; j++) for (let i = bx * B; i <= bx * B + B; i++) { nIn += inside[V(i, j)]; nK += keep[V(i, j)]; }
+      st[by * bw + bx] = nIn === (B + 1) * (B + 1) ? 2 : nIn || nK ? 1 : 0;
+    }
+    const stAt = (bx, by) => (bx < 0 || by < 0 || bx >= bw || by >= bh ? 0 : st[by * bw + bx]), idx = [];
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const bx = Math.floor(i / B), by = Math.floor(j / B); if (bx < bw && by < bh && st[by * bw + bx] !== 1) continue;
+      const a = V(i, j), b = a + nx; if (inside[a] && inside[a + 1] && inside[b] && inside[b + 1]) continue;   // 中の地面の下(見えない)
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      if (st[by * bw + bx] !== 0) continue;
+      const x0 = bx * B, z0 = by * B, c = V(x0 + B / 2, z0 + B / 2), ring = [];
+      const side = (pt, fine) => { if (!fine) { ring.push(pt(0)); return; } for (let k = 0; k < B; k++) ring.push(pt(k)); };
+      side((k) => V(x0 + k, z0), stAt(bx, by - 1) === 1);
+      side((k) => V(x0 + B, z0 + k), stAt(bx + 1, by) === 1);
+      side((k) => V(x0 + B - k, z0 + B), stAt(bx, by + 1) === 1);
+      side((k) => V(x0, z0 + B - k), stAt(bx - 1, by) === 1);
+      for (let k = 0; k < ring.length; k++) idx.push(c, ring[(k + 1) % ring.length], ring[k]);
+    }
+    return idx;
+  };
   if (data.far) {
     const F = data.far, fv = [], fi = [], fc = [], C1 = new THREE.Color();
     for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) {
@@ -459,7 +489,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       const hi = THREE.MathUtils.smoothstep(y, 300, 800), n = 0.5 + 0.5 * Math.sin(x * 0.013 + Math.sin(z * 0.011) * 2);
       const kk = akagi ? 1.2 : 0.85, kn = akagi ? 0 : 0.06; C1.setRGB(forest[0] * (kk + kn * n) + 0.02 * hi, forest[1] * (kk + kn * n) + 0.015 * hi, forest[2] * (kk + kn * n) + 0.01 * hi); fc.push(C1.r, C1.g, C1.b);
     }
-    for (let j = 0; j < F.nz - 1; j++) for (let i = 0; i < F.nx - 1; i++) { const a = j * F.nx + i, b = a + F.nx; fi.push(a, b, a + 1, a + 1, b, b + 1); }
+    const inF = new Uint8Array(F.nx * F.nz); for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) { const x = F.x0 + i * F.cell, z = F.z0 + j * F.cell; inF[j * F.nx + i] = x > minX + 60 && x < maxX - 60 && z > minZ + 60 && z < maxZ - 60 ? 1 : 0; }
+    fi.push(...farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, 4));
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); g.setIndex(fi); g.computeVertexNormals();
     // 遠くほどモヤでかすませて、遠景の 2D の山並み(かすんだ青灰色)に近づける。重なる山並みが見分けられるよう 4 段階(2km・4km・6km・8.5km)
     const farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -470,8 +501,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       sh.uniforms.farHazeColor = farHazeU;
     };
     const far = new THREE.Mesh(g, farMat); far.name = 'AkagiFarGround'; scenery.add(far);
-    { // 夜の遠い地面: 点を 1 つおきにして(升目 2 倍)、三角形を 1/4 に。稜線のシルエットは残る
-      const ni = []; for (let j = 0; j + 2 < F.nz; j += 2) for (let i = 0; i + 2 < F.nx; i += 2) { const a = j * F.nx + i, b = a + 2 * F.nx; ni.push(a, b, a + 2, a + 2, b, b + 2); }
+    { // 夜の遠い地面: もっと大きい区画にまとめる。稜線のシルエットは残る
+      const ni = farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, 8);   // 夜は 8×8 升目の区画(稜線は細かいまま)
       const g2 = g.clone(); g2.setIndex(ni); const far2 = new THREE.Mesh(g2, farMat); far2.name = 'AkagiFarGround-night'; far2.visible = false; scenery.add(far2); nightSwap.push([far, far2]);
     }
     // 湖(榛名湖など): 平らな水面
@@ -488,8 +519,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       const x = cx + i * C, z = cz + j * C, inside = x > minX + C && x < maxX - C && z > minZ + C && z < maxZ - C;
       fv.push(x, groundHeightAt(x, z) - (inside ? 40 : 0.3), z); fc.push(forest[0], forest[1], forest[2]);
     }
-    const w = 2 * m + 1;
-    for (let j = 0; j < w - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i; fi.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); }
+    const w = 2 * m + 1, inF = new Uint8Array(w * w);
+    for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const x = cx + i * C, z = cz + j * C; inF[(j + m) * w + i + m] = x > minX + C && x < maxX - C && z > minZ + C && z < maxZ - C ? 1 : 0; }
+    fi.push(...farIndex(w, w, cx - m * C, cz - m * C, C, inF, 4));
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); g.setIndex(fi); g.computeVertexNormals();
     const far = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); far.name = 'AkagiFarGround'; scenery.add(far);
   }
@@ -650,7 +682,25 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       }
     }
     const mesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));   // 上に重ねる板(アスファルトの拡張など)より奥に
-    mesh.name = 'akagi-roadside'; scenery.add(mesh);
+    mesh.name = 'akagi-roadside';
+    { // 道に沿って区切る(道の点 40 個ごと)。車(カメラ)から遠い区切りだけ、四角を 2×2 にまとめた粗い作りで描く(利用者の指示)。道のふちの段(k = 0)はいつも細かいまま
+      const CH = 40, nrm = flat.getAttribute('normal'), qAt = new Map(); qInfo.forEach(([sd, i, k], q) => qAt.set(sd + ':' + i + ':' + k, q));
+      const chunks = new Map(), chunkOf = (i) => Math.floor(i / CH);
+      const getC = (c) => { if (!chunks.has(c)) chunks.set(c, { fine: [[], [], []], coarse: [[], [], []], sx: 0, sz: 0, n: 0 }); return chunks.get(c); };
+      const put = (dst, q, j) => { const t = q * 6 + j; dst[0].push(pos.getX(t), pos.getY(t), pos.getZ(t)); dst[1].push(col.getX(t), col.getY(t), col.getZ(t)); dst[2].push(nrm.getX(t), nrm.getY(t), nrm.getZ(t)); };
+      const used = new Uint8Array(qInfo.length);
+      qInfo.forEach(([sd, i, k], q) => { const C = getC(chunkOf(i)); for (let j = 0; j < 6; j++) put(C.fine, q, j); C.sx += pos.getX(q * 6); C.sz += pos.getZ(q * 6); C.n++; });
+      qInfo.forEach(([sd, i, k], q) => {
+        if (k === 0 || i % 2 || k % 2 === 0) return;
+        const q10 = qAt.get(sd + ':' + (i + 1) + ':' + k), q01 = qAt.get(sd + ':' + i + ':' + (k + 1)), q11 = qAt.get(sd + ':' + (i + 1) + ':' + (k + 1));
+        if (q10 === undefined || q01 === undefined || q11 === undefined || chunkOf(i + 1) !== chunkOf(i)) return;
+        used[q] = used[q10] = used[q01] = used[q11] = 1; const D = getC(chunkOf(i)).coarse;
+        put(D, q, 0); put(D, q10, 1); put(D, q01, 2); put(D, q01, 2); put(D, q10, 1); put(D, q11, 5);
+      });
+      qInfo.forEach(([sd, i], q) => { if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
+      const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
+      for (const C of chunks.values()) { const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }
+    }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
     if (data.fillAreas?.length) {
