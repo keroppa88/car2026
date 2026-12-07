@@ -7965,9 +7965,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       'position:fixed;width:400px;height:300px;left:-400px;top:-400px;border:0;pointer-events:none;';
     // デモの外枠を通さず直接開いたとき(?demo=1)も、このマップの曲を鳴らす
     const vid = DEMO_MAP?.video || 'N9JN4aqMduo';
+    // スマホは、触っていないページで音付きの自動再生を断られる(無音のまま止まる)。
+    // そこで消音で鳴らし始め、画面に触れたときに音を出す(デモの外枠と同じやり方)。
     frame.src =
       `https://www.youtube.com/embed/${vid}`
       + `?autoplay=1&loop=1&playlist=${vid}&controls=0&playsinline=1&enablejsapi=1`
+      + (IS_MOBILE ? '&mute=1' : '')
       + `&origin=${encodeURIComponent(location.origin)}`;
     document.body.appendChild(frame);
     document.body.dataset.demoBgmVolume = '80';
@@ -7990,6 +7993,18 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       setTimeout(applyVolume, 1200);
       setTimeout(applyVolume, 3000);
     }, { once: true });
+    if (IS_MOBILE) {
+      // 画面に触れたら消音を解いて鳴らす(触るたびに送る。もう鳴っていれば何も変わらない)
+      const unmute = () => {
+        const target = frame.contentWindow;
+        if (!target) return;
+        for (const [func, args] of [['unMute', []], ['setVolume', [80]], ['playVideo', []]]) {
+          target.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube.com');
+        }
+      };
+      window.addEventListener('pointerdown', unmute, { capture: true });
+      window.addEventListener('touchstart', unmute, { capture: true, passive: true });
+    }
   }
 
   // ---- デモの見せ方: マップごとに決まった空・雲・雨・昼夜(game-config.js の DEMO_MAPS)。走っているあいだは変えない ----
