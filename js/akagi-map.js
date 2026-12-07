@@ -392,7 +392,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     verts[k * 3] = x; verts[k * 3 + 1] = hh; verts[k * 3 + 2] = z;
     const mix = 0.5 + 0.5 * Math.sin(x * 0.021 + Math.sin(z * 0.017) * 2.3) * Math.sin(z * 0.013 - x * 0.007);
     const area = meadowCol(x, z) ? MEADOW : inAny(bushes, x, z) ? BUSHY : null;
-    for (let c = 0; c < 3; c++) colors[k * 3 + c] = area ? area[c] * (0.92 + 0.16 * mix) : forest[c] + (bush[c] - forest[c]) * mix * (akagi ? 0.7 : 0.2);
+    for (let c = 0; c < 3; c++) colors[k * 3 + c] = area ? area[c] * (0.92 + 0.16 * mix) : forest[c] + (bush[c] - forest[c]) * mix * (akagi ? 0 : 0.2)   /* 赤城山は波のしま模様なし(利用者の指示) */;
   }
   // 三角形: 道から遠い所(コース外の山。利用者の指示)は 4×4 升目(24m)を 1 つの区画にまとめて粗く描く。
   //   区画のまん中の点から、ふちの点へ扇形に張る。となりが細かい所の辺だけ、ふちの点をすべて使う(すき間ができない)
@@ -457,7 +457,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       const y = F.h[j * F.nx + i];
       fv.push(x, inside ? groundHeightAt(x, z) - 40 : y - 0.3, z);
       const hi = THREE.MathUtils.smoothstep(y, 300, 800), n = 0.5 + 0.5 * Math.sin(x * 0.013 + Math.sin(z * 0.011) * 2);
-      const kk = akagi ? 1.2 : 0.85, kn = akagi ? 0.5 : 0.06; C1.setRGB(forest[0] * (kk + kn * n) + 0.02 * hi, forest[1] * (kk + kn * n) + 0.015 * hi, forest[2] * (kk + kn * n) + 0.01 * hi); fc.push(C1.r, C1.g, C1.b);
+      const kk = akagi ? 1.2 : 0.85, kn = akagi ? 0 : 0.06; C1.setRGB(forest[0] * (kk + kn * n) + 0.02 * hi, forest[1] * (kk + kn * n) + 0.015 * hi, forest[2] * (kk + kn * n) + 0.01 * hi); fc.push(C1.r, C1.g, C1.b);
     }
     for (let j = 0; j < F.nz - 1; j++) for (let i = 0; i < F.nx - 1; i++) { const a = j * F.nx + i, b = a + F.nx; fi.push(a, b, a + 1, a + 1, b, b + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); g.setIndex(fi); g.computeVertexNormals();
@@ -1833,6 +1833,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   for (const mesh of shadeMeshes) {
     const pos = mesh.geometry.getAttribute('position'), mask = new Float32Array(pos.count);
     for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), z = pos.getZ(k); mask[k] = meadowCol(x, z) || inAny(bushes, x, z) || inAny(parkings, x, z) || inAny(flats, x, z) || lots.some((L) => (L.plane || L.line || L.road) && inPoly(L, x, z)) ? 0 : 1; }
+    if (mesh === ground) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
   const softGroundAt = (x, z) => { if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
