@@ -415,6 +415,9 @@
   .group-mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 142px; }
   .group-mosaic img { width: 100%; height: 69px; object-fit: cover; border-radius: 5px; }
   .group-card strong { font-size: 22px; letter-spacing: .08em; }
+  /* スマホは分野のカードに絵を出さず(狭い画面で崩れるため)、縦に 1 列で並べる(Driving / Cruising / Others) */
+  body.is-mobile .group-mosaic { display: none; }
+  body.is-mobile #group-grid { grid-template-columns: 1fr; width: min(320px, 100%); margin: 0 auto; gap: 12px; }
   /* マウスを重ねたときだけ出す紹介文(絵の下の方に重ねる) */
   .select-card { position: relative; }
   .select-desc { position: absolute; left: 12px; right: 12px; top: 96px; padding: 6px 8px; border-radius: 0 0 7px 7px;
@@ -441,6 +444,9 @@
     color: #ffd0a2; background: rgba(28,22,16,.9); cursor: pointer;
     font: inherit; transition: transform 140ms, border-color 140ms, box-shadow 140ms;
   }
+  /* スマホの分野カード: 絵がないので低く、文字は真ん中に */
+  body.is-mobile .group-card { min-height: 0; padding: 16px 12px; display: flex; align-items: center; justify-content: center; }
+  body.is-mobile .group-card .select-desc { display: none; }
   .select-card:hover { transform: translateY(-3px); border-color: #ff8c1a; }
   .select-card.active { border-color: #fff; box-shadow: 0 0 0 4px #ef4a1f, 0 14px 28px #0008; }
   .select-preview { width: 100%; height: 142px; object-fit: cover; border-radius: 7px; }
