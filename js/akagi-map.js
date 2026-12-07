@@ -12,6 +12,8 @@ const RAIL = AKAGI_ROAD_HALF + SHOULDER + 0.35;   // ガードレールの位置
 export const akagiGrove = (x, z) => THREE.MathUtils.smoothstep(Math.sin(x * 0.035 + Math.sin(z * 0.048)), -0.4, 0.65);
 
 export function buildAkagiMap(data, { akagi = true } = {}) {
+  const nightSwap = [];   // 夜(N)だけ、粗い作りに入れかえる物: [昼の物, 夜の物](夜は暗くて細かさが見えない。軽くするため。利用者の指示)
+  const nightHide = [];   // 夜は描かない物
   const tuftTiles = [];   // 草の株の区画(近くだけ描く)
   const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R; };   // 区画の中心から 130m(区画の半分 + 100m)
   // 山の地面の色。赤城山はもとの暗い森の影。ほかの峠(榛名山など)は、草地の色より少し暗いくらい(木々の色となじむ)
@@ -468,6 +470,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       sh.uniforms.farHazeColor = farHazeU;
     };
     const far = new THREE.Mesh(g, farMat); far.name = 'AkagiFarGround'; scenery.add(far);
+    { // 夜の遠い地面: 点を 1 つおきにして(升目 2 倍)、三角形を 1/4 に。稜線のシルエットは残る
+      const ni = []; for (let j = 0; j + 2 < F.nz; j += 2) for (let i = 0; i + 2 < F.nx; i += 2) { const a = j * F.nx + i, b = a + 2 * F.nx; ni.push(a, b, a + 2, a + 2, b, b + 2); }
+      const g2 = g.clone(); g2.setIndex(ni); const far2 = new THREE.Mesh(g2, farMat); far2.name = 'AkagiFarGround-night'; far2.visible = false; scenery.add(far2); nightSwap.push([far, far2]);
+    }
     // 湖(榛名湖など): 平らな水面
     for (const W of F.water || []) {
       const shape = new THREE.Shape(W.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -645,6 +651,21 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     }
     const mesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));   // 上に重ねる板(アスファルトの拡張など)より奥に
     mesh.name = 'akagi-roadside'; scenery.add(mesh);
+    { // 夜の道わきの斜面: 道のふちの段(k = 0)はそのまま、その外は 2×2 の四角を 1 つにまとめる
+      const qAt = new Map(); qInfo.forEach(([sd, i, k], q) => qAt.set(sd + ':' + i + ':' + k, q));
+      const P2 = [], C2 = [], used = new Uint8Array(qInfo.length);
+      const put = (q, j) => { const t = q * 6 + j; P2.push(pos.getX(t), pos.getY(t), pos.getZ(t)); C2.push(col.getX(t), col.getY(t), col.getZ(t)); };
+      qInfo.forEach(([sd, i, k], q) => {
+        if (k === 0 || i % 2 || k % 2 === 0) return;
+        const q10 = qAt.get(sd + ':' + (i + 1) + ':' + k), q01 = qAt.get(sd + ':' + i + ':' + (k + 1)), q11 = qAt.get(sd + ':' + (i + 1) + ':' + (k + 1));
+        if (q10 === undefined || q01 === undefined || q11 === undefined) return;
+        used[q] = used[q10] = used[q01] = used[q11] = 1;
+        put(q, 0); put(q10, 1); put(q01, 2); put(q01, 2); put(q10, 1); put(q11, 5);
+      });
+      for (let q = 0; q < qInfo.length; q++) if (!used[q]) for (let j = 0; j < 6; j++) put(q, j);
+      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); ng.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); ng.computeVertexNormals();
+      const nm = new THREE.Mesh(ng, mesh.material); nm.name = 'akagi-roadside-night'; nm.visible = false; scenery.add(nm); nightSwap.push([mesh, nm]);
+    }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
     if (data.fillAreas?.length) {
@@ -987,7 +1008,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (!v.length) continue;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', color: new THREE.Color(...MEADOW), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-    m.name = 'akagi-meadow-patch'; scenery.add(m);
+    m.name = 'akagi-meadow-patch'; scenery.add(m); nightHide.push(m);   // 夜は草原の模様を描かない(暗くて見えない)
   }
   for (const [list, color, nm, mname] of [[aprons, ROAD_COLOR, 'akagi-apron', 'GunmaRoad'], [sands, new THREE.Color(forest[0] * 0.9 + 0.45 * 0.1, forest[1] * 0.9 + 0.32 * 0.1, forest[2] * 0.9 + 0.1 * 0.1), 'akagi-sand', 'GunmaGrass']]) {   // 砂の所: 草地の暗い方の色 9 割 + 黄土色 1 割
     if (!list.length) continue;
@@ -1934,7 +1955,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const applyFar = () => { const k = farNight ? 0 : farShade; farHazeU.value.setRGB(0.045 + (0.49 - 0.045) * k, 0.05 + (0.56 - 0.05) * k, 0.058 + (0.62 - 0.058) * k); };
   const setFarShade = (k) => { farShade = k; applyFar(); };
   const setNight = (on) => {
- farNight = on; applyFar(); for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
+ farNight = on; applyFar(); for (const [d, nn] of nightSwap) { d.visible = !on; nn.visible = on; } for (const o of nightHide) o.visible = !on; for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
   setNight(false);
   let meadowFrom = null; for (let i = 0; i < n && meadowFrom == null; i++) if (inAny(meadows, route[i].x, route[i].z)) meadowFrom = i;   // 道が草原に入る最初の点(山の上の側)
   const parkingEnd = Math.max(-1, ...parkings.map((P) => P.touchEnd ?? -1));   // 駐車場が道に接する最後の点(ふもと側)
