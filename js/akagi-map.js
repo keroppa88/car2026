@@ -370,11 +370,13 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   };
   // 粗い地面(6m 升目)。道の両わき(細かい地面の下)は少し下げて、細かい地面から突き出ないように
   const verts = new Float32Array((cols + 1) * (lines + 1) * 3), colors = new Float32Array(verts.length);
+  const dRoad = new Float32Array((cols + 1) * (lines + 1));   // 道からの距離(遠い所の地面を粗くするのに使う)
   const forest = AKAGI_FOREST, bush = AKAGI_BUSH;
   const MEADOW = [0.19, 0.29, 0.085], BUSHY = [0.085, 0.15, 0.04];   // 草原(赤で囲んだ所)、草むら(黄で囲んだ所)   // 道から離れた所: 森の下の暗い影(草は1本ずつ描かず、地面の色だけ)
   for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) {
     const x = minX + ix * G.cell, z = minZ + iz * G.cell, k = iz * (cols + 1) + ix, legs = legsAt(x, z);
     const d = legs.length ? legs[0].d : 1e9;
+    dRoad[iz * (cols + 1) + ix] = d;
     // 2 本の道(つづら折りの上と下)の間は、道わきの細かい地面がとちゅうで止まってすき間ができるので、粗い地面を下げない(地面の下が見えないように)
     const between = !akagi && legs.length > 1 && legs[1].d < EDGE + STRIP + 4;
     const h = H(x, z) - 6 * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
@@ -388,8 +390,30 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const area = meadowCol(x, z) ? MEADOW : inAny(bushes, x, z) ? BUSHY : null;
     for (let c = 0; c < 3; c++) colors[k * 3 + c] = area ? area[c] * (0.92 + 0.16 * mix) : forest[c] + (bush[c] - forest[c]) * mix * (akagi ? 0.7 : 0.2);
   }
-  const idx = [];
-  for (let iz = 0; iz < lines; iz++) for (let ix = 0; ix < cols; ix++) { const a = iz * (cols + 1) + ix, b = a + cols + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  // 三角形: 道から遠い所(コース外の山。利用者の指示)は 4×4 升目(24m)を 1 つの区画にまとめて粗く描く。
+  //   区画のまん中の点から、ふちの点へ扇形に張る。となりが細かい所の辺だけ、ふちの点をすべて使う(すき間ができない)
+  const CB = 4, FAR_D = 90, idx = [], bc = Math.floor(cols / CB), bl = Math.floor(lines / CB), VI = (ix, iz) => iz * (cols + 1) + ix;
+  const coarse = new Uint8Array(bc * bl);
+  for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
+    let ok = true; for (let iz = by * CB; iz <= by * CB + CB && ok; iz++) for (let ix = bx * CB; ix <= bx * CB + CB; ix++) if (dRoad[VI(ix, iz)] < FAR_D) { ok = false; break; }
+    coarse[by * bc + bx] = ok ? 1 : 0;
+  }
+  const isCoarse = (bx, by) => bx >= 0 && by >= 0 && bx < bc && by < bl && coarse[by * bc + bx] === 1;
+  for (let iz = 0; iz < lines; iz++) for (let ix = 0; ix < cols; ix++) {
+    const bx = Math.floor(ix / CB), by = Math.floor(iz / CB); if (bx < bc && by < bl && coarse[by * bc + bx]) continue;
+    const a = VI(ix, iz), b = a + cols + 1; idx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
+    if (!coarse[by * bc + bx]) continue;
+    const x0 = bx * CB, z0 = by * CB, c = VI(x0 + CB / 2, z0 + CB / 2), ring = [];
+    const edge = (pts, nb) => { if (nb) ring.push(pts[0]); else for (let k = 0; k < pts.length - 1; k++) ring.push(pts[k]); };
+    const seq = (f) => Array.from({ length: CB + 1 }, (_, k) => f(k));
+    edge(seq((k) => VI(x0 + k, z0)), isCoarse(bx, by - 1));             // 上の辺(左→右)
+    edge(seq((k) => VI(x0 + CB, z0 + k)), isCoarse(bx + 1, by));         // 右の辺(上→下)
+    edge(seq((k) => VI(x0 + CB - k, z0 + CB)), isCoarse(bx, by + 1));     // 下の辺(右→左)
+    edge(seq((k) => VI(x0, z0 + CB - k)), isCoarse(bx - 1, by));         // 左の辺(下→上)
+    for (let k = 0; k < ring.length; k++) idx.push(c, ring[(k + 1) % ring.length], ring[k]);   // 細かい升目と同じ向き(表が上)
+  }
   const groundGeo = new THREE.BufferGeometry();
   groundGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
   groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
