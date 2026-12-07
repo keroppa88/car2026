@@ -12249,6 +12249,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
       moorFog?.update(dt, camera, gunmaCourse?.mistColor, topView);
       gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
+      if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       renderer.render(scene, camera);
       renderMirror();
