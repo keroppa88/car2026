@@ -993,7 +993,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (!v.length) continue;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', color: new THREE.Color(...MEADOW), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-    m.name = 'akagi-meadow-patch'; scenery.add(m); nightHide.push(m);   // 夜は草原の模様を描かない(暗くて見えない)
+    m.name = 'akagi-meadow-patch'; scenery.add(m);
   }
   for (const [list, color, nm, mname] of [[aprons, ROAD_COLOR, 'akagi-apron', 'GunmaRoad'], [sands, new THREE.Color(forest[0] * 0.9 + 0.45 * 0.1, forest[1] * 0.9 + 0.32 * 0.1, forest[2] * 0.9 + 0.1 * 0.1), 'akagi-sand', 'GunmaGrass']]) {   // 砂の所: 草地の暗い方の色 9 割 + 黄土色 1 割
     if (!list.length) continue;
