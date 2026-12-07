@@ -651,21 +651,6 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     }
     const mesh = new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));   // 上に重ねる板(アスファルトの拡張など)より奥に
     mesh.name = 'akagi-roadside'; scenery.add(mesh);
-    { // 夜の道わきの斜面: 道のふちの段(k = 0)はそのまま、その外は 2×2 の四角を 1 つにまとめる
-      const qAt = new Map(); qInfo.forEach(([sd, i, k], q) => qAt.set(sd + ':' + i + ':' + k, q));
-      const P2 = [], C2 = [], used = new Uint8Array(qInfo.length);
-      const put = (q, j) => { const t = q * 6 + j; P2.push(pos.getX(t), pos.getY(t), pos.getZ(t)); C2.push(col.getX(t), col.getY(t), col.getZ(t)); };
-      qInfo.forEach(([sd, i, k], q) => {
-        if (k === 0 || i % 2 || k % 2 === 0) return;
-        const q10 = qAt.get(sd + ':' + (i + 1) + ':' + k), q01 = qAt.get(sd + ':' + i + ':' + (k + 1)), q11 = qAt.get(sd + ':' + (i + 1) + ':' + (k + 1));
-        if (q10 === undefined || q01 === undefined || q11 === undefined) return;
-        used[q] = used[q10] = used[q01] = used[q11] = 1;
-        put(q, 0); put(q10, 1); put(q01, 2); put(q01, 2); put(q10, 1); put(q11, 5);
-      });
-      for (let q = 0; q < qInfo.length; q++) if (!used[q]) for (let j = 0; j < 6; j++) put(q, j);
-      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); ng.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); ng.computeVertexNormals();
-      const nm = new THREE.Mesh(ng, mesh.material); nm.name = 'akagi-roadside-night'; nm.visible = false; scenery.add(nm); nightSwap.push([mesh, nm]);
-    }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
     if (data.fillAreas?.length) {
