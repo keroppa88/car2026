@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261207-s55';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261208-s56';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -22,8 +22,8 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261207-48';
-import { createOsakaMob, placeParkedMobCars } from './osaka-mob.js?v=20261206-2';
-import { buildAkagiMap } from './akagi-map.js?v=20261208-12';
+import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261206-2';
+import { buildAkagiMap } from './akagi-map.js?v=20261208-14';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -4745,6 +4745,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           speedKmh,
         };
         if (alt) { ai.looks = { car: { group: car.group, tilt: car.tilt, radius: ai.radius, kabu: bike }, bike: alt }; }
+        if (AKAGI_COURSE) addFarProxy(car.group);   // 遠く(150m より先)では簡単な形で描く(軽くするため。利用者の指示)
         ai.group.position.copy(ai.pos);
         ai.group.rotation.y = ai.heading;
         if (AKAGI_COURSE) ai.group.visible = spawnable;
@@ -10682,6 +10683,34 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
   }
 
+  // ---- ライバル車の遠くの姿(赤城山・榛名山): vox の車は 1 台 2 万枚ほどあるので、150m より遠い時は、モブ車の形(1 千枚ほど)を
+  //      vox の車と同じ大きさ・おおよその色にして代わりに描く。近づけば vox の車に戻る(利用者の指示) ----
+  var farProxyGeo = null;   // var: 車を作る所(先に書いてある)から呼ばれても使えるように
+  var farProxies = [];
+  function addFarProxy(group) {
+    let vox = null; group.traverse((o) => { if (!vox && o.isMesh && o.userData?.voxSize) vox = o; });
+    if (!vox) return;
+    if (!farProxyGeo) { const G = buildMobCarGeos(THREE, { detail: false }); farProxyGeo = G; for (const g of [G.body, G.dark, G.lamp]) g.computeBoundingBox(); }
+    // vox の車の、親から見た箱
+    vox.geometry.computeBoundingBox(); vox.updateMatrix();
+    const bb = vox.geometry.boundingBox.clone().applyMatrix4(vox.matrix), size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+    const mb = farProxyGeo.body.boundingBox.clone().union(farProxyGeo.dark.boundingBox), ms = mb.getSize(new THREE.Vector3()), mc = mb.getCenter(new THREE.Vector3());
+    // 車体の色: vox の色のうち、明るさがまん中くらいのものの平均(窓・タイヤの黒、ライトの白を除く)
+    const col = vox.geometry.getAttribute('color'), c = new THREE.Color(0, 0, 0); let n = 0;
+    if (col) for (let k = 0; k < col.count; k += 7) { const r = col.getX(k), g = col.getY(k), b = col.getZ(k), l = (r + g + b) / 3; if (l > 0.12 && l < 0.85) { c.r += r; c.g += g; c.b += b; n++; } }
+    if (n) c.multiplyScalar(1 / n); else c.set(0x888888);
+    const lam = (o) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...o });
+    const proxy = new THREE.Group(); proxy.name = 'cpu-far-proxy';
+    proxy.add(new THREE.Mesh(farProxyGeo.body, lam({ color: c })), new THREE.Mesh(farProxyGeo.dark, lam({ vertexColors: true })), new THREE.Mesh(farProxyGeo.lamp, lam({ vertexColors: true })));
+    proxy.scale.set(size.x / ms.x, size.y / ms.y, size.z / ms.z);
+    proxy.position.set(ctr.x - mc.x * proxy.scale.x, ctr.y - mc.y * proxy.scale.y, ctr.z - mc.z * proxy.scale.z);   // 前は vox の車と同じ +z
+    proxy.visible = false; vox.parent.add(proxy);
+    farProxies.push({ group, vox, proxy });
+  }
+  function updateFarProxies() {
+    for (const f of farProxies) { f.group.getWorldPosition(_fpV); const far = _fpV.distanceTo(camera.position) > 150; f.vox.visible = !far; f.proxy.visible = far; }
+  }
+  var _fpV = new THREE.Vector3();
   function updateAI(dt, sigStates) {
     let cpuOvertakingNow = 0;
     let tokyoCpuDriftingNow = 0;
@@ -12220,6 +12249,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
       moorFog?.update(dt, camera, gunmaCourse?.mistColor, topView);
       gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
+      if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       renderer.render(scene, camera);
       renderMirror();
       drawMiniMap();
