@@ -392,27 +392,38 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   }
   // 三角形: 道から遠い所(コース外の山。利用者の指示)は 4×4 升目(24m)を 1 つの区画にまとめて粗く描く。
   //   区画のまん中の点から、ふちの点へ扇形に張る。となりが細かい所の辺だけ、ふちの点をすべて使う(すき間ができない)
-  const CB = 4, FAR_D = 90, idx = [], bc = Math.floor(cols / CB), bl = Math.floor(lines / CB), VI = (ix, iz) => iz * (cols + 1) + ix;
-  const coarse = new Uint8Array(bc * bl);
-  for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
-    let ok = true; for (let iz = by * CB; iz <= by * CB + CB && ok; iz++) for (let ix = bx * CB; ix <= bx * CB + CB; ix++) if (dRoad[VI(ix, iz)] < FAR_D) { ok = false; break; }
-    coarse[by * bc + bx] = ok ? 1 : 0;
-  }
-  const isCoarse = (bx, by) => bx >= 0 && by >= 0 && bx < bc && by < bl && coarse[by * bc + bx] === 1;
+  // 三角形: 道から遠い所(コース外の山。利用者の指示)は粗く描く。90m 以上: 4×4 升目(24m)を 1 区画、500m 以上: 8×8 升目(48m)を 1 区画。
+  //   区画のまん中の点から、ふちの点へ扇形に張る。ふちは、となりの区画の細かさに合わせて点を使う(すき間ができない)
+  const CB = 4, FAR_D = 90, FAR_D2 = 500, idx = [], bc = Math.floor(cols / CB), bl = Math.floor(lines / CB), VI = (ix, iz) => iz * (cols + 1) + ix;
+  const allFar = (ix0, iz0, n, D) => { for (let iz = iz0; iz <= iz0 + n; iz++) for (let ix = ix0; ix <= ix0 + n; ix++) if (dRoad[VI(ix, iz)] < D) return false; return true; };
+  const sp = new Uint8Array(bc * bl);   // 4 升目の区画ごとの細かさ: 1 = 6m 升目のまま、4 = 24m、8 = 48m(の一部)
+  for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) sp[by * bc + bx] = allFar(bx * CB, by * CB, CB, FAR_D) ? 4 : 1;
+  for (let by = 0; by + 1 < bl; by += 2) for (let bx = 0; bx + 1 < bc; bx += 2) if (allFar(bx * CB, by * CB, 2 * CB, FAR_D2)) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sp[(by + dy) * bc + bx + dx] = 8;
+  const spAt = (bx, by) => (bx < 0 || by < 0 || bx >= bc || by >= bl ? 8 : sp[by * bc + bx]);
   for (let iz = 0; iz < lines; iz++) for (let ix = 0; ix < cols; ix++) {
-    const bx = Math.floor(ix / CB), by = Math.floor(iz / CB); if (bx < bc && by < bl && coarse[by * bc + bx]) continue;
+    const bx = Math.floor(ix / CB), by = Math.floor(iz / CB); if (bx < bc && by < bl && sp[by * bc + bx] > 1) continue;
     const a = VI(ix, iz), b = a + cols + 1; idx.push(a, b, a + 1, a + 1, b, b + 1);
   }
-  for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
-    if (!coarse[by * bc + bx]) continue;
-    const x0 = bx * CB, z0 = by * CB, c = VI(x0 + CB / 2, z0 + CB / 2), ring = [];
-    const edge = (pts, nb) => { if (nb) ring.push(pts[0]); else for (let k = 0; k < pts.length - 1; k++) ring.push(pts[k]); };
-    const seq = (f) => Array.from({ length: CB + 1 }, (_, k) => f(k));
-    edge(seq((k) => VI(x0 + k, z0)), isCoarse(bx, by - 1));             // 上の辺(左→右)
-    edge(seq((k) => VI(x0 + CB, z0 + k)), isCoarse(bx + 1, by));         // 右の辺(上→下)
-    edge(seq((k) => VI(x0 + CB - k, z0 + CB)), isCoarse(bx, by + 1));     // 下の辺(右→左)
-    edge(seq((k) => VI(x0, z0 + CB - k)), isCoarse(bx - 1, by));         // 左の辺(下→上)
+  // 扇形: 区画(左上 x0, z0、大きさ n 升目、細かさ S)のふちを、時計回りに 4 本の辺で回る。辺は 4 升目ごとに、となりの細かさ(と自分の細かさの小さい方)で点を打つ
+  const fan = (x0, z0, n, S, bx0, by0) => {
+    const c = VI(x0 + n / 2, z0 + n / 2), ring = [], m = n / CB;
+    const sides = [   // [辺の始まりからの点(k 升目), となりの 4 区画]
+      [(k) => VI(x0 + k, z0), (q) => spAt(bx0 + q, by0 - 1)],
+      [(k) => VI(x0 + n, z0 + k), (q) => spAt(bx0 + m, by0 + q)],
+      [(k) => VI(x0 + n - k, z0 + n), (q) => spAt(bx0 + m - 1 - q, by0 + m)],
+      [(k) => VI(x0, z0 + n - k), (q) => spAt(bx0 - 1, by0 + m - 1 - q)],
+    ];
+    for (const [pt, nb] of sides) {
+      const st = Math.min(S, ...Array.from({ length: m }, (_, q) => nb(q)));
+      if (st >= n) { ring.push(pt(0)); continue; }
+      for (let q = 0; q < m; q++) { const s2 = Math.min(CB, nb(q)); for (let k = 0; k < CB; k += s2) ring.push(pt(q * CB + k)); }
+    }
     for (let k = 0; k < ring.length; k++) idx.push(c, ring[(k + 1) % ring.length], ring[k]);   // 細かい升目と同じ向き(表が上)
+  };
+  for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
+    const S = sp[by * bc + bx];
+    if (S === 4) fan(bx * CB, by * CB, CB, 4, bx, by);
+    else if (S === 8 && bx % 2 === 0 && by % 2 === 0) fan(bx * CB, by * CB, 2 * CB, 8, bx, by);
   }
   const groundGeo = new THREE.BufferGeometry();
   groundGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
