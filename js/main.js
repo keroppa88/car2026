@@ -2413,13 +2413,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let devToolBusy = () => false;   // ダブルクリックで視点を車へ戻すのを、線を引いている間は止める
   if (MAP_VIEW_COURSE) {
     const COLORS = [['赤', '#ff2a2a'], ['水色', '#3ad6ff'], ['黄緑', '#9be000'], ['黒', '#111111'], ['白', '#ffffff'], ['ピンク', '#ff7ac8']];
-    const dev = { on: false, tool: 'hand', color: 0, items: [], drawing: null, step: 0.25, history: [] };   // step: 座標のきざみ(m)
+    const dev = { on: false, tool: 'hand', surf: 'ground', color: 0, items: [], drawing: null, step: 0.25, history: [] };   // surf: 地表(建物・道路を通りぬけて地面を指す) / 立体(見えている物の表面を指す)   // step: 座標のきざみ(m)
     const panel = document.createElement('div');
     panel.id = 'dev-tool';
     panel.style.cssText = 'position:fixed;right:8px;top:60px;z-index:60;width:230px;padding:8px;background:rgba(20,22,26,0.88);color:#fff;font:13px ui-sans-serif,system-ui,sans-serif;border-radius:8px;display:none;user-select:none;';
     panel.innerHTML = `
       <div style="font-weight:700;margin-bottom:6px">開発ツール</div>
       <div id="dev-tools" style="display:flex;gap:4px;margin-bottom:4px"></div>
+      <div id="dev-surf" style="display:flex;gap:4px;margin-bottom:4px"></div>
       <div id="dev-hint" style="font-size:11px;color:#bbb;margin-bottom:6px;min-height:28px"></div>
       <div id="dev-colors" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:6px"></div>
       <div style="margin-bottom:2px;color:#bbb;font-size:11px">座標のきざみ</div>
@@ -2434,15 +2435,19 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     document.body.appendChild(panel);
     for (const e of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'dblclick']) panel.addEventListener(e, (ev) => ev.stopPropagation());
     const btnCss = (on) => `flex:1;padding:4px 0;border-radius:4px;border:2px solid ${on ? '#fff' : '#555'};background:${on ? '#3a3f48' : '#22252a'};color:#fff;cursor:pointer`;
-    const stepsEl = panel.querySelector('#dev-steps'), toolsEl = panel.querySelector('#dev-tools'), colorsEl = panel.querySelector('#dev-colors'), outEl = panel.querySelector('#dev-out'), curEl = panel.querySelector('#dev-cursor'), hintEl = panel.querySelector('#dev-hint');
+    const surfEl = panel.querySelector('#dev-surf'), stepsEl = panel.querySelector('#dev-steps'), toolsEl = panel.querySelector('#dev-tools'), colorsEl = panel.querySelector('#dev-colors'), outEl = panel.querySelector('#dev-out'), curEl = panel.querySelector('#dev-cursor'), hintEl = panel.querySelector('#dev-hint');
     const HINTS = { hand: 'ドラッグで視点を動かす', line: 'クリックで点を打つ。ダブルクリック / Enter で終わり。最初の点をクリックで閉じる', fill: '線で囲んだ所の中をクリックで塗る' };
     const renderButtons = () => {
-      toolsEl.innerHTML = ''; colorsEl.innerHTML = ''; stepsEl.innerHTML = '';
+      toolsEl.innerHTML = ''; colorsEl.innerHTML = ''; stepsEl.innerHTML = ''; surfEl.innerHTML = '';
+      for (const [key, label] of [['ground', '地表'], ['solid', '立体']]) {
+        const b = document.createElement('button'); b.textContent = label; b.style.cssText = btnCss(dev.surf === key);
+        b.onclick = () => { endLine(); dev.surf = key; renderButtons(); }; surfEl.appendChild(b);
+      }
       for (const [v, label] of [[0.1, '10cm'], [0.25, '25cm'], [0.5, '50cm'], [1, '1m']]) {
         const b = document.createElement('button'); b.textContent = label; b.style.cssText = btnCss(dev.step === v);
         b.onclick = () => { dev.step = v; renderButtons(); writeOut(); }; stepsEl.appendChild(b);
       }
-      for (const [key, label] of [['hand', '手(カメラ)'], ['line', '線'], ['fill', '塗る']]) {
+      for (const [key, label] of [['hand', 'カメラ'], ['line', '線'], ['fill', '塗る']]) {
         const b = document.createElement('button'); b.textContent = label; b.style.cssText = btnCss(dev.tool === key);
         b.onclick = () => { endLine(); dev.tool = key; renderButtons(); }; toolsEl.appendChild(b);
       }
@@ -2451,7 +2456,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         b.style.cssText = `padding:4px 0;border-radius:4px;cursor:pointer;background:${css};color:${i === 3 ? '#fff' : '#000'};border:3px solid ${dev.color === i ? '#fff' : 'transparent'};outline:${dev.color === i ? '1px solid #000' : 'none'}`;
         b.onclick = () => { dev.color = i; renderButtons(); }; colorsEl.appendChild(b);
       });
-      hintEl.textContent = HINTS[dev.tool];
+      hintEl.textContent = HINTS[dev.tool] + (dev.tool === 'hand' ? '' : dev.surf === 'ground' ? '(地表: 建物・道路を通りぬけて地面を指す)' : '(立体: 見えている物の表面を指す)');
     };
     // 地面のどこを指しているか(地形に沿って求める。見る角度で値が変わらない)
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
@@ -2470,9 +2475,26 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
         return null;
       }
+      if (OSAKA_COURSE && gunmaCourse?.floorHeightAt) {   // 大阪の地表: 道路・建物を通りぬけて、地面(川・堀の高さも)を指す
+        plane.constant = 0; let p = ray.ray.intersectPlane(plane, hit) ? hit.clone() : null;
+        for (let k = 0; k < 3 && p; k++) { plane.constant = -gunmaCourse.floorHeightAt(p.x, p.z); p = ray.ray.intersectPlane(plane, hit) ? hit.clone() : p; }
+        plane.constant = 0; return p;
+      }
       return ray.ray.intersectPlane(plane, hit) ? hit.clone() : null;
     };
-    const groundY = (x, z, fallback) => (gunmaCourse?.groundHeightAt ? gunmaCourse.groundHeightAt(x, z) : fallback);
+    // 立体: 見えている物(建物・道路など)の表面を指す。開発ツールの表示そのものは除く
+    const pickSolid = (cx, cy) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera); ray.far = 4000;
+      const hs = ray.intersectObjects(scene.children, true);
+      for (const h of hs) { let o = h.object, skip = !o.visible; while (o && !skip) { if (o === group || o.name === 'sky' || o.isSky) skip = true; o = o.parent; } if (!skip && h.object.isMesh) return h.point.clone(); }
+      return pickGround(cx, cy);
+    };
+    const pickAt = (cx, cy) => (dev.surf === 'solid' ? pickSolid(cx, cy) : pickGround(cx, cy));
+    // 高さ: 地表は地面(大阪は道路を除いた地面)、立体は点を打った所の高さ
+    const floorY = (x, z) => (OSAKA_COURSE ? (gunmaCourse?.floorHeightAt?.(x, z) ?? 0) : gunmaCourse?.groundHeightAt ? gunmaCourse.groundHeightAt(x, z) : 0);
+    const groundY = (x, z, fallback) => (fallback !== undefined && fallback !== null && dev.surfNow === 'solid' ? fallback : floorY(x, z));
     const snap = (v) => Math.round(v / dev.step) * dev.step;   // 点は選んだきざみの位置に打つ
     const q25 = (v) => String(Math.round(v / dev.step) * dev.step).replace(/(\.\d{2})\d+$/, '$1');
     // 地面の上の表示(線・塗り)。どこからでも見えるよう、地面に隠れない描き方
@@ -2482,16 +2504,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const dotGeo = new THREE.SphereGeometry(0.12, 8, 6);
     const dense = (pts, closed) => {   // 地形に沿うよう、線を 1m おきに細かくして高さを取り直す
       const out = [], P = closed && pts.length > 2 ? pts.concat([pts[0]]) : pts;
-      for (let k = 0; k + 1 < P.length; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az))); for (let t = 0; t < m; t++) { const x = ax + (bx - ax) * t / m, z = az + (bz - az) * t / m; out.push(new THREE.Vector3(x, groundY(x, z, P[k][2] ?? 0) + 0.3, z)); } }
-      const [lx, lz] = P[P.length - 1]; out.push(new THREE.Vector3(lx, groundY(lx, lz, 0) + 0.3, lz)); return out;
+      for (let k = 0; k + 1 < P.length; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az))); for (let t = 0; t < m; t++) { const x = ax + (bx - ax) * t / m, z = az + (bz - az) * t / m, sy = P[k][2] != null && P[k + 1][2] != null ? P[k][2] + (P[k + 1][2] - P[k][2]) * t / m : null; out.push(new THREE.Vector3(x, groundY(x, z, sy) + 0.3, z)); } }
+      const L = P[P.length - 1]; out.push(new THREE.Vector3(L[0], groundY(L[0], L[1], L[2]) + 0.3, L[1])); return out;
     };
     const buildObj = (it) => {
-      const g = new THREE.Group(), ci = it.fill ?? it.color;
+      const g = new THREE.Group(), ci = it.fill ?? it.color; dev.surfNow = it.surf;
       const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(dense(it.pts, it.closed)), lineMat[ci]); l.renderOrder = 999; g.add(l);
-      for (const [x, z] of it.pts) { const s = new THREE.Mesh(dotGeo, lineMat[ci]); s.position.set(x, groundY(x, z, 0) + 0.3, z); s.renderOrder = 999; g.add(s); }
+      for (const [x, z, y] of it.pts) { const s = new THREE.Mesh(dotGeo, lineMat[ci]); s.position.set(x, groundY(x, z, y) + 0.3, z); s.renderOrder = 999; g.add(s); }
       if (it.fill !== undefined && it.pts.length > 2) {
         const tri = THREE.ShapeUtils.triangulateShape(it.pts.map(([x, z]) => new THREE.Vector2(x, z)), []), v = [];
-        for (const t of tri) for (const k of t) { const [x, z] = it.pts[k]; v.push(x, groundY(x, z, 0) + 0.3, z); }
+        for (const t of tri) for (const k of t) { const [x, z, y] = it.pts[k]; v.push(x, groundY(x, z, y) + 0.3, z); }
         const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
         const m = new THREE.Mesh(gg, fillMat[ci]); m.renderOrder = 998; g.add(m);
       }
@@ -2499,7 +2521,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     };
     const redraw = (it) => { if (it.obj) group.remove(it.obj); it.obj = buildObj(it); group.add(it.obj); };
     const writeOut = () => {
-      outEl.value = dev.items.filter((it) => it.pts.length >= 2).map((it, n) => `${n + 1}. ${COLORS[it.fill ?? it.color][0]} ${it.fill !== undefined ? '塗り' : it.closed ? '線(閉じた)' : '線'}: ${it.pts.map(([x, z]) => `${q25(x)},${q25(z)}`).join(' ')}`).join('\n');
+      outEl.value = dev.items.filter((it) => it.pts.length >= 2).map((it, n) => `${n + 1}. ${COLORS[it.fill ?? it.color][0]} ${it.fill !== undefined ? '塗り' : it.closed ? '線(閉じた)' : '線'}${it.surf === 'solid' ? '(立体)' : ''}: ${it.pts.map(([x, z]) => `${q25(x)},${q25(z)}`).join(' ')}`).join('\n');
     };
     const inside = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
     const area = (pts) => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); };
@@ -2508,8 +2530,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const setRubber = (p) => {
       if (rubber) { group.remove(rubber); rubber = null; }
       const D = dev.drawing; if (!D || !p || !D.pts.length) return;
-      const [x, z] = D.pts[D.pts.length - 1];
-      rubber = new THREE.Line(new THREE.BufferGeometry().setFromPoints(dense([[x, z], [snap(p.x), snap(p.z)]], false)), lineMat[D.color]); rubber.renderOrder = 999; group.add(rubber);
+      dev.surfNow = D.surf; const L0 = D.pts[D.pts.length - 1];
+      rubber = new THREE.Line(new THREE.BufferGeometry().setFromPoints(dense([L0, [snap(p.x), snap(p.z), D.surf === 'solid' ? p.y : null]], false)), lineMat[D.color]); rubber.renderOrder = 999; group.add(rubber);
     };
     const endLine = () => {
       const D = dev.drawing; dev.drawing = null; setRubber(null);
@@ -2517,16 +2539,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (D.pts.length < 2) { group.remove(D.obj); dev.items.splice(dev.items.indexOf(D), 1); }
       writeOut();
     };
-    const screenOf = (x, z) => { const v = new THREE.Vector3(x, groundY(x, z, 0), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [(v.x + 1) / 2 * r.width + r.left, (1 - v.y) / 2 * r.height + r.top]; };
+    const screenOf = (x, z, y) => { dev.surfNow = dev.drawing?.surf; const v = new THREE.Vector3(x, groundY(x, z, y), z).project(camera), r = renderer.domElement.getBoundingClientRect(); return [(v.x + 1) / 2 * r.width + r.left, (1 - v.y) / 2 * r.height + r.top]; };
     const clickAt = (cx, cy) => {
-      const p = pickGround(cx, cy); if (!p) return;
+      const p = pickAt(cx, cy); if (!p) return;
       if (dev.tool === 'line') {
         let D = dev.drawing;
-        if (!D) { D = { color: dev.color, pts: [], closed: false }; dev.items.push(D); dev.drawing = D; dev.history.push({ type: 'add', it: D }); }
-        if (D.pts.length >= 3) { const [sx, sy] = screenOf(D.pts[0][0], D.pts[0][1]); if (Math.hypot(sx - cx, sy - cy) < 12) { D.closed = true; redraw(D); endLine(); return; } }   // 最初の点をクリック → 閉じる
+        if (!D) { D = { color: dev.color, pts: [], closed: false, surf: dev.surf }; dev.items.push(D); dev.drawing = D; dev.history.push({ type: 'add', it: D }); }
+        if (D.pts.length >= 3) { const [sx, sy] = screenOf(D.pts[0][0], D.pts[0][1], D.pts[0][2]); if (Math.hypot(sx - cx, sy - cy) < 12) { D.closed = true; redraw(D); endLine(); return; } }   // 最初の点をクリック → 閉じる
         const x = snap(p.x), z = snap(p.z), last = D.pts[D.pts.length - 1];
         if (last && Math.hypot(last[0] - x, last[1] - z) < 0.05) return;   // 同じ所(ダブルクリックの 2 回目など)
-        D.pts.push([x, z]); dev.history.push({ type: 'point', it: D }); redraw(D); writeOut();
+        D.pts.push(dev.surf === 'solid' ? [x, z, p.y] : [x, z]); dev.history.push({ type: 'point', it: D }); redraw(D); writeOut();
       } else if (dev.tool === 'fill') {
         const cand = dev.items.filter((it) => it !== dev.drawing && it.pts.length >= 3 && inside(it.pts, p.x, p.z)).sort((a, b) => area(a.pts) - area(b.pts));
         const it = cand[0]; if (!it) return;
@@ -2549,7 +2571,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     window.addEventListener('pointermove', (e) => {   // 1 コマに 1 回だけ地面を調べる(重くしない)
       if (!dev.on) return;
       const first = !pendingMove; pendingMove = e; if (!first) return;
-      requestAnimationFrame(() => { const ev = pendingMove; pendingMove = null; const p = pickGround(ev.clientX, ev.clientY); curEl.textContent = p ? `${q25(p.x)},${q25(p.z)}` : ''; setRubber(p); });
+      requestAnimationFrame(() => { const ev = pendingMove; pendingMove = null; const p = pickAt(ev.clientX, ev.clientY); curEl.textContent = p ? `${q25(p.x)},${q25(p.z)}` : ''; setRubber(p); });
     });
     panel.querySelector('#dev-undo').onclick = () => {
       const h = dev.history.pop(); if (!h) return;
