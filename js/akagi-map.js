@@ -398,7 +398,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const allFar = (ix0, iz0, n, D) => { for (let iz = iz0; iz <= iz0 + n; iz++) for (let ix = ix0; ix <= ix0 + n; ix++) if (dRoad[VI(ix, iz)] < D) return false; return true; };
   const sp = new Uint8Array(bc * bl);   // 4 升目の区画ごとの細かさ: 1 = 6m 升目のまま、4 = 24m、8 = 48m(の一部)
   for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) sp[by * bc + bx] = allFar(bx * CB, by * CB, CB, FAR_D) ? 4 : 1;
-  for (let by = 0; by + 1 < bl; by += 2) for (let bx = 0; bx + 1 < bc; bx += 2) if (allFar(bx * CB, by * CB, 2 * CB, FAR_D2)) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sp[(by + dy) * bc + bx + dx] = 8;
+  // コースから見える稜線(空との境目。tools/gunma/ridge_keep.mjs で前もって求めた点)のまわりは細かいまま(尾根の線をなめらかに。利用者の指示)
+  const ridge = new Uint8Array(bc * bl);
+  for (const [x, z] of data.ridgeKeep || []) { const ix = Math.round((x - minX) / G.cell), iz = Math.round((z - minZ) / G.cell);
+    for (let jz = iz - 1; jz <= iz; jz++) for (let jx = ix - 1; jx <= ix; jx++) { const bx = Math.floor(jx / CB), by = Math.floor(jz / CB); if (bx >= 0 && by >= 0 && bx < bc && by < bl) { ridge[by * bc + bx] = 1; sp[by * bc + bx] = 1; } } }
+  for (let by = 0; by + 1 < bl; by += 2) for (let bx = 0; bx + 1 < bc; bx += 2) if (allFar(bx * CB, by * CB, 2 * CB, FAR_D2) && !ridge[by * bc + bx] && !ridge[by * bc + bx + 1] && !ridge[(by + 1) * bc + bx] && !ridge[(by + 1) * bc + bx + 1]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sp[(by + dy) * bc + bx + dx] = 8;
   const spAt = (bx, by) => (bx < 0 || by < 0 || bx >= bc || by >= bl ? 8 : sp[by * bc + bx]);
   for (let iz = 0; iz < lines; iz++) for (let ix = 0; ix < cols; ix++) {
     const bx = Math.floor(ix / CB), by = Math.floor(iz / CB); if (bx < bc && by < bl && sp[by * bc + bx] > 1) continue;
