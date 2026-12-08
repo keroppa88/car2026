@@ -181,13 +181,17 @@ TSUTENKAKU_BASE_GLOW, TSUTENKAKU_TOWER_GLOW = 0x5ec8ec, 0xb89cf0
 def daisho(b):
     """大証ビル(地上 24 階): 旧大阪証券取引所(石の建物、ビルの 1/3 ほどの高さ)の上に、黒いガラスの塔。
     西の端は丸い建物(列柱の円筒、上に少し細い円筒と窓の列)。写真と利用者の絵(白い塔・緑の台・灰色の丸)を見て作った。
-    塔の足もとは利用者が赤い線で囲んだ形(丸い建物と重なる所は除く)。東の端は明るい灰色の壁(写真で塔の端が白っぽい)"""
+    低い丸い建物と長方形の台(同じ高さ)がくっつき、台の上に塔。塔の足もとは利用者が赤い線で囲んだ形の、2 本目の赤い線より東。東の端は明るい灰色の壁(写真で塔の端が白っぽい)"""
     P = Polygon(b['p']).buffer(0); g = b['g']; H = b['h']
     pod = round(H / 3, 1)   # 旧取引所の高さ(塔の 1/3 ほど)
     cx, cz, R = 228.7, -1870.0, 16.9   # 丸い建物(足もとの丸い角に合わせた円)
     circ = Polygon([(cx + R * math.cos(t), cz + R * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
     red = Polygon([(293.75, -1836.25), (293.5, -1857), (224, -1881.25), (211.75, -1851.5)])   # 利用者の赤い線
-    tower = red.intersection(P).difference(circ.buffer(1.0))
+    # 塔の西の面は利用者の赤い線(250.75,-1871 → 240.5,-1846.25)。丸い建物はくりぬかない(丸い建物と台の上に塔が乗る)
+    (ax, az), (bx, bz) = (250.75, -1871.0), (240.5, -1846.25); dx, dz = bx - ax, bz - az; L_ = math.hypot(dx, dz); nx_, nz_ = dz / L_, -dx / L_
+    if nx_ < 0: nx_, nz_ = -nx_, -nz_   # 東の側
+    half_e = Polygon([(ax - dx * 20, az - dz * 20), (ax + dx * 20, az + dz * 20), (ax + dx * 20 + nx_ * 500, az + dz * 20 + nz_ * 500), (ax - dx * 20 + nx_ * 500, az - dz * 20 + nz_ * 500)])
+    tower = red.intersection(P).intersection(half_e)
     tower = max(getattr(tower, 'geoms', [tower]), key=lambda q: q.area).simplify(0.2)
     base = P.difference(circ.buffer(-0.5)); base = max(getattr(base, 'geoms', [base]), key=lambda q: q.area).simplify(0.2)
     parts = [solid(ring(base), g, g + pod, 0xd9d1c2, 0xa9a49b)]   # 旧取引所(クリーム色の石)
