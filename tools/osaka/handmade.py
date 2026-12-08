@@ -224,7 +224,7 @@ def daisho(b):
         k0 = rr.randrange(len(faces))
         if n_fl < 2: continue   # いちばん下と下から 2 番目はなし(利用者の指示)
         if n_fl >= len(floors) - 2: kind = 'one'   # 上の 2 つの階は 1 つの面だけ(利用者の指示: 最上部は一面)
-        if n_fl == len(floors) - 1: y = g + pod + floors[-2] * 3.6 + 1.6   # いちばん上の帯は、1 つ下の帯と同じ高さにそろえる(1 行ずれていた。利用者の指示)
+        if n_fl >= len(floors) - 2: y = g + pod + floors[-3] * 3.6 + 1.6   # 上の帯は、となりの面の帯と同じ高さにそろえる(角で 1 行ずれて見えていた。利用者の指示)
         if n_fl == len(floors) - 1: k0 = min(range(len(faces)), key=lambda q: -(faces[q][0][1] + faces[q][1][1]))   # いちばん上は z の大きい側の面
         sel = faces if kind == 'all' else [faces[k0]] if kind == 'one' else [faces[k0], faces[(k0 + 1) % len(faces)]]
         for a, b in sel: lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, 0.0, 1.0)})
