@@ -43,8 +43,8 @@ def shift(line, x, z):
 
 def main():
     d = json.loads(OUT.read_text()); S = d['spurs']
-    for L in edits.MEDIAN_WALLS:
-        line = smooth_line(LineString(L))
+    for li, L in enumerate(edits.MEDIAN_WALLS):
+        line = smooth_line(LineString(L)); st_height = li in edits.MEDIAN_SAME_HEIGHT
         mains = [i for i, o in enumerate(S) if sum(1 for q in o['p'] if line.distance(Point(q[0], q[2])) < 8) >= 30]
         moved_end = {}   # もとの端の点 → ずらした量
         n = 0
@@ -55,6 +55,29 @@ def main():
                 dx, dz = shift(line, q[0], q[2])
                 if k in (0, len(P) - 1): moved_end[(round(q[0], 1), round(q[2], 1))] = (dx, dz)
                 q[0] = round(q[0] + dx, 2); q[2] = round(q[2] + dz, 2); n += 1
+        # 高さ: 壁の区間では、2 本の道を同じ高さ(高いほう)にそろえ、壁が 1 つにつながるようにする(利用者の指示)。
+        # 壁の区間の外へは、道に沿って 120m かけて元の高さへ戻す
+        if st_height:
+            zone = {}
+            pts = [(i, k, S[i]['p'][k]) for i in mains for k in range(len(S[i]['p']))]
+            for i in mains:
+                for k, q in enumerate(S[i]['p']):
+                    p_ = Point(q[0], q[2]); s_ = line.project(p_)
+                    if s_ <= 0 or s_ >= line.length or line.distance(p_) > 16: continue
+                    other = [(r[2][1], (r[2][0] - q[0]) ** 2 + (r[2][2] - q[2]) ** 2) for r in pts if r[0] != i and 64 < (r[2][0] - q[0]) ** 2 + (r[2][2] - q[2]) ** 2 < 225]
+                    if other: zone[(i, k)] = max(q[1], min(other, key=lambda t: t[1])[0]) - q[1]
+            for i in mains:
+                P = S[i]['p']; ks = [k for k in range(len(P)) if (i, k) in zone]
+                if not ks: continue
+                dy = [0.0] * len(P)
+                for k in ks: dy[k] = zone[(i, k)]
+                for edge, rng in ((ks[0], range(ks[0] - 1, -1, -1)), (ks[-1], range(ks[-1] + 1, len(P)))):
+                    acc = 0.0; prev = P[edge]
+                    for k in rng:
+                        acc += math.hypot(P[k][0] - prev[0], P[k][2] - prev[2]); prev = P[k]
+                        if acc >= 120: break
+                        u = 1 - acc / 120; dy[k] = dy[edge] * u * u * (3 - 2 * u)
+                for k in range(len(P)): P[k][1] = round(P[k][1] + dy[k], 2)
         # つながる別の道: つなぎ目のずれを 30m で 0 に
         for i, o in enumerate(S):
             if i in mains: continue
