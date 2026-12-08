@@ -197,7 +197,8 @@ def daisho(b):
     parts = [solid(ring(base), g, g + pod, 0xd9d1c2, 0xa9a49b)]   # 旧取引所(クリーム色の石)
     # 丸い建物: 列柱の円筒(高さ 3/4)の上に、少し細い円筒(窓の列)。屋根は灰色
     up = Polygon([(cx + (R - 2.5) * math.cos(t), cz + (R - 2.5) * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
-    parts += [solid(ring(circ), g, g + pod * 0.72, 0xe3dccf, 0xbdb8ae), solid(ring(up), g + pod * 0.72, g + pod, 0xe3dccf, 0x8f8f8c)]
+    # 利用者の絵: 円柱の上の部分は台(オレンジ)より上に出る → 列柱の円筒は台と同じ高さ、その上の細い円筒(窓の列)が台より 9m 上に出る
+    parts += [solid(ring(circ), g, g + pod, 0xe3dccf, 0xbdb8ae), solid(ring(up), g + pod, g + pod + 9, 0xe3dccf, 0x8f8f8c)]
     # 塔: 黒いガラス。東の 1/5 は明るい灰色
     xs = [q[0] for q in ring(tower)]; xe = max(xs) - (max(xs) - min(xs)) * 0.2
     east = tower.intersection(sbox(xe, -3000, 3000, 3000)); west = tower.difference(sbox(xe, -3000, 3000, 3000))
