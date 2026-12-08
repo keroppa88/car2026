@@ -184,7 +184,7 @@ def daisho(b):
     低い丸い建物と長方形の台(同じ高さ)がくっつき、台の上に塔。塔の足もとは利用者が赤い線で囲んだ形の、2 本目の赤い線より東。東の端は明るい灰色の壁(写真で塔の端が白っぽい)"""
     P = Polygon(b['p']).buffer(0); g = b['g']; H = b['h']
     pod = round(H / 3, 1)   # 旧取引所の高さ(塔の 1/3 ほど)
-    cx, cz, R = 228.7, -1870.0, 16.9   # 丸い建物(足もとの丸い角に合わせた円)
+    cx, cz, R = 231.58, -1868.48, 20.67   # 丸い建物: 利用者が赤い線で示した丸い面(211.25,-1864.25 〜 240.5,-1887.25)に合わせた円
     circ = Polygon([(cx + R * math.cos(t), cz + R * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
     red = Polygon([(293.75, -1836.25), (293.5, -1857), (224, -1881.25), (211.75, -1851.5)])   # 利用者の赤い線
     # 塔の西の面は利用者の赤い線(250.75,-1871 → 240.5,-1846.25)。丸い建物はくりぬかない(丸い建物と台の上に塔が乗る)
@@ -196,7 +196,7 @@ def daisho(b):
     base = P.difference(circ.buffer(-0.5)); base = max(getattr(base, 'geoms', [base]), key=lambda q: q.area).simplify(0.2)
     parts = [solid(ring(base), g, g + pod, 0xd9d1c2, 0xa9a49b)]   # 旧取引所(クリーム色の石)
     # 丸い建物: 列柱の円筒(高さ 3/4)の上に、少し細い円筒(窓の列)。屋根は灰色
-    up = Polygon([(cx + (R - 2.5) * math.cos(t), cz + (R - 2.5) * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
+    up = Polygon([(cx + (R - 3) * math.cos(t), cz + (R - 3) * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
     # 利用者の絵: 円柱の上の部分は台(オレンジ)より上に出る → 列柱の円筒は台と同じ高さ、その上の細い円筒(窓の列)が台より 9m 上に出る
     parts += [solid(ring(circ), g, g + pod, 0xe3dccf, 0xbdb8ae), solid(ring(up), g + pod, g + pod + 9, 0xe3dccf, 0x8f8f8c)]
     # 塔: 黒いガラス。東の 1/5 は明るい灰色
@@ -220,19 +220,15 @@ def daisho(b):
         if math.dist(a, b) < 12: continue
         for f, s0, s1 in bands:
             y = top - (H - pod) * f; lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
-    # 円柱: 縦の光。台から出ている側の弧に、端から端まで等しい間(弧で 2.6m ごと)で並べる(左右対称。利用者の指示)
-    outside = [k for k in range(360) if not P.buffer(-1).contains(Point(cx + math.cos(math.radians(k)) * (R + 2), cz + math.sin(math.radians(k)) * (R + 2)))]
-    k0 = next(k for k in range(360) if k in outside and (k - 1) % 360 not in outside)   # 出ている弧のはじめ
-    span = 0
-    while (k0 + span + 1) % 360 in outside and span < 359: span += 1
-    arc = math.radians(span) * R; n_ = max(1, int(arc / 2.6)); step = math.radians(span) / n_
+    # 円柱: 縦の光。利用者が赤い線で示した丸い面(円の 168° 〜 295°)に、等しい間(弧で約 2.6m ごと)で並べる(左右対称)
+    a0, a1 = math.radians(168), math.radians(295); n_ = max(1, round((a1 - a0) * R / 2.6)); step = (a1 - a0) / n_
     for k in range(n_):
-        t = math.radians(k0) + step * (k + 0.5); ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
+        t = a0 + step * (k + 0.5); ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
         c0 = (cx + ux * r_, cz + uz * r_)
-        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.6, 2), round(g + pod - 21, 2), round(c0[1] - vz * 0.6, 2)], [round(c0[0] + vx * 0.6, 2), round(g + pod - 21, 2), round(c0[1] + vz * 0.6, 2)],
-                                           [round(c0[0] + vx * 0.6, 2), round(g + pod - 5, 2), round(c0[1] + vz * 0.6, 2)], [round(c0[0] - vx * 0.6, 2), round(g + pod - 5, 2), round(c0[1] - vz * 0.6, 2)]]})
+        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.6, 2), round(g + 1, 2), round(c0[1] - vz * 0.6, 2)], [round(c0[0] + vx * 0.6, 2), round(g + 1, 2), round(c0[1] + vz * 0.6, 2)],
+                                           [round(c0[0] + vx * 0.6, 2), round(g + 17, 2), round(c0[1] + vz * 0.6, 2)], [round(c0[0] - vx * 0.6, 2), round(g + 17, 2), round(c0[1] - vz * 0.6, 2)]]})
     for k in range(24):   # 上の細い円柱: 小さな窓の列
-        t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 2.5 + 0.15
+        t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 3 + 0.15
         c0 = (cx + ux * r_, cz + uz * r_); y0, y1 = g + pod + 3.5, g + pod + 5.5
         lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.5, 2), round(y0, 2), round(c0[1] - vz * 0.5, 2)], [round(c0[0] + vx * 0.5, 2), round(y0, 2), round(c0[1] + vz * 0.5, 2)],
                                            [round(c0[0] + vx * 0.5, 2), round(y1, 2), round(c0[1] + vz * 0.5, 2)], [round(c0[0] - vx * 0.5, 2), round(y1, 2), round(c0[1] - vz * 0.5, 2)]]})
