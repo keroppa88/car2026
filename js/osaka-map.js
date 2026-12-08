@@ -696,11 +696,13 @@ export function buildOsakaMap(data, opt = {}) {
     if (decoGreen.length) mesh(decoGreen, nm + 'deco-green', lam({ color: 0x3d6e52 }), scenery);
     if (decoWhite.length) mesh(decoWhite, nm + 'deco-white', lam({ color: 0xf2f2ee }), scenery);
   }
-  const groundGeo = new THREE.ShapeGeometry([outer, ...waterShapes]).rotateX(-Math.PI / 2);
+  // 湾岸線: 地面(data.land)と水面(data.waterTiles)は 300m 四方に切った形でもらう(大きな形を三角に分けると、はみ出す三角が出るため)
+  const tileShapes = (L) => L.map((t) => { const sh = new THREE.Shape(t.o.map(V2)); for (const h of t.h || []) sh.holes.push(new THREE.Path(h.map(V2))); return sh; });
+  const groundGeo = new THREE.ShapeGeometry(data.land ? tileShapes(data.land) : [outer, ...waterShapes]).rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(groundGeo, lam({ name: 'GunmaGrass', color: 0x6b6d70, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'OsakaGround';
   if (data.water?.length) {
-    const wg = new THREE.ShapeGeometry(data.water.map((w) => w.shape)).rotateX(-Math.PI / 2).translate(0, -RIVER_DEPTH, 0);
+    const wg = new THREE.ShapeGeometry(data.waterTiles ? tileShapes(data.waterTiles) : data.water.map((w) => w.shape)).rotateX(-Math.PI / 2).translate(0, -RIVER_DEPTH, 0);
     const wm = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x3e6878, side: THREE.DoubleSide })); wm.name = 'osaka-river'; scenery.add(wm);
     const bank = [];
     for (const w of data.water) for (const ringPts of [w.o, ...(w.h || [])]) for (let k = 0; k < ringPts.length; k++) {
@@ -964,6 +966,7 @@ export function buildOsakaMap(data, opt = {}) {
     const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
     return (x, z) => {
       for (const pt of data.pits || []) if (inPoly(x, z, pt.o)) return -pt.d;   // 空堀の底
+      for (const c of data.cuts || []) if (inPoly(x, z, c.o)) return -40;   // トンネルの切り通し: 地面の床はない(下の路面で走る)
       const i = Math.floor((x - x0) / R), k = Math.floor((z - z0) / R); return i >= 0 && k >= 0 && i < W && k < Hh && px[(k * W + i) * 4] > 127 ? -RIVER_DEPTH : 0;
     };
   })();

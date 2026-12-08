@@ -471,7 +471,7 @@ export const MAP_CONFIGS = {
     label: '首都高速湾岸線',
     file: 'procedural:osaka',
     preview: 'picture/osaka.png?v=20261206',
-    courseData: 'map/wangan-course.json?v=20261208-3',
+    courseData: 'map/wangan-course.json?v=20261208-4',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],

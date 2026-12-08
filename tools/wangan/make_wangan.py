@@ -419,7 +419,23 @@ print('緑地', len(greenOut), '面', round(gw.area + gg.area), 'm²')
 r3 = lambda v: round(float(v), 2)
 def mainOut(k, ends):
     return {'p': [[r3(MX[k][i]), r3(MY[k][i]), r3(MZ[k][i])] for i in range(len(MX[k]))], 'ln': [r3(v) for v in ML[k]], **ends}
-d = {'origin': [lat0, lon0], 'mains': [mainOut(0, west), mainOut(1, east)], 'water': waterOut, 'cuts': cutOut, 'spurs': spurs, 'green': greenOut,
+# 地面と水面は 300m 四方に切って渡す(大きな形のまま三角に分けると、ところどころ三角がはみ出して縞(シャギー)や穴ふさぎが出るため)
+GB = box(allX.min() - 1500, allZ.min() - 1500, allX.max() + 1500, allZ.max() + 1500)
+land = GB.difference(water)
+if cuts is not None: land = land.difference(cuts)
+def tiles(G, size=300):
+    out = []; X0_, Z0_, X1_, Z1_ = GB.bounds
+    for gx in np.arange(X0_, X1_, size):
+        for gz in np.arange(Z0_, Z1_, size):
+            piece = G.intersection(box(gx, gz, gx + size, gz + size))
+            for g in getattr(piece, 'geoms', [piece]):
+                if g.geom_type != 'Polygon' or g.area < 1: continue
+                g = g.simplify(0.05)
+                out.append({'o': [[round(a, 1), round(c, 1)] for a, c in list(g.exterior.coords)[:-1]], 'h': [[[round(a, 1), round(c, 1)] for a, c in list(r.coords)[:-1]] for r in g.interiors]})
+    return out
+landOut, waterTiles = tiles(land), tiles(water)
+print('地面の切れ', len(landOut), '水面の切れ', len(waterTiles))
+d = {'origin': [lat0, lon0], 'land': landOut, 'waterTiles': waterTiles, 'mains': [mainOut(0, west), mainOut(1, east)], 'water': waterOut, 'cuts': cutOut, 'spurs': spurs, 'green': greenOut,
      'bridges': [], 'rails': [], 'tolls': [], 'streets': [], 'buildings': [], 'landmarks': [], 'gantries': []}
 OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
 print('書き出し', OUT, OUT.stat().st_size // 1024, 'KB')
