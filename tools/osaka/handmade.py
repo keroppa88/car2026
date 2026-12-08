@@ -219,9 +219,12 @@ def daisho(b):
     rr = random.Random(24)
     faces = [(a, b) for a, b in zip(T, T[1:] + T[:1]) if math.dist(a, b) >= 12]
     floors = sorted(rr.sample(range(1, int((H - pod) / 3.6) - 1), 8))
-    for fl in floors:
+    for n_fl, fl in enumerate(floors):
         y = g + pod + fl * 3.6 + 1.6; kind = rr.choice(['all', 'one', 'one', 'two'])
         k0 = rr.randrange(len(faces))
+        if n_fl < 2: continue   # いちばん下と下から 2 番目はなし(利用者の指示)
+        if n_fl >= len(floors) - 2: kind = 'one'   # 上の 2 つの階は 1 つの面だけ(利用者の指示: 最上部は一面)
+        if n_fl == len(floors) - 1: k0 = min(range(len(faces)), key=lambda q: -(faces[q][0][1] + faces[q][1][1]))   # いちばん上は z の大きい側の面
         sel = faces if kind == 'all' else [faces[k0]] if kind == 'one' else [faces[k0], faces[(k0 + 1) % len(faces)]]
         for a, b in sel: lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, 0.0, 1.0)})
     # 円柱: 縦の光。利用者が赤い線で示した丸い面(円の 168° 〜 295°)に、等しい間(弧で約 2.6m ごと)で並べる(左右対称)
