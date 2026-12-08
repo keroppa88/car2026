@@ -177,6 +177,35 @@ def tsutenkaku(cx, cz, ang_deg, g=0.0):
 TSUTENKAKU_BASE_GLOW, TSUTENKAKU_TOWER_GLOW = 0x5ec8ec, 0xb89cf0
 
 
+# ---------------- 大阪取引所ビル(大証ビル、北浜) ----------------
+def daisho(b):
+    """大証ビル(地上 24 階): 旧大阪証券取引所(石の建物、ビルの 1/3 ほどの高さ)の上に、黒いガラスの塔。
+    西の端は丸い建物(列柱の円筒、上に少し細い円筒と窓の列)。写真と利用者の絵(白い塔・緑の台・灰色の丸)を見て作った。
+    塔の足もとは利用者が赤い線で囲んだ形(丸い建物と重なる所は除く)。東の端は明るい灰色の壁(写真で塔の端が白っぽい)"""
+    P = Polygon(b['p']).buffer(0); g = b['g']; H = b['h']
+    pod = round(H / 3, 1)   # 旧取引所の高さ(塔の 1/3 ほど)
+    cx, cz, R = 228.7, -1870.0, 16.9   # 丸い建物(足もとの丸い角に合わせた円)
+    circ = Polygon([(cx + R * math.cos(t), cz + R * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
+    red = Polygon([(293.75, -1836.25), (293.5, -1857), (224, -1881.25), (211.75, -1851.5)])   # 利用者の赤い線
+    tower = red.intersection(P).difference(circ.buffer(1.0))
+    tower = max(getattr(tower, 'geoms', [tower]), key=lambda q: q.area).simplify(0.2)
+    base = P.difference(circ.buffer(-0.5)); base = max(getattr(base, 'geoms', [base]), key=lambda q: q.area).simplify(0.2)
+    parts = [solid(ring(base), g, g + pod, 0xd9d1c2, 0xa9a49b)]   # 旧取引所(クリーム色の石)
+    # 丸い建物: 列柱の円筒(高さ 3/4)の上に、少し細い円筒(窓の列)。屋根は灰色
+    up = Polygon([(cx + (R - 2.5) * math.cos(t), cz + (R - 2.5) * math.sin(t)) for t in [k * math.pi / 24 for k in range(48)]])
+    parts += [solid(ring(circ), g, g + pod * 0.72, 0xe3dccf, 0xbdb8ae), solid(ring(up), g + pod * 0.72, g + pod, 0xe3dccf, 0x8f8f8c)]
+    # 塔: 黒いガラス。東の 1/5 は明るい灰色
+    xs = [q[0] for q in ring(tower)]; xe = max(xs) - (max(xs) - min(xs)) * 0.2
+    east = tower.intersection(sbox(xe, -3000, 3000, 3000)); west = tower.difference(sbox(xe, -3000, 3000, 3000))
+    for gq, c in ((west, 0x34506e), (east, 0xc8cbcd)):   # 濃い青のガラス(写真)
+        for q in getattr(gq, 'geoms', [gq]):
+            if q.geom_type == 'Polygon' and q.area > 5: parts.append(solid(ring(q.simplify(0.2)), g + pod, g + H, c, 0x55595e))
+    return {'name': '大阪取引所ビル(大証ビル)', 'parts': parts}
+
+
+BY_POINT = [((252.8, -1857.0), daisho)]   # 足もとがこの点を含む PLATEAU の建物を置きかえる
+
+
 # PLATEAU の建物の番号(頭 8 文字) → 作り直す関数
 BY_ID = {
     '5afa8bc6': takashimaya, 'dd72626d': swiss_hotel, 'fa0a262e': namba_skyo, '783d261d': namba_station,
