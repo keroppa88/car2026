@@ -214,7 +214,8 @@ def daisho(b):
         return [P_(s0, y0), P_(s1, y0), P_(s1, y1), P_(s0, y1)]
     T = ring(tower); top = g + H
     # (高さ: 塔の上からの割合, 壁の左右の範囲)。絵: 上に 3 本、まん中の右に 1 本、下の左に 3 本・右に 2 本
-    bands = [(0.13, 0.05, 0.6), (0.18, 0.05, 0.6), (0.23, 0.05, 0.6), (0.42, 0.55, 0.95), (0.62, 0.05, 0.5), (0.67, 0.05, 0.5), (0.72, 0.05, 0.5), (0.66, 0.55, 0.92), (0.71, 0.55, 0.92)]
+    # フロアの途中で切れる照明はなし(利用者の指示): どの帯も壁の端から端まで
+    bands = [(f, 0.0, 1.0) for f in (0.13, 0.18, 0.23, 0.42, 0.62, 0.67, 0.72)]
     for a, b in zip(T, T[1:] + T[:1]):
         if math.dist(a, b) < 12: continue
         for f, s0, s1 in bands:
@@ -223,8 +224,8 @@ def daisho(b):
         t = 2 * math.pi * (k + 0.5) / 20; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
         if P.buffer(-1).contains(Point(cx + ux * (R + 2), cz + uz * (R + 2))): continue   # 台にくっついた側は見えない
         c0 = (cx + ux * r_, cz + uz * r_)
-        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.7, 2), round(g + 6, 2), round(c0[1] - vz * 0.7, 2)], [round(c0[0] + vx * 0.7, 2), round(g + 6, 2), round(c0[1] + vz * 0.7, 2)],
-                                           [round(c0[0] + vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] + vz * 0.7, 2)], [round(c0[0] - vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] - vz * 0.7, 2)]]})
+        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.7, 2), round(g + 12, 2), round(c0[1] - vz * 0.7, 2)], [round(c0[0] + vx * 0.7, 2), round(g + 12, 2), round(c0[1] + vz * 0.7, 2)],
+                                           [round(c0[0] + vx * 0.7, 2), round(g + pod - 14, 2), round(c0[1] + vz * 0.7, 2)], [round(c0[0] - vx * 0.7, 2), round(g + pod - 14, 2), round(c0[1] - vz * 0.7, 2)]]})
     for k in range(24):   # 上の細い円柱: 小さな窓の列
         t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 2.5 + 0.15
         c0 = (cx + ux * r_, cz + uz * r_); y0, y1 = g + pod + 3.5, g + pod + 5.5
