@@ -222,9 +222,10 @@ def daisho(b):
         for a, b in (faces if j % 2 == 0 else [faces[(j * 3) % len(faces)]]):
             lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
     # 円柱: 縦の光。利用者が赤い線で示した丸い面(円の 168° 〜 295°)に、等しい間(弧で約 2.6m ごと)で並べる(左右対称)
-    a0, a1 = math.radians(168), math.radians(295); n_ = max(1, round((a1 - a0) * R / 2.6)); step = (a1 - a0) / n_
-    for k in range(n_):
-        t = a0 + step * (k + 0.5); ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
+    # 両端はなし、そこから 1 つおき(利用者の指示)。左右対称にするため 19 の場所(弧で約 2.5m ごと)の 1, 3, …, 17 番
+    a0, a1 = math.radians(168), math.radians(295); n_ = 19; step = (a1 - a0) / n_
+    for k in range(1, n_ - 1, 2):
+        t = a0 + step * (k + 0.5); ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.3   # 円柱の面から少し離す(ちらつかないように)
         c0 = (cx + ux * r_, cz + uz * r_)
         lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.6, 2), round(g + 1, 2), round(c0[1] - vz * 0.6, 2)], [round(c0[0] + vx * 0.6, 2), round(g + 1, 2), round(c0[1] + vz * 0.6, 2)],
                                            [round(c0[0] + vx * 0.6, 2), round(g + 17, 2), round(c0[1] + vz * 0.6, 2)], [round(c0[0] - vx * 0.6, 2), round(g + 17, 2), round(c0[1] - vz * 0.6, 2)]]})
