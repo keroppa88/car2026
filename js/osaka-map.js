@@ -9,7 +9,14 @@ export const OSAKA_LANE = 3.5;     // 1 車線の幅
 const SHOULDER = 1.0;              // 路肩(白線の外)
 const PARAPET_H = 1.1;             // 高欄(コンクリートの壁)の高さ
 
-export function buildOsakaMap(data) {
+export function buildOsakaMap(data, opt = {}) {
+  // 首都高速湾岸線(data.mains: 上り・下りの 2 本の本線、はじめと終わりがある): 走る向き(opt.dir)の本線を本コースに、もう 1 本はわき道の先頭に入れる(本線と同じ扱い)
+  if (data.mains) {
+    const k = opt.dir === 1 ? 1 : 0, me = data.mains[k], other = data.mains[1 - k];
+    data = { ...data, route: me.p, lanes: me.ln, start: me.start, fade: me.fade, open: true,
+      spurs: [{ p: other.p, ln: other.ln, end: 'none', main: 1, wl: other.p.map(() => 1) }, ...(data.spurs || [])] };
+  }
+  const OPEN = !!data.open;   // はじめと終わりがある本コース(終わりの先で暗転してはじめに戻る)
   const route = data.route.map(([x, y, z]) => new THREE.Vector3(x, y, z));
   const n = route.length;
   const ring = (i) => ((i % n) + n) % n;
@@ -26,7 +33,8 @@ export function buildOsakaMap(data) {
   const extIndices = Array.from({ length: n + 1 }, (_, j) => j);
   const ext = extIndices.map(at);
   const extTangents = extIndices.map(normalAt);
-  const seam = { offset: { x: 0, z: 0 }, startX: -Infinity, endX: Infinity };
+  // はじめと終わりがある道(湾岸線): 終わりの次の点 = はじめ + seam(CPU の車が終わりからはじめへそのまま続けて走る。間は 3m)
+  const seam = { offset: OPEN ? (() => { const a = route[n - 2], b = route[n - 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x + (b.x - a.x) / l * 3 - route[0].x, z: b.z + (b.z - a.z) / l * 3 - route[0].z }; })() : { x: 0, z: 0 }, startX: -Infinity, endX: Infinity };
   const ringPosition = (x, z) => [x, z];
   const group = new THREE.Group(); group.name = 'osaka_loop';
   const scenery = new THREE.Group(); scenery.name = 'osaka_scenery';
@@ -40,7 +48,7 @@ export function buildOsakaMap(data) {
   const TILE = 500;
   // far: その距離より遠い升目は描かない(細い白線・レールだけ 700m。その距離では画面で 1 点より小さく、見た目は変わらない。建物などは遠くでも描く)
   // 区切らずに 1 つで描く物(三角形が少なく、画面の外まで描いても損が小さい): 川岸・桁・料金所・橋など(屋上・線路は数が多いので区切ったまま)
-  const ONE_PIECE = /^osaka-(river-bank|girder|toll-|blocker|bridge-|picture-sign)/;
+  const ONE_PIECE = /^osaka-(river-bank|girder|toll-|blocker|bridge-|picture-sign|tunnel-)/;
   const tiled = (attrs, name, mat, parent, far = 0) => {   // attrs: { position: [..], color?: [..], uv?: [..] }(三角形ごとに 3 点)
     const pos = attrs.position, nT = pos.length / 9, buckets = new Map(), sizes = { position: 3, color: 3, uv: 2, lit: 2 };
     for (let t = 0; t < nT; t++) {
@@ -72,12 +80,18 @@ export function buildOsakaMap(data) {
 
   // ---- 道の帯: 環状線(閉じた輪)と、分岐・降り口・登り口(data.spurs、開いた線) ----
   // 帯どうしが重なる所(分かれ始め)では、相手の路面の上に来る壁・白線を作らない(行き止まりにしない)
-  const bands = [{ P: route, half, closed: true, N: tangents }];
+  const bands = [OPEN ? { P: route, half: (i) => half(Math.min(n - 1, Math.max(0, i))), closed: false, N: tangents, main: true, end: 'none', wl: route.map(() => 1), ln: (i) => lanes[Math.min(n - 1, Math.max(0, i))] }
+    : { P: route, half, closed: true, N: tangents, main: true }];
   for (const sp of data.spurs || []) {
     const P = sp.p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), m = P.length, ln = sp.ln;
     const N = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: dz / l, z: -dx / l }; });
-    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
+    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, main: !!sp.main, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
   }
+  const mainIdx = bands.map((bd, bi) => (bd.main ? bi : -1)).filter((bi) => bi >= 0);   // 本線(湾岸線は上り・下りの 2 本)
+  const isSpur = (bi) => !bands[bi].main;
+  // トンネル(路面が地面より下): 切り通し(-7.3m より上)は壁を地面まで、それより深い所はふた(天井)をかぶせる
+  const TUN_D = -7.3, CEIL_H = 6.8;
+  const below = (y) => y < -0.2, covered = (y) => y < TUN_D;
   const SB = 16, segIdx = new Map(), SK = (gx, gz) => (gx + 50000) * 100000 + gz + 50000;
   bands.forEach((bd, bi) => {
     const m = bd.P.length, cnt = bd.closed ? m : m - 1;
@@ -117,7 +131,7 @@ export function buildOsakaMap(data) {
     line: lam({ name: 'GunmaEdgeLine', color: 0xe8e8e2, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
   const lineMat = mats.line;
-  const wall = [], girder = [], pier = [], endFace = [], wallEnds = [];   // wallEnds: 相手の路面で切れた壁の端(合わせ目をつなぐのに使う)
+  const wall = [], girder = [], pier = [], endFace = [], wallEnds = [], tunnelCeil = [], tunnelLamp = [], tunnelPortal = [];   // wallEnds: 相手の路面で切れた壁の端(合わせ目をつなぐのに使う)
   const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
   const dash = (i) => (i * 3) % 20 < 8;
   // まっすぐな所の区切りをまとめる(軽くするため・見た目は変わらない): 点 a から、間の点がどれも a〜c の線から tol 以内で、
@@ -171,14 +185,14 @@ export function buildOsakaMap(data) {
     const fl = [], fr = [];
     const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi) && !noWallAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 壁を作れる所
     for (let i = 0; i < m; i++) { fl.push(wfree(i, -(h(i) + 0.2))); fr.push(wfree(i, h(i) + 0.2)); }
-    const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0));
+    const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0) + (below(P[i].y) ? 8 : 0) + (covered(P[i].y) ? 16 : 0));
     const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);
     { const v = []; for (const [i, j] of segs) v.push(...pt(i, -h(i), 0), ...pt(j, -h(j), 0), ...pt(i, h(i), 0), ...pt(i, h(i), 0), ...pt(j, -h(j), 0), ...pt(j, h(j), 0));
-      mesh(v, 'GunmaRoad', bi ? mats.spurRoad : mats.road, group); }   // 路面(まとめた区切り)
+      mesh(v, 'GunmaRoad', isSpur(bi) ? mats.spurRoad : mats.road, group); }   // 路面(まとめた区切り)
     for (const s of [-1, 1]) {
       const at = (i) => s * (h(i) - SHOULDER);
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
-      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { if (lineOff(i, at(i)) || lineOff(nx(i), at(nx(i)))) return false; const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (bi && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!bi && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
+      mesh(strip((i) => at(i) - 0.08, (i) => at(i) + 0.08, 0.02, (i) => { if (lineOff(i, at(i)) || lineOff(nx(i), at(nx(i)))) return false; const f = free(i, at(i)) && free(nx(i), at(nx(i))); if (isSpur(bi) && !(bd.wl?.[i] && bd.wl?.[nx(i)])) return false; return f || (!isSpur(bi) && dash(i)); }), 'GunmaEdgeLine', lineMat, group, null, 700);   // 分岐・ランプの白線は本コースから 200m 以内だけ
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
       // 区切りの途中の位置(t: 0〜1)の点
       const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
@@ -197,9 +211,21 @@ export function buildOsakaMap(data) {
         }
         const A = (off, y) => ptT(i, j, t0, off, y), Bp = (off, y) => ptT(i, j, t1, off, y);
         const i0 = s * hT(i, j, t0), i1 = s * hT(i, j, t1), o0 = s * (hT(i, j, t0) + 0.4), o1 = s * (hT(i, j, t1) + 0.4);
-        quad(wall, A(i0, -0.1), Bp(i1, -0.1), Bp(i1, PARAPET_H), A(i0, PARAPET_H));
-        quad(wall, A(i0, PARAPET_H), Bp(i1, PARAPET_H), Bp(o1, PARAPET_H), A(o0, PARAPET_H));   // 高欄の上の面(車の後ろから見える)
-        quad(wall, A(o0, -1.9), Bp(o1, -1.9), Bp(o1, PARAPET_H), A(o0, PARAPET_H));
+        // 壁の高さ(路面から): ふつうは高欄。トンネルの切り通しは地面まで、ふたのある所は天井まで
+        const yT = (t) => P[i].y + (P[j].y - P[i].y) * t, topAt = (t) => { const y = yT(t); return covered(y) ? CEIL_H : below(y) ? Math.max(PARAPET_H, 0.3 - y) : PARAPET_H; };
+        const ta = topAt(t0), tb = topAt(t1);
+        quad(wall, A(i0, -0.1), Bp(i1, -0.1), Bp(i1, tb), A(i0, ta));
+        quad(wall, A(i0, ta), Bp(i1, tb), Bp(o1, tb), A(o0, ta));   // 高欄の上の面(車の後ろから見える)
+        quad(wall, A(o0, -1.9), Bp(o1, -1.9), Bp(o1, tb), A(o0, ta));
+        if (s > 0 && covered(yT(t0)) && covered(yT(t1))) {   // トンネルの天井(内側は暗いグレー)と、まん中の照明の帯
+          const L0 = s * -(hT(i, j, t0) + 0.4), L1 = s * -(hT(i, j, t1) + 0.4);
+          quad(tunnelCeil, A(L0, CEIL_H), A(o0, CEIL_H), Bp(o1, CEIL_H), Bp(L1, CEIL_H));
+          for (const c of [-2.2, 2.2]) quad(tunnelLamp, A(c - 0.15, CEIL_H - 0.05), A(c + 0.15, CEIL_H - 0.05), Bp(c + 0.15, CEIL_H - 0.05), Bp(c - 0.15, CEIL_H - 0.05));
+        }
+        if (s > 0 && covered(yT(t0)) !== covered(yT(t1))) {   // トンネルの入口: 天井から地面までの壁(坑口)
+          const C = covered(yT(t0)) ? A : Bp, cy = covered(yT(t0)) ? yT(t0) : yT(t1), hw = (covered(yT(t0)) ? hT(i, j, t0) : hT(i, j, t1)) + 0.4;
+          quad(tunnelPortal, C(-hw, CEIL_H), C(hw, CEIL_H), C(hw, 0.3 - cy), C(-hw, 0.3 - cy));
+        }
         // 壁が相手の路面で切れる所は、切り口をふさぐ(中が見えない、合わせ目が 1 つの塊に見える。利用者の指示)
         if (fi !== fj) { const C = fi ? Bp : A, ci = fi ? i1 : i0, co = fi ? o1 : o0; quad(wall, C(ci, -0.1), C(co, -1.9), C(co, PARAPET_H), C(ci, PARAPET_H)); wallEnds.push({ bi, s, i: C(ci, 0), o: C(co, 0), m: C(s * ((fi ? hT(i, j, t1) : hT(i, j, t0)) + 0.2), 0), far: fi ? A(ci, 0) : Bp(ci, 0) }); }
         const mo0 = s * (hT(i, j, t0) + 0.2), mo1 = s * (hT(i, j, t1) + 0.2), pa = A(mo0, 0), pb = Bp(mo1, 0);
@@ -215,7 +241,7 @@ export function buildOsakaMap(data) {
     const lnAt = bd.closed ? (i) => lanes[ring(i)] : bd.ln;
     for (let k = 1; k < 4; k++) {
       const off = (i) => -h(i) + SHOULDER + k * OSAKA_LANE;
-      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && !lineOff(i, off(i)) && !lineOff(nx(i), off(nx(i))) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!bi || (bd.wl?.[i] && bd.wl?.[nx(i)] && free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
+      mesh(strip((i) => off(i) - 0.07, (i) => off(i) + 0.07, 0.02, (i) => dash(i) && !lineOff(i, off(i)) && !lineOff(nx(i), off(nx(i))) && Math.floor(lnAt(i) + 0.3) > k && Math.floor(lnAt(nx(i)) + 0.3) > k && (!isSpur(bi) || (bd.wl?.[i] && bd.wl?.[nx(i)] && free(i, off(i)) && free(nx(i), off(nx(i)))))), 'GunmaEdgeLine', lineMat, group, null, 700);
     }
     for (const [i, j] of segs) { if (P[i].y > 2) quad(girder, pt(i, -h(i) - 0.4, -1.9), pt(j, -h(j) - 0.4, -1.9), pt(j, h(j) + 0.4, -1.9), pt(i, h(i) + 0.4, -1.9)); }
     // 分岐の終わり(通行止め)の路面の切り口
@@ -479,6 +505,9 @@ export function buildOsakaMap(data) {
   const parapet = mesh(wall, 'osaka-parapet', concrete, scenery, null, FAR_NIGHT);
   mesh(girder.concat(endFace), 'osaka-girder', lam({ color: 0x9c9b96 }), scenery, null, FAR_NIGHT);
   mesh(pier, 'osaka-pier', lam({ color: 0xa7a6a0 }), scenery, null, FAR_NIGHT);
+  if (tunnelCeil.length) mesh(tunnelCeil, 'osaka-tunnel-ceiling', lam({ color: 0x55575a }), scenery);
+  if (tunnelLamp.length) mesh(tunnelLamp, 'osaka-tunnel-lamp', new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.DoubleSide }), scenery);
+  if (tunnelPortal.length) mesh(tunnelPortal, 'osaka-tunnel-portal', concrete, scenery);
   if (railBed.length) {
     mesh(railBed, 'osaka-rail-bed', lam({ color: 0x7a5a3e, polygonOffset: true, polygonOffsetFactor: -0.8, polygonOffsetUnits: -0.8 }), scenery, null, FAR_NIGHT);
     mesh(railSide, 'osaka-rail-viaduct', lam({ color: 0xb3b1ab }), scenery, null, FAR_NIGHT);
@@ -516,6 +545,13 @@ export function buildOsakaMap(data) {
   }
   // 凹ませる所(data.pits: 大阪城の空堀): 地面に穴、深さ d の茶色の底と土の壁
   for (const pt of data.pits || []) outer.holes.push(new THREE.Path(pt.o.map(V2)));
+  // トンネルの切り通し(路面が地面より下の所)は地面に穴。水に囲まれた陸(中の島)の中にある時は、その島の形に穴をあける
+  for (const c of data.cuts || []) {
+    const [cx, cz] = c.o[0];
+    const isl = (data.water || []).flatMap((w) => w.h || []).findIndex((h) => inPF(cx, cz, h));
+    if (isl >= 0) { const sh = waterShapes[isl]; if (sh) { sh.holes.push(new THREE.Path(c.o.map(V2))); continue; } }
+    outer.holes.push(new THREE.Path(c.o.map(V2)));
+  }
   if (data.pits?.length) {
     const pf = [], pw = [];
     for (const pt of data.pits) {
@@ -968,14 +1004,15 @@ export function buildOsakaMap(data) {
   // 三角 = 本コースの端の白線と、脇道の本コース側の白線のあいだ(2 本が離れ始める所から、高欄が合わさる所まで)
   const goreInfo = [];
   {
-    const zeb = [], ring0 = bands[0];
-    for (let bi = 1; bi < bands.length; bi++) {
+    const zeb = [];
+    for (const M of mainIdx) { const ring0 = bands[M];   // 本線ごと(湾岸線は上り・下り)
+    for (let bi = 0; bi < bands.length; bi++) { if (bands[bi].main) continue;
       const bd = bands[bi], P = bd.P, m = P.length;
-      const r0 = bandsAt(P[0].x, P[0].z).get(0); if (!r0 || r0.d > 3 || Math.abs(r0.y - P[0].y) > 1.5) continue;   // 本コースから出る・入る道だけ
+      const r0 = bandsAt(P[0].x, P[0].z).get(M); if (!r0 || r0.d > 3 || Math.abs(r0.y - P[0].y) > 1.5) continue;   // 本コースから出る・入る道だけ
       const L = [], Rr = [], W = [];
       let started = false, done = false, prevR = null, prevW = 0;
       for (let j = 1; j < m && !done; j++) {
-        const r = bandsAt(P[j].x, P[j].z).get(0); if (!r || Math.abs(r.y - P[j].y) > 2.5) break;
+        const r = bandsAt(P[j].x, P[j].z).get(M); if (!r || Math.abs(r.y - P[j].y) > 2.5) break;
         const hr = r.half, hs = bd.half(j), RN = ring0.N[r.i], A = ring0.P[r.i], B = ring0.P[(r.i + 1) % ring0.P.length];
         // 本コースの中心の、いちばん近い点
         const dx = B.x - A.x, dz = B.z - A.z, t = Math.max(0, Math.min(1, ((P[j].x - A.x) * dx + (P[j].z - A.z) * dz) / (dx * dx + dz * dz || 1)));
@@ -985,7 +1022,7 @@ export function buildOsakaMap(data) {
         if (r.d > hr + hs + 0.3) { done = true; break; }   // 高欄が合わさった(三角の先端)
         // 脇道の本コース側の白線の点 R と、そこからいちばん近い本コースの端の白線の点 Lp(2 本の線を同じ所で比べる)
         const Rp = [P[j].x + SN.x * ss * (hs - SHOULDER), P[j].y + 0.03, P[j].z + SN.z * ss * (hs - SHOULDER)];
-        const rr = bandsAt(Rp[0], Rp[2]).get(0); if (!rr) break;
+        const rr = bandsAt(Rp[0], Rp[2]).get(M); if (!rr) break;
         const A2 = ring0.P[rr.i], B2 = ring0.P[(rr.i + 1) % ring0.P.length], ex = B2.x - A2.x, ez = B2.z - A2.z, t2 = Math.max(0, Math.min(1, ((Rp[0] - A2.x) * ex + (Rp[2] - A2.z) * ez) / (ex * ex + ez * ez || 1)));
         const qx = A2.x + ex * t2, qz = A2.z + ez * t2, ql = Math.hypot(Rp[0] - qx, Rp[2] - qz) || 1, he = rr.half - SHOULDER;
         const Lp = [qx + (Rp[0] - qx) / ql * he, Rp[1], qz + (Rp[2] - qz) / ql * he], w = rr.d - he;   // 2 本の白線のあいだ
@@ -1028,10 +1065,12 @@ export function buildOsakaMap(data) {
       let ku = last; for (let k = 1; k <= last; k++) if (W[k] >= 2.0) { ku = k - 1 + (2.0 - W[k - 1]) / ((W[k] - W[k - 1]) || 1); break; }
       const k0 = Math.min(last - 1, Math.floor(ku)), fk = Math.min(1, ku - k0), ma = mid(k0), mb = mid(k0 + 1), drum = [0, 1, 2].map((c) => ma[c] + (mb[c] - ma[c]) * fk);
       // 合流(とがった先が本コースの進む向き = わき道から入ってくる所)は、壁にぶつかる向きではないのでドラムなし(利用者の指示)
-      const ap = L[0], rA = bandsAt(ap[0], ap[2]).get(0), q0 = ring0.P[rA.i], q1 = ring0.P[(rA.i + 1) % ring0.P.length];
+      const ap = L[0], rA = bandsAt(ap[0], ap[2]).get(M), q0 = ring0.P[rA.i], q1 = ring0.P[(rA.i + 1) % ring0.P.length];
       const merge = (ap[0] - drum[0]) * (q1.x - q0.x) + (ap[2] - drum[2]) * (q1.z - q0.z) > 0;
       goreInfo.push({ drum: merge ? null : drum, poles: merge ? poles : poles.filter((p) => Math.hypot(p[0] - drum[0], p[2] - drum[2]) > 1.5) });   // ドラムは看板の柱と重ならないよう 3m 手前
     }
+    }
+    const ring0 = bands[0];
     // 利用者が塗った三角(data.goreAdd): 塗った形のまま。いちばん短い辺の向かいが先端、短い辺が高欄の合わさる側(ドラム)
     for (const G of data.goreAdd || []) {
       const T = Array.isArray(G) ? G : G.o, wantDrum = Array.isArray(G) ? null : !!G.d;   // d: 1 = 出口(ドラムあり)、0 = 合流(なし)
@@ -1132,17 +1171,17 @@ export function buildOsakaMap(data) {
   };
   const lamps = [];
   {
-    const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const p of route) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+    const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const mi of mainIdx) for (let k = 0; k < bands[mi].P.length; k += 3) { const p = bands[mi].P[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
     bands.forEach((bd, bi) => {
       const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1;
       let acc = SP / 2;
       for (let i = 0; i < cnt; i++) {
         const j = (i + 1) % m; acc += Math.hypot(P[j].x - P[i].x, P[j].z - P[i].z);
         if (acc < SP) continue; acc = 0;
-        if (bi && P[i].y < 2) continue;   // 地面の近く(ランプの下のほう)は付けない
+        if ((isSpur(bi) && P[i].y < 2) || below(P[i].y)) continue;   // 地面の近く(ランプの下のほう)・トンネルの中は付けない
         const h = bd.half(i);
         let sides = [-1, 1];
-        if (bi) {   // 本コース以外は、どこも片側だけ(利用者の指示)。外側(本コースから遠い側)に、道ごとに 1 つの側に決める(途中で入れかわらない)
+        if (isSpur(bi)) {   // 本コース以外は、どこも片側だけ(利用者の指示)。外側(本コースから遠い側)に、道ごとに 1 つの側に決める(途中で入れかわらない)
           if (bd.outerSide == null) {
             let vote = 0;
             for (let k = 0; k < m; k += 3) { const hk = bd.half(k), dl = loopNear(P[k].x + Nn[k].x * hk, P[k].z + Nn[k].z * hk), dr = loopNear(P[k].x - Nn[k].x * hk, P[k].z - Nn[k].z * hk);
@@ -1213,7 +1252,7 @@ export function buildOsakaMap(data) {
           if (dx * dx + dz * dz < R * R) cells[cz * NX + cx].push(k);
         }
       });
-      const S = Math.min(24, Math.max(1, ...cells.map((c) => c.length)));
+      let mxc = 1; for (const c of cells) if (c.length > mxc) mxc = c.length; const S = Math.min(24, mxc);   // 升目が多い地図(湾岸線)でも動くように
       const tex = new Float32Array(NX * S * NZ * 4);
       cells.forEach((c, ci) => { const cx = ci % NX, cz = (ci - cx) / NX; c.slice(0, S).forEach((k, s2) => { const o = ((cz * NX + cx) * S + s2) * 4; tex[o] = lc[k][0]; tex[o + 1] = lc[k][1]; tex[o + 2] = lc[k][2]; tex[o + 3] = 1; }); });
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
@@ -1257,6 +1296,7 @@ export function buildOsakaMap(data) {
   return { colliders, softGroundAt, group, ground, scenery, route, tangents, lanes, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
-    sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
+    otherMains: mainIdx.slice(1).map((bi) => ({ route: bands[bi].P, tangents: bands[bi].N, lanes: bands[bi].P.map((_, i) => bands[bi].ln(i)) })),   // 湾岸線の反対車線
+    sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length, open: OPEN, fadeIndex: data.fade ?? -1,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
