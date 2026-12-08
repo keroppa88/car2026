@@ -3,7 +3,7 @@
 面は [[x, y, z], …] の平らな多角形。足もとは PLATEAU の建物の形(x, z)を使う。
 """
 import math
-from shapely.geometry import Polygon, box as sbox
+from shapely.geometry import Polygon, Point, box as sbox
 from shapely import affinity
 
 
@@ -205,6 +205,32 @@ def daisho(b):
     for gq, c in ((west, 0x34506e), (east, 0xc8cbcd)):   # 濃い青のガラス(写真)
         for q in getattr(gq, 'geoms', [gq]):
             if q.geom_type == 'Polygon' and q.area > 5: parts.append(solid(ring(q.simplify(0.2)), g + pod, g + H, c, 0x55595e))
+    # 夜に光る窓(利用者の絵): 塔は白い横の帯(何階かだけ点いている)、円柱は柱の間のオレンジの縦の窓、上の細い円柱はオレンジの小さな窓の列
+    lights = []
+    def quad_on(a, b, y0, y1, s0, s1, off=0.15):   # 壁 a→b の s0〜s1(割合)、高さ y0〜y1 の四角(壁から外へ off)
+        dx, dz = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dz); nx, nz = dz / L, -dx / L
+        if tower.contains(Point((a[0] + b[0]) / 2 + nx * 0.5, (a[1] + b[1]) / 2 + nz * 0.5)): nx, nz = -nx, -nz   # 外向き
+        P_ = lambda s, y: [round(a[0] + dx * s + nx * off, 2), round(y, 2), round(a[1] + dz * s + nz * off, 2)]
+        return [P_(s0, y0), P_(s1, y0), P_(s1, y1), P_(s0, y1)]
+    T = ring(tower); top = g + H
+    # (高さ: 塔の上からの割合, 壁の左右の範囲)。絵: 上に 3 本、まん中の右に 1 本、下の左に 3 本・右に 2 本
+    bands = [(0.13, 0.05, 0.6), (0.18, 0.05, 0.6), (0.23, 0.05, 0.6), (0.42, 0.55, 0.95), (0.62, 0.05, 0.5), (0.67, 0.05, 0.5), (0.72, 0.05, 0.5), (0.66, 0.55, 0.92), (0.71, 0.55, 0.92)]
+    for a, b in zip(T, T[1:] + T[:1]):
+        if math.dist(a, b) < 12: continue
+        for f, s0, s1 in bands:
+            y = top - (H - pod) * f; lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
+    for k in range(20):   # 円柱: 柱の間の縦の窓
+        t = 2 * math.pi * (k + 0.5) / 20; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
+        if P.buffer(-1).contains(Point(cx + ux * (R + 2), cz + uz * (R + 2))): continue   # 台にくっついた側は見えない
+        c0 = (cx + ux * r_, cz + uz * r_)
+        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.7, 2), round(g + 6, 2), round(c0[1] - vz * 0.7, 2)], [round(c0[0] + vx * 0.7, 2), round(g + 6, 2), round(c0[1] + vz * 0.7, 2)],
+                                           [round(c0[0] + vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] + vz * 0.7, 2)], [round(c0[0] - vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] - vz * 0.7, 2)]]})
+    for k in range(24):   # 上の細い円柱: 小さな窓の列
+        t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 2.5 + 0.15
+        c0 = (cx + ux * r_, cz + uz * r_); y0, y1 = g + pod + 3.5, g + pod + 5.5
+        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.5, 2), round(y0, 2), round(c0[1] - vz * 0.5, 2)], [round(c0[0] + vx * 0.5, 2), round(y0, 2), round(c0[1] + vz * 0.5, 2)],
+                                           [round(c0[0] + vx * 0.5, 2), round(y1, 2), round(c0[1] + vz * 0.5, 2)], [round(c0[0] - vx * 0.5, 2), round(y1, 2), round(c0[1] - vz * 0.5, 2)]]})
+    parts.append({'c': 0xffffff, 'w': [], 'r': [], 'lights': lights})
     return {'name': '大阪取引所ビル(大証ビル)', 'parts': parts}
 
 

@@ -787,7 +787,12 @@ export function buildOsakaMap(data, opt = {}) {
   const glowV = [], glowC = [];   // 夜に光る形(通天閣の照明など。part.glow: 光る色)
   const TOWER_GLOW_A = new THREE.Color(0xb89cf0), TOWER_GLOW_B = new THREE.Color(0x3fe6d6), towerGlow = TOWER_GLOW_A.clone();   // 通天閣の光: 薄紫 と 水緑色
   const frV = [], frU = [], frS = [], frC = [], frT = [];   // 辺だけ光る形(面は黒)
+  const liV = [], liC = [];   // 決まった所が光る窓(part.lights: [{c: 色, q: 四角の 4 つの角}]。大証ビルの窓など、利用者の絵のとおり)
   for (const lm of (data.landmarks || []).flatMap((l) => (l.parts || [l]).map((p) => (NOT_BLDG.test(l.name) ? { ...p, _keep: true } : p))).filter((p) => !p.sign)) {   // parts: 色ごとに分けた手作りの形(tools/osaka/handmade.py)
+    if (lm.lights) {
+      for (const { c, q } of lm.lights) { const lc = new THREE.Color(c); for (const k of [0, 1, 2, 0, 2, 3]) { liV.push(...q[k]); liC.push(lc.r, lc.g, lc.b); } }
+      if (!lm.w?.length && !lm.r?.length) continue;
+    }
     if (lm.glow != null) {
       const gc = new THREE.Color(lm.glow);
       if (lm.rc == null) {   // 鉄骨: 光る色のまま
@@ -818,6 +823,8 @@ export function buildOsakaMap(data, opt = {}) {
     }
     for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi) || floatOut(poly)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
+  if (liV.length) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(liV, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(liC, 3));
+    const lmh = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); lmh.name = 'osaka-landmark-lights'; scenery.add(lmh); }
   if (glowV.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowV, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(glowC, 3));
     const gm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: towerGlow, side: THREE.DoubleSide, fog: false })); gm.name = 'osaka-landmark-glow'; scenery.add(gm);
     gm.onBeforeRender = () => { towerGlow.copy(Math.floor(performance.now() / 3000) % 2 ? TOWER_GLOW_B : TOWER_GLOW_A); gm.material.color.copy(towerGlow); };   // 3 秒ごとに薄紫と水緑色を入れかえる(利用者の指示)
