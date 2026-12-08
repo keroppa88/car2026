@@ -463,6 +463,43 @@ export const MAP_CONFIGS = {
     mapWhiteGlow: false,
     roadNightEmissive: false,
   },
+  // 首都高速湾岸線(東京、旧江戸川 〜 大田市場の南 約 16km の上り・下り)。道の線・水・緑地は OpenStreetMap。阪神高速と同じ作り(js/osaka-map.js)。
+  // tools/wangan/make_wangan.py → map/wangan-course.json。終わりの手前で暗転してスタートに戻る(赤城山と同じ)
+  wangan: {
+    renderShadows: false,
+    ...commonMap,
+    label: '首都高速湾岸線',
+    file: 'procedural:osaka',
+    preview: 'picture/osaka.png?v=20261206',
+    courseData: 'map/wangan-course.json?v=20261208-1',
+    scale: 1,
+    roadMaterial: 'GunmaRoad',
+    roadMaterialAliases: [],
+    nonWallMaterialAliases: ['GunmaShoulder', 'GunmaGrass', 'GunmaEdgeLine'],
+    drivableMaterialAliases: ['GunmaShoulder'],
+    supportSurfaceMode: 'drivable',
+    blockOutsideDrivableSurface: true,
+    ignoreMapWallCollisions: false,
+    loopMode: 'none',
+    roadMotionStep: 0.15,
+    starts: [
+      { key: 'west', label: '西行き（旧江戸川 → 大井・大田市場）' },
+      { key: 'east', label: '東行き（大田市場 → 旧江戸川）' },
+    ],
+    spawnReference: 'fixed',
+    spawnReferenceX: 0,
+    spawnReferenceZ: 0,
+    spawnExactReference: true,
+    spawnDirectionMode: 'configured',
+    spawnHeading: 0,
+    spawnOffsetRight: 0,
+    laneOffset: 0,
+    spawnSurfaceMode: 'roadSurface',
+    autoDriveMode: 'gunmaTouge',
+    treePlacement: { ...commonTrees, enabled: false, seed: 20261208 },
+    mapWhiteGlow: false,
+    roadNightEmissive: false,
+  },
   // 赤城山(県道4号 前橋赤城線、赤城山総合観光案内所の前 → 姫百合駐車場の前)。道の線は OpenStreetMap、起伏は PLATEAU 前橋市(2023)の地形。
   // tools/akagi/make_akagi.py → map/akagi-course.json → js/akagi-map.js
   akagi: {
@@ -831,7 +868,7 @@ export const MENU_GROUPS = [
     ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
-    ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'], ['osaka', '地理データ、大阪の環状線'],
+    ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'], ['osaka', '地理データ、大阪の環状線'], ['wangan', '地理データ、首都高速湾岸線'],
   ] },
   { key: 'others', label: 'Others', courses: [
     ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'],
