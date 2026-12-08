@@ -168,9 +168,14 @@ def flat(s, attached):
         nx_[1:-1] = (nx_[:-2] + nx_[1:-1] + nx_[2:]) / 3; nz_[1:-1] = (nz_[:-2] + nz_[1:-1] + nz_[2:]) / 3
     xs, zs = nx_, nz_
     seg = {'x': xs, 'z': zs, 'ln': np.clip(li, 1, 3), 'end': s['end'], 'pin': {}, 'lay': lyp, 'g': s['g']}
-    def pinFrom(order):
+    def pinFrom(order):   # 分かれ目(合流点)から、本線と路面が重なっている間は本線と同じ高さ。本線の反対側へ回った(本線をくぐる・越える)所でやめる
+        first = None
         for k in order:
-            mk, i, d = nearestMain(xs[k], zs[k])
+            mk, i, d = nearestMain(xs[k], zs[k]); X, Z = MX[mk], MZ[mk]
+            tx, tz = X[min(len(X) - 1, i + 1)] - X[max(0, i - 1)], Z[min(len(Z) - 1, i + 1)] - Z[max(0, i - 1)]
+            side = 1 if (xs[k] - X[i]) * tz - (zs[k] - Z[i]) * tx >= 0 else -1
+            if first is None and d > 3: first = (mk, side)   # 分かれ目のすぐそばは中心線の上なので、左右は 3m 離れてから決める
+            if first is not None and (mk, side) != first and d > 3: break
             if d < half(ML[mk][i]) + seg['ln'][k] * 1.75 + 1 - 0.3: seg['pin'][k] = MY[mk][i]
             else: break
     if attached: pinFrom(range(len(xs)))
@@ -208,6 +213,7 @@ lines = [LineString(list(zip(g['x'], g['z']))) for g in segs]
 cums = [np.concatenate([[0], np.cumsum(np.hypot(np.diff(g['x']), np.diff(g['z'])))]) for g in segs]
 mainLines = [LineString(list(zip(MX[k], MZ[k]))) for k in range(2)]
 mcum = [np.concatenate([[0], np.cumsum(np.hypot(np.diff(MX[k]), np.diff(MZ[k])))]) for k in range(2)]
+crossK = {}   # わき道が本線と交わる(くぐる・越える)所の点
 for it in range(8):
     Y = solve(pins); added = 0
     for a in range(len(segs)):
@@ -224,7 +230,11 @@ for it in range(8):
                     gb = segs[b]; sb = lb.project(pt); kb = int(np.clip(np.searchsorted(cums[b], sb), 0, len(gb['x']) - 1))
                     yb = float(np.interp(sb, cums[b], Y[gb['o']:gb['o'] + len(gb['x'])]))
                 gap = abs(ya - yb)
-                if gap < 0.3 or gap >= CLEAR - 0.05: continue   # 同じ高さ(合流・分岐)か、もう十分あいている
+                if gap >= CLEAR - 0.05: continue   # もう十分あいている
+                # 合流・分岐の所(本線と同じ高さにそろえた所、わき道の端どうし)は交わりではない。同じ高さでも、それ以外は上下に分ける
+                if kind == 'm' and (ga['o'] + ka) in pins and abs(pins[ga['o'] + ka] - yb) < 0.3 and ka not in crossK.get(a, set()): continue
+                if kind == 's' and (min(sa, cums[a][-1] - sa) < 6 or min(lb.project(pt), cums[b][-1] - lb.project(pt)) < 6): continue
+                if kind == 'm': crossK.setdefault(a, set()).update(range(max(0, ka - 3), ka + 4))
                 if kind == 'm':   # 本線は動かさない。わき道を本線の下(地面より上に通せる時)か上へ
                     tgt = yb - CLEAR if (ya < yb and yb - CLEAR >= 0.5) else yb + CLEAR
                     for k in range(max(0, ka - 3), min(len(ga['x']), ka + 4)): pins[ga['o'] + k] = tgt
@@ -256,8 +266,15 @@ def check():
             x_ = la.intersection(lb)
             for pt in getattr(x_, 'geoms', [x_]):
                 if pt.is_empty or pt.geom_type != 'Point': continue
-                y1 = float(np.interp(la.project(pt), ca, ya)); y2 = float(np.interp(lb.project(pt), cb, yb)); gap = abs(y1 - y2)
-                if 0.3 <= gap < CLEAR - 0.1: bad.append((na, nb, round(pt.x), round(pt.y), round(gap, 1)))
+                s1, s2 = la.project(pt), lb.project(pt)
+                y1 = float(np.interp(s1, ca, ya)); y2 = float(np.interp(s2, cb, yb)); gap = abs(y1 - y2)
+                if gap >= CLEAR - 0.1: continue
+                if min(s1, ca[-1] - s1) < 6 or min(s2, cb[-1] - s2) < 6: continue   # 端(合流・分岐の点)
+                def dirAt(L_, s_):
+                    p1, p2 = L_.interpolate(max(0, s_ - 4)), L_.interpolate(min(L_.length, s_ + 4)); return math.atan2(p2.y - p1.y, p2.x - p1.x)
+                ang = abs((dirAt(la, s1) - dirAt(lb, s2) + math.pi) % (2 * math.pi) - math.pi); ang = min(ang, math.pi - ang)
+                if ang < math.radians(6) and gap < 0.3: continue   # ほぼ平行で同じ高さ: 合流・分岐で並んでいる所
+                bad.append((na, nb, round(pt.x), round(pt.y), round(gap, 1), round(math.degrees(ang))))
     return bad
 bad = check(); print('すき間が足りない交わり', len(bad), bad[:20])
 
