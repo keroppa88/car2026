@@ -213,21 +213,25 @@ def daisho(b):
         P_ = lambda s, y: [round(a[0] + dx * s + nx * off, 2), round(y, 2), round(a[1] + dz * s + nz * off, 2)]
         return [P_(s0, y0), P_(s1, y0), P_(s1, y1), P_(s0, y1)]
     T = ring(tower); top = g + H
-    # (高さ: 塔の上からの割合, 壁の左右の範囲)。絵: 上に 3 本、まん中の右に 1 本、下の左に 3 本・右に 2 本
-    # フロアの途中で切れる照明はなし(利用者の指示): どの帯も壁の端から端まで
-    bands = [(f, 0.0, 1.0) for f in (0.13, 0.18, 0.23, 0.42, 0.62, 0.67, 0.72)]
+    # 光る階はばらばらに(同じ並びのくり返しにしない。利用者の指示)。階(3.6m ごと)から決まった乱数で 8 階を選び、
+    # 階ごとに 全部の面 / 1 つの面 / となり合う 2 つの面 のどれかを乱数で決める。帯は壁の端から端まで
+    import random
+    rr = random.Random(24)
     faces = [(a, b) for a, b in zip(T, T[1:] + T[:1]) if math.dist(a, b) >= 12]
-    for j, (f, s0, s1) in enumerate(bands):   # 半分の階は 1 つの面だけ点ける(全部の階が一周すると不自然。利用者の指示)
-        y = top - (H - pod) * f
-        for a, b in (faces if j % 2 == 0 else [faces[(j * 3) % len(faces)]]):
-            lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
+    floors = sorted(rr.sample(range(1, int((H - pod) / 3.6) - 1), 8))
+    for fl in floors:
+        y = g + pod + fl * 3.6 + 1.6; kind = rr.choice(['all', 'one', 'one', 'two'])
+        k0 = rr.randrange(len(faces))
+        sel = faces if kind == 'all' else [faces[k0]] if kind == 'one' else [faces[k0], faces[(k0 + 1) % len(faces)]]
+        for a, b in sel: lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, 0.0, 1.0)})
     # 円柱: 縦の光。利用者が赤い線で示した丸い面(円の 168° 〜 295°)に、等しい間(弧で約 2.6m ごと)で並べる(左右対称)
     # 両端はなし、そこから 1 つおき(利用者の指示)。左右対称にするため 19 の場所(弧で約 2.5m ごと)の 1, 3, …, 17 番
     a0, a1 = math.radians(168), math.radians(295); n_ = 19; step = (a1 - a0) / n_
     for k in range(1, n_ - 1, 2):
         t = a0 + step * (k + 0.5); ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.3   # 円柱の面から少し離す(ちらつかないように)
         c0 = (cx + ux * r_, cz + uz * r_)
-        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.6, 2), round(g + 1, 2), round(c0[1] - vz * 0.6, 2)], [round(c0[0] + vx * 0.6, 2), round(g + 1, 2), round(c0[1] + vz * 0.6, 2)],
+        lights.append({'c': 0x7f5917,   # 光の強さは半分(利用者の指示)
+                        'q': [[round(c0[0] - vx * 0.6, 2), round(g + 1, 2), round(c0[1] - vz * 0.6, 2)], [round(c0[0] + vx * 0.6, 2), round(g + 1, 2), round(c0[1] + vz * 0.6, 2)],
                                            [round(c0[0] + vx * 0.6, 2), round(g + 17, 2), round(c0[1] + vz * 0.6, 2)], [round(c0[0] - vx * 0.6, 2), round(g + 17, 2), round(c0[1] - vz * 0.6, 2)]]})
     for k in range(24):   # 上の細い円柱: 小さな窓の列
         t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 3 + 0.15
