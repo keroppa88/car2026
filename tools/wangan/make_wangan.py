@@ -21,6 +21,12 @@ lat0, lon0 = 35.62, 139.81
 KX = math.cos(math.radians(lat0)) * 111320.0; KZ = 110574.0
 toXZ = lambda lon, lat: ((lon - lon0) * KX, -(lat - lat0) * KZ)
 CLEAR = 7.0        # 上下に交わる道のすき間(路面から路面)
+# 利用者が線で示した「本線の上をまたいでから合流する」わき道(この線から 15m 以内で本線と交わる所は、本線の上を通す)
+OVER_LINES = [
+    [(3674, -3059), (3658, -3022.25), (3632, -2994), (3597.75, -2972.25), (3534.75, -2956), (3525.75, -2955.25), (3438.5, -2950.5)],
+    [(888.75, -2847), (728.25, -2828.25), (632.75, -2813.75), (572.25, -2791.5), (449, -2743.75), (387.75, -2720.25), (320.25, -2713.25), (230, -2771.75), (220.75, -2844)],
+    [(215, -2696), (128.75, -2614.75), (24.5, -2561.25), (-589, -2318.25)],
+]
 LANE = 3.5; SHOULDER = 1.0
 half = lambda ln: ln * LANE / 2 + SHOULDER
 
@@ -236,7 +242,8 @@ for it in range(8):
                 if kind == 's' and (min(sa, cums[a][-1] - sa) < 6 or min(lb.project(pt), cums[b][-1] - lb.project(pt)) < 6): continue
                 if kind == 'm': crossK.setdefault(a, set()).update(range(max(0, ka - 3), ka + 4))
                 if kind == 'm':   # 本線は動かさない。わき道を本線の下(地面より上に通せる時)か上へ
-                    tgt = yb - CLEAR if (ya < yb and yb - CLEAR >= 0.5) else yb + CLEAR
+                    over = any(LineString(l).distance(pt) < 15 for l in OVER_LINES)
+                    tgt = yb - CLEAR if (not over and ya < yb and yb - CLEAR >= 0.5) else yb + CLEAR
                     for k in range(max(0, ka - 3), min(len(ga['x']), ka + 4)): pins[ga['o'] + k] = tgt
                 else:   # わき道どうし: 上の道を持ち上げる
                     up, ku, yl = (ga, ka, yb) if ya > yb else (gb, kb, ya)
