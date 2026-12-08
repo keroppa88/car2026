@@ -224,8 +224,8 @@ def daisho(b):
         t = 2 * math.pi * (k + 0.5) / 20; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
         if P.buffer(-1).contains(Point(cx + ux * (R + 2), cz + uz * (R + 2))): continue   # 台にくっついた側は見えない
         c0 = (cx + ux * r_, cz + uz * r_)
-        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.7, 2), round(g + 12, 2), round(c0[1] - vz * 0.7, 2)], [round(c0[0] + vx * 0.7, 2), round(g + 12, 2), round(c0[1] + vz * 0.7, 2)],
-                                           [round(c0[0] + vx * 0.7, 2), round(g + pod - 14, 2), round(c0[1] + vz * 0.7, 2)], [round(c0[0] - vx * 0.7, 2), round(g + pod - 14, 2), round(c0[1] - vz * 0.7, 2)]]})
+        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.7, 2), round(g + pod - 21, 2), round(c0[1] - vz * 0.7, 2)], [round(c0[0] + vx * 0.7, 2), round(g + pod - 21, 2), round(c0[1] + vz * 0.7, 2)],
+                                           [round(c0[0] + vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] + vz * 0.7, 2)], [round(c0[0] - vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] - vz * 0.7, 2)]]})
     for k in range(24):   # 上の細い円柱: 小さな窓の列
         t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 2.5 + 0.15
         c0 = (cx + ux * r_, cz + uz * r_); y0, y1 = g + pod + 3.5, g + pod + 5.5
