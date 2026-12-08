@@ -28,10 +28,20 @@ def main():
             for a in ids:
                 for b in ids:
                     if a != b: nb[a].add(b)
+        # 横: 分かれてから 60m で、元の道と路面が重ならない所(半分の幅どうし + 0.2m)まで外へ出す
+        P = S[st['chain'][0]]['p']; o0 = S[st['chain'][0]]; acc = 0.0
+        for k in range(1, len(P)):
+            acc += math.hypot(P[k][0] - P[k - 1][0], P[k][2] - P[k - 1][2])
+            q = P[k]; p_ = Point(q[0], q[2]); s_ = L.project(p_); c = L.interpolate(s_)
+            a, b = L.interpolate(max(0, s_ - 2)), L.interpolate(min(L.length, s_ + 2)); tl = math.hypot(b.x - a.x, b.y - a.y) or 1; nx, nz = (b.y - a.y) / tl, -(b.x - a.x) / tl
+            lat = (q[0] - c.x) * nx + (q[2] - c.y) * nz; need = half(o0, k) + 4.5 + 0.2
+            if abs(lat) >= need or acc > 400: continue
+            u = min(1.0, acc / 60); f = u * u * (3 - 2 * u); sg = 1 if lat >= 0 else -1
+            tgt = lat + (sg * need - lat) * f
+            if abs(tgt) > abs(lat): q[0] = round(q[0] + nx * (tgt - lat), 2); q[2] = round(q[2] + nz * (tgt - lat), 2)
         fixed = {}
-        P = S[st['chain'][0]]['p']
         for k, q in enumerate(P):   # 分かれてすぐ、路面が元の道と重なっている間は同じ高さ
-            if L.distance(Point(q[0], q[2])) >= half(S[st['chain'][0]], k) + 4.5 + 0.3: break
+            if L.distance(Point(q[0], q[2])) >= half(S[st['chain'][0]], k) + 4.5 - 0.3: break
             j = min(range(len(src['p'])), key=lambda j: (src['p'][j][0] - q[0]) ** 2 + (src['p'][j][2] - q[2]) ** 2)
             fixed[idx[(st['chain'][0], k)]] = src['p'][j][1]
         for si in st['chain']:
