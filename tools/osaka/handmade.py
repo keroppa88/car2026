@@ -220,12 +220,17 @@ def daisho(b):
         if math.dist(a, b) < 12: continue
         for f, s0, s1 in bands:
             y = top - (H - pod) * f; lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
-    for k in range(20):   # 円柱: 柱の間の縦の窓
-        t = 2 * math.pi * (k + 0.5) / 20; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
-        if P.buffer(-1).contains(Point(cx + ux * (R + 2), cz + uz * (R + 2))): continue   # 台にくっついた側は見えない
+    # 円柱: 縦の光。台から出ている側の弧に、端から端まで等しい間(弧で 2.6m ごと)で並べる(左右対称。利用者の指示)
+    outside = [k for k in range(360) if not P.buffer(-1).contains(Point(cx + math.cos(math.radians(k)) * (R + 2), cz + math.sin(math.radians(k)) * (R + 2)))]
+    k0 = next(k for k in range(360) if k in outside and (k - 1) % 360 not in outside)   # 出ている弧のはじめ
+    span = 0
+    while (k0 + span + 1) % 360 in outside and span < 359: span += 1
+    arc = math.radians(span) * R; n_ = max(1, int(arc / 2.6)); step = math.radians(span) / n_
+    for k in range(n_):
+        t = math.radians(k0) + step * (k + 0.5); ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R + 0.15
         c0 = (cx + ux * r_, cz + uz * r_)
-        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.7, 2), round(g + pod - 21, 2), round(c0[1] - vz * 0.7, 2)], [round(c0[0] + vx * 0.7, 2), round(g + pod - 21, 2), round(c0[1] + vz * 0.7, 2)],
-                                           [round(c0[0] + vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] + vz * 0.7, 2)], [round(c0[0] - vx * 0.7, 2), round(g + pod - 5, 2), round(c0[1] - vz * 0.7, 2)]]})
+        lights.append({'c': 0xffb22e, 'q': [[round(c0[0] - vx * 0.6, 2), round(g + pod - 21, 2), round(c0[1] - vz * 0.6, 2)], [round(c0[0] + vx * 0.6, 2), round(g + pod - 21, 2), round(c0[1] + vz * 0.6, 2)],
+                                           [round(c0[0] + vx * 0.6, 2), round(g + pod - 5, 2), round(c0[1] + vz * 0.6, 2)], [round(c0[0] - vx * 0.6, 2), round(g + pod - 5, 2), round(c0[1] - vz * 0.6, 2)]]})
     for k in range(24):   # 上の細い円柱: 小さな窓の列
         t = 2 * math.pi * (k + 0.5) / 24; ux, uz = math.cos(t), math.sin(t); vx, vz = -uz, ux; r_ = R - 2.5 + 0.15
         c0 = (cx + ux * r_, cz + uz * r_); y0, y1 = g + pod + 3.5, g + pod + 5.5
