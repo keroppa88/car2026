@@ -216,10 +216,11 @@ def daisho(b):
     # (高さ: 塔の上からの割合, 壁の左右の範囲)。絵: 上に 3 本、まん中の右に 1 本、下の左に 3 本・右に 2 本
     # フロアの途中で切れる照明はなし(利用者の指示): どの帯も壁の端から端まで
     bands = [(f, 0.0, 1.0) for f in (0.13, 0.18, 0.23, 0.42, 0.62, 0.67, 0.72)]
-    for a, b in zip(T, T[1:] + T[:1]):
-        if math.dist(a, b) < 12: continue
-        for f, s0, s1 in bands:
-            y = top - (H - pod) * f; lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
+    faces = [(a, b) for a, b in zip(T, T[1:] + T[:1]) if math.dist(a, b) >= 12]
+    for j, (f, s0, s1) in enumerate(bands):   # 半分の階は 1 つの面だけ点ける(全部の階が一周すると不自然。利用者の指示)
+        y = top - (H - pod) * f
+        for a, b in (faces if j % 2 == 0 else [faces[(j * 3) % len(faces)]]):
+            lights.append({'c': 0xffffff, 'q': quad_on(a, b, y - 0.6, y + 0.6, s0, s1)})
     # 円柱: 縦の光。利用者が赤い線で示した丸い面(円の 168° 〜 295°)に、等しい間(弧で約 2.6m ごと)で並べる(左右対称)
     a0, a1 = math.radians(168), math.radians(295); n_ = max(1, round((a1 - a0) * R / 2.6)); step = (a1 - a0) / n_
     for k in range(n_):
