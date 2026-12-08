@@ -600,6 +600,9 @@ sys.path.insert(0, str(Path(__file__).parent)); import handmade
 for k, b in enumerate(B):
     if b['id'] in handmade.BY_ID: LM.append(handmade.BY_ID[b['id']](b)); used.add(k); print('手で作った形', LM[-1]['name'])
     elif b['id'] in handmade.DROP_IDS: used.add(k)
+    else:
+        for (px_, pz_), fn in handmade.BY_POINT:
+            if Polygon(b['p']).buffer(0).contains(Point(px_, pz_)): LM.append(fn(b)); used.add(k); print('手で作った形', LM[-1]['name'])
 LM += handmade.EXTRA + handmade.OSAKA_CASTLE
 for b in B: b.pop('id', None)
 B = [b for k, b in enumerate(B) if k not in used and Polygon(b['p']).is_valid and not Polygon(b['p']).intersects(line) and not Polygon(b['p']).intersects(riverOnly)]
