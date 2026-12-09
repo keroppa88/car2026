@@ -448,13 +448,13 @@ export const MAP_CONFIGS = {
     ignoreMapWallCollisions: false,   // 高欄(js/osaka-map.js の colliders)に当たる
     loopMode: 'none',
     roadMotionStep: 0.15,
-    // スタートは北の辺(堂島〜北浜)のまん中、左の車線。東を向く
+    // スタートは北の辺(堂島〜北浜)、いちばん右の車線。東を向く
     spawnReference: 'fixed',
-    spawnReferenceX: -365.93,
-    spawnReferenceZ: -2273.36,
+    spawnReferenceX: -231.61,   // 本コースが 4 車線になった所(前のスタートの 135m 先)
+    spawnReferenceZ: -2257.93,   // いちばん右の車線のまん中(中心から右へ 5.25m)
     spawnExactReference: true,
     spawnDirectionMode: 'configured',
-    spawnHeading: 1.5575,
+    spawnHeading: 1.4874,
     spawnOffsetRight: 0,
     laneOffset: 0,
     spawnSurfaceMode: 'roadSurface',
