@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s82';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s83';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,8 +21,8 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261208-52';
-import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261208-3';
+import { buildOsakaMap } from './osaka-map.js?v=20261209-53';
+import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-4';
 import { buildAkagiMap } from './akagi-map.js?v=20261208-14';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -4793,7 +4793,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
     }
     if (OSAKA_COURSE && !osakaMob) {   // 大阪: vox の CPU 車はライバル(抜きつ抜かれつ)、簡易な車はモブ(自車のまわりにたくさん)
-      osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs, open: gunmaCourse.open },
+      osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs, open: gunmaCourse.open, bank: gunmaCourse.bank },
         { count: 35, playerTopSpeed: PLAYER_TOP_SPEED });   // 53 台の 2/3(利用者の指示)
       for (const o of gunmaCourse.otherMains || []) {   // 湾岸線: 反対車線(もう 1 本の本線)にもモブの車(すれ違う)
         osakaMob2 = createOsakaMob(THREE, scene, { route: o.route, tangents: o.tangents, lanes: o.lanes, spurs: gunmaCourse.spurs.filter((p) => p !== o.route).concat([gunmaCourse.route]), open: true },

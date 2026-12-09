@@ -126,6 +126,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
     const i = idxAt(s), j = course.open && i === n - 1 ? i : (i + 1) % n, t = (wrap(s) - S[i]) / ((S[i + 1] - S[i]) || 1), a = P[i], b = nextP(i);
     const nx = NRM[i].x + (NRM[j].x - NRM[i].x) * t, nz = NRM[i].z + (NRM[j].z - NRM[i].z) * t, nl = Math.hypot(nx, nz) || 1;
     tmp.x = a.x + (b.x - a.x) * t + nx / nl * lat; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + (b.z - a.z) * t + nz / nl * lat;
+    if (course.bank) tmp.y += ((course.bank[i] || 0) + ((course.bank[j] || 0) - (course.bank[i] || 0)) * t) * lat;   // カーブの傾いた路面
     tmp.h = Math.atan2(b.x - a.x, b.z - a.z); return tmp;
   };
   // 点 (x, z) の道の上の位置(前の場所から近くを探す)

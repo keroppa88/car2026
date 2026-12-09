@@ -85,8 +85,13 @@ export function buildOsakaMap(data, opt = {}) {
   for (const sp of data.spurs || []) {
     const P = sp.p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), m = P.length, ln = sp.ln;
     const N = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: dz / l, z: -dx / l }; });
-    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, main: !!sp.main, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
+    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, main: !!sp.main, bk: sp.bk, bdy: sp.bdy, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
   }
+  // 本コースのカーブの傾き(data.bank: 点ごとの横の傾き。路面の高さ = 中心の高さ + bank × N の向きの横の位置。tools/osaka/route_bank.py)
+  const BANK = data.bank && !OPEN ? data.bank : null;
+  // わき道: 傾いたカーブで本コースと重なる所は同じだけ傾け(bk)、中心を上げ下げする(bdy)
+  const bankOf = (bi, i) => (bi === 0 ? (BANK ? BANK[((i % BANK.length) + BANK.length) % BANK.length] || 0 : 0) : bands[bi].bk ? bands[bi].bk[Math.min(bands[bi].bk.length - 1, Math.max(0, i))] || 0 : 0);
+  const liftOf = (bi, i) => (bi > 0 && bands[bi].bdy ? bands[bi].bdy[Math.min(bands[bi].bdy.length - 1, Math.max(0, i))] || 0 : 0);
   const mainIdx = bands.map((bd, bi) => (bd.main ? bi : -1)).filter((bi) => bi >= 0);   // 本線(湾岸線は上り・下りの 2 本)
   const isSpur = (bi) => !bands[bi].main;
   // トンネル(路面が地面より下): 切り通し(-7.3m より上)は壁を地面まで、それより深い所はふた(天井)をかぶせる
@@ -111,7 +116,11 @@ export function buildOsakaMap(data, opt = {}) {
       const bi = list[k], i = list[k + 1], bd = bands[bi], m = bd.P.length, A = bd.P[i], Q = bd.P[(i + 1) % m];
       const dx = Q.x - A.x, dz = Q.z - A.z, t = THREE.MathUtils.clamp(((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
       const d = Math.hypot(A.x + dx * t - x, A.z + dz * t - z), o = best.get(bi);
-      if (!o || d < o.d) best.set(bi, { bi, i, d, y: A.y + (Q.y - A.y) * t, half: bd.half(i) + (bd.half(i + 1) - bd.half(i)) * t });
+      if (!o || d < o.d) {
+        let y = A.y + (Q.y - A.y) * t;
+        if ((bi === 0 && BANK) || bd.bk) { const N = bd.N[i], lat = (x - (A.x + dx * t)) * N.x + (z - (A.z + dz * t)) * N.z; y += (bankOf(bi, i) + (bankOf(bi, i + 1) - bankOf(bi, i)) * t) * lat + liftOf(bi, i) + (liftOf(bi, i + 1) - liftOf(bi, i)) * t; }   // 傾いた路面
+        best.set(bi, { bi, i, d, y, half: bd.half(i) + (bd.half(i + 1) - bd.half(i)) * t });
+      }
     }
     return best;
   };
@@ -168,7 +177,7 @@ export function buildOsakaMap(data, opt = {}) {
     if (Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z) < 0.5 && Math.abs(a[1] + (b[1] - a[1]) * t - y) < 2.5) return true; } return false; };
   bands.forEach((bd, bi) => {
     const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1, nx = (i) => (i + 1) % m;
-    const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y, P[i].z + Nn[i].z * off];
+    const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y + bankOf(bi, i) * off + liftOf(bi, i), P[i].z + Nn[i].z * off];   // bankOf: カーブの傾き(本コースだけ)
     const free = (i, off) => !onOther(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi);   // 相手の路面の上でない
     const lineOff = (i, off) => noLineAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 赤線を置いた所(白線なし)
     // 路面と白線(帯: 法線方向の位置 from〜to、路面からの高さ y)
@@ -196,7 +205,7 @@ export function buildOsakaMap(data, opt = {}) {
       // 壁(高欄)と桁の横: 両端とも相手の路面の上でない所だけ
       // 区切りの途中の位置(t: 0〜1)の点
       const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
-        return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
+        return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y + (bankOf(bi, i) + (bankOf(bi, j) - bankOf(bi, i)) * t) * off + liftOf(bi, i) + (liftOf(bi, j) - liftOf(bi, i)) * t, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
       const hT = (i, j, t) => h(i) + (h(j) - h(i)) * t;
       const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi) && !nearPrevWall(q[0], q[1], q[2], bi) && !noWallAt(q[0], q[2]); };
       let swAcc = 0;
@@ -1220,7 +1229,7 @@ export function buildOsakaMap(data, opt = {}) {
           }
           if (put < 0) continue;
           const hp = bd.half(put), ox = P[put].x + Nn[put].x * sd * (hp + 0.51), oz = P[put].z + Nn[put].z * sd * (hp + 0.51);   // 柱の内側の面を高欄の外側の面(h + 0.4)にぴったり付ける
-          lamps.push({ x: ox, y: P[put].y, z: oz, ix: -Nn[put].x * sd, iz: -Nn[put].z * sd, bi, i: put, hgt });   // i: 道路側の向き、hgt: 柱の高さ
+          lamps.push({ x: ox, y: P[put].y + bankOf(bi, put) * sd * (hp + 0.51) + liftOf(bi, put), z: oz, ix: -Nn[put].x * sd, iz: -Nn[put].z * sd, bi, i: put, hgt });   // i: 道路側の向き、hgt: 柱の高さ
         }
       }
     });
@@ -1306,6 +1315,7 @@ export function buildOsakaMap(data, opt = {}) {
   return { colliders, softGroundAt, group, ground, scenery, route, tangents, lanes, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
+    bank: BANK,   // カーブの傾き(モブの車の高さに使う)
     otherMains: mainIdx.slice(1).map((bi) => ({ route: bands[bi].P, tangents: bands[bi].N, lanes: bands[bi].P.map((_, i) => bands[bi].ln(i)) })),   // 湾岸線の反対車線
     sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length, open: OPEN, fadeIndex: data.fade ?? -1,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
