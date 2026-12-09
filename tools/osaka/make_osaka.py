@@ -750,6 +750,16 @@ def apply_no_lights(B):   # 点を含む建物は夜の灯りなし
     for b in B:
         if any(_P(b['p']).buffer(0).contains(_Pt(q)) for q in edits.NO_LIGHTS): b['L'] = 0
 apply_no_lights(B)
+def apply_lit_sparse(B, LM):   # 塗った所の建物は窓がまばら(L = 2)
+    from shapely.geometry import Polygon as _P, Point as _Pt
+    areas = [_P(o) for o in edits.LIT_SPARSE]
+    for b in B:
+        if any(a.contains(_P(b['p']).buffer(0).centroid) for a in areas): b['L'] = 2
+    for lm in LM:
+        parts = lm.get('parts') or [lm]; pts = [q for pa in parts for poly in pa.get('w', []) for q in poly]
+        if pts and any(a.contains(_Pt(sum(q[0] for q in pts) / len(pts), sum(q[2] for q in pts) / len(pts))) for a in areas):
+            for pa in parts: pa['L'] = 2
+apply_lit_sparse(B, LM)
 print('夜の灯り', dict(_co.Counter(b['L'] for b in B)))
 
 rails = make_rails()
