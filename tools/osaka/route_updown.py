@@ -16,20 +16,26 @@ def main():
     d = json.loads(OUT.read_text()); R = d['route']; n = len(R); S = d['spurs']
     idx = lambda x, z: min(range(n), key=lambda i: (R[i][0] - x) ** 2 + (R[i][2] - z) ** 2)
     dy = np.zeros(n)
+    fwd = lambda a, b: list(range(a, b + 1)) if b >= a else list(range(a, n)) + list(range(0, b + 1))   # 走る向きに a から b まで(輪を回る)
     for grp in edits.ROUTE_UPDOWN:
         h = grp['h']; level = 0.0
-        segs = sorted([(idx(*L[0]), idx(*L[-1]), kind) for kind, L in grp['lines']])
-        segs = [(min(a, b), max(a, b), k) for a, b, k in segs]; segs.sort()
-        prev_b = None
-        for a, b, kind in segs:
-            if prev_b is not None:
-                for i in range(prev_b + 1, a): dy[i] = level   # 線と線のすき間はそのままの高さ
-            prev_b = b
+        segs = [(idx(*L[0]), idx(*L[-1]), kind) for kind, L in grp['lines']]   # 線は走る順に並べてある
+        prof = {}   # 点 → 上り下りの量(組の始まりからの差)
+        for si_, (a, b, kind) in enumerate(segs):
             target = level + (h if kind == 'up' else -h if kind == 'down' else 0)
-            for i in range(a, b + 1):
-                u = (i - a) / max(1, b - a); f = u * u * (3 - 2 * u); dy[i] = level + (target - level) * f
+            ii = fwd(a, b)
+            for j, i in enumerate(ii):
+                u = j / max(1, len(ii) - 1); f = u * u * (3 - 2 * u); prof[i] = level + (target - level) * f
             level = target
-        print('上り下り', [(a, b, k) for a, b, k in segs], '高さの差', h, 'm、終わりの差', round(level, 2))
+            if si_ + 1 < len(segs):
+                gap = fwd(b, segs[si_ + 1][0])
+                if len(gap) < n // 2:   # 次の線がこの線の終わりと重なって始まる時(1 点手前など)は、すき間なし
+                    for i in gap[1:-1]: prof[i] = level   # 線と線のすき間はそのままの高さ
+        if 'until' in grp:
+            for i in fwd(segs[-1][1], idx(*grp['until']))[1:]: prof[i] = level
+        for i, v in prof.items():
+            dy[i] = (grp['base'] + v - R[i][1]) if 'base' in grp else v
+        print(grp.get('name'), '上り下り', segs, '高さの差', h, 'm、終わりの差', round(level, 2), '点', len(prof))
     old = [q[1] for q in R]
     for i in range(n): R[i][1] = round(R[i][1] + float(dy[i]), 2)
     # わき道: 本コースと重なる所(元の高さが本コースと同じ)は同じだけ動かす。変えた所から遠い所は 0。間はならす
