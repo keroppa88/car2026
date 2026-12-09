@@ -9,8 +9,8 @@ import numpy as np
 import edits
 
 OUT = Path(__file__).resolve().parents[2] / 'map/osaka-course.json'
-BANK_MAX = 0.15   # 横の傾き(15% ≒ 8.5°)
-RAMP = 20         # 前後 20 点(約 60m)でなめらかに
+BANK_MAX = 0.30   # 横の傾き(30% ≒ 17°。利用者の指示で、ほかの道とぶつからない範囲で強く)
+RAMP = 25         # 前後 25 点(約 75m)でなめらかに
 
 
 def main():

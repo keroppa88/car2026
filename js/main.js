@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s83';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s84';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -21,8 +21,8 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
-import { buildOsakaMap } from './osaka-map.js?v=20261209-53';
-import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-4';
+import { buildOsakaMap } from './osaka-map.js?v=20261209-54';
+import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
 import { buildAkagiMap } from './akagi-map.js?v=20261208-14';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
@@ -11389,6 +11389,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           0,
           clamp(aiBankRoll + driftRoll, -1.45, 1.45)
         );
+      } else if (OSAKA_COURSE && gunmaCourse?.bank) {
+        // 大阪: カーブの傾いた路面に合わせて車体を傾ける(左右 0.8m の路面の高さの差)
+        const rx = Math.cos(ai.heading) * 0.8, rz = -Math.sin(ai.heading) * 0.8;
+        const yr = gunmaCourse.groundHeightAt(ai.pos.x + rx, ai.pos.z + rz), yl = gunmaCourse.groundHeightAt(ai.pos.x - rx, ai.pos.z - rz);
+        const bankRoll = Math.abs(yr - yl) < 1 ? Math.atan2(yr - yl, 1.6) : 0;
+        ai.tilt.rotation.z = driftRoll + bankRoll;
       } else {
         ai.tilt.rotation.z = driftRoll;
       }

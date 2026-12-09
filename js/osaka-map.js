@@ -178,7 +178,7 @@ export function buildOsakaMap(data, opt = {}) {
   bands.forEach((bd, bi) => {
     const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1, nx = (i) => (i + 1) % m;
     const pt = (i, off, y) => [P[i].x + Nn[i].x * off, P[i].y + y + bankOf(bi, i) * off + liftOf(bi, i), P[i].z + Nn[i].z * off];   // bankOf: カーブの傾き(本コースだけ)
-    const free = (i, off) => !onOther(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi);   // 相手の路面の上でない
+    const free = (i, off) => !onOther(P[i].x + Nn[i].x * off, P[i].y + bankOf(bi, i) * off + liftOf(bi, i), P[i].z + Nn[i].z * off, bi);   // 相手の路面の上でない(傾いた路面の高さで比べる)
     const lineOff = (i, off) => noLineAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 赤線を置いた所(白線なし)
     // 路面と白線(帯: 法線方向の位置 from〜to、路面からの高さ y)
     const strip = (from, to, y, keep = () => true) => {
@@ -192,7 +192,7 @@ export function buildOsakaMap(data, opt = {}) {
     const h = (i) => bd.half(i);
     // 区切りをまとめる点: 両側の高欄の有無と、桁の有無が変わる所では区切る
     const fl = [], fr = [];
-    const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y, P[i].z + Nn[i].z * off, bi) && !noWallAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 壁を作れる所
+    const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y + bankOf(bi, i) * off + liftOf(bi, i), P[i].z + Nn[i].z * off, bi) && !noWallAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 壁を作れる所
     for (let i = 0; i < m; i++) { fl.push(wfree(i, -(h(i) + 0.2))); fr.push(wfree(i, h(i) + 0.2)); }
     const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0) + (below(P[i].y) ? 8 : 0) + (covered(P[i].y) ? 16 : 0));
     const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);

@@ -126,7 +126,8 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
     const i = idxAt(s), j = course.open && i === n - 1 ? i : (i + 1) % n, t = (wrap(s) - S[i]) / ((S[i + 1] - S[i]) || 1), a = P[i], b = nextP(i);
     const nx = NRM[i].x + (NRM[j].x - NRM[i].x) * t, nz = NRM[i].z + (NRM[j].z - NRM[i].z) * t, nl = Math.hypot(nx, nz) || 1;
     tmp.x = a.x + (b.x - a.x) * t + nx / nl * lat; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + (b.z - a.z) * t + nz / nl * lat;
-    if (course.bank) tmp.y += ((course.bank[i] || 0) + ((course.bank[j] || 0) - (course.bank[i] || 0)) * t) * lat;   // カーブの傾いた路面
+    tmp.roll = 0;
+    if (course.bank) { const bk = (course.bank[i] || 0) + ((course.bank[j] || 0) - (course.bank[i] || 0)) * t; tmp.y += bk * lat; tmp.roll = Math.atan(bk); }   // カーブの傾いた路面(車も同じだけ傾ける)
     tmp.h = Math.atan2(b.x - a.x, b.z - a.z); return tmp;
   };
   // 点 (x, z) の道の上の位置(前の場所から近くを探す)
@@ -169,7 +170,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
     let k = 0; while (k < pa.cum.length - 2 && pa.cum[k + 1] < d) k++;
     const a = pa.path[k], b = pa.path[k + 1], t = Math.min(1, Math.max(0, (d - pa.cum[k]) / ((pa.cum[k + 1] - pa.cum[k]) || 1)));
     const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
-    tmp.x = a.x + dx * t + dz / l * off; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + dz * t - dx / l * off; tmp.h = Math.atan2(dx, dz); return tmp;
+    tmp.x = a.x + dx * t + dz / l * off; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + dz * t - dx / l * off; tmp.h = Math.atan2(dx, dz); tmp.roll = 0; return tmp;
   };
   const edgeLane = (side, i) => (side < 0 ? 0 : lanesAt(i) - 1);
 
@@ -207,7 +208,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
     if (cars.some((o) => o !== c && o.placed && o.spur === m && Math.abs(o.d - d) < 25)) return false;
     c.spur = m; c.d = d; c.off = 0; c.v = Math.min(c.base, top * 0.6); c.placed = true; c.exit = null; stat.mergeSpawn++; return true;
   };
-  const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), vp = new THREE.Vector3();
+  const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), vp = new THREE.Vector3();
   let pHint = null; const others = []; const stat = { mergeSpawn: 0, merged: 0, exited: 0, mergeFail: 0 };
   const respawn = (c, ploc, px, pz) => { c.placed = false; c.spur = null; if (rnd() < 0.3 && spawnMerge(c, ploc.s, px, pz)) return; spawn(c, ploc.s, 600, 950); };
   return {
@@ -327,7 +328,8 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
       cars.forEach((c, k) => {
         if (!c.placed) { mt.makeScale(0, 0, 0); bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt); headR.setMatrixAt(k, mt); headS.setMatrixAt(k, mt); return; }
         const p = c.spur ? onPath(c.spur, c.d, c.off) : place(c.s, c.lat); c.x = p.x; c.y = p.y; c.z = p.z; c.heading = p.h;
-        q.setFromAxisAngle(up, p.h); mt.compose(vp.set(p.x, p.y, p.z), q, one);
+        if (p.roll) { eu.set(0, p.h, p.roll); q.setFromEuler(eu); } else q.setFromAxisAngle(up, p.h);
+        mt.compose(vp.set(p.x, p.y, p.z), q, one);
         bodyMesh.setMatrixAt(k, mt); darkMesh.setMatrixAt(k, mt); lampMesh.setMatrixAt(k, mt);
         (k % 2 ? headS : headR).setMatrixAt(k, mt); (k % 2 ? headR : headS).setMatrixAt(k, zero);   // 奇数番の車は四角いライト
       });
