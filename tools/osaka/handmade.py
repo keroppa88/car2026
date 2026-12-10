@@ -249,7 +249,7 @@ def daisho(b):
 def koukaido(b):
     """大阪市中央公会堂(利用者が白く塗った所。写真 7 枚を見て作った): 赤れんがの壁に白い石の帯、うすい緑の銅板の屋根。
     正面は東(写真: 南の広場にパラソル、川は北。大アーチは東の端)。東の端に大きなアーチ(赤と白の石が交互の縁、中は大きな窓)、
-    その左右に塔(上に白い八角の塔屋と緑のドーム)。西の端の角に小さなドーム。長い屋根の横に小さな屋根窓。夜は窓が暖かい色に光る"""
+    その左右に塔(上に白い八角の塔屋と緑のドーム)。西の端の角に小さなドーム。長い屋根の横に小さな屋根窓。窓は暗いガラス(電気は消す。利用者の指示)"""
     P = Polygon(b['p']).buffer(0).simplify(0.3); g = b['g']; E = round(g + 17, 2)   # 壁の上(のき)
     BRICK, WHITE, STONE, ROOF, GLASS = 0x9e4a3b, 0xe6e0d2, 0xcfc8b8, 0x86b3a2, 0x3a434b
     brick, white, stone, roof, glass, red = [], [], [], [], [], []
@@ -339,9 +339,9 @@ def koukaido(b):
         ha, hb = math.sqrt(max(0.0, Rw * Rw - za * za)), math.sqrt(max(0.0, Rw * Rw - zb * zb))
         lights.append({'c': 0xffc46a, 'q': [[xa, round(E + 0.3, 2), round(acz + za, 2)], [xa, round(E + 0.3, 2), round(acz + zb, 2)],
                                            [xa, round(E + hb, 2), round(acz + zb, 2)], [xa, round(E + ha, 2), round(acz + za, 2)]]})
+    glass += [l['q'] for l in lights]   # 電気は消す(利用者の指示): 窓は光らない暗いガラス
     return {'name': '大阪市中央公会堂', 'parts': [part(BRICK, BRICK, [], brick), part(WHITE, WHITE, [], white), part(STONE, STONE, [], stone),
-                                            part(ROOF, ROOF, [], roof), part(GLASS, GLASS, [], glass), part(0xb5503f, 0xb5503f, [], red),
-                                            {'c': 0xffffff, 'w': [], 'r': [], 'lights': lights}]}
+                                            part(ROOF, ROOF, [], roof), part(GLASS, GLASS, [], glass), part(0xb5503f, 0xb5503f, [], red)]}
 
 
 BY_POINT = [((252.8, -1857.0), daisho), ((-46.0, -2105.0), koukaido)]   # 足もとがこの点を含む PLATEAU の建物を置きかえる
