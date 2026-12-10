@@ -259,28 +259,32 @@ def koukaido(b):
     band(g, g + 1.0, 0.25, stone)                                # 足もとの石
     for y in (g + 2.2, g + 3.4): band(y, y + 0.35, 0.1, white)    # 1 階の白い横じま
     band(g + 5.0, g + 5.6, 0.2, white); band(g + 10.6, g + 11.1, 0.2, white)
-    band(E - 0.9, E, 0.6, white)                                  # のきの白い帯
+    band(E - 0.9, E, 0.3, white)                                  # のきの白い帯
     # 屋根: 西の棟・まん中(大ホール、高い)・東の棟。どれも下が急で上がゆるい屋根
+    def inside(cx, cz, w, d):   # 屋根の下の四角を、元の建物の形の中に収まるまで小さくする(屋根がはみ出さない・ひさしにしない。利用者の指示)
+        Pb = P.buffer(0.05, join_style=2)
+        while not Pb.contains(sbox(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2)) and w > 4 and d > 4: w -= 0.2; d -= 0.2
+        return w, d
     def mansard(cx, cz, w, d, h1, inset, ridge=None):
-        s1, t1 = frustum(cx, cz, w + 1.2, d + 1.2, E, w - inset, d - inset, E + h1); roof.extend(s1)
+        w, d = inside(cx, cz, w, d)
+        s1, t1 = frustum(cx, cz, w, d, E, w - inset, d - inset, E + h1); roof.extend(s1)
         if ridge:
             s2, t2 = frustum(cx, cz, w - inset, d - inset, E + h1, ridge[0], ridge[1], E + h1 + ridge[2]); roof.extend(s2 + t2)
         else: roof.extend(t1)
-    mansard(-67.5, -2106.4, 19.0, 44.6, 5.0, 6.0)
+    mansard(-66.2, -2106.4, 16.0, 43.4, 5.0, 6.0)
     mansard(-46.75, -2105.4, 22.5, 29.2, 6.0, 7.0, (3.0, 14.0, 3.0))
-    mansard(-24.6, -2104.55, 22.8, 44.5, 5.0, 6.0)
+    mansard(-26.65, -2104.55, 18.5, 44.0, 5.0, 6.0)
     # 東の大アーチ: 東西に通るかまぼこ形の屋根(半径 9.5m)。正面は赤と白の石が交互の縁、中は大きな窓
-    acz, Ra, Ri, x0, x1 = -2104.55, 9.5, 7.6, -35.0, -13.0
+    acz, Ra, Ri, x0, x1 = -2103.9, 7.6, 6.0, -35.0, -16.0   # 左右の塔(元の形で東へ出ている所)の間の、へこんだ壁(-15.3)にそろえる(はみ出さない)
     N = 18; ang = [math.pi * k / N for k in range(N + 1)]
     C = lambda r, t, x: [round(x, 2), round(E + r * math.sin(t), 2), round(acz + r * math.cos(t), 2)]
     for k in range(N):
-        roof.append([C(Ra + 0.3, ang[k], x0), C(Ra + 0.3, ang[k + 1], x0), C(Ra + 0.3, ang[k + 1], x1 + 0.4), C(Ra + 0.3, ang[k], x1 + 0.4)])   # かまぼこの屋根
+        roof.append([C(Ra, ang[k], x0), C(Ra, ang[k + 1], x0), C(Ra, ang[k + 1], x1 + 0.4), C(Ra, ang[k], x1 + 0.4)])   # かまぼこの屋根(縁の石より外へ出さない)
         (red if k % 2 else white).append([C(Ri, ang[k], x1 + 0.45), C(Ra, ang[k], x1 + 0.45), C(Ra, ang[k + 1], x1 + 0.45), C(Ri, ang[k + 1], x1 + 0.45)])   # 縁の石
         glass.append([C(0, 0, x1 + 0.4), C(Ri, ang[k], x1 + 0.4), C(Ri, ang[k + 1], x1 + 0.4), C(0, 0, x1 + 0.4)])
-        roof.append([C(0, 0, x0), C(Ra + 0.3, ang[k], x0), C(Ra + 0.3, ang[k + 1], x0), C(0, 0, x0)])   # 後ろのふた
-        roof.append([C(Ra + 0.3, ang[k], x1 + 0.4), C(Ra + 0.3, ang[k + 1], x1 + 0.4), C(Ra, ang[k + 1], x1 + 0.45), C(Ra, ang[k], x1 + 0.45)])   # 縁の外の屋根の切り口
+        roof.append([C(0, 0, x0), C(Ra, ang[k], x0), C(Ra, ang[k + 1], x0), C(0, 0, x0)])   # 後ろのふた
     # アーチの下の正面: 白い石の玄関(へこんだ所を埋めて少し前へ出す)
-    s_, t_ = frustum((x1 - 2.4 + x1 + 0.3) / 2, acz, 2.7, 19.0, g, 2.7, 19.0, E); white.extend(s_ + t_)
+    s_, t_ = frustum(-15.4, acz, 0.6, 15.0, g, 0.6, 15.0, E); white.extend(s_ + t_)   # へこんだ壁の白い石(元の形からはみ出さない)
     # 正面の塔(アーチの左右): れんがの四角い塔、白い帯、白い八角の塔屋、緑のドーム、先のとがり
     def octa(cx, cz, r, y0, y1, r1=None, to=None):
         r1 = r if r1 is None else r1; n = 8
@@ -291,13 +295,12 @@ def koukaido(b):
         steps = [(1.0, 0.0), (0.92, 0.38), (0.72, 0.68), (0.42, 0.9), (0.12, 1.0)]
         for (ra, ya), (rb, yb) in zip(steps, steps[1:]): octa(cx, cz, r * ra, y0 + h * ya, y0 + h * yb, r * rb, roof)
         octa(cx, cz, 0.22, y0 + h, y0 + h + tip, 0.05, roof)
-    for tz in (-2119.2, -2089.9):
-        tx = -17.6
-        s_, t_ = frustum(tx, tz, 8.0, 8.0, E, 8.0, 8.0, E + 4.5); brick.extend(s_)
-        s_, t_ = frustum(tx, tz, 8.8, 8.8, E + 4.5, 8.8, 8.8, E + 5.2); white.extend(s_ + t_)
-        octa(tx, tz, 3.4, E + 5.2, E + 8.6, to=white)
-        dome(tx, tz, 3.7, E + 8.6, 3.4, 2.2)
-    for tx, tz in ((-74.0, -2125.6), (-74.0, -2087.4)):   # 西の角の小さなドーム
+    for tx, tz in ((-16.3, -2114.65), (-16.9, -2092.65)):   # 塔の足もとは、元の形で東へ出ている所(幅 6m ほど)
+        s_, t_ = frustum(tx, tz, 5.6, 5.6, E, 5.6, 5.6, E + 4.5); brick.extend(s_)
+        s_, t_ = frustum(tx, tz, 5.9, 5.9, E + 4.5, 5.9, 5.9, E + 5.2); white.extend(s_ + t_)
+        octa(tx, tz, 2.5, E + 5.2, E + 8.2, to=white)
+        dome(tx, tz, 2.75, E + 8.2, 3.0, 2.0)
+    for tx, tz in ((-69.4, -2125.0), (-71.0, -2088.4)):   # 西の角の小さなドーム(元の建物の形の中)
         s_, t_ = frustum(tx, tz, 5.6, 5.6, E, 5.6, 5.6, E + 3.0); brick.extend(s_)
         s_, t_ = frustum(tx, tz, 6.2, 6.2, E + 3.0, 6.2, 6.2, E + 3.6); white.extend(s_ + t_)
         dome(tx, tz, 2.8, E + 3.6, 2.8, 1.4)
@@ -323,12 +326,13 @@ def koukaido(b):
         n = max(1, int((L - 1.0) / 3.4)); st = L / n
         for k in range(n):
             sc = st * (k + 0.5)
-            for (y0, y1, hw, col) in ((g + 1.4, g + 4.0, 0.55, 0xa8742f), (g + 6.2, g + 10.0, 0.75, 0xd39446), (g + 11.7, g + 15.2, 0.75, 0xd39446)):
+            # 窓は細く(幅を半分)、縦の長さは 2/3(利用者の指示)。高さのまん中は前のまま
+            for (y0, y1, hw, col) in ((g + 1.83, g + 3.57, 0.28, 0xa8742f), (g + 6.83, g + 9.37, 0.38, 0xd39446), (g + 12.28, g + 14.62, 0.38, 0xd39446)):
                 lights.append({'c': col, 'q': on_wall(a, c, sc - hw, sc + hw, y0, y1)})
-    xf = x1 + 0.3 + 0.12   # 玄関の前の面
-    for zc in (-2108.6, -2104.55, -2100.5):   # 玄関の 3 つの扉と、上の縦長の窓
+    xf = -14.95   # 玄関の前の面(へこんだ壁の白い石の前)
+    for zc in (-2107.6, -2103.9, -2100.2):   # 玄関の 3 つの扉と、上の縦長の窓
         lights.append({'c': 0xc9893a, 'q': [[xf, g + 1.0, zc - 1.3], [xf, g + 1.0, zc + 1.3], [xf, g + 7.0, zc + 1.3], [xf, g + 7.0, zc - 1.3]]})
-        lights.append({'c': 0xd39446, 'q': [[xf, g + 9.0, zc - 0.9], [xf, g + 9.0, zc + 0.9], [xf, g + 14.5, zc + 0.9], [xf, g + 14.5, zc - 0.9]]})
+        lights.append({'c': 0xd39446, 'q': [[xf, g + 9.92, zc - 0.45], [xf, g + 9.92, zc + 0.45], [xf, g + 13.58, zc + 0.45], [xf, g + 13.58, zc - 0.45]]})
     xa = round(x1 + 0.5, 2); Rw = Ri - 0.4   # 大アーチの窓: 縦の桟(写真)のすき間が光る。縦の帯 11 本、上は丸い縁にそう
     for k in range(11):
         za, zb = -Rw + (2 * Rw) * k / 11 + 0.2, -Rw + (2 * Rw) * (k + 1) / 11 - 0.2
