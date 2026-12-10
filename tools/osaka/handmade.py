@@ -246,7 +246,101 @@ def daisho(b):
     return {'name': '大阪取引所ビル(大証ビル)', 'parts': parts}
 
 
-BY_POINT = [((252.8, -1857.0), daisho)]   # 足もとがこの点を含む PLATEAU の建物を置きかえる
+def koukaido(b):
+    """大阪市中央公会堂(利用者が白く塗った所。写真 7 枚を見て作った): 赤れんがの壁に白い石の帯、うすい緑の銅板の屋根。
+    正面は東(写真: 南の広場にパラソル、川は北。大アーチは東の端)。東の端に大きなアーチ(赤と白の石が交互の縁、中は大きな窓)、
+    その左右に塔(上に白い八角の塔屋と緑のドーム)。西の端の角に小さなドーム。長い屋根の横に小さな屋根窓。夜は窓が暖かい色に光る"""
+    P = Polygon(b['p']).buffer(0).simplify(0.3); g = b['g']; E = round(g + 17, 2)   # 壁の上(のき)
+    BRICK, WHITE, STONE, ROOF, GLASS = 0x9e4a3b, 0xe6e0d2, 0xcfc8b8, 0x86b3a2, 0x3a434b
+    brick, white, stone, roof, glass, red = [], [], [], [], [], []
+    w_, t_ = prism(ring(P), g, E); brick += w_; roof += t_   # 本体(上のふたは屋根の色)
+    def band(y0, y1, grow, to):
+        q = P.buffer(grow, join_style=2); w2, t2 = prism(ring(q), y0, y1); to.extend(w2 + t2)
+    band(g, g + 1.0, 0.25, stone)                                # 足もとの石
+    for y in (g + 2.2, g + 3.4): band(y, y + 0.35, 0.1, white)    # 1 階の白い横じま
+    band(g + 5.0, g + 5.6, 0.2, white); band(g + 10.6, g + 11.1, 0.2, white)
+    band(E - 0.9, E, 0.6, white)                                  # のきの白い帯
+    # 屋根: 西の棟・まん中(大ホール、高い)・東の棟。どれも下が急で上がゆるい屋根
+    def mansard(cx, cz, w, d, h1, inset, ridge=None):
+        s1, t1 = frustum(cx, cz, w + 1.2, d + 1.2, E, w - inset, d - inset, E + h1); roof.extend(s1)
+        if ridge:
+            s2, t2 = frustum(cx, cz, w - inset, d - inset, E + h1, ridge[0], ridge[1], E + h1 + ridge[2]); roof.extend(s2 + t2)
+        else: roof.extend(t1)
+    mansard(-67.5, -2106.4, 19.0, 44.6, 5.0, 6.0)
+    mansard(-46.75, -2105.4, 22.5, 29.2, 6.0, 7.0, (3.0, 14.0, 3.0))
+    mansard(-24.6, -2104.55, 22.8, 44.5, 5.0, 6.0)
+    # 東の大アーチ: 東西に通るかまぼこ形の屋根(半径 9.5m)。正面は赤と白の石が交互の縁、中は大きな窓
+    acz, Ra, Ri, x0, x1 = -2104.55, 9.5, 7.6, -35.0, -13.0
+    N = 18; ang = [math.pi * k / N for k in range(N + 1)]
+    C = lambda r, t, x: [round(x, 2), round(E + r * math.sin(t), 2), round(acz + r * math.cos(t), 2)]
+    for k in range(N):
+        roof.append([C(Ra + 0.3, ang[k], x0), C(Ra + 0.3, ang[k + 1], x0), C(Ra + 0.3, ang[k + 1], x1 + 0.4), C(Ra + 0.3, ang[k], x1 + 0.4)])   # かまぼこの屋根
+        (red if k % 2 else white).append([C(Ri, ang[k], x1 + 0.45), C(Ra, ang[k], x1 + 0.45), C(Ra, ang[k + 1], x1 + 0.45), C(Ri, ang[k + 1], x1 + 0.45)])   # 縁の石
+        glass.append([C(0, 0, x1 + 0.4), C(Ri, ang[k], x1 + 0.4), C(Ri, ang[k + 1], x1 + 0.4), C(0, 0, x1 + 0.4)])
+        roof.append([C(0, 0, x0), C(Ra + 0.3, ang[k], x0), C(Ra + 0.3, ang[k + 1], x0), C(0, 0, x0)])   # 後ろのふた
+        roof.append([C(Ra + 0.3, ang[k], x1 + 0.4), C(Ra + 0.3, ang[k + 1], x1 + 0.4), C(Ra, ang[k + 1], x1 + 0.45), C(Ra, ang[k], x1 + 0.45)])   # 縁の外の屋根の切り口
+    # アーチの下の正面: 白い石の玄関(へこんだ所を埋めて少し前へ出す)
+    s_, t_ = frustum((x1 - 2.4 + x1 + 0.3) / 2, acz, 2.7, 19.0, g, 2.7, 19.0, E); white.extend(s_ + t_)
+    # 正面の塔(アーチの左右): れんがの四角い塔、白い帯、白い八角の塔屋、緑のドーム、先のとがり
+    def octa(cx, cz, r, y0, y1, r1=None, to=None):
+        r1 = r if r1 is None else r1; n = 8
+        pts = lambda rr, y: [[round(cx + rr * math.cos(math.pi / 8 + 2 * math.pi * k / n), 2), round(y, 2), round(cz + rr * math.sin(math.pi / 8 + 2 * math.pi * k / n), 2)] for k in range(n)]
+        a, c = pts(r, y0), pts(r1, y1)
+        to.extend([[a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]] for k in range(n)]); to.append(c)
+    def dome(cx, cz, r, y0, h, tip):
+        steps = [(1.0, 0.0), (0.92, 0.38), (0.72, 0.68), (0.42, 0.9), (0.12, 1.0)]
+        for (ra, ya), (rb, yb) in zip(steps, steps[1:]): octa(cx, cz, r * ra, y0 + h * ya, y0 + h * yb, r * rb, roof)
+        octa(cx, cz, 0.22, y0 + h, y0 + h + tip, 0.05, roof)
+    for tz in (-2119.2, -2089.9):
+        tx = -17.6
+        s_, t_ = frustum(tx, tz, 8.0, 8.0, E, 8.0, 8.0, E + 4.5); brick.extend(s_)
+        s_, t_ = frustum(tx, tz, 8.8, 8.8, E + 4.5, 8.8, 8.8, E + 5.2); white.extend(s_ + t_)
+        octa(tx, tz, 3.4, E + 5.2, E + 8.6, to=white)
+        dome(tx, tz, 3.7, E + 8.6, 3.4, 2.2)
+    for tx, tz in ((-74.0, -2125.6), (-74.0, -2087.4)):   # 西の角の小さなドーム
+        s_, t_ = frustum(tx, tz, 5.6, 5.6, E, 5.6, 5.6, E + 3.0); brick.extend(s_)
+        s_, t_ = frustum(tx, tz, 6.2, 6.2, E + 3.0, 6.2, 6.2, E + 3.6); white.extend(s_ + t_)
+        dome(tx, tz, 2.8, E + 3.6, 2.8, 1.4)
+    # 屋根窓: まん中の屋根の北と南に 5 つずつ(白い正面、緑の小さな屋根)
+    for x in (-55.0, -50.9, -46.75, -42.6, -38.5):
+        for sgn in (-1, 1):
+            zf = -2105.4 + sgn * 13.6
+            s_, t_ = frustum(x, zf - sgn * 0.6, 1.8, 1.6, E + 1.6, 1.8, 1.6, E + 3.6); white.extend(s_)
+            s_, t_ = frustum(x, zf - sgn * 0.6, 2.4, 2.2, E + 3.6, 0.3, 0.3, E + 4.7); roof.extend(s_ + t_)
+    # 夜の窓の光(暖かい色)。壁ごとに 3.4m おき、3 つの階。正面の玄関の所は別に作る
+    lights = []
+    def on_wall(a, c, s0, s1, y0, y1, off=0.25):
+        dx, dz = c[0] - a[0], c[1] - a[1]; L = math.hypot(dx, dz); nx, nz = dz / L, -dx / L
+        if P.contains(Point((a[0] + c[0]) / 2 + nx * 0.5, (a[1] + c[1]) / 2 + nz * 0.5)): nx, nz = -nx, -nz
+        Q = lambda s, y: [round(a[0] + dx * s / L + nx * off, 2), round(y, 2), round(a[1] + dz * s / L + nz * off, 2)]
+        return [Q(s0, y0), Q(s1, y0), Q(s1, y1), Q(s0, y1)]
+    R_ = ring(P)
+    for a, c in zip(R_, R_[1:] + R_[:1]):
+        L = math.dist(a, c)
+        if L < 3.0: continue
+        mx, mz = (a[0] + c[0]) / 2, (a[1] + c[1]) / 2
+        if mx > -16.5 and -2112.5 < mz < -2095.5: continue   # 玄関(白い石)の後ろ
+        n = max(1, int((L - 1.0) / 3.4)); st = L / n
+        for k in range(n):
+            sc = st * (k + 0.5)
+            for (y0, y1, hw, col) in ((g + 1.4, g + 4.0, 0.55, 0xa8742f), (g + 6.2, g + 10.0, 0.75, 0xd39446), (g + 11.7, g + 15.2, 0.75, 0xd39446)):
+                lights.append({'c': col, 'q': on_wall(a, c, sc - hw, sc + hw, y0, y1)})
+    xf = x1 + 0.3 + 0.12   # 玄関の前の面
+    for zc in (-2108.6, -2104.55, -2100.5):   # 玄関の 3 つの扉と、上の縦長の窓
+        lights.append({'c': 0xc9893a, 'q': [[xf, g + 1.0, zc - 1.3], [xf, g + 1.0, zc + 1.3], [xf, g + 7.0, zc + 1.3], [xf, g + 7.0, zc - 1.3]]})
+        lights.append({'c': 0xd39446, 'q': [[xf, g + 9.0, zc - 0.9], [xf, g + 9.0, zc + 0.9], [xf, g + 14.5, zc + 0.9], [xf, g + 14.5, zc - 0.9]]})
+    xa = round(x1 + 0.5, 2); Rw = Ri - 0.4   # 大アーチの窓: 縦の桟(写真)のすき間が光る。縦の帯 11 本、上は丸い縁にそう
+    for k in range(11):
+        za, zb = -Rw + (2 * Rw) * k / 11 + 0.2, -Rw + (2 * Rw) * (k + 1) / 11 - 0.2
+        ha, hb = math.sqrt(max(0.0, Rw * Rw - za * za)), math.sqrt(max(0.0, Rw * Rw - zb * zb))
+        lights.append({'c': 0xffc46a, 'q': [[xa, round(E + 0.3, 2), round(acz + za, 2)], [xa, round(E + 0.3, 2), round(acz + zb, 2)],
+                                           [xa, round(E + hb, 2), round(acz + zb, 2)], [xa, round(E + ha, 2), round(acz + za, 2)]]})
+    return {'name': '大阪市中央公会堂', 'parts': [part(BRICK, BRICK, [], brick), part(WHITE, WHITE, [], white), part(STONE, STONE, [], stone),
+                                            part(ROOF, ROOF, [], roof), part(GLASS, GLASS, [], glass), part(0xb5503f, 0xb5503f, [], red),
+                                            {'c': 0xffffff, 'w': [], 'r': [], 'lights': lights}]}
+
+
+BY_POINT = [((252.8, -1857.0), daisho), ((-46.0, -2105.0), koukaido)]   # 足もとがこの点を含む PLATEAU の建物を置きかえる
 
 
 # PLATEAU の建物の番号(頭 8 文字) → 作り直す関数

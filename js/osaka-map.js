@@ -792,7 +792,7 @@ export function buildOsakaMap(data, opt = {}) {
     const sgGeo = new THREE.BufferGeometry(); sgGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sgGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const sm = new THREE.Mesh(sgGeo, new THREE.MeshBasicMaterial({ map: tex, color: 0xe8e8e8 })); sm.name = 'osaka-sign'; scenery.add(sm);   // 表だけ(反対側の看板の裏が透けて、裏返しの字に見えないように)
   }
-  const NOT_BLDG = /天守閣|櫓|通天閣/;
+  const NOT_BLDG = /天守閣|櫓|通天閣|中央公会堂/;   // 元の色のまま(中央公会堂: 赤れんがと緑の屋根。利用者の写真)
   const glowV = [], glowC = [];   // 夜に光る形(通天閣の照明など。part.glow: 光る色)
   const TOWER_GLOW_A = new THREE.Color(0xb89cf0), TOWER_GLOW_B = new THREE.Color(0x3fe6d6), towerGlow = TOWER_GLOW_A.clone();   // 通天閣の光: 薄紫 と 水緑色
   const frV = [], frU = [], frS = [], frC = [], frT = [];   // 辺だけ光る形(面は黒)

@@ -437,7 +437,7 @@ export const MAP_CONFIGS = {
     label: '阪神高速1号環状線',
     file: 'procedural:osaka',
     preview: 'picture/osaka.png?v=20261206',
-    courseData: 'map/osaka-course.json?v=20261209-81',
+    courseData: 'map/osaka-course.json?v=20261209-82',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
