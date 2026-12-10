@@ -13,7 +13,7 @@ export const CAR_CONFIGS = {
   },
   subarugc8: {
     label: 'Subaru GC8',
-    preview: 'picture/subarugc8.png',   // 利用者の vox を写した絵
+    preview: 'picture/subarugc8.png?v=2',   // 利用者の写真
     model: 'vox/subaru05.vox',
     groundOffset: 0.02,
   },
