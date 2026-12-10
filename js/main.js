@@ -10104,10 +10104,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // steering (less lock at speed, extra lock while sliding for counter-steer)
     const speedAlong = player.vel.x * Math.sin(player.heading) + player.vel.z * Math.cos(player.heading);
     let lock = 0.55 / (1 + Math.abs(speedAlong) * (player.drifting ? 0.02 : 0.055));
-    // 1 秒で向きが変わる量の上限(利用者の指示): 100km/h で 80 度。それより速いと速さに反比例して減る(200km/h で 40 度)。ドリフト中は今のまま
+    // 1 秒で向きが変わる量の上限(利用者の指示の表: 40・60km/h で 80 度、100km/h で 70 度、150km/h で 45 度、200km/h で 35 度。
+    // あいだは直線でつなぎ、200km/h より速いと速さに反比例して減る)。20km/h より遅い所はハンドルの切れる限界のまま。ドリフト中は今のまま
     if (!player.drifting && Math.abs(speedAlong) > 1) {
-      const YAW_MAX = 80 * Math.PI / 180, V_REF = 100 / 3.6, v = Math.abs(speedAlong);
-      const yawMax = v <= V_REF ? YAW_MAX : YAW_MAX * V_REF / v;
+      const v = Math.abs(speedAlong), kmh = v * 3.6, T = [[60, 80], [100, 70], [150, 45], [200, 35]];
+      let deg = 80;
+      if (kmh >= 200) deg = 35 * 200 / kmh;
+      else if (kmh > 60) for (let k = 0; k < T.length - 1; k++) if (kmh <= T[k + 1][0]) { const [a, da] = T[k], [b, db] = T[k + 1]; deg = da + (db - da) * (kmh - a) / (b - a); break; }
+      const yawMax = deg * Math.PI / 180;
       lock = Math.min(lock, Math.atan(yawMax * 2.8 / v));
     }
     player.steer += (input * lock - player.steer) * Math.min(1, dt * 7);
