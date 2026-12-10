@@ -1129,6 +1129,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     z > 1.8 && y > 0.55 && y < 0.9 && Math.abs(x) < 0.73
     && Math.min(r, g, b) > 0.6
     && Math.abs(r - g) < 0.1 && Math.abs(g - b) < 0.1;
+  // subaru05(Subaru GC8): フロントの両側の白いライト(利用者の指示)。前方 z>1.5・高さ0.5〜0.75・横|x|>0.55 の白
+  const isSubaruLampFace = (r, g, b, x, y, z) =>
+    z > 1.5 && y > 0.5 && y < 0.75 && Math.abs(x) > 0.55
+    && Math.min(r, g, b) > 0.5
+    && Math.abs(r - g) < 0.1 && Math.abs(g - b) < 0.1;
   const mapWhiteGlowMeshes = [];     // 地表以外の白面(窓・トンネル照明)の夜間発光
 
   function makeGlowTexture(r, g, b) {
@@ -7195,10 +7200,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       } catch (error) {
         console.warn('toyota86n.vox を読み込めなかったため、夜間も昼の車を使います。', error);
       }
-    } else if (PLAYER_CAR_KEY === 'volvo240') {
-      // Volvo は同じモデルのまま、フロントの白いライトパネルを夜に発光させる。
+    } else if (PLAYER_CAR_KEY === 'volvo240' || PLAYER_CAR_KEY === 'subarugc8') {
+      // Volvo・Subaru GC8 は同じモデルのまま、フロントの白いライトを夜に発光させる。
       // 小さな光球スプライト(ヘッド側)は使わない。
-      playerNightMesh = buildPlayerNightMesh(playerCarMesh, isVolvoLampFace, 0xfff6d8);
+      playerNightMesh = buildPlayerNightMesh(playerCarMesh, PLAYER_CAR_KEY === 'volvo240' ? isVolvoLampFace : isSubaruLampFace, 0xfff6d8);
       playerNightMesh.rotation.y = MODEL_YAW;
       playerNightMesh.position.y = -CAR_SINK;
       playerNightMesh.visible = vehicleLightsShouldBeVisible();
