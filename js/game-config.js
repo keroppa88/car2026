@@ -11,6 +11,12 @@ export const CAR_CONFIGS = {
     model: 'vox/volvo240.vox',
     groundOffset: 0.02,
   },
+  subarugc8: {
+    label: 'Subaru GC8',
+    preview: 'picture/subarugc8.png',   // 利用者の vox を写した絵
+    model: 'vox/subaru05.vox',
+    groundOffset: 0.02,
+  },
 };
 
 // ルート66(driving_us_s)のループ順。108区間で1周。

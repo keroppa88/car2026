@@ -409,7 +409,7 @@
     -webkit-text-stroke: 3px #fff; paint-order: stroke fill; }
   .select-kicker { margin: 0 0 28px; color: #ff8c1a; letter-spacing: .38em; }
   .select-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .select-grid.cars { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
+  .select-grid.cars { grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: center; }   /* 車は横に 3 台(Subaru GC8 を右端に) */
   /* 分野(Cruising / Driving / Others)は 3 つ、コースは分野ごとに 4 つ */
   #group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -619,7 +619,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261209-s98';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261209-s99';
 
   const query = new URLSearchParams(location.search);
   const requestedCar = query.get('car');
@@ -779,7 +779,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261209-wg46');
+    import('./js/main.js?v=20261209-wg47');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
