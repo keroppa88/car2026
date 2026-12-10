@@ -967,6 +967,36 @@ export function buildOsakaMap(data, opt = {}) {
     const gm = new THREE.Mesh(gg, lam({ color, polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5 })); gm.name = 'osaka-green-' + kind; scenery.add(gm);
   }
 
+  // ---- 街路樹(data.trees: [x, z, 高さ, 葉の幅]。利用者が黄緑で塗った所)。こんもりした木の絵を、十字に組んだ 2 枚の板に貼る(2D。道から見えればいい) ----
+  if (data.trees?.length && typeof document !== 'undefined') {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+    let sd = 7; const rn = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    g.fillStyle = '#4a3626'; g.fillRect(121, 150, 14, 106);   // 幹
+    g.strokeStyle = '#4a3626'; g.lineWidth = 6; g.beginPath(); g.moveTo(128, 175); g.lineTo(95, 135); g.moveTo(128, 165); g.lineTo(160, 128); g.stroke();   // 枝
+    const blobs = [];
+    for (let k = 0; k < 70; k++) { const t = rn() * Math.PI * 2, q = Math.sqrt(rn()); blobs.push([128 + Math.cos(t) * q * 92, 98 + Math.sin(t) * q * 72, 16 + rn() * 20]); }
+    blobs.sort((a, b) => (a[0] - a[1]) - (b[0] - b[1]));   // 右下(影)から左上(光)へ
+    for (const [x, y, r] of blobs) {
+      const lit = Math.max(0, Math.min(1, 0.55 - (x - 128) / 260 - (y - 98) / 200 + (rn() - 0.5) * 0.25));
+      const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+      gr.addColorStop(0, `rgb(${Math.round(70 + 60 * lit)},${Math.round(110 + 70 * lit)},${Math.round(45 + 30 * lit)})`);
+      gr.addColorStop(1, `rgb(${Math.round(28 + 25 * lit)},${Math.round(55 + 35 * lit)},${Math.round(24 + 14 * lit)})`);
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const P = [], U = [], N = [];
+    for (const [x, z, h, w] of data.trees) {
+      const a0 = (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453 % 1) * Math.PI;   // 木ごとに向きを変える
+      for (const a of [a0, a0 + Math.PI / 2]) {
+        const dx = Math.cos(a) * w / 2, dz = Math.sin(a) * w / 2;
+        const v = [[x - dx, 0, z - dz, 0, 0], [x + dx, 0, z + dz, 1, 0], [x + dx, h, z + dz, 1, 1], [x - dx, h, z - dz, 0, 1]];
+        for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { P.push(v[k][0], v[k][1], v[k][2]); U.push(v[k][3], v[k][4]); N.push(0, 1, 0); }   // 表と裏を別の三角で作る。光の当たり方は上向きの面と同じ(板の向きや裏表で明るさが変わらない)
+      }
+    }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); tg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    const tm = new THREE.Mesh(tg, lam({ map: tex, alphaTest: 0.5, side: THREE.FrontSide })); tm.name = 'osaka-street-trees'; scenery.add(tm);
+  }
+
   // ---- 高さ ----
   // 地面(床): ふつうは 0、川の中は水面の下(-6)。地面の道が川をまたぐ所(橋)は 0
   const floorHeightAt = (() => {
