@@ -246,6 +246,40 @@ def daisho(b):
     return {'name': '大阪取引所ビル(大証ビル)', 'parts': parts}
 
 
+# 中央公会堂の出入口のひさし(利用者が白く塗った形。今は黒い箱 = PLATEAU の小さな建物、を置きかえる)
+KOUKAIDO_CANOPIES = [
+    [(-54.5, -2132.25), (-63.5, -2134), (-63.25, -2128.25), (-55.5, -2127)],
+    [(-33, -2127.5), (-33.5, -2132), (-26, -2132.25), (-25.5, -2128)],
+    [(-65.75, -2085.5), (-65.75, -2077.25), (-57.5, -2077.75), (-57.5, -2083.5)],
+    [(-36.75, -2083.25), (-36, -2077), (-27.5, -2076.75), (-28.75, -2080.5)],
+]
+
+
+def koukaido_canopy(Pb, quad, g, roof, rod, post):
+    """ひさし(利用者の絵): 塗った形のまま屋根を張る。建物の壁の側から外へ突き出し、横の断面はゆるい山形(弓なり)、
+    まん中に壁から先までの丸い棒、先の 2 つの角に柱。屋根の色は建物の屋根と同じ"""
+    q = list(quad)
+    # 建物にいちばん近い辺 = 壁の側(後ろ)。その向かいの辺 = 先
+    k = min(range(4), key=lambda i: Pb.distance(Point((q[i][0] + q[(i + 1) % 4][0]) / 2, (q[i][1] + q[(i + 1) % 4][1]) / 2)))
+    b0, b1, f1, f0 = q[k], q[(k + 1) % 4], q[(k + 2) % 4], q[(k + 3) % 4]
+    ye, rise = g + 4.2, 0.7   # のきの高さ、まん中の盛り上がり
+    def at(u, t):   # u: 横(0〜1)、t: 壁から先へ(0〜1)
+        x = (b0[0] * (1 - u) + b1[0] * u) * (1 - t) + (f0[0] * (1 - u) + f1[0] * u) * t
+        z = (b0[1] * (1 - u) + b1[1] * u) * (1 - t) + (f0[1] * (1 - u) + f1[1] * u) * t
+        return [round(x, 2), round(ye + rise * math.sin(math.pi * u), 2), round(z, 2)]
+    n = 8
+    for i in range(n):
+        u0, u1 = i / n, (i + 1) / n
+        roof.append([at(u0, 0), at(u1, 0), at(u1, 1), at(u0, 1)])
+        a, b = at(u0, 1), at(u1, 1)   # 先の縁(厚み)
+        roof.append([a, b, [b[0], b[1] - 0.25, b[2]], [a[0], a[1] - 0.25, a[2]]])
+    p0, p1 = at(0.5, 0), at(0.5, 1)
+    rod.extend(beam([p0[0], p0[1] + 0.15, p0[2]], [p1[0], p1[1] + 0.15, p1[2]], 0.3))   # まん中の丸い棒
+    for u in (0.06, 0.94):   # 柱(先の 2 つの角)
+        c = at(u, 0.94)
+        post.extend(beam([c[0], g, c[2]], [c[0], c[1] - 0.1, c[2]], 0.3))
+
+
 def koukaido(b):
     """大阪市中央公会堂(利用者が白く塗った所。写真 7 枚を見て作った): 赤れんがの壁に白い石の帯、うすい緑の銅板の屋根。
     正面は東(写真: 南の広場にパラソル、川は北。大アーチは東の端)。東の端に大きなアーチ(赤と白の石が交互の縁、中は大きな窓)、
@@ -340,8 +374,11 @@ def koukaido(b):
         lights.append({'c': 0xffc46a, 'q': [[xa, round(E + 0.3, 2), round(acz + za, 2)], [xa, round(E + 0.3, 2), round(acz + zb, 2)],
                                            [xa, round(E + hb, 2), round(acz + zb, 2)], [xa, round(E + ha, 2), round(acz + za, 2)]]})
     glass += [l['q'] for l in lights]   # 電気は消す(利用者の指示): 窓は光らない暗いガラス
+    rod, post = [], []
+    for cq in KOUKAIDO_CANOPIES: koukaido_canopy(Polygon(b['p']).buffer(0), cq, g, roof, rod, post)   # 出入口のひさし
     return {'name': '大阪市中央公会堂', 'parts': [part(BRICK, BRICK, [], brick), part(WHITE, WHITE, [], white), part(STONE, STONE, [], stone),
-                                            part(ROOF, ROOF, [], roof), part(GLASS, GLASS, [], glass), part(0xb5503f, 0xb5503f, [], red)]}
+                                            part(ROOF, ROOF, [], roof), part(GLASS, GLASS, [], glass), part(0xb5503f, 0xb5503f, [], red),
+                                            part(0xe6e6e0, 0xe6e6e0, [], rod), part(0x9a9ea2, 0x9a9ea2, [], post)]}
 
 
 BY_POINT = [((252.8, -1857.0), daisho), ((-46.0, -2105.0), koukaido)]   # 足もとがこの点を含む PLATEAU の建物を置きかえる
@@ -355,7 +392,8 @@ BY_ID = {
     'd2ca7f55': recolor('ザ・なんばタワー', 0xb38d70, 0xc46a3c, h=155.7),
     '19e7568b': recolor('なんばパークス(緑の屋根の棟)', 0xd2c4a6, 0x8fd0b8),
 }
-DROP_IDS = {'bda0798b', '100d3f09'}   # なんばパークスの段々の庭の中に立つ箱(段々の形で置きかえる)
+DROP_IDS = {'bda0798b', '100d3f09'}
+DROP_POINTS = [((sum(p[0] for p in q) / 4, sum(p[1] for p in q) / 4)) for q in KOUKAIDO_CANOPIES]   # 足もとがこの点を含む建物は消す(中央公会堂のひさしの所の黒い箱)   # なんばパークスの段々の庭の中に立つ箱(段々の形で置きかえる)
 EXTRA = [tsutenkaku(160.0, 2433.0, 16.4)]   # 通天閣(PLATEAU に建物としてない)。位置は北緯 34.6525・東経 135.50625、向きはまわりの町並み
 
 
