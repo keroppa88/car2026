@@ -10104,9 +10104,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // steering (less lock at speed, extra lock while sliding for counter-steer)
     const speedAlong = player.vel.x * Math.sin(player.heading) + player.vel.z * Math.cos(player.heading);
     let lock = 0.55 / (1 + Math.abs(speedAlong) * (player.drifting ? 0.02 : 0.055));
-    // 1 秒で向きが変わる量の上限(利用者の指示): 100km/h で 100 度。それより速いと速さに反比例して減る(200km/h で 50 度)。ドリフト中は今のまま
+    // 1 秒で向きが変わる量の上限(利用者の指示): 100km/h で 80 度。それより速いと速さに反比例して減る(200km/h で 40 度)。ドリフト中は今のまま
     if (!player.drifting && Math.abs(speedAlong) > 1) {
-      const YAW_MAX = 100 * Math.PI / 180, V_REF = 100 / 3.6, v = Math.abs(speedAlong);
+      const YAW_MAX = 80 * Math.PI / 180, V_REF = 100 / 3.6, v = Math.abs(speedAlong);
       const yawMax = v <= V_REF ? YAW_MAX : YAW_MAX * V_REF / v;
       lock = Math.min(lock, Math.atan(yawMax * 2.8 / v));
     }
