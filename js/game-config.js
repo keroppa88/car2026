@@ -1,19 +1,19 @@
 export const CAR_CONFIGS = {
   toyota86: {
     label: 'Toyota 86',
-    preview: 'picture/toyota86.jpg',
+    preview: 'picture/toyota86.jpeg',
     model: 'vox/toyota86.vox',
     groundOffset: 0.02,
   },
   volvo240: {
     label: 'Volvo 240',
-    preview: 'picture/volvo240.jpg',
+    preview: 'picture/volvo240.jpeg',
     model: 'vox/volvo240.vox',
     groundOffset: 0.02,
   },
   subarugc8: {
     label: 'Subaru GC8',
-    preview: 'picture/subarugc8.jpg',   // 利用者の写真
+    preview: 'picture/subarugc8.jpeg',   // 利用者の写真
     model: 'vox/subaru05.vox',
     groundOffset: 0.02,
   },
