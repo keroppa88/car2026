@@ -10210,11 +10210,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       vF -= clamp(vF, -dec, dec);
     }
     // rolling resistance + aero drag + engine braking when off throttle
-    const drag = 0.25 + Math.abs(vF) * 0.012 + (throttle ? 0 : 0.9);
+    // エンジンブレーキ(アクセルを離した時)は 0.5m/s²(前は 0.9。利用者「すごくかかる」)。ニュートラルでは無し
+    const drag = 0.25 + Math.abs(vF) * 0.012 + (throttle || gear.acc === 0 ? 0 : 0.5);
     vF -= clamp(vF, -drag * dt, drag * dt);
     // over-rev after a downshift: engine drags the car toward the gear's max
+    // 引き戻す強さは 1 秒あたり差の 0.6 倍、ただし減速は 2.0m/s² まで(前は差の 1.2 倍で上限なし。3 速で 100km/h だと 8m/s² もかかっていた)
     if (gear.acc > 0 && Math.abs(vF) > Math.abs(gear.vmax) && Math.sign(vF) === Math.sign(gear.vmax)) {
-      vF += (gear.vmax - vF) * Math.min(1, dt * 1.2);
+      const pull = (gear.vmax - vF) * Math.min(1, dt * 0.6), cap = 2.0 * dt;
+      vF += clamp(pull, -cap, cap);
     }
     if (vF > PLAYER_TOP_SPEED) vF = PLAYER_TOP_SPEED;
 
