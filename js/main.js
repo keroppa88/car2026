@@ -12095,19 +12095,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
     } else if (bonnetView === 1) {
       // V(1回目): ボンネットカメラ。ボンネット先端付近から進行方向を見る一人称視点。
-      // 車体の前後の傾き(坂・加速と減速)だけカメラも一緒に傾ける(利用者の指示)。左右の傾きは付けない。
-      // カメラから見たボンネットの位置がいつも同じになり、坂でボンネットの下(車の中)が見えなくなる。
-      const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
-      const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(player.tilt.getWorldQuaternion(new THREE.Quaternion()));
-      const ph = Math.asin(clamp(fw.y, -1, 1)), cph = Math.cos(ph), sph = Math.sin(ph);
-      const along = 1.2 * cph - 1.18 * sph, up = 1.2 * sph + 1.18 * cph + player.tilt.position.y;
-      camera.position.set(player.pos.x + fx * along, player.pos.y + up, player.pos.z + fz * along);
-      const la = ph - Math.atan2(0.28, 48.8);   // 前と同じ、少し下を見る角度(水平の時は前と同じ見え方)
-      camera.lookAt(
-        camera.position.x + fx * Math.cos(la) * 50,
-        camera.position.y + Math.sin(la) * 50,
-        camera.position.z + fz * Math.cos(la) * 50
-      );
+      // カメラも車体と一緒に傾ける(前後と左右。利用者の指示)。カメラから見たボンネットの位置がいつも同じになり、
+      // 坂やカーブでボンネットの下(車の中)が見えなくなる。平らでまっすぐの時は前と同じ見え方
+      player.tilt.updateWorldMatrix(true, false);
+      const tm = player.tilt.matrixWorld;
+      camera.position.set(0, 1.18, 1.2).applyMatrix4(tm);
+      camera.up.set(0, 1, 0).transformDirection(tm);
+      camera.lookAt(new THREE.Vector3(0, 0.9, 50).applyMatrix4(tm));
       sun.position.copy(player.pos).addScaledVector(SUN_DIR, 120);
       sun.target.position.copy(player.pos);
       return;
