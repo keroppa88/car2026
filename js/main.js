@@ -2327,14 +2327,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     { name: 'R', vmax: -8.3, acc: 5.5 },   // ~30 km/h reverse
     { name: 'N', vmax: 0, acc: 0 },
     { name: '1', vmax: 6.1, acc: 10.0 },  // 22 km/h
-    { name: '2', vmax: 45 / 3.6, acc: 8.0 },   // 〜45km/h(利用者の指示)
-    // 2〜5速の使う速さの範囲(利用者の指示): 2速 〜45km/h、3速 40〜70km/h、4速 60〜100km/h、5速 90km/h〜。
-    // 範囲の中では前と同じ力(前の 5 速の力のカーブ)、vmin より遅いと力が弱く、vmax で回転の上限(updatePlayer)
-    { name: '3', vmin: 40 / 3.6, vmax: 70 / 3.6, acc: 7.0 },
-    { name: '4', vmin: 60 / 3.6, vmax: 100 / 3.6, acc: 7.0 },
+    { name: '2', vmax: 11.1, acc: 8.0 },   // 40
+    { name: '3', vmax: 15.3, acc: 7.0 },   // 55
+    { name: '4', vmax: 27.8, acc: 7.0 },   // 100 km/h
     // インディアナポリスでは250km/h手前でも駆動力が残るよう5速比だけ延長する。
-    { name: '5', vmin: 90 / 3.6, vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
-  ].map((g) => ({ ...g, vmax: g.vmax * PLAYER_SPEED_SCALE, vmin: (g.vmin || 0) * PLAYER_SPEED_SCALE }));
+    { name: '5', vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
+  ].map((g) => ({ ...g, vmax: g.vmax * PLAYER_SPEED_SCALE }));
   document.body.dataset.playerTopSpeedKmh = String(PLAYER_TOP_SPEED_KMH);
   document.body.dataset.playerAccelerationMultiplier = String(PLAYER_ACCEL_MULTIPLIER);
 
@@ -10137,9 +10135,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       shiftDown = false;
     }
     // オートマ: 1〜5 速(player.gear 2〜6)の間だけ、速さで選ぶ。R・N に入れている間は何もしない。
-    // 上げる速さは力がいちばん出る切り替え点(20・41・65・92km/h)、下げるのはそれより 8km/h 下(行ったり来たりしないように)
+    // 上げる速さは今のギアの最高の 9 割(20・36・50・90km/h)、下げるのはそれより 8km/h 下(行ったり来たりしないように)
     if (autoShift && !demoActive && !(autoDrive && car2AutoRoute) && player.gear >= 2) {
-      const kmh = Math.abs(player.vel.length()) * 3.6, UP = [20, 41, 65, 92];
+      const kmh = Math.abs(player.vel.length()) * 3.6, UP = [20, 36, 50, 90];
       let gi = player.gear - 2;
       while (gi < 4 && kmh > UP[gi]) gi++;
       while (gi > 0 && kmh < UP[gi - 1] - 8) gi--;
@@ -10204,19 +10202,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const t = vF / gear.vmax;                       // >0 when moving with the gear
       const factor = clamp(1 - Math.max(t, 0), 0, 1);
       const accelMultiplier = gear.vmax > 0 ? PLAYER_ACCEL_MULTIPLIER : 1;
-      if (gear.vmax > 0 && !demoActive && !(autoDrive && car2AutoRoute)) {
-        // ギアごとの使う範囲(利用者の指示)。力の大きさは前の 5 速と同じカーブ(範囲の中なら加速は前と同じ)。
-        // 範囲より遅いと力が弱い(0km/h で 1 割、3 乗で戻る)。範囲の上(vmax)の手前 8% で力が 0 になる(回転の上限)
-        // ギアの範囲は車の速さ(横すべりも含む)で見る。ドリフト中は前向きの速さが小さくなるので、それで見ると
-        // 範囲より遅い扱いになって力が弱くなり、ヘアピンで速さが落ちすぎていた(利用者「すぐ 40km/h 以下になる」)
-        const top = GEARS[GEARS.length - 1], v = Math.max(0, vF), vw = Math.hypot(vF, vS);
-        let f = top.acc * clamp(1 - v / top.vmax, 0, 1);
-        if (gear.vmin > 0 && vw < gear.vmin) f *= 0.1 + 0.9 * (vw / gear.vmin) ** 3;
-        f *= clamp((gear.vmax - vw) / (0.08 * gear.vmax), 0, 1);
-        vF += f * accelMultiplier * dt;
-      } else {
-        vF += Math.sign(gear.vmax) * gear.acc * accelMultiplier * factor * dt;   // バック・デモ・自動運転は前のまま
-      }
+      vF += Math.sign(gear.vmax) * gear.acc * accelMultiplier * factor * dt;
     }
     if (brake) {
       const dec = 11 * dt;
