@@ -449,6 +449,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // E: 右の方向指示器 / W: 左の方向指示器(今は街並みだけ)。同じキーでもう一度押すと消える。
       if (NEO_COURSE && k.toLowerCase() === 'e') setTurnSignal(turnSignal === 1 ? 0 : 1);
       if (NEO_COURSE && k.toLowerCase() === 'w') setTurnSignal(turnSignal === -1 ? 0 : -1);
+      if (k.toLowerCase() === AT_KEY) { autoShift = !autoShift; gearAtEl?.classList.toggle('at-on', autoShift); }   // オートマ 入/切
       // V: 通常 → ボンネットカメラ → 視点のみ(車体非表示・マウスで視点操作) → 通常
       if (k.toLowerCase() === 'v') switchBonnetView();
       // 曲操作は運転中も有効。I/O で前の曲/次の曲。
@@ -2086,7 +2087,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // --------------------------------------------------------------- HUD ----
   const speedEl = document.getElementById('speed');
   const rpmEl = document.getElementById('rpm-fill');
-  const gearEls = Array.from(document.querySelectorAll('#gears span'));
+  const gearEls = Array.from(document.querySelectorAll('#gears span:not(#gear-at)'));
+  // オートマ(利用者の指示): R で入/切(全マップ。操作説明には出さない)。入の間は速さに合わせて 1〜5 速を自動で選ぶ
+  let autoShift = false;
+  const AT_KEY = 'r';
+  const gearAtEl = document.getElementById('gear-at');
+
   const driftEl = document.getElementById('drift');
 
   // ------------------------------------------------------- tyre effects ---
@@ -10129,6 +10135,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (next !== player.gear) AUDIO.playGearShift();
       player.gear = next;
       shiftDown = false;
+    }
+    // オートマ: 1〜5 速(player.gear 2〜6)の間だけ、速さで選ぶ。R・N に入れている間は何もしない。
+    // 上げる速さは力がいちばん出る切り替え点(20・41・65・92km/h)、下げるのはそれより 8km/h 下(行ったり来たりしないように)
+    if (autoShift && !demoActive && !(autoDrive && car2AutoRoute) && player.gear >= 2) {
+      const kmh = Math.abs(player.vel.length()) * 3.6, UP = [20, 41, 65, 92];
+      let gi = player.gear - 2;
+      while (gi < 4 && kmh > UP[gi]) gi++;
+      while (gi > 0 && kmh < UP[gi - 1] - 8) gi--;
+      if (gi + 2 !== player.gear) { player.gear = gi + 2; AUDIO.playGearShift(); }
     }
     const gear = GEARS[player.gear];
 

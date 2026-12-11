@@ -284,6 +284,7 @@
     background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.55);
   }
   #gears span.on { background: #ffd043; color: #22303c; }
+  #gears #gear-at.at-on { background: #43c6ff; color: #22303c; }   /* オートマ入 */
 
   #drift {
     margin-top: 8px; text-align: right; font-size: 14px; font-weight: 700;
@@ -580,7 +581,7 @@
   <span id="speed">0</span><span id="speed-unit">km/h</span>
   <div id="rpm-bar"><div id="rpm-fill"></div></div>
   <div id="gears">
-    <span>R</span><span>N</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+    <span id="gear-at" style="width:30px">AT</span><span>R</span><span>N</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
   </div>
   <div id="drift">DRIFT!</div>
 </div>
@@ -779,7 +780,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261209-wg57');
+    import('./js/main.js?v=20261209-wg58');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
