@@ -7213,53 +7213,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
     }
 
-    // ボンネット視点で、坂などでボンネットが浮くと車の中(からっぽ)が見えてしまうので、
-    // ボンネットの下(前の部分)を車体の色の箱で埋める(利用者の指示)。内側から見ても色が出るよう両面で描く。
-    {
-      const g = playerCarMesh.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, I = g.index.array;
-      const sl = new Map();   // 0.2m きざみの前後の帯ごとに、まん中の上面の高さと横幅
-      let col = null, colScore = -1;
-      for (let i = 0; i < I.length; i += 6) {
-        let x = 0, y = 0, z = 0;
-        for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) { x += P.getX(c); y += P.getY(c); z += P.getZ(c); }
-        x /= 4; y /= 4; z /= 4;
-        const k = Math.round(z * 5) / 5, e = sl.get(k) || { top: -9, xmax: 0 };
-        if (N.getY(I[i]) > 0.9 && Math.abs(x) < 0.4) {
-          e.top = Math.max(e.top, y);
-          // ボンネットの色: 前の部分(z 1.2〜1.8)のまん中の上面の色
-          if (z > 1.2 && z < 1.8 && y > colScore) { colScore = y; col = [C.getX(I[i]), C.getY(I[i]), C.getZ(I[i])]; }
-        }
-        e.xmax = Math.max(e.xmax, Math.abs(x));
-        sl.set(k, e);
-      }
-      const pos = [], cols = [], idx = [];
-      const box = (x0, x1, y0, y1, z0, z1) => {
-        const b = pos.length / 3;
-        for (const [x, y, z] of [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]) { pos.push(x, y, z); cols.push(...col); }
-        for (const f of [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]) idx.push(b + f[0], b + f[1], b + f[2], b + f[0], b + f[2], b + f[3]);
-      };
-      if (col) {
-        for (const [k, e] of sl) {
-          if (k < 0.6 || e.top < 0 || e.top > 1.2) continue;   // 前の部分(ボンネットの下)だけ
-          // 箱の上は、となりの帯も含めた低いほうの上面より少し下(ボンネットの上へはみ出さない)
-          const nb = [sl.get(Math.round((k - 0.2) * 5) / 5), sl.get(Math.round((k + 0.2) * 5) / 5)].filter((q) => q && q.top > 0);
-          const top = Math.min(e.top, ...nb.map((q) => q.top)) - 0.04;
-          box(-(e.xmax - 0.08), e.xmax - 0.08, 0.2, top, k - 0.1, k + 0.1);
-        }
-      }
-      if (idx.length) {
-        let fg = new THREE.BufferGeometry();
-        fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        fg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-        fg.setIndex(idx); fg = fg.toNonIndexed(); fg.computeVertexNormals();   // 面ごとに平らな明るさ(車体と同じ見え方)
-        const fm = playerCarMesh.material.clone(); fm.side = THREE.DoubleSide;
-        const filler = new THREE.Mesh(fg, fm);
-        filler.name = 'player-hood-filler';
-        filler.rotation.y = playerCarMesh.rotation.y; filler.position.copy(playerCarMesh.position);
-        player.tilt.add(filler);
-      }
-    }
-
     // 左右2灯を車体前端より前に置き、路面とガードレールを照らす。
     // ぐんまーは元の光量10倍・到達距離8倍・同距離での照射幅3倍。
     // 遠方へ照準を移し、距離減衰も緩めて山道の先まで明るさを保つ。
