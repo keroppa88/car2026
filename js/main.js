@@ -446,9 +446,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (k.toLowerCase() === 'q') cycleMiniMap();
       // U: 開発ツール(線・塗りつぶしで座標を書き出す)の表示/非表示。開発用なので操作説明には出さない
       if (MAP_VIEW_COURSE && k.toLowerCase() === 'u') toggleDevTool();
-      // E: 右の方向指示器 / W: 左の方向指示器(今は街並みだけ)。同じキーでもう一度押すと消える。
-      if (NEO_COURSE && k.toLowerCase() === 'e') setTurnSignal(turnSignal === 1 ? 0 : 1);
-      if (NEO_COURSE && k.toLowerCase() === 'w') setTurnSignal(turnSignal === -1 ? 0 : -1);
+      // E: 右の方向指示器 / W: 左の方向指示器(全マップ)。同じキーでもう一度押すと消える。
+      if (k.toLowerCase() === 'e') setTurnSignal(turnSignal === 1 ? 0 : 1);
+      if (k.toLowerCase() === 'w') setTurnSignal(turnSignal === -1 ? 0 : -1);
       // V: 通常 → ボンネットカメラ → 視点のみ(車体非表示・マウスで視点操作) → 通常
       if (k.toLowerCase() === 'v') switchBonnetView();
       // 曲操作は運転中も有効。I/O で前の曲/次の曲。
@@ -7180,11 +7180,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const p = makeCarGroup(playerCarMesh);
     player.group = p.group;
     player.tilt = p.tilt;
-    if (NEO_COURSE) {
-      addTurnSignals(p.tilt);
-      const helpWinker = document.getElementById('help-winker');
-      if (helpWinker) helpWinker.style.display = '';
-    }
+    addTurnSignals(p.tilt);   // 方向指示器は全マップ(利用者の指示)
 
     // 夜間用の自車(toyota86n.vox): フロントライトが開いた夜仕様。
     // 黄色部分(ライト)は発光させる。読み込めない場合は昼の車のまま走る。
