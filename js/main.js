@@ -2321,13 +2321,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     { name: 'R', vmax: -8.3, acc: 5.5 },   // ~30 km/h reverse
     { name: 'N', vmax: 0, acc: 0 },
     { name: '1', vmax: 6.1, acc: 10.0 },  // 22 km/h
-    { name: '2', vmax: 11.1, acc: 8.0 },   // 40
-    // 3〜5速の使う速さの範囲(利用者の指示): 3速 50〜75km/h、4速 60〜120km/h、5速 100km/h〜。
+    { name: '2', vmax: 45 / 3.6, acc: 8.0 },   // 〜45km/h(利用者の指示)
+    // 2〜5速の使う速さの範囲(利用者の指示): 2速 〜45km/h、3速 40〜70km/h、4速 60〜100km/h、5速 90km/h〜。
     // 範囲の中では前と同じ力(前の 5 速の力のカーブ)、vmin より遅いと力が弱く、vmax で回転の上限(updatePlayer)
-    { name: '3', vmin: 50 / 3.6, vmax: 75 / 3.6, acc: 7.0 },
-    { name: '4', vmin: 60 / 3.6, vmax: 120 / 3.6, acc: 7.0 },
+    { name: '3', vmin: 40 / 3.6, vmax: 70 / 3.6, acc: 7.0 },
+    { name: '4', vmin: 60 / 3.6, vmax: 100 / 3.6, acc: 7.0 },
     // インディアナポリスでは250km/h手前でも駆動力が残るよう5速比だけ延長する。
-    { name: '5', vmin: 100 / 3.6, vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
+    { name: '5', vmin: 90 / 3.6, vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
   ].map((g) => ({ ...g, vmax: g.vmax * PLAYER_SPEED_SCALE, vmin: (g.vmin || 0) * PLAYER_SPEED_SCALE }));
   document.body.dataset.playerTopSpeedKmh = String(PLAYER_TOP_SPEED_KMH);
   document.body.dataset.playerAccelerationMultiplier = String(PLAYER_ACCEL_MULTIPLIER);
