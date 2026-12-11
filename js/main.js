@@ -2322,11 +2322,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     { name: 'N', vmax: 0, acc: 0 },
     { name: '1', vmax: 6.1, acc: 10.0 },  // 22 km/h
     { name: '2', vmax: 11.1, acc: 8.0 },   // 40
-    { name: '3', vmax: 15.3, acc: 7.0 },   // 55
-    { name: '4', vmax: 27.8, acc: 7.0 },   // 100 km/h
+    // 3〜5速の使う速さの範囲(利用者の指示): 3速 50〜75km/h、4速 70〜120km/h、5速 115km/h〜。
+    // 範囲の中では前と同じ力(前の 5 速の力のカーブ)、vmin より遅いと力が弱く、vmax で回転の上限(updatePlayer)
+    { name: '3', vmin: 50 / 3.6, vmax: 75 / 3.6, acc: 7.0 },
+    { name: '4', vmin: 70 / 3.6, vmax: 120 / 3.6, acc: 7.0 },
     // インディアナポリスでは250km/h手前でも駆動力が残るよう5速比だけ延長する。
-    { name: '5', vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
-  ].map((g) => ({ ...g, vmax: g.vmax * PLAYER_SPEED_SCALE }));
+    { name: '5', vmin: 115 / 3.6, vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
+  ].map((g) => ({ ...g, vmax: g.vmax * PLAYER_SPEED_SCALE, vmin: (g.vmin || 0) * PLAYER_SPEED_SCALE }));
   document.body.dataset.playerTopSpeedKmh = String(PLAYER_TOP_SPEED_KMH);
   document.body.dataset.playerAccelerationMultiplier = String(PLAYER_ACCEL_MULTIPLIER);
 
@@ -10187,7 +10189,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const t = vF / gear.vmax;                       // >0 when moving with the gear
       const factor = clamp(1 - Math.max(t, 0), 0, 1);
       const accelMultiplier = gear.vmax > 0 ? PLAYER_ACCEL_MULTIPLIER : 1;
-      vF += Math.sign(gear.vmax) * gear.acc * accelMultiplier * factor * dt;
+      if (gear.vmax > 0 && !demoActive && !(autoDrive && car2AutoRoute)) {
+        // ギアごとの使う範囲(利用者の指示)。力の大きさは前の 5 速と同じカーブ(範囲の中なら加速は前と同じ)。
+        // 範囲より遅いと力が弱い(0km/h で 1 割、3 乗で戻る)。範囲の上(vmax)の手前 8% で力が 0 になる(回転の上限)
+        const top = GEARS[GEARS.length - 1], v = Math.max(0, vF);
+        let f = top.acc * clamp(1 - v / top.vmax, 0, 1);
+        if (gear.vmin > 0 && v < gear.vmin) f *= 0.1 + 0.9 * (v / gear.vmin) ** 3;
+        f *= clamp((gear.vmax - v) / (0.08 * gear.vmax), 0, 1);
+        vF += f * accelMultiplier * dt;
+      } else {
+        vF += Math.sign(gear.vmax) * gear.acc * accelMultiplier * factor * dt;   // バック・デモ・自動運転は前のまま
+      }
     }
     if (brake) {
       const dec = 11 * dt;
