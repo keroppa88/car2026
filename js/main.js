@@ -10207,10 +10207,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (gear.vmax > 0 && !demoActive && !(autoDrive && car2AutoRoute)) {
         // ギアごとの使う範囲(利用者の指示)。力の大きさは前の 5 速と同じカーブ(範囲の中なら加速は前と同じ)。
         // 範囲より遅いと力が弱い(0km/h で 1 割、3 乗で戻る)。範囲の上(vmax)の手前 8% で力が 0 になる(回転の上限)
-        const top = GEARS[GEARS.length - 1], v = Math.max(0, vF);
+        // ギアの範囲は車の速さ(横すべりも含む)で見る。ドリフト中は前向きの速さが小さくなるので、それで見ると
+        // 範囲より遅い扱いになって力が弱くなり、ヘアピンで速さが落ちすぎていた(利用者「すぐ 40km/h 以下になる」)
+        const top = GEARS[GEARS.length - 1], v = Math.max(0, vF), vw = Math.hypot(vF, vS);
         let f = top.acc * clamp(1 - v / top.vmax, 0, 1);
-        if (gear.vmin > 0 && v < gear.vmin) f *= 0.1 + 0.9 * (v / gear.vmin) ** 3;
-        f *= clamp((gear.vmax - v) / (0.08 * gear.vmax), 0, 1);
+        if (gear.vmin > 0 && vw < gear.vmin) f *= 0.1 + 0.9 * (vw / gear.vmin) ** 3;
+        f *= clamp((gear.vmax - vw) / (0.08 * gear.vmax), 0, 1);
         vF += f * accelMultiplier * dt;
       } else {
         vF += Math.sign(gear.vmax) * gear.acc * accelMultiplier * factor * dt;   // バック・デモ・自動運転は前のまま
