@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s105';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s106';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -7251,7 +7251,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const [playerCarMesh, tree1, tree2] = await Promise.all([
       // なめらかな面で作る車(NSX)は vox ではなく js/cars/ の作り方で作る
       CAR_CONFIGS[PLAYER_CAR_KEY].builder === 'nsx'
-        ? import('./cars/nsx.js?v=20261213-3').then((m) => m.buildNSX())
+        ? import('./cars/nsx.js?v=20261213-4').then((m) => m.buildNSX())
         : VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
       TOUGE_COURSE ? null : VOX.load('vox/object/tree01.vox', { scale: TREE_SCALE }),
       TOUGE_COURSE ? null : VOX.load('vox/object/tree02.vox', { scale: TREE_SCALE }),

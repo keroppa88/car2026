@@ -98,21 +98,29 @@ function decal(body, mat, uv2world, nu, nv, off = 0.006) {
 }
 
 function wheel(r, width, silver, front) {
+  // 写真のモデル: メッシュ(網目)のホイール、深いリム、磨いた外の縁
   const g = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, width, 32, 1, false), new THREE.MeshPhongMaterial({ color: 0x141414, shininess: 8 }));
+  const rubber = new THREE.MeshPhongMaterial({ color: 0x141414, shininess: 8, side: THREE.DoubleSide });
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, width, 32, 1, true), rubber);   // 横は開けて、奥まったホイールが見えるように
   tire.rotation.z = Math.PI / 2; g.add(tire);
-  const rimR = r * (front ? 0.66 : 0.69);
-  const rimMat = new THREE.MeshPhongMaterial({ color: 0xc9ccd0, shininess: 70, specular: 0x777777 });
+  const rimR = r * 0.76;
+  for (const s of [1, -1]) {   // タイヤの横の面(ドーナツ形)
+    const wall = new THREE.Mesh(new THREE.RingGeometry(rimR, r, 32), rubber); wall.rotation.y = s * Math.PI / 2; wall.position.x = s * width / 2; g.add(wall);
+  }
+  const lipMat = new THREE.MeshPhongMaterial({ color: 0xe2e4e6, shininess: 140, specular: 0xaaaaaa });
+  const spokeMat = new THREE.MeshPhongMaterial({ color: 0xb9b4a6, shininess: 70, specular: 0x777777 });
   for (const s of [1, -1]) {
     const face = new THREE.Group(); face.position.x = s * (width / 2 + 0.003); g.add(face);
-    const lip = new THREE.Mesh(new THREE.RingGeometry(rimR * 0.9, rimR, 32), rimMat); lip.rotation.y = s * Math.PI / 2; face.add(lip);
-    const back = new THREE.Mesh(new THREE.CircleGeometry(rimR * 0.9, 32), new THREE.MeshPhongMaterial({ color: 0x2a2c30 })); back.rotation.y = s * Math.PI / 2; back.position.x = -s * 0.01; face.add(back);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(rimR * 0.2, rimR * 0.24, 0.02, 16), rimMat); hub.rotation.z = Math.PI / 2; face.add(hub);
-    for (let k = 0; k < 5; k++) {   // 5 本スポーク(初代の前期)
-      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.014, rimR * 0.72, rimR * 0.26), rimMat);
-      const a = (k / 5) * Math.PI * 2;
-      sp.position.set(0, Math.cos(a) * rimR * 0.55, Math.sin(a) * rimR * 0.55);
-      sp.rotation.x = -a; face.add(sp);
+    const lip = new THREE.Mesh(new THREE.RingGeometry(rimR * 0.86, rimR, 40), lipMat); lip.rotation.y = s * Math.PI / 2; face.add(lip);   // 磨いた縁(深いリム)
+    const back = new THREE.Mesh(new THREE.CircleGeometry(rimR * 0.86, 32), new THREE.MeshPhongMaterial({ color: 0x24262a })); back.rotation.y = s * Math.PI / 2; back.position.x = -s * 0.035; face.add(back);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(rimR * 0.18, rimR * 0.22, 0.03, 16), spokeMat); hub.rotation.z = Math.PI / 2; hub.position.x = -s * 0.02; face.add(hub);
+    for (let k = 0; k < 10; k++) {   // 10 組の交差するスポーク(網目)
+      for (const tw of [-0.2, 0.2]) {   // 中心から縁まで、少しねじって交差させる
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.01, rimR * 0.64, rimR * 0.045), spokeMat);
+        const a = (k / 10) * Math.PI * 2 + tw * 0.5;
+        sp.position.set(-s * 0.02, Math.cos(a) * rimR * 0.5, Math.sin(a) * rimR * 0.5);
+        sp.rotation.x = a + tw; face.add(sp);   // 長い向きを中心から外へ
+      }
     }
   }
   return g;
@@ -174,6 +182,16 @@ export function buildNSX() {
   ], { n: 3.8 }), glass);
   cabin.name = 'nsx-cabin';
   root.add(cabin);
+  // 屋根は車体と同じ銀(写真のモデル)。ガラスの上にかぶせる
+  const roof = new THREE.Mesh(loft([
+    { z: 0.06, yb: 1.105, yt: 1.108, aB: 0.60, aT: 0.60, aU: 0.60 },
+    { z: -0.05, yb: 1.12, yt: 1.152, aB: 0.635, aT: 0.62, aU: 0.635 },
+    { z: -0.25, yb: 1.145, yt: 1.177, aB: 0.645, aT: 0.625, aU: 0.645 },
+    { z: -0.60, yb: 1.14, yt: 1.172, aB: 0.655, aT: 0.635, aU: 0.655 },
+    { z: -0.80, yb: 1.105, yt: 1.13, aB: 0.665, aT: 0.65, aU: 0.665 },
+    { z: -0.90, yb: 1.075, yt: 1.078, aB: 0.67, aT: 0.67, aU: 0.67 },
+  ], { n: 4.0, steps: 40 }), silver);
+  root.add(roof);
 
   // 後ろのウイング(左右の後ろのフェンダーの間に渡す)
   const wing = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.04, 0.30), silver);   // 写真: テールの上に左右のフェンダーをつなぐ板
@@ -188,7 +206,7 @@ export function buildNSX() {
   const fromFront = (x0, x1, y0, y1) => (u, v) => ({ o: new THREE.Vector3(x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 4), d: new THREE.Vector3(0, 0, -1) });
   const fromSide = (s, z0, z1, y0, y1) => (u, v) => ({ o: new THREE.Vector3(s * 3, y0 + (y1 - y0) * v, z0 + (z1 - z0) * u), d: new THREE.Vector3(-s, 0, 0) });
   const fromTop = (x0, x1, z0, z1) => (u, v) => ({ o: new THREE.Vector3(x0 + (x1 - x0) * u, 3, z0 + (z1 - z0) * v), d: new THREE.Vector3(0, -1, 0) });
-  const red = new THREE.MeshPhongMaterial({ color: 0x9a0d10, shininess: 90, specular: 0x553333, emissive: 0x200000 });
+  const red = new THREE.MeshPhongMaterial({ color: 0x6a0a0d, shininess: 110, specular: 0x664444, emissive: 0x160000 });   // 写真: 濃い赤(スモーク)
   const amberDim = new THREE.MeshPhongMaterial({ color: 0xb96a12, shininess: 90, specular: 0x554433 });
   const smoke = new THREE.MeshPhongMaterial({ color: 0x1b0d0e, shininess: 110, specular: 0x666666 });
   // テール: 横いっぱいの帯(外が赤、いちばん外が橙、まん中は黒っぽいガラス)
@@ -205,7 +223,8 @@ export function buildNSX() {
   for (const s of [1, -1]) root.add(decal(body, black, fromFront(Math.min(s * 0.54, s * 0.72), Math.max(s * 0.54, s * 0.72), 0.21, 0.28), 4, 2));   // 下の左右の小さな灯の箱
   // 写真: バンパーの上の横長の白いレンズ(方向指示器もここ)。フェンダーの横に小さな橙の灯
   const lensMat = new THREE.MeshPhongMaterial({ color: 0xd2d6da, shininess: 140, specular: 0x999999 });
-  const frontAmbL = decal(body, lensMat, fromFront(0.42, 0.77, 0.385, 0.435), 8, 2), frontAmbR = decal(body, lensMat.clone(), fromFront(-0.77, -0.42, 0.385, 0.435), 8, 2);
+  root.add(decal(body, lensMat, fromFront(0.40, 0.65, 0.385, 0.435), 6, 2), decal(body, lensMat, fromFront(-0.65, -0.40, 0.385, 0.435), 6, 2));
+  const frontAmbL = decal(body, amberDim.clone(), fromFront(0.65, 0.775, 0.385, 0.435), 3, 2), frontAmbR = decal(body, amberDim.clone(), fromFront(-0.775, -0.65, 0.385, 0.435), 3, 2);   // 写真: 外の端は橙
   root.add(frontAmbL, frontAmbR);
   const sideMkL = decal(body, amberDim, fromSide(1, 1.72, 1.64, 0.47, 0.52), 2, 2), sideMkR = decal(body, amberDim.clone(), fromSide(-1, 1.72, 1.64, 0.47, 0.52), 2, 2);
   root.add(sideMkL, sideMkR);
