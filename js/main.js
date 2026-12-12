@@ -1329,6 +1329,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const geo = carMesh?.geometry;
     if (!geo?.index || !geo.attributes.color) return null;
     const C = geo.attributes.color, P = geo.attributes.position, I = geo.index.array, idx = { left: [], right: [] };
+    const cen = { left: [], right: [] };
     for (let i = 0; i < I.length; i += 6) {
       const v = I[i], r = C.getX(v), g = C.getY(v), b = C.getZ(v);
       if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
@@ -1337,6 +1338,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (z / 4 < 1.8) continue;
       const dst = x > 0 ? idx.left : idx.right;   // 車のローカル +x が左
       for (let j = 0; j < 6; j++) dst.push(I[i + j]);
+      let y = 0; for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) y += P.getY(c);
+      (x > 0 ? cen.left : cen.right).push([x / 4, y / 4, z / 4]);   // 光の玉の場所を決めるための面の中心
     }
     if (!idx.left.length || !idx.right.length) return null;
     const out = {};
@@ -1345,7 +1348,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       g2.setAttribute('position', P); g2.setIndex(idx[k]); g2.boundingSphere = geo.boundingSphere?.clone() ?? null;
       const m = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.rotation.copy(carMesh.rotation); m.position.copy(carMesh.position); m.scale.copy(carMesh.scale);
-      m.visible = false; m.renderOrder = 4; tilt.add(m); out[k] = m;
+      m.visible = false; m.renderOrder = 4; tilt.add(m);
+      // 前と同じ明るさに見えるよう、光る面の前に前と同じ大きさの光の玉も重ねる(利用者「少し暗く見える」)
+      // 光の玉は、いちばん前にある面(外から見えている所)のまん中に置く
+      const zmax = Math.max(...cen[k].map((q) => q[2])), fr = cen[k].filter((q) => q[2] > zmax - 0.08);
+      const cx = fr.reduce((a, q) => a + q[0], 0) / fr.length, cy = fr.reduce((a, q) => a + q[1], 0) / fr.length;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, depthWrite: false, toneMapped: false }));
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      sp.position.set(cx, cy, Math.max(zmax, geo.boundingBox.max.z) + 0.03);   // 車の前の端より前(奥まったライトでもバンパーに隠れない)。車の模型と同じ座標
+      sp.scale.setScalar(0.36 / (m.scale.x || 1)); sp.renderOrder = 4;
+      m.add(sp);
+      out[k] = m;
     }
     return out;
   }
