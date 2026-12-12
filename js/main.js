@@ -1348,7 +1348,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const rr = x > 0 ? rear.left : rear.right;
         for (let j = 0; j < 6; j++) rr.idx.push(I[i + j]);
         let y = 0; for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) y += P.getY(c);
-        rr.pts.push([x / 4, y / 4, z / 4]);
+        if (geo.attributes.normal.getZ(v) < -0.5) rr.pts.push([x / 4, y / 4, z / 4]);   // 後ろを向いた面だけ(光の形を決める)
         continue;
       }
       if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
@@ -1391,10 +1391,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const g4 = new THREE.BufferGeometry();
         g4.setAttribute('position', P); g4.setIndex(rr.idx); g4.boundingSphere = geo.boundingSphere?.clone() ?? null;
         m.add(new THREE.Mesh(g4, new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+        // 光は点ではなく、橙の横長の四角全体に広げる(利用者の指示)。光る面積が広いので濃さは 2/3
         const zmin = Math.min(...rr.pts.map((q) => q[2])), bk = rr.pts.filter((q) => q[2] < zmin + 0.08);
-        const s4 = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, depthWrite: false, toneMapped: false }));
-        s4.position.set(bk.reduce((a, q) => a + q[0], 0) / bk.length, bk.reduce((a, q) => a + q[1], 0) / bk.length, Math.min(zmin, geo.boundingBox.min.z) - 0.03);
-        s4.scale.setScalar(0.36 / (m.scale.x || 1)); s4.renderOrder = 4; m.add(s4);
+        const bx = bk.map((q) => q[0]), by = bk.map((q) => q[1]), half = 0.03;
+        const x0 = Math.min(...bx) - half, x1 = Math.max(...bx) + half, y0 = Math.min(...by) - half, y1 = Math.max(...by) + half;
+        const s4 = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, opacity: 2 / 3, depthWrite: false, toneMapped: false }));
+        s4.position.set((x0 + x1) / 2, (y0 + y1) / 2, Math.min(zmin, geo.boundingBox.min.z) - 0.03);
+        const sc = 1 / (m.scale.x || 1);
+        s4.scale.set((x1 - x0 + 0.22) * 1.6 * sc, (y1 - y0 + 0.22) * 1.6 * sc, 1); s4.renderOrder = 4; m.add(s4);
         m.userData.hasRear = true;
       }
       out[k] = m;
