@@ -1395,10 +1395,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const zmin = Math.min(...rr.pts.map((q) => q[2])), bk = rr.pts.filter((q) => q[2] < zmin + 0.08);
         const bx = bk.map((q) => q[0]), by = bk.map((q) => q[1]), half = 0.03;
         const x0 = Math.min(...bx) - half, x1 = Math.max(...bx) + half, y0 = Math.min(...by) - half, y1 = Math.max(...by) + half;
-        const s4 = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, opacity: 2 / 3, depthWrite: false, toneMapped: false }));
-        s4.position.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.1, Math.min(zmin, geo.boundingBox.min.z) - 0.03);   // 0.1m 上(後ろから少し見下ろすと低く見えるので。利用者の指示)
+        // 光は橙の面にぴったり付けた板(後ろ向き)に描く。見る角度で光の位置がずれない(利用者「オレンジ色そのものに密着」)
         const sc = 1 / (m.scale.x || 1);
-        s4.scale.set((x1 - x0 + 0.22) * 1.6 * sc, (y1 - y0 + 0.22) * 1.6 * sc, 1); s4.renderOrder = 4; m.add(s4);
+        const s4 = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0 + 0.22) * 1.6 * sc, (y1 - y0 + 0.22) * 1.6 * sc),
+          new THREE.MeshBasicMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, opacity: 2 / 3, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+        s4.position.set((x0 + x1) / 2, (y0 + y1) / 2, zmin - 0.04);   // 橙の面のすぐ後ろ(車の模型と同じ座標)
+        s4.renderOrder = 4; m.add(s4);
         m.userData.hasRear = true;
       }
       out[k] = m;
