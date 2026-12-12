@@ -21,7 +21,7 @@ export const CAR_CONFIGS = {
   // ブロック(vox)ではなく、なめらかな面で作った車(js/cars/nsx.js)。最高速 280km/h
   nsx: {
     label: 'Honda NSX',
-    preview: 'picture/nsx.jpg',
+    preview: 'picture/nsx.jpg?v=2',
     model: 'builtin/nsx',
     builder: 'nsx',
     hidden: true,
