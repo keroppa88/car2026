@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s103';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s104';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -1011,6 +1011,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let playerHeadlights = [];         // 自車の前方約5mだけ照らす実光源(左右2灯)
   let playerDayMesh = null;          // 昼の自車(toyota86.vox)
   let playerNightMesh = null;        // 夜の自車(toyota86n.vox: ライト拡大版)
+  let playerSetNight = null;         // NSX: 夜のライト(はね上げ式)
+  let playerWheels = null;           // NSX: 回るタイヤ
 
   // 前照灯の左右の位置。車体幅2.1mの左から20%(=中心から-0.63m)と80%(+0.63m)。
   const HEADLIGHT_OFFSET_X = 0.63;
@@ -1039,6 +1041,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       playerDayMesh.visible = !visible;
       playerNightMesh.visible = visible;
     }
+    playerSetNight?.(visible);   // NSX: 夜ははね上げ式のライトを上げる
     document.body.dataset.weatherDimVehicleLights =
       String(weatherDimVehicleLights);
     document.body.dataset.vehicleLightsVisible = String(visible);
@@ -1417,6 +1420,23 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const SIZE = 0.36;
     const hw = Math.max(0.4, Math.min(Math.abs(box.min.x), Math.abs(box.max.x)) - SIZE / 2 - 0.08);
     // 前は車のフロントの黄色・オレンジの所をそのまま点滅させる(利用者の指示)。その色の面が無い車は今までの光
+    // なめらかな面の車(NSX)は、車の作り方が渡す橙の灯(前後)をそのまま光らせ、前と同じ光の玉を重ねる
+    const sig = carMesh?.userData?.signals;
+    if (sig) {
+      for (const [k, list] of [['left', turnSignalSprites.left], ['right', turnSignalSprites.right]]) {
+        for (const lamp of sig[k]) {
+          const on = new THREE.Mesh(lamp.geometry, new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+          on.visible = false; on.renderOrder = 4; lamp.parent.add(on);
+          lamp.geometry.computeBoundingBox();
+          const bb = lamp.geometry.boundingBox, c = bb.getCenter(new THREE.Vector3());
+          const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, depthWrite: false, toneMapped: false }));
+          glow.position.set(c.x, c.y, c.z > 0 ? bb.max.z + 0.04 : bb.min.z - 0.04); glow.scale.setScalar(0.36); glow.renderOrder = 4;
+          on.add(glow);
+          list.push(on);
+        }
+      }
+      return;
+    }
     const frontLamp = buildFrontSignalMeshes(tilt, carMesh);
     for (const [side, list] of [[1, turnSignalSprites.left], [-1, turnSignalSprites.right]]) {
       const fm = frontLamp?.[side > 0 ? 'left' : 'right'];
@@ -2406,6 +2426,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const PLAYER_SPEED_SCALE = ROUTE66_COURSE ? 1.5 : 1;
   const PLAYER_TOP_SPEED_KMH = (COURSE_KEY === 'indy' ? 250 : 180) * PLAYER_SPEED_SCALE;
   const PLAYER_TOP_SPEED = PLAYER_TOP_SPEED_KMH / 3.6;
+  // 車ごとの最高速(NSX 280km/h)。CPU 車の速さは上の基準(PLAYER_TOP_SPEED)のまま、自車の上限だけ変える
+  const PLAYER_CAR_TOP_SPEED = CAR_CONFIGS[PLAYER_CAR_KEY].topSpeedKmh
+    ? CAR_CONFIGS[PLAYER_CAR_KEY].topSpeedKmh * PLAYER_SPEED_SCALE / 3.6 : PLAYER_TOP_SPEED;
   const PLAYER_ACCEL_MULTIPLIER = (COURSE_KEY === 'indy' ? 1.5 : 1) * PLAYER_SPEED_SCALE;
   const GEARS = [
     { name: 'R', vmax: -8.3, acc: 5.5 },   // ~30 km/h reverse
@@ -2415,7 +2438,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     { name: '3', vmax: 15.3, acc: 7.0 },   // 55
     { name: '4', vmax: 27.8, acc: 7.0 },   // 100 km/h
     // インディアナポリスでは250km/h手前でも駆動力が残るよう5速比だけ延長する。
-    { name: '5', vmax: COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },
+    { name: '5', vmax: CAR_CONFIGS[PLAYER_CAR_KEY].topSpeedKmh ? CAR_CONFIGS[PLAYER_CAR_KEY].topSpeedKmh / 3.6 * 1.12 : COURSE_KEY === 'indy' ? 75.0 : 54.0, acc: 14.0 },   // 最高速が決まっている車(NSX 280km/h)は 5 速をそこまで伸ばす
   ].map((g) => ({ ...g, vmax: g.vmax * PLAYER_SPEED_SCALE }));
   document.body.dataset.playerTopSpeedKmh = String(PLAYER_TOP_SPEED_KMH);
   document.body.dataset.playerAccelerationMultiplier = String(PLAYER_ACCEL_MULTIPLIER);
@@ -7226,7 +7249,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   async function init() {
     const [playerCarMesh, tree1, tree2] = await Promise.all([
-      VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
+      // なめらかな面で作る車(NSX)は vox ではなく js/cars/ の作り方で作る
+      CAR_CONFIGS[PLAYER_CAR_KEY].builder === 'nsx'
+        ? import('./cars/nsx.js?v=20261213-1').then((m) => m.buildNSX())
+        : VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
       TOUGE_COURSE ? null : VOX.load('vox/object/tree01.vox', { scale: TREE_SCALE }),
       TOUGE_COURSE ? null : VOX.load('vox/object/tree02.vox', { scale: TREE_SCALE }),
     ]);
@@ -7270,6 +7296,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     player.group = p.group;
     player.tilt = p.tilt;
     addTurnSignals(p.tilt, playerCarMesh);   // 方向指示器は全マップ(利用者の指示)
+    if (playerCarMesh.userData.isNSX) {
+      playerSetNight = playerCarMesh.userData.setNight;
+      playerWheels = playerCarMesh.userData.wheels;
+      playerSetNight(vehicleLightsShouldBeVisible());
+      const nl = player.group.userData.nightLights;   // 前の光の玉は使わない(はね上げ式のライトが光る)
+      if (nl?.userData.headSprites) for (const sprite of nl.userData.headSprites) sprite.visible = false;
+    }
 
     // 夜間用の自車(toyota86n.vox): フロントライトが開いた夜仕様。
     // 黄色部分(ライト)は発光させる。読み込めない場合は昼の車のまま走る。
@@ -10246,7 +10279,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const pull = (gear.vmax - vF) * Math.min(1, dt * 0.6), cap = 2.0 * dt;
       vF += clamp(pull, -cap, cap);
     }
-    if (vF > PLAYER_TOP_SPEED) vF = PLAYER_TOP_SPEED;
+    if (vF > PLAYER_CAR_TOP_SPEED) vF = PLAYER_CAR_TOP_SPEED;
 
     // lateral tyre grip: strong normally, nearly gone while drifting
     vS *= Math.exp(-(player.drifting ? 1.1 : 7.0) * dt);
@@ -10627,6 +10660,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
     // visuals
     player.group.position.copy(player.pos);
+    if (playerWheels) {   // NSX: タイヤを回し、前輪はハンドルの向きへ
+      for (const w of playerWheels) {
+        w.spin.rotation.x += (vF * dt) / w.r;
+        if (w.front) w.pivot.rotation.y = player.steer;
+      }
+    }
     player.group.rotation.y = player.heading;   // テールランプ残像はCPU車のみ
     const acc = (vF - vBefore) / Math.max(dt, 1e-4);
     player.accSmooth += (acc - player.accSmooth) * Math.min(1, dt * 5);

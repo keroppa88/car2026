@@ -17,6 +17,17 @@ export const CAR_CONFIGS = {
     model: 'vox/subaru05.vox',
     groundOffset: 0.02,
   },
+  // 隠し車(利用者の指示): タイトル画面でコナミコマンド(↑↑↓↓←→←→BA)を入れると、車の選択の右端に出る。
+  // ブロック(vox)ではなく、なめらかな面で作った車(js/cars/nsx.js)。最高速 280km/h
+  nsx: {
+    label: 'Honda NSX',
+    preview: 'picture/nsx.jpg',
+    model: 'builtin/nsx',
+    builder: 'nsx',
+    hidden: true,
+    topSpeedKmh: 280,
+    groundOffset: 0.02,
+  },
 };
 
 // ルート66(driving_us_s)のループ順。108区間で1周。

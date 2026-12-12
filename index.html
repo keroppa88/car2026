@@ -409,7 +409,7 @@
     -webkit-text-stroke: 3px #fff; paint-order: stroke fill; }
   .select-kicker { margin: 0 0 28px; color: #ff8c1a; letter-spacing: .38em; }
   .select-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .select-grid.cars { grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: center; }   /* 車は横に 3 台(Subaru GC8 を右端に) */
+  .select-grid.cars { grid-template-columns: repeat(var(--car-cols, 3), minmax(0, 300px)); justify-content: center; }   /* 車は横一列(隠し車が出ると 4 台) */
   /* 分野(Cruising / Driving / Others)は 3 つ、コースは分野ごとに 4 つ */
   #group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -619,7 +619,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261209-s103';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261209-s104';
 
   const query = new URLSearchParams(location.search);
   const requestedCar = query.get('car');
@@ -666,7 +666,7 @@
     const DEMO_MAP_MS = DEMO_MAP_MS_FIXED || 120000;
     const DEMO_RECENT_KEY = 'car2026.demoRecentMaps';  // 直近 5 回に出たマップ(この中からは選ばない)
     const DEMO_IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    const carKeys = Object.keys(CAR_CONFIGS);
+    const carKeys = Object.keys(CAR_CONFIGS).filter((k) => !CAR_CONFIGS[k].hidden);   // 隠し車はデモに出さない
     const readRecent = () => { try { return JSON.parse(localStorage.getItem(DEMO_RECENT_KEY) || '[]').filter((c) => DEMO_MAPS.some((d) => d.course === c)); } catch { return []; } };
     const pickNext = () => {
       const recent = readRecent(), keep = Math.min(5, DEMO_MAPS.length - 1);
@@ -779,10 +779,13 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261209-wg73');
+    import('./js/main.js?v=20261209-wg74');
   } else {
     document.body.classList.add('title');
-    const carKeys = Object.keys(CAR_CONFIGS);
+    // 隠し車(hidden)は、コナミコマンドを入れるまで選択に出さない。入れたらこのタブを閉じるまで出たまま
+    const UNLOCK_KEY = 'car2026.unlockedCars';
+    const readUnlocked = () => { try { return JSON.parse(sessionStorage.getItem(UNLOCK_KEY) || '[]'); } catch { return []; } };
+    const carKeys = Object.keys(CAR_CONFIGS).filter((k) => !CAR_CONFIGS[k].hidden || readUnlocked().includes(k));
     let carIndex = Math.max(0, carKeys.indexOf(requestedCar));
     // 分野とその中のコース。URL の course= があれば、その分野・コースを選んだ状態から
     let groupIndex = Math.max(0, MENU_GROUPS.findIndex((g) => g.courses.some(([k]) => k === requestedCourse)));
@@ -981,6 +984,9 @@
       document.getElementById('car-grid').append(button);
       return button;
     });
+    // 車のカードは横一列に並べる(隠し車が出たら 4 台)
+    const fitCarGrid = () => { document.getElementById('car-grid').style.setProperty('--car-cols', String(carKeys.length)); };
+    fitCarGrid();
     // 分野のカード: 中のコースの絵を 4 つまで 2×2 に並べる(5 つ以上あっても最初の 4 つ)
     const groupButtons = MENU_GROUPS.map((g, gi) => {
       const button = document.createElement('button');
@@ -1097,13 +1103,36 @@
       // 生成音は約0.04秒。音を切らず、体感遅延のない60ms後に遷移する。
       setTimeout(() => { markInAppNav(); location.href = destination; }, 60);
     };
-    carButtons.forEach((button, i) => {
+    const wireCarButton = (button, i) => {
       button.addEventListener('click', () => {
         carIndex = i;
         paint();
         if (IS_MOBILE) showGroups();
       });
       button.addEventListener('dblclick', () => { if (!IS_MOBILE) showGroups(); });
+    };
+    carButtons.forEach(wireCarButton);
+    // コナミコマンド(↑↑↓↓←→←→BA)で隠し車を出す。車の選択の右端に足して、それを選んだ状態にする
+    const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    let konamiPos = 0;
+    window.addEventListener('keydown', (event) => {
+      const k = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      konamiPos = k === KONAMI[konamiPos] ? konamiPos + 1 : (k === KONAMI[0] ? 1 : 0);
+      if (konamiPos < KONAMI.length) return;
+      konamiPos = 0;
+      const hidden = Object.keys(CAR_CONFIGS).filter((key) => CAR_CONFIGS[key].hidden && !carKeys.includes(key));
+      if (!hidden.length) return;
+      try { sessionStorage.setItem(UNLOCK_KEY, JSON.stringify([...readUnlocked(), ...hidden])); } catch { /* 保存できなくてもこの画面では出る */ }
+      for (const key of hidden) {
+        carKeys.push(key);
+        const button = makeCard(key, CAR_CONFIGS[key], 'car');
+        document.getElementById('car-grid').append(button);
+        carButtons.push(button);
+        wireCarButton(button, carButtons.length - 1);
+      }
+      fitCarGrid();
+      if (stage === 'car') { carIndex = carKeys.length - 1; paint(); }
+      document.body.dataset.konamiUnlocked = hidden.join(',');
     });
     window.addEventListener('keydown', (event) => {
       // スマホは説明・デモ画面のタッチ以外を受け付けない(外付けキーボード含む)。
