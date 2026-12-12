@@ -1323,16 +1323,47 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     vehicleLampGroups.push(lights);
   }
 
+  // 自車のフロントの方向指示器の面(黄色・オレンジ。前の方 z>1.8、赤は除く)を左右に分けて、光る面を作る。
+  // 車の模型と同じ位置・向きで車体の傾きの中に置く(昼夜で車の模型が入れ替わっても同じ所で光る)
+  function buildFrontSignalMeshes(tilt, carMesh) {
+    const geo = carMesh?.geometry;
+    if (!geo?.index || !geo.attributes.color) return null;
+    const C = geo.attributes.color, P = geo.attributes.position, I = geo.index.array, idx = { left: [], right: [] };
+    for (let i = 0; i < I.length; i += 6) {
+      const v = I[i], r = C.getX(v), g = C.getY(v), b = C.getZ(v);
+      if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
+      let x = 0, z = 0;
+      for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) { x += P.getX(c); z += P.getZ(c); }
+      if (z / 4 < 1.8) continue;
+      const dst = x > 0 ? idx.left : idx.right;   // 車のローカル +x が左
+      for (let j = 0; j < 6; j++) dst.push(I[i + j]);
+    }
+    if (!idx.left.length || !idx.right.length) return null;
+    const out = {};
+    for (const k of ['left', 'right']) {
+      const g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', P); g2.setIndex(idx[k]); g2.boundingSphere = geo.boundingSphere?.clone() ?? null;
+      const m = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.rotation.copy(carMesh.rotation); m.position.copy(carMesh.position); m.scale.copy(carMesh.scale);
+      m.visible = false; m.renderOrder = 4; tilt.add(m); out[k] = m;
+    }
+    return out;
+  }
+
   // 自車の方向指示器。車体の四隅(前後の端の少し外)に橙色の光を置く。
   // 車体のローカル +x が進む向きの左。昼でも見えるよう、加算ではなく普通の重ね方で描く。
-  function addTurnSignals(tilt) {
+  function addTurnSignals(tilt, carMesh) {
     const box = tilt.userData.bodyBox;
     if (!box) return;
     // 光は車体の輪郭からはみ出さない大きさ・位置にする(横は車体の端から内へ寄せる)。
     const SIZE = 0.36;
     const hw = Math.max(0.4, Math.min(Math.abs(box.min.x), Math.abs(box.max.x)) - SIZE / 2 - 0.08);
+    // 前は車のフロントの黄色・オレンジの所をそのまま点滅させる(利用者の指示)。その色の面が無い車は今までの光
+    const frontLamp = buildFrontSignalMeshes(tilt, carMesh);
     for (const [side, list] of [[1, turnSignalSprites.left], [-1, turnSignalSprites.right]]) {
-      for (const [z, y] of [[box.max.z + 0.02, 0.62], [box.min.z - 0.02, 0.7]]) {
+      const fm = frontLamp?.[side > 0 ? 'left' : 'right'];
+      if (fm) list.push(fm);
+      for (const [z, y] of (fm ? [[box.min.z - 0.02, 0.7]] : [[box.max.z + 0.02, 0.62], [box.min.z - 0.02, 0.7]])) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
           map: headGlowTex, color: 0xffcc10, transparent: true, depthWrite: false, toneMapped: false,
         }));
@@ -7180,7 +7211,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const p = makeCarGroup(playerCarMesh);
     player.group = p.group;
     player.tilt = p.tilt;
-    addTurnSignals(p.tilt);   // 方向指示器は全マップ(利用者の指示)
+    addTurnSignals(p.tilt, playerCarMesh);   // 方向指示器は全マップ(利用者の指示)
 
     // 夜間用の自車(toyota86n.vox): フロントライトが開いた夜仕様。
     // 黄色部分(ライト)は発光させる。読み込めない場合は昼の車のまま走る。
