@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 const L = 4.43, HALF_L = L / 2;
-const FRONT_AXLE = HALF_L - 1.0, REAR_AXLE = FRONT_AXLE - 2.53;
+const FRONT_AXLE = HALF_L - 0.90, REAR_AXLE = FRONT_AXLE - 2.53;   // 三面図: 前のはみ出し 0.90m・後ろ 1.00m
 const TIRE_F = 0.293, TIRE_R = 0.316;     // タイヤの半径(m)
 
 // 値の並びを、なめらかに(Catmull-Rom)つなぐ
@@ -143,62 +143,65 @@ export function buildNSX() {
     }
     return y;
   };
-  // 車体: 低くとがった鼻先、前から後ろへゆっくり上がる肩、高い後ろのデッキ、切り落としたお尻
+  // 車体(利用者の三面図から測った値。高さは地面から、z は前が +):
+  //  鼻先 0.39m、ボンネットは前の角 0.50 → 0.68 → ガラスの根元(z 1.06)で 0.77。
+  //  横の窓の下の線 0.73 → 0.82、後ろのデッキ 0.89、テールの上 0.90、お尻は縦に切り落とし(下 0.21)
   const body = new THREE.Mesh(loft([
-    { z: HALF_L, yb: 0.25, yt: 0.47, aB: 0.780, aT: 0.700, aU: 0.745 },
-    { z: HALF_L - 0.05, yb: 0.17, yt: 0.55, aB: 0.860, aT: 0.780, aU: 0.825 },
-    { z: HALF_L - 0.18, yb: 0.14, yt: 0.60, aB: 0.880, aT: 0.800, aU: 0.845 },
-    { z: 1.70, yb: 0.14, yt: 0.655, aB: 0.900, aT: 0.820, aU: 0.865 },
-    { z: 1.20, yb: 0.15, yt: 0.715, aB: 0.905, aT: 0.825, aU: 0.870 },
-    { z: 0.70, yb: 0.16, yt: 0.785, aB: 0.900, aT: 0.820, aU: 0.865 },
-    { z: 0.20, yb: 0.16, yt: 0.815, aB: 0.885, aT: 0.805, aU: 0.850 },
-    { z: -0.40, yb: 0.16, yt: 0.84, aB: 0.885, aT: 0.805, aU: 0.850 },
-    { z: -0.90, yb: 0.17, yt: 0.875, aB: 0.900, aT: 0.820, aU: 0.865 },
-    { z: -1.30, yb: 0.18, yt: 0.905, aB: 0.905, aT: 0.825, aU: 0.870 },
-    { z: -1.80, yb: 0.22, yt: 0.93, aB: 0.900, aT: 0.820, aU: 0.865 },
-    { z: -2.10, yb: 0.28, yt: 0.935, aB: 0.875, aT: 0.795, aU: 0.840 },
-    { z: -HALF_L, yb: 0.31, yt: 0.905, aB: 0.830, aT: 0.750, aU: 0.795 },
+    { z: HALF_L, yb: 0.20, yt: 0.40, aB: 0.64, aT: 0.56, aU: 0.60 },
+    { z: HALF_L - 0.06, yb: 0.165, yt: 0.47, aB: 0.78, aT: 0.70, aU: 0.74 },
+    { z: 2.05, yb: 0.16, yt: 0.535, aB: 0.835, aT: 0.76, aU: 0.80 },
+    { z: 1.85, yb: 0.15, yt: 0.605, aB: 0.87, aT: 0.79, aU: 0.835 },
+    { z: 1.55, yb: 0.13, yt: 0.665, aB: 0.885, aT: 0.80, aU: 0.85 },
+    { z: 1.06, yb: 0.12, yt: 0.735, aB: 0.885, aT: 0.79, aU: 0.85 },
+    { z: 0.50, yb: 0.115, yt: 0.755, aB: 0.875, aT: 0.785, aU: 0.84 },
+    { z: -0.30, yb: 0.115, yt: 0.79, aB: 0.88, aT: 0.795, aU: 0.845 },
+    { z: -0.80, yb: 0.12, yt: 0.83, aB: 0.89, aT: 0.81, aU: 0.855 },
+    { z: -1.30, yb: 0.13, yt: 0.875, aB: 0.90, aT: 0.825, aU: 0.865 },
+    { z: -1.75, yb: 0.17, yt: 0.885, aB: 0.90, aT: 0.825, aU: 0.865 },
+    { z: -2.10, yb: 0.20, yt: 0.90, aB: 0.885, aT: 0.81, aU: 0.85 },
+    { z: -HALF_L, yb: 0.21, yt: 0.895, aB: 0.86, aT: 0.785, aU: 0.825 },
   ], { n: 4.6, bottom: arch }), silver);
   body.name = 'nsx-body';
   root.add(body);
   root.updateMatrixWorld(true);
 
   // 床下(タイヤの間を黒でふさぐ。横から見て向こうが透けないように)
-  const tub = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.46, 3.9), under);
-  tub.position.set(0, 0.38, -0.05); root.add(tub);
+  const tub = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 3.7), under);
+  tub.position.set(0, 0.33, 0.05); root.add(tub);
 
-  // 屋根とガラス(初代は屋根も黒い。前に寄った大きなガラスの屋根、後ろは車体へ流れる)
+  // 窓(三面図: ガラスの根元は前輪の少しうしろ z 1.06・高さ 0.77。屋根の前 z 0.26・1.135、
+  //  いちばん高い所 z -0.05・1.17、屋根のうしろ z -0.55・1.13、うしろのガラスは z -1.30・0.89 でデッキへ。
+  //  屋根の幅は 1.0m と細く、窓の下の幅は 1.5m)
   const cabin = new THREE.Mesh(loft([
-    { z: 0.80, yb: 0.765, yt: 0.775, aB: 0.73, aT: 0.73, aU: 0.74 },
-    { z: 0.62, yb: 0.775, yt: 0.85, aB: 0.76, aT: 0.63, aU: 0.77 },
-    { z: 0.30, yb: 0.79, yt: 1.00, aB: 0.775, aT: 0.64, aU: 0.78 },
-    { z: 0.00, yb: 0.80, yt: 1.125, aB: 0.78, aT: 0.63, aU: 0.785 },
-    { z: -0.25, yb: 0.81, yt: 1.17, aB: 0.785, aT: 0.63, aU: 0.79 },
-    { z: -0.60, yb: 0.83, yt: 1.165, aB: 0.795, aT: 0.64, aU: 0.80 },
-    { z: -0.88, yb: 0.85, yt: 1.10, aB: 0.80, aT: 0.66, aU: 0.80 },
-    { z: -1.15, yb: 0.87, yt: 1.00, aB: 0.80, aT: 0.69, aU: 0.80 },
-    { z: -1.50, yb: 0.89, yt: 0.925, aB: 0.80, aT: 0.71, aU: 0.80 },
-    { z: -1.66, yb: 0.895, yt: 0.90, aB: 0.80, aT: 0.79, aU: 0.80 },
+    { z: 1.08, yb: 0.745, yt: 0.752, aB: 0.70, aT: 0.70, aU: 0.71 },
+    { z: 0.98, yb: 0.75, yt: 0.80, aB: 0.725, aT: 0.64, aU: 0.735 },
+    { z: 0.70, yb: 0.755, yt: 0.925, aB: 0.74, aT: 0.565, aU: 0.75 },
+    { z: 0.26, yb: 0.765, yt: 1.135, aB: 0.75, aT: 0.505, aU: 0.76 },
+    { z: -0.05, yb: 0.775, yt: 1.17, aB: 0.755, aT: 0.495, aU: 0.765 },
+    { z: -0.55, yb: 0.795, yt: 1.13, aB: 0.76, aT: 0.50, aU: 0.77 },
+    { z: -0.80, yb: 0.81, yt: 1.055, aB: 0.75, aT: 0.55, aU: 0.76 },
+    { z: -1.05, yb: 0.83, yt: 0.97, aB: 0.735, aT: 0.62, aU: 0.745 },
+    { z: -1.28, yb: 0.855, yt: 0.895, aB: 0.715, aT: 0.68, aU: 0.72 },
+    { z: -1.34, yb: 0.86, yt: 0.866, aB: 0.71, aT: 0.70, aU: 0.71 },
   ], { n: 3.8 }), glass);
   cabin.name = 'nsx-cabin';
   root.add(cabin);
-  // 屋根は車体と同じ銀(写真のモデル)。ガラスの上にかぶせる
+  // 屋根は車体と同じ銀(写真のモデル)。ガラスの上にかぶせる(屋根の前の端から後ろの端まで)
   const roof = new THREE.Mesh(loft([
-    { z: 0.06, yb: 1.105, yt: 1.108, aB: 0.60, aT: 0.60, aU: 0.60 },
-    { z: -0.05, yb: 1.12, yt: 1.152, aB: 0.635, aT: 0.62, aU: 0.635 },
-    { z: -0.25, yb: 1.145, yt: 1.177, aB: 0.645, aT: 0.625, aU: 0.645 },
-    { z: -0.60, yb: 1.14, yt: 1.172, aB: 0.655, aT: 0.635, aU: 0.655 },
-    { z: -0.80, yb: 1.105, yt: 1.13, aB: 0.665, aT: 0.65, aU: 0.665 },
-    { z: -0.90, yb: 1.075, yt: 1.078, aB: 0.67, aT: 0.67, aU: 0.67 },
-  ], { n: 4.0, steps: 40 }), silver);
+    { z: 0.24, yb: 1.13, yt: 1.133, aB: 0.47, aT: 0.47, aU: 0.47 },
+    { z: 0.16, yb: 1.14, yt: 1.155, aB: 0.50, aT: 0.49, aU: 0.50 },
+    { z: -0.05, yb: 1.155, yt: 1.176, aB: 0.505, aT: 0.49, aU: 0.505 },
+    { z: -0.45, yb: 1.135, yt: 1.152, aB: 0.51, aT: 0.495, aU: 0.51 },
+    { z: -0.56, yb: 1.12, yt: 1.123, aB: 0.51, aT: 0.51, aU: 0.51 },
+  ], { n: 4.0, steps: 30 }), silver);
   root.add(roof);
 
   // 後ろのウイング(左右の後ろのフェンダーの間に渡す)
   const wing = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.04, 0.30), silver);   // 写真: テールの上に左右のフェンダーをつなぐ板
-  wing.position.set(0, 0.975, -2.06); wing.rotation.x = -0.05; root.add(wing);
+  wing.position.set(0, 0.935, -2.10); wing.rotation.x = -0.05; root.add(wing);
   for (const s of [1, -1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.30), silver);
-    post.position.set(s * 0.79, 0.95, -2.06); root.add(post);
+    post.position.set(s * 0.80, 0.91, -2.10); root.add(post);
   }
 
   // 帯を面に貼る(後ろ・前・横)
@@ -210,47 +213,47 @@ export function buildNSX() {
   const amberDim = new THREE.MeshPhongMaterial({ color: 0xb96a12, shininess: 90, specular: 0x554433 });
   const smoke = new THREE.MeshPhongMaterial({ color: 0x1b0d0e, shininess: 110, specular: 0x666666 });
   // テール: 横いっぱいの帯(外が赤、いちばん外が橙、まん中は黒っぽいガラス)
-  root.add(decal(body, smoke, fromBack(-0.36, 0.36, 0.72, 0.86), 10, 3));
-  root.add(decal(body, new THREE.MeshPhongMaterial({ color: 0xb9bcc0, shininess: 120 }), fromBack(-0.70, 0.70, 0.775, 0.795), 14, 1, 0.009));   // 写真: 横いっぱいの白い細い線
-  const tailL = decal(body, red, fromBack(0.36, 0.69, 0.72, 0.86), 8, 3), tailR = decal(body, red, fromBack(-0.69, -0.36, 0.72, 0.86), 8, 3);
+  root.add(decal(body, smoke, fromBack(-0.36, 0.36, 0.69, 0.85), 10, 3));
+  root.add(decal(body, new THREE.MeshPhongMaterial({ color: 0xb9bcc0, shininess: 120 }), fromBack(-0.70, 0.70, 0.76, 0.78), 14, 1, 0.009));   // 写真: 横いっぱいの白い細い線
+  const tailL = decal(body, red, fromBack(0.36, 0.69, 0.69, 0.85), 8, 3), tailR = decal(body, red, fromBack(-0.69, -0.36, 0.69, 0.85), 8, 3);
   root.add(tailL, tailR);
-  const rearAmbL = decal(body, amberDim, fromBack(0.69, 0.765, 0.73, 0.85), 3, 3), rearAmbR = decal(body, amberDim.clone(), fromBack(-0.765, -0.69, 0.73, 0.85), 3, 3);
+  const rearAmbL = decal(body, amberDim, fromBack(0.69, 0.765, 0.70, 0.84), 3, 3), rearAmbR = decal(body, amberDim.clone(), fromBack(-0.765, -0.69, 0.70, 0.84), 3, 3);
   root.add(rearAmbL, rearAmbR);
-  root.add(decal(body, new THREE.MeshPhongMaterial({ color: 0xe8e8e2 }), fromBack(-0.26, 0.26, 0.45, 0.57), 6, 2));   // ナンバー
-  root.add(decal(body, black, fromBack(-0.6, 0.6, 0.33, 0.40), 10, 2));   // 後ろの下の黒い所
+  root.add(decal(body, new THREE.MeshPhongMaterial({ color: 0xe8e8e2 }), fromBack(-0.26, 0.26, 0.42, 0.54), 6, 2));   // ナンバー
+  root.add(decal(body, black, fromBack(-0.6, 0.6, 0.24, 0.33), 10, 2));   // 後ろの下の黒い所
   // 前: 下の空気取り入れ口(黒)、角の橙の灯
-  root.add(decal(body, black, fromFront(-0.44, 0.44, 0.19, 0.29), 12, 2));
-  for (const s of [1, -1]) root.add(decal(body, black, fromFront(Math.min(s * 0.54, s * 0.72), Math.max(s * 0.54, s * 0.72), 0.21, 0.28), 4, 2));   // 下の左右の小さな灯の箱
+  root.add(decal(body, black, fromFront(-0.44, 0.44, 0.19, 0.28), 12, 2));
+  for (const s of [1, -1]) root.add(decal(body, black, fromFront(Math.min(s * 0.54, s * 0.72), Math.max(s * 0.54, s * 0.72), 0.29, 0.34), 4, 2));   // 下の左右の小さな灯の箱
   // 写真: バンパーの上の横長の白いレンズ(方向指示器もここ)。フェンダーの横に小さな橙の灯
   const lensMat = new THREE.MeshPhongMaterial({ color: 0xd2d6da, shininess: 140, specular: 0x999999 });
-  root.add(decal(body, lensMat, fromFront(0.40, 0.65, 0.385, 0.435), 6, 2), decal(body, lensMat, fromFront(-0.65, -0.40, 0.385, 0.435), 6, 2));
-  const frontAmbL = decal(body, amberDim.clone(), fromFront(0.65, 0.775, 0.385, 0.435), 3, 2), frontAmbR = decal(body, amberDim.clone(), fromFront(-0.775, -0.65, 0.385, 0.435), 3, 2);   // 写真: 外の端は橙
+  root.add(decal(body, lensMat, fromFront(0.36, 0.60, 0.40, 0.45), 6, 2), decal(body, lensMat, fromFront(-0.60, -0.36, 0.40, 0.45), 6, 2));
+  const frontAmbL = decal(body, amberDim.clone(), fromFront(0.60, 0.72, 0.40, 0.45), 3, 2), frontAmbR = decal(body, amberDim.clone(), fromFront(-0.72, -0.60, 0.40, 0.45), 3, 2);   // 写真: 外の端は橙
   root.add(frontAmbL, frontAmbR);
-  const sideMkL = decal(body, amberDim, fromSide(1, 1.72, 1.64, 0.47, 0.52), 2, 2), sideMkR = decal(body, amberDim.clone(), fromSide(-1, 1.72, 1.64, 0.47, 0.52), 2, 2);
+  const sideMkL = decal(body, amberDim, fromSide(1, 1.0, 0.94, 0.54, 0.58), 2, 2), sideMkR = decal(body, amberDim.clone(), fromSide(-1, 1.0, 0.94, 0.54, 0.58), 2, 2);   // 三面図: 前輪のすぐうしろ
   root.add(sideMkL, sideMkR);
   // ボンネットの、はね上げ式のライトのふたの合わせ目(細い黒い線)
   for (const s of [1, -1]) {
-    const x0 = s * 0.42, x1 = s * 0.79;   // 写真: ボンネットの前の角
-    for (const [za, zb] of [[1.80, 1.815], [2.07, 2.085]]) root.add(decal(body, black, fromTop(Math.min(x0, x1), Math.max(x0, x1), za, zb), 6, 1, 0.003));
-    for (const xx of [x0, x1]) root.add(decal(body, black, fromTop(xx - 0.008, xx + 0.008, 1.80, 2.085), 1, 6, 0.003));
+    const x0 = s * 0.40, x1 = s * 0.76;   // 写真: ボンネットの前の角
+    for (const [za, zb] of [[1.83, 1.845], [2.07, 2.085]]) root.add(decal(body, black, fromTop(Math.min(x0, x1), Math.max(x0, x1), za, zb), 6, 1, 0.003));
+    for (const xx of [x0, x1]) root.add(decal(body, black, fromTop(xx - 0.008, xx + 0.008, 1.83, 2.085), 1, 6, 0.003));
   }
   // 横: ドアのうしろの空気取り入れ口(黒)、ドアの合わせ目
   for (const s of [1, -1]) {
-    root.add(decal(body, black, fromSide(s, -0.70, -0.84, 0.45, 0.70), 4, 6));   // 写真: ドアのうしろの縦長の空気取り入れ口
-    root.add(decal(body, black, fromSide(s, 0.62, 0.635, 0.22, 0.78), 1, 8, 0.003));
-    root.add(decal(body, black, fromSide(s, -0.66, -0.645, 0.22, 0.80), 1, 8, 0.003));
+    root.add(decal(body, black, fromSide(s, -0.55, -0.72, 0.34, 0.61), 4, 6));   // 三面図: ドアのうしろの縦長の空気取り入れ口
+    root.add(decal(body, black, fromSide(s, 0.89, 0.875, 0.16, 0.72), 1, 8, 0.003));   // ドアの前の合わせ目
+    root.add(decal(body, black, fromSide(s, -0.54, -0.525, 0.16, 0.78), 1, 8, 0.003));   // ドアのうしろの合わせ目
   }
   // ドアミラー(黒)
   for (const s of [1, -1]) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.075, 0.15), black);
-    m.position.set(s * 0.91, 0.90, 0.40); root.add(m);
+    m.position.set(s * 0.90, 0.83, 0.52); root.add(m);   // 三面図: ドアの前の上
     const st = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.05), black);
-    st.position.set(s * 0.85, 0.88, 0.42); root.add(st);
+    st.position.set(s * 0.83, 0.80, 0.54); root.add(st);
   }
   // マフラー
   for (const s of [1, -1]) {
     const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 12), new THREE.MeshPhongMaterial({ color: 0x55585c, shininess: 60 }));
-    ex.rotation.x = Math.PI / 2; ex.position.set(s * 0.38, 0.27, -HALF_L + 0.02); root.add(ex);
+    ex.rotation.x = Math.PI / 2; ex.position.set(s * 0.40, 0.20, -HALF_L + 0.02); root.add(ex);
   }
 
   // タイヤ
@@ -268,7 +271,7 @@ export function buildNSX() {
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
   for (const s of [1, -1]) {
     const pod = new THREE.Group();
-    pod.position.set(s * 0.605, 0.60, 1.80); root.add(pod);
+    pod.position.set(s * 0.58, 0.55, 1.83); root.add(pod);
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.30), silver); box.position.set(0, 0.06, 0.15); pod.add(box);
     const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.085), lampMat); lens.position.set(0, 0.06, 0.301); pod.add(lens);
     pod.visible = false; pods.push(pod);
