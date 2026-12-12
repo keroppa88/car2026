@@ -1331,6 +1331,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const C = geo.attributes.color, P = geo.attributes.position, I = geo.index.array, idx = { left: [], right: [] };
     const cen = { left: [], right: [] };
     const side = { left: { idx: [], pts: [] }, right: { idx: [], pts: [] } };
+    const rear = { left: { idx: [], pts: [] }, right: { idx: [], pts: [] } };
     for (let i = 0; i < I.length; i += 6) {
       const v = I[i], r = C.getX(v), g = C.getY(v), b = C.getZ(v);
       let x = 0, z = 0;
@@ -1340,6 +1341,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const sd = x > 0 ? side.left : side.right;
         for (let j = 0; j < 6; j++) sd.idx.push(I[i + j]);
         sd.pts.push([x / 4, z / 4]);
+        continue;
+      }
+      // 後ろの橙(テールランプの橙・薄い赤の所。真っ赤は除く)。全体を点滅させる(利用者の指示)
+      if (z / 4 < -1.8 && r > 0.5 && b < r * 0.5 && g > r * 0.2 && g < r * 0.8) {
+        const rr = x > 0 ? rear.left : rear.right;
+        for (let j = 0; j < 6; j++) rr.idx.push(I[i + j]);
+        let y = 0; for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) y += P.getY(c);
+        rr.pts.push([x / 4, y / 4, z / 4]);
         continue;
       }
       if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
@@ -1377,6 +1386,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }));
         s2.position.set(sx, sy, sz); s2.scale.setScalar(0.36 / (m.scale.x || 1)); s2.renderOrder = 4; m.add(s2);
       }
+      const rr = rear[k];
+      if (rr.idx.length && rear.left.idx.length && rear.right.idx.length) {   // 後ろ: 橙の所全体を前と同じ明るさで。光の玉は一番後ろの面のまん中、車の後ろの端より後ろ
+        const g4 = new THREE.BufferGeometry();
+        g4.setAttribute('position', P); g4.setIndex(rr.idx); g4.boundingSphere = geo.boundingSphere?.clone() ?? null;
+        m.add(new THREE.Mesh(g4, new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+        const zmin = Math.min(...rr.pts.map((q) => q[2])), bk = rr.pts.filter((q) => q[2] < zmin + 0.08);
+        const s4 = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, depthWrite: false, toneMapped: false }));
+        s4.position.set(bk.reduce((a, q) => a + q[0], 0) / bk.length, bk.reduce((a, q) => a + q[1], 0) / bk.length, Math.min(zmin, geo.boundingBox.min.z) - 0.03);
+        s4.scale.setScalar(0.36 / (m.scale.x || 1)); s4.renderOrder = 4; m.add(s4);
+        m.userData.hasRear = true;
+      }
       out[k] = m;
     }
     return out;
@@ -1395,7 +1415,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     for (const [side, list] of [[1, turnSignalSprites.left], [-1, turnSignalSprites.right]]) {
       const fm = frontLamp?.[side > 0 ? 'left' : 'right'];
       if (fm) list.push(fm);
-      for (const [z, y] of (fm ? [[box.min.z - 0.02, 0.7]] : [[box.max.z + 0.02, 0.62], [box.min.z - 0.02, 0.7]])) {
+      for (const [z, y] of (fm ? (fm.userData.hasRear ? [] : [[box.min.z - 0.02, 0.7]]) : [[box.max.z + 0.02, 0.62], [box.min.z - 0.02, 0.7]])) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
           map: headGlowTex, color: 0xffcc10, transparent: true, depthWrite: false, toneMapped: false,
         }));
