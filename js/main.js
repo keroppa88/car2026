@@ -1330,11 +1330,19 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (!geo?.index || !geo.attributes.color) return null;
     const C = geo.attributes.color, P = geo.attributes.position, I = geo.index.array, idx = { left: [], right: [] };
     const cen = { left: [], right: [] };
+    const side = { left: { idx: [], pts: [] }, right: { idx: [], pts: [] } };
     for (let i = 0; i < I.length; i += 6) {
       const v = I[i], r = C.getX(v), g = C.getY(v), b = C.getZ(v);
-      if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
       let x = 0, z = 0;
       for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) { x += P.getX(c); z += P.getZ(c); }
+      // 側面の橙(Subaru のフェンダーの横の小さな灯。前後の半分の明るさで一緒に点滅する。利用者の指示)
+      if (r > 0.5 && g > r * 0.2 && g < r * 0.45 && b > r * 0.2 && b < r * 0.45 && z / 4 > 0.5 && z / 4 < 1.6) {
+        const sd = x > 0 ? side.left : side.right;
+        for (let j = 0; j < 6; j++) sd.idx.push(I[i + j]);
+        sd.pts.push([x / 4, z / 4]);
+        continue;
+      }
+      if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
       if (z / 4 < 1.8) continue;
       const dst = x > 0 ? idx.left : idx.right;   // 車のローカル +x が左
       for (let j = 0; j < 6; j++) dst.push(I[i + j]);
@@ -1358,6 +1366,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       sp.position.set(cx, cy, Math.max(zmax, geo.boundingBox.max.z) + 0.03);   // 車の前の端より前(奥まったライトでもバンパーに隠れない)。車の模型と同じ座標
       sp.scale.setScalar(0.36 / (m.scale.x || 1)); sp.renderOrder = 4;
       m.add(sp);
+      const sd = side[k];
+      if (sd.idx.length) {   // 側面の灯: 前後の半分の明るさ(色を半分・光の玉も半分の濃さ)。前の灯と一緒に点いたり消えたりする
+        const g3 = new THREE.BufferGeometry();
+        g3.setAttribute('position', P); g3.setIndex(sd.idx); g3.boundingSphere = geo.boundingSphere?.clone() ?? null;
+        m.add(new THREE.Mesh(g3, new THREE.MeshBasicMaterial({ color: 0x80510d, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+        const xs = sd.pts.map((q) => q[0]), sx = k === 'left' ? Math.max(...xs) + 0.03 : Math.min(...xs) - 0.03;
+        const sz = sd.pts.reduce((a, q) => a + q[1], 0) / sd.pts.length;
+        let sy = 0, nI = 0; for (const vi of sd.idx) { sy += P.getY(vi); nI++; } sy /= nI;
+        const s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xffcc10, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }));
+        s2.position.set(sx, sy, sz); s2.scale.setScalar(0.36 / (m.scale.x || 1)); s2.renderOrder = 4; m.add(s2);
+      }
       out[k] = m;
     }
     return out;
