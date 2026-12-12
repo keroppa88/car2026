@@ -19,30 +19,34 @@ function smoothAt(ts, vs, t) {
 }
 const spow = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
 
-// 断面(角の丸い四角 = 超楕円)を前後に並べて面を張る。st: {z, yb(下), yt(上), aB(中ほどの半幅), aT(上の半幅), aU(下の半幅)}
+// 断面(丸を使わない、角の立った多角形: 下・横・肩・上の面取り)を前後に並べて面を張る(利用者「丸を使うな」)。
+// st: {z, yb(下), yt(上), aB(横の半幅), aT(上の半幅), aU(下の半幅)}。断面のあいだはまっすぐにつなぐ
+const lerpAt = (ts, vs, t) => {
+  let i = 0;
+  while (i < ts.length - 2 && t > ts[i + 1]) i++;
+  const u = Math.min(1, Math.max(0, (t - ts[i]) / (ts[i + 1] - ts[i] || 1)));
+  return vs[i] + (vs[i + 1] - vs[i]) * u;
+};
 function loft(st, opts = {}) {
-  const n = opts.n ?? 3.2, ring = opts.ring ?? 56, steps = opts.steps ?? 90;
+  const steps = opts.steps ?? 90;
   const zs = st.map((s) => s.z);   // 前から後ろへ(z が減る)
   const ts = st.map((_, i) => i);
   const pos = [], idx = [];
   const rings = [];
   for (let k = 0; k <= steps; k++) {
     const t = (st.length - 1) * k / steps;
-    const g = (key) => smoothAt(ts, st.map((s) => s[key] ?? s.aB * 0.94), t);
-    const z = smoothAt(ts, zs, t);
+    const g = (key) => lerpAt(ts, st.map((s) => s[key] ?? s.aB * 0.94), t);
+    const z = lerpAt(ts, zs, t);
     let yb = g('yb');
     if (opts.bottom) yb = Math.max(yb, opts.bottom(z));
-    const yt = Math.max(g('yt'), yb + 0.002), aB = g('aB'), aT = g('aT'), aU = g('aU');
+    const yt = Math.max(g('yt'), yb + 0.002), aB = g('aB'), aT = g('aT'), aU = g('aU'), h = yt - yb;
+    const ch = Math.min(0.10, aT * 0.18);   // 上の角の面取り(まっすぐ)
+    const poly = [[aB, 0.40], [aB, 0.62], [aT, 0.90], [aT - ch, 1], [-(aT - ch), 1], [-aT, 0.90], [-aB, 0.62], [-aB, 0.40], [-aU, 0], [aU, 0]];
     const r = [];
-    for (let j = 0; j < ring; j++) {
-      const th = (j / ring) * Math.PI * 2;
-      const u = spow(Math.cos(th), 2 / n), v = spow(Math.sin(th), 2 / n);   // -1..1
-      const w = v >= 0 ? aB + (aT - aB) * v : aB + (aU - aB) * -v;
-      r.push(pos.length / 3);
-      pos.push(u * w, yb + (v + 1) / 2 * (yt - yb), z);
-    }
+    for (const [x, v] of poly) { r.push(pos.length / 3); pos.push(x, yb + v * h, z); }
     rings.push(r);
   }
+  const ring = rings[0].length;
   for (let k = 0; k < rings.length - 1; k++) {
     const a = rings[k], b = rings[k + 1];
     for (let j = 0; j < ring; j++) {
@@ -60,9 +64,10 @@ function loft(st, opts = {}) {
       if (flip) idx.push(c, rr[j2], rr[j]); else idx.push(c, rr[j], rr[j2]);   // 前のふたは前向き、後ろのふたは後ろ向き
     }
   }
-  const geo = new THREE.BufferGeometry();
+  let geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
+  geo = geo.toNonIndexed();   // 面ごとに平らな明るさ(角がはっきり見える)
   geo.computeVertexNormals();
   return geo;
 }
@@ -138,8 +143,8 @@ export function buildNSX() {
   const arch = (z) => {
     let y = 0;
     for (const [za, r] of [[FRONT_AXLE, TIRE_F], [REAR_AXLE, TIRE_R]]) {
-      const R = r + 0.07, dz = z - za;
-      if (Math.abs(dz) < R) y = Math.max(y, r + Math.sqrt(R * R - dz * dz) * 0.92);
+      const R = r + 0.10, dz = Math.abs(z - za), top = r + (r + 0.07) * 0.92;
+      if (dz < R) y = Math.max(y, top * Math.min(1, (R - dz) / (R * 0.45)));   // 台形のタイヤハウス(丸を使わない)
     }
     return y;
   };
@@ -160,7 +165,7 @@ export function buildNSX() {
     { z: -1.75, yb: 0.17, yt: 0.885, aB: 0.90, aT: 0.825, aU: 0.865 },
     { z: -2.10, yb: 0.20, yt: 0.90, aB: 0.885, aT: 0.81, aU: 0.85 },
     { z: -HALF_L, yb: 0.21, yt: 0.895, aB: 0.86, aT: 0.785, aU: 0.825 },
-  ], { n: 12, bottom: arch }), silver);   // 角ばった断面(利用者「丸くするな、角でいい」)
+  ], { bottom: arch }), silver);   // 角ばった断面(利用者「丸くするな、角でいい」「丸を使うな」)
   body.name = 'nsx-body';
   root.add(body);
   root.updateMatrixWorld(true);
@@ -183,7 +188,7 @@ export function buildNSX() {
     { z: -1.05, yb: 0.83, yt: 0.97, aB: 0.735, aT: 0.62, aU: 0.745 },
     { z: -1.28, yb: 0.855, yt: 0.895, aB: 0.715, aT: 0.68, aU: 0.72 },
     { z: -1.34, yb: 0.86, yt: 0.866, aB: 0.71, aT: 0.70, aU: 0.71 },
-  ], { n: 10 }), glass);
+  ], {}), glass);
   cabin.name = 'nsx-cabin';
   root.add(cabin);
   // 屋根は車体と同じ銀(写真のモデル)。ガラスの上にかぶせる(屋根の前の端から後ろの端まで)
@@ -193,7 +198,7 @@ export function buildNSX() {
     { z: -0.05, yb: 1.155, yt: 1.176, aB: 0.505, aT: 0.49, aU: 0.505 },
     { z: -0.45, yb: 1.135, yt: 1.152, aB: 0.51, aT: 0.495, aU: 0.51 },
     { z: -0.56, yb: 1.12, yt: 1.123, aB: 0.51, aT: 0.51, aU: 0.51 },
-  ], { n: 10, steps: 30 }), silver);
+  ], { steps: 30 }), silver);
   root.add(roof);
 
   // 後ろのウイング(左右の後ろのフェンダーの間に渡す)
