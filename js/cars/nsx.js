@@ -160,7 +160,7 @@ export function buildNSX() {
     { z: -1.75, yb: 0.17, yt: 0.885, aB: 0.90, aT: 0.825, aU: 0.865 },
     { z: -2.10, yb: 0.20, yt: 0.90, aB: 0.885, aT: 0.81, aU: 0.85 },
     { z: -HALF_L, yb: 0.21, yt: 0.895, aB: 0.86, aT: 0.785, aU: 0.825 },
-  ], { n: 4.6, bottom: arch }), silver);
+  ], { n: 12, bottom: arch }), silver);   // 角ばった断面(利用者「丸くするな、角でいい」)
   body.name = 'nsx-body';
   root.add(body);
   root.updateMatrixWorld(true);
@@ -183,7 +183,7 @@ export function buildNSX() {
     { z: -1.05, yb: 0.83, yt: 0.97, aB: 0.735, aT: 0.62, aU: 0.745 },
     { z: -1.28, yb: 0.855, yt: 0.895, aB: 0.715, aT: 0.68, aU: 0.72 },
     { z: -1.34, yb: 0.86, yt: 0.866, aB: 0.71, aT: 0.70, aU: 0.71 },
-  ], { n: 3.8 }), glass);
+  ], { n: 10 }), glass);
   cabin.name = 'nsx-cabin';
   root.add(cabin);
   // 屋根は車体と同じ銀(写真のモデル)。ガラスの上にかぶせる(屋根の前の端から後ろの端まで)
@@ -193,7 +193,7 @@ export function buildNSX() {
     { z: -0.05, yb: 1.155, yt: 1.176, aB: 0.505, aT: 0.49, aU: 0.505 },
     { z: -0.45, yb: 1.135, yt: 1.152, aB: 0.51, aT: 0.495, aU: 0.51 },
     { z: -0.56, yb: 1.12, yt: 1.123, aB: 0.51, aT: 0.51, aU: 0.51 },
-  ], { n: 4.0, steps: 30 }), silver);
+  ], { n: 10, steps: 30 }), silver);
   root.add(roof);
 
   // 後ろのウイング(左右の後ろのフェンダーの間に渡す)
