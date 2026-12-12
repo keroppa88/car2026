@@ -10712,6 +10712,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const prevLat = ai.osLatPrev ?? ai.osLat; ai.osLatPrev = ai.osLat;
       ai.heading += Math.atan2((ai.osLat - prevLat) / Math.max(dt, 1e-3), Math.max(ai.v, 5)) * 0.8;   // 車線を変える時は少し斜めを向く
     }
+    ai.osBankRoll = 0;
+    if (OSAKA_COURSE && gunmaCourse?.bank) {
+      // 大阪: カーブの傾いた路面(オーバル)。道の中心の高さのままだと、高い外側の車線で車が路面にめり込んでいた。
+      // 車の所の路面の高さに乗せ、左右 0.8m の路面の高さの差だけ車体を傾ける(上下の別の道を拾わないよう、中心から 1.5m 以内の高さだけ使う)
+      const gy = gunmaCourse.groundHeightAt(ai.pos.x, ai.pos.z);
+      if (Math.abs(gy - at.y) < 1.5) ai.pos.y = gy;
+      const rx = Math.cos(ai.heading) * 0.8, rz = -Math.sin(ai.heading) * 0.8;
+      const ya = gunmaCourse.groundHeightAt(ai.pos.x + rx, ai.pos.z + rz), yb = gunmaCourse.groundHeightAt(ai.pos.x - rx, ai.pos.z - rz);
+      if (Math.abs(ya - ai.pos.y) < 1.5 && Math.abs(yb - ai.pos.y) < 1.5 && Math.abs(ya - yb) < 1) ai.osBankRoll = Math.atan2(ya - yb, 1.6);
+    }
     ai.group.position.copy(ai.pos);
     ai.group.rotation.y = ai.heading;
     ai.tilt.rotation.x = -Math.atan2(ahead.y - behind.y, 8);
@@ -10729,7 +10739,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ai.slip = slip;
       ai.group.rotation.y = ai.heading + slip;
       if (Math.abs(slip) > 0.15) document.body.dataset.fujiCpuDriftSeen = String(Number(document.body.dataset.fujiCpuDriftSeen || 0) + 1);
-      ai.tilt.rotation.z = clamp(-slip * 0.18, -0.1, 0.1);
+      ai.tilt.rotation.z = clamp(-slip * 0.18, -0.1, 0.1) + ai.osBankRoll;   // 大阪はオーバルの傾きも足す
       if (Math.abs(slip) > 0.15 && smokePool.length) {
         ai.smokeIn = (ai.smokeIn ?? 0) - dt;
         const dpx = ai.pos.x - player.pos.x, dpz = ai.pos.z - player.pos.z;
