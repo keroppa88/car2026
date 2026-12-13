@@ -204,6 +204,8 @@ if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
     for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'lots', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
         if key in old: data[key] = old[key]
+# ガードレール: ない所の方が多いので、はじめは全部なし(必要な所はあとで指定する。利用者の指示)。railL / railR: 1 = ある、0 = なし
+data.setdefault('railL', [0] * n); data.setdefault('railR', [0] * n)
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 from collections import Counter
 print('脇道', len(osm_roads), Counter(r['kind'] for r in osm_roads), ' 建物', len(houses), Counter(h['type'] for h in houses))
