@@ -581,6 +581,41 @@ export const MAP_CONFIGS = {
     mapWhiteGlow: false,
     roadNightEmissive: false,
   },
+  // 榛名湖: 湖を一周する道(県道33号と湖の東・北の道、約5.3km)。赤城山と同じ作りで、つなぎ目のない輪(tools/harunako/make_harunako.py)
+  harunako: {
+    ...commonMap,
+    label: '榛名湖',
+    file: 'procedural:haruna',
+    preview: 'picture/harunako.jpeg?v=1',
+    courseData: 'map/harunako-course.json?v=20261213-1',
+    scale: 1,
+    roadMaterial: 'GunmaRoad',
+    roadMaterialAliases: [],
+    nonWallMaterialAliases: ['GunmaShoulder', 'GunmaGrass', 'GunmaEdgeLine', 'GunmaCenterLine', 'GunmaGuardrail'],
+    drivableMaterialAliases: ['GunmaShoulder', 'GunmaGrass'],
+    supportSurfaceMode: 'drivable',
+    blockOutsideDrivableSurface: true,
+    ignoreMapWallCollisions: false,   // ガードレールに当たる(js/akagi-map.js の colliders)
+    loopMode: 'none',
+    roadMotionStep: 0.15,
+    // スタート地点はコース選択後に選ぶ。route の両端から座標と進行方向を取得する。
+    starts: [
+      { key: 'lake', label: '南の岸から（湖を左に見て一周）', routeEnd: 'start', reverse: false },
+    ],
+    spawnReference: 'fixed',
+    spawnReferenceX: 1.86,
+    spawnReferenceZ: -0.42,
+    spawnExactReference: true,
+    spawnDirectionMode: 'configured',
+    spawnHeading: -0.3302,
+    spawnOffsetRight: 0,
+    laneOffset: 1.8,
+    spawnSurfaceMode: 'roadSurface',
+    autoDriveMode: 'gunmaTouge',
+    treePlacement: { ...commonTrees, enabled: false, seed: 20261213 },
+    mapWhiteGlow: false,
+    roadNightEmissive: false,
+  },
   route66: {
     ...commonMap,
     label: 'ルート66',
@@ -871,7 +906,7 @@ export const MAP_CONFIGS = {
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
 export const MENU_GROUPS = [
   { key: 'driving', label: 'Driving', desc: 'Enjoy Drift Driving.', courses: [
-    ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
+    ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['harunako', '地理データ、湖を一周'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
     ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'], ['osaka', '地理データ、大阪の環状線'],

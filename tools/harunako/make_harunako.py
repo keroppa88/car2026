@@ -1,0 +1,170 @@
+"""榛名湖を一周するコース(閉じた輪)のデータを作る。
+道の線は OpenStreetMap(tools/harunako/harunako.osm: overpass で取った湖のまわり)、
+起伏は国土地理院 DEM5A(tools/harunako/harunako_dem.npz、make_dem.py。5438-56・57)。
+→ map/harunako-course.json(赤城山・榛名山と同じ形。js/akagi-map.js で組み立てる)
+
+一周: 北西の交差点 → 県道33号(西の岸・南の岸)→ 東の道(榛名富士のすそ)→ 北の道 → 北西の交差点。湖を左に見て回る(反時計回り)
+地面の細かさ(利用者の指示): 道から 20m までと湖側(道の内側)と榛名富士は 6m 升目のまま。道から 20〜100m は 24m、100m より先は 48m(js/akagi-map.js の lod)
+地面: ground = 6m 升目(コースのまわり)、mid = 24m 升目(まわり約 3km、外輪山の稜線)、far = 80m 升目(榛名山コースの遠景を使い回す: 浅間山・赤城山など)
+座標: スタートが原点。x = 東、z = 南(m)。y = 標高 - 基準
+python3 tools/harunako/make_harunako.py
+"""
+import json, math
+from pathlib import Path
+import numpy as np
+import cv2
+from lxml import etree
+from scipy import ndimage
+ROOT = Path(__file__).resolve().parents[2]
+HERE = ROOT / 'tools/harunako'
+OSM, DEM, OUT = HERE / 'harunako.osm', HERE / 'harunako_dem.npz', ROOT / 'map/harunako-course.json'
+STEP, CELL, PAD = 3.0, 6.0, 130.0
+MID_CELL, MID_HALF = 24.0, 3000.0
+# 一周の交差点(OSM の点): 北西(県道33号と北の道)、南東(県道33号と東の道)、北東(東の道と北の道)
+NW, SE, NE = '915604003', '742653395', '915604007'
+LAKE_REL = '3563406'
+
+N, W, REL = {}, {}, {}
+for _, e in etree.iterparse(str(OSM), events=('end',)):
+    if e.tag == 'node': N[e.get('id')] = (float(e.get('lat')), float(e.get('lon')))
+    elif e.tag == 'way':
+        W[e.get('id')] = ({t.get('k'): t.get('v') for t in e.findall('tag')}, [n.get('ref') for n in e.findall('nd')])
+    elif e.tag == 'relation':
+        REL[e.get('id')] = [(m.get('type'), m.get('ref'), m.get('role')) for m in e.findall('member')]
+    if e.tag in ('way', 'relation'): e.clear()
+
+# ---- 一周の道: 種類ごとの道のつながりで、交差点から交差点への一番近い道 ----
+def graph(cls):
+    g = {}
+    for tg, nd in W.values():
+        if tg.get('highway') != cls: continue
+        nd = [n for n in nd if n in N]
+        for a, b in zip(nd, nd[1:]):
+            g.setdefault(a, set()).add(b); g.setdefault(b, set()).add(a)
+    return g
+LAT0 = 36.477; KX0 = math.cos(math.radians(LAT0)) * 111320.0; KZ = 110574.0
+def dist(a, b): return math.hypot((N[a][1] - N[b][1]) * KX0, (N[a][0] - N[b][0]) * KZ)
+def shortest(g, a, b):
+    import heapq
+    D = {a: 0}; prev = {}; q = [(0, a)]
+    while q:
+        d, u = heapq.heappop(q)
+        if u == b: break
+        if d > D[u]: continue
+        for v in g.get(u, ()):
+            nd = d + dist(u, v)
+            if nd < D.get(v, 1e18): D[v] = nd; prev[v] = u; heapq.heappush(q, (nd, v))
+    p = [b]
+    while p[-1] != a: p.append(prev[p[-1]])
+    return p[::-1]
+refs = shortest(graph('primary'), NW, SE) + shortest(graph('unclassified'), SE, NE)[1:] + shortest(graph('tertiary'), NE, NW)[1:-1]
+ll = np.array([N[r] for r in refs])
+
+z = np.load(DEM); H = z['h'].astype(np.float64)
+la_min, lo_min, dla, dlo = float(z['lat_min']), float(z['lon_min']), float(z['dlat']), float(z['dlon'])
+def dem_at(lat, lon):
+    fy = np.clip((lat - la_min) / dla, 0, H.shape[0] - 1.001); fx = np.clip((lon - lo_min) / dlo, 0, H.shape[1] - 1.001)
+    iy, ix = np.asarray(fy).astype(int), np.asarray(fx).astype(int); ty, tx = fy - iy, fx - ix
+    return (H[iy, ix] * (1 - tx) + H[iy, ix + 1] * tx) * (1 - ty) + (H[iy + 1, ix] * (1 - tx) + H[iy + 1, ix + 1] * tx) * ty
+
+# ---- 点を 3m おきに並べ直し、角をならす(輪なので、端もつながったまま) ----
+lat0, lon0 = ll[0]
+KX = math.cos(math.radians(lat0)) * 111320.0
+P = np.stack([(ll[:, 1] - lon0) * KX, -(ll[:, 0] - lat0) * KZ], 1)
+P = np.vstack([P, P[:1]])
+seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(seg)]); L = cum[-1]
+n = int(round(L / STEP)); ds = np.arange(n) * (L / n)
+Q = np.stack([np.interp(ds, cum, P[:, k]) for k in (0, 1)], 1)
+for _ in range(3): Q = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
+lat_of = lambda zz: lat0 - zz / KZ; lon_of = lambda xx: lon0 + xx / KX
+y = dem_at(lat_of(Q[:, 1]), lon_of(Q[:, 0]))
+k = 15; y = np.mean([np.roll(y, s) for s in range(-k, k + 1)], 0)   # 前後 ±45m でならす(輪のまま)
+# スタート: 南の岸(県道33号)の、湖の真南あたり。そこを 0 番に回す
+lake_c = np.array([(138.867 - lon0) * KX, -(36.476 - lat0) * KZ])
+cand = [i for i in range(n) if Q[i, 1] > lake_c[1] + 400]
+s0 = min(cand, key=lambda i: abs(Q[i, 0] - lake_c[0]))
+Q = np.roll(Q, -s0, 0); y = np.roll(y, -s0)
+lat0, lon0 = lat_of(Q[0, 1]), lon_of(Q[0, 0])           # 原点をスタートへ
+KX = math.cos(math.radians(lat0)) * 111320.0
+# 原点を移す(もとの原点から見たスタートの位置を引く)
+Q = Q - Q[0]
+lat_of = lambda zz: lat0 - zz / KZ; lon_of = lambda xx: lon0 + xx / KX
+BASE = float(np.floor(y.min()))
+route = [[round(float(q[0]), 2), round(float(y[i] - BASE), 3), round(float(q[1]), 2)] for i, q in enumerate(Q)]
+
+# ---- 湖(OSM の湖の外側の線をつないだ輪) ----
+outer = [W[r][1] for t, r, role in REL[LAKE_REL] if t == 'way' and role == 'outer' and r in W]
+ring = list(outer.pop(0))
+while outer:
+    for i, o in enumerate(outer):
+        if o[0] == ring[-1]: ring += o[1:]; outer.pop(i); break
+        if o[-1] == ring[-1]: ring += o[::-1][1:]; outer.pop(i); break
+    else: break
+lake = np.array([[(N[r][1] - lon0) * KX, -(N[r][0] - lat0) * KZ] for r in ring if r in N])
+lake_lv = float(np.median(dem_at(lat_of(lake[:, 1]), lon_of(lake[:, 0]))))
+# 湖面: 湖の中の DEM の高さ(いちばん多い高さ)。水面はそれより 0.15m 上(湖岸の地面は水から出る)
+_m = np.zeros(H.shape, np.uint8)
+cv2.fillPoly(_m, [np.round(np.stack([(lon_of(lake[:, 0]) - lo_min) / dlo, (lat_of(lake[:, 1]) - la_min) / dla], 1)).astype(np.int32)], 1)
+lake_lv = float(np.median(H[_m > 0]))
+
+# ---- 6m の地面: 道のまわり + 榛名富士 ----
+XY = lambda lat, lon: ((lon - lon0) * KX, -(lat - lat0) * KZ)
+# 榛名富士: 頂上から 1km の中で、標高 1,105m より上のふくらみ(頂上とつながっている所)
+fy, fx = np.meshgrid(la_min + np.arange(H.shape[0]) * dla, lo_min + np.arange(H.shape[1]) * dlo, indexing='ij')
+pk = np.unravel_index(np.argmax(np.where(np.hypot((fx - 138.878) * KX, (fy - 36.477) * KZ) < 800, H, 0)), H.shape)
+rr = np.hypot((fx - fx[pk]) * KX, (fy - fy[pk]) * KZ)
+lab, _ = ndimage.label((H > 1105) & (rr < 1000)); fuji = ndimage.binary_fill_holes(ndimage.binary_opening(lab == lab[pk], iterations=3))
+cs, _ = cv2.findContours(fuji.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+c = max(cs, key=cv2.contourArea); c = cv2.approxPolyDP(c, 2, True)[:, 0]
+fuji_poly = [[round(float(XY(fy[r, q], fx[r, q])[0]), 1), round(float(XY(fy[r, q], fx[r, q])[1]), 1)] for q, r in c]
+fp = np.array(fuji_poly)
+x0 = min(Q[:, 0].min(), fp[:, 0].min()) - PAD; x1 = max(Q[:, 0].max(), fp[:, 0].max()) + PAD
+z0 = min(Q[:, 1].min(), fp[:, 1].min()) - PAD; z1 = max(Q[:, 1].max(), fp[:, 1].max()) + PAD
+nx, nz = int((x1 - x0) / CELL) + 1, int((z1 - z0) / CELL) + 1
+GX, GZ = np.meshgrid(x0 + np.arange(nx) * CELL, z0 + np.arange(nz) * CELL)
+gh = dem_at(lat_of(GZ), lon_of(GX)) - BASE
+# 湖の中の地面は水面より 1.5m 下げる(水面と地面が近いと、遠くから見ると縞にちらつく)
+from matplotlib.path import Path as MPath
+LAKE_PATH = MPath(lake)
+def sink(X, Z, h):
+    m = LAKE_PATH.contains_points(np.c_[X.ravel(), Z.ravel()]).reshape(X.shape)
+    return np.where(m, np.minimum(h, lake_lv - BASE - 1.5), h)
+gh = sink(GX, GZ, gh)
+
+# ---- 24m の中景(湖のまわり約 3km。DEM のある所だけ。北の端 36.5 度より先は遠景) ----
+cx_, cz_ = XY(36.476, 138.867)
+mx = np.arange(cx_ - MID_HALF, cx_ + MID_HALF + 1, MID_CELL); mz = np.arange(cz_ - MID_HALF, cz_ + MID_HALF + 1, MID_CELL)
+MX, MZ = np.meshgrid(mx, mz)
+mlat, mlon = lat_of(MZ), lon_of(MX)
+ok = (mlat > la_min + 2 * dla) & (mlat < la_min + (H.shape[0] - 3) * dla) & (mlon > lo_min + 2 * dlo) & (mlon < lo_min + (H.shape[1] - 3) * dlo)
+mh = np.where(ok, dem_at(mlat, mlon) - BASE, np.nan)
+mh = sink(MX, MZ, mh)
+# DEM のない所(北の端 36.5 度より先など)は切る
+rows = np.where(ok.any(1))[0]; cols_ = np.where(ok.any(0))[0]   # DEM の四角の中
+mh = mh[rows.min():rows.max() + 1, cols_.min():cols_.max() + 1]
+mid = {'x0': round(float(mx[cols_.min()]), 1), 'z0': round(float(mz[rows.min()]), 1), 'cell': MID_CELL, 'nx': int(mh.shape[1]), 'nz': int(mh.shape[0]),
+       'h': [round(float(v), 1) for v in mh.ravel()]}
+
+# ---- 80m の遠景: 榛名山コース(map/haruna-course.json の far)を、原点と基準を移して使う ----
+hd = json.loads((ROOT / 'map/haruna-course.json').read_text())
+olat, olon = hd['origin']; F = hd['far']
+dx = (olon - lon0) * KX; dz = (lat0 - olat) * KZ
+far = {'x0': round(F['x0'] + dx, 1), 'z0': round(F['z0'] + dz, 1), 'cell': F['cell'], 'nx': F['nx'], 'nz': F['nz'],
+       'h': [round(v + hd['base'] - BASE, 1) for v in F['h']],
+       'water': [{'pts': [[round(float(a), 1), round(float(b), 1)] for a, b in lake[::2]], 'y': round(lake_lv - BASE + 0.15, 2), 'lift': 0}],
+       'peaks': [[p[0], round(p[1] + dx), round(p[2] + dz), round(p[3] + hd['base'] - BASE)] for p in F['peaks']]}
+
+loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
+data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
+        'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
+        # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
+        'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
+        'mid': mid, 'far': far,
+        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]]}   # 湖の中に木を立てない
+if OUT.exists():   # あとで塗って決めた物は残す
+    old = json.loads(OUT.read_text())
+    for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'osmRoads', 'trees', 'lots', 'houses', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
+        if key in old: data[key] = old[key]
+OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+print('長さ', round(L), 'm  点', n, ' 高さ', round(y.min()), '〜', round(y.max()), ' 基準', BASE, ' 湖面', round(lake_lv, 1),
+      ' 地面', nx, 'x', nz, ' 中景', mid['nx'], 'x', mid['nz'], ' 榛名富士の点', len(fuji_poly), ' ', OUT.stat().st_size // 1024, 'KB')

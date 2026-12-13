@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261209-s110';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261213-s111';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
@@ -23,7 +23,7 @@ import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=20261208-14';
+import { buildAkagiMap } from './akagi-map.js?v=20261213-15';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -62,7 +62,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }   // 阪神高速1号環状線(閉じた高架の輪。富士と同じ走り方)
   const FUJI_COURSE = COURSE_KEY === 'fuji' || OSAKA_COURSE;   // 富士スピードウェイ(閉じたサーキット)
   // 赤城山(県道4号の下り)と、同じ作りの筑波山(フルーツライン)・榛名山(県道33号)。はじめと終わりがある1本道
-  const AKAGI_COURSE = COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna';
+  const AKAGI_COURSE = COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako';   // 榛名湖も同じ作り(一周の輪)
   const GRID_GROUND_COURSE = COURSE_KEY === 'moor' || FUJI_COURSE || AKAGI_COURSE;   // 地面の高さを格子から直接読むコース
   const TOUGE_COURSE = COURSE_KEY === 'gunma' || COURSE_KEY === 'moor' || NEO_COURSE || FUJI_COURSE || AKAGI_COURSE;
   // 地図を見るための視点(ホイールで遠くまで引ける・真上まで振れる・指している所の座標)。日本橋・湘南・富士
@@ -563,7 +563,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       : new THREE.Fog(SKY, 130, 480);
 
   // near=0.5 keeps enough depth precision at 300 m for the thin road layers
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, COURSE_KEY === 'haruna' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
 
   // 色付きの強い環境光はマテリアル色を青白く飽和させるため、昼は中立色で抑える。
   const hemi = new THREE.HemisphereLight(0xffffff, 0x6f7168, 0.55);
@@ -3155,6 +3155,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ---- 赤城山のループ: くだりで駐車場を過ぎる / のぼりで草原を抜ける手前 → 2 秒で暗転 → 反対側の端を走っている状態に戻る(のぼりはふもとの直線の上) ----
   const akagiLoop = { fadeStart: 0, to: null, el: null, clearAt: 0, bottom: -1, top: -1 };
   function akagiLoopStep() {
+    if (gunmaCourse.closed) return;   // 榛名湖: 一周の輪なので、そのまま走り続けられる(暗転しない)
     const route = gunmaCourse.route, n = route.length, L = akagiLoop, now = performance.now();
     if (!L.el) {
       // 暗転の幕: カメラのすぐ前に置いた黒い板(画面の合成に頼らないので、重くならない)
@@ -4840,8 +4841,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const distance = AKAGI_COURSE
           ? playerLaneDistance + akagiOffset
           : starts[direction] + i * path.length / count;
-        const spawnable = distance >= 20 && distance <= endDistance - 20;
-        const initialDistance = clamp(distance, 0, endDistance);
+        const spawnable = gunmaCourse.closed || (distance >= 20 && distance <= endDistance - 20);
+        const initialDistance = gunmaCourse.closed ? ((distance % path.length) + path.length) % path.length : clamp(distance, 0, endDistance);   // 榛名湖: 輪なので回り込む
         const at = sampleGunmaTrafficPath(path, initialDistance);
         const ahead = sampleGunmaTrafficPath(path, Math.min(initialDistance + 4, endDistance));
         // 赤城山・榛名山は同じ数台の車を、自車の前後へ何度も出し直す。最初にバイクを選ぶと何度も出てきてしまうので、
@@ -7232,7 +7233,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     ]);
     // 森林地帯はCPU車なし。群馬は少数の車種だけを読み込んで複製する。
     // バイク(kabu*.vox)を出すのは 街並み・湘南・榛名山・赤城山 だけ。ほかのマップでは外す(出る割合は pickCpuVehicle)
-    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'neo']);
+    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neo']);
     const discoveredCpuVox = COURSE_KEY === 'forest'
       ? []
       : (await discoverCpuCarVox()).filter((url) => BIKE_COURSES.has(COURSE_KEY) || !isKabuVoxUrl(url));
@@ -10718,12 +10719,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const playerDistance = ai.gunmaTraffic === 'same'
       ? ai.gunmaPath.distances[routeIndex]
       : ai.gunmaPath.distances[ai.gunmaPath.points.length - 1 - routeIndex];
-    const relativeDistance = ai.gunmaDistance - playerDistance;
+    const ring = gunmaCourse.closed, wrap = (d) => ((d % path.length) + path.length) % path.length;   // 榛名湖: 一周の輪(端がない)
+    let relativeDistance = ai.gunmaDistance - playerDistance;
+    if (ring) relativeDistance = wrap(relativeDistance + path.length / 2) - path.length / 2;
     // 自車から650mを超えた車、コース端で消えた車は、視界外の所定距離へ再配置。
     if (!ai.active || Math.abs(relativeDistance) > 650
-      || ai.gunmaDistance < 20 || ai.gunmaDistance > endDistance - 20) {
-      const nextDistance = playerDistance + ai.akagiOffsetMeters;
-      if (nextDistance < 20 || nextDistance > endDistance - 20) {
+      || (!ring && (ai.gunmaDistance < 20 || ai.gunmaDistance > endDistance - 20))) {
+      const nextDistance = ring ? wrap(playerDistance + ai.akagiOffsetMeters) : playerDistance + ai.akagiOffsetMeters;
+      if (!ring && (nextDistance < 20 || nextDistance > endDistance - 20)) {
         ai.active = false;
         ai.group.visible = false;
         return;
@@ -10738,14 +10741,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ai.group.visible = true;
     }
     ai.gunmaDistance += ai.v * dt;
-    if (ai.gunmaDistance >= endDistance - 1) {
+    if (ring) ai.gunmaDistance = wrap(ai.gunmaDistance);
+    else if (ai.gunmaDistance >= endDistance - 1) {
       ai.group.visible = false;
       ai.active = false;
       return;
     }
     const at = sampleGunmaTrafficPath(path, ai.gunmaDistance);
-    const ahead = sampleGunmaTrafficPath(path, Math.min(ai.gunmaDistance + 4, endDistance));
-    const behind = sampleGunmaTrafficPath(path, Math.max(0, ai.gunmaDistance - 4));
+    const ahead = sampleGunmaTrafficPath(path, ring ? ai.gunmaDistance + 4 : Math.min(ai.gunmaDistance + 4, endDistance));
+    const behind = sampleGunmaTrafficPath(path, ring ? ai.gunmaDistance - 4 + path.length : Math.max(0, ai.gunmaDistance - 4));
     ai.pos.set(at.x, at.y, at.z);
     ai.heading = Math.atan2(ahead.x - at.x, ahead.z - at.z);
     ai.group.position.copy(ai.pos);
@@ -11861,7 +11865,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   // ---- 道路だけの地図(模式図): クリーム色の地に、道路を濃いグレーの太い線で。自車は赤い二等辺三角形 ----
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
-  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'tokyo', 'gunma', 'fuji', 'osaka', 'wangan']);
+  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka', 'wangan']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
   const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
