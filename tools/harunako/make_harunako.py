@@ -192,6 +192,21 @@ for wid, (tg, nd) in W.items():
     box = cv2.boxPoints(((cx, cz), (w_, l_), ang))
     houses.append({'type': 'hotel' if tg.get('building') == 'hotel' and w_ * l_ > 300 else 'house', 'r': [[round(float(x), 2), round(float(z), 2)] for x, z in box]})
 
+# ---- 塗って決めた所(tools/harunako/paint.py): 駐車場・アスファルト・道のつなぎ(lots)と、建物を消す所 ----
+import importlib.util
+_sp = importlib.util.spec_from_file_location('paint', HERE / 'paint.py'); PAINT = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(PAINT)
+nohouse = [MPath(np.array(A)) for A in PAINT.NO_HOUSES]
+houses = [h for h in houses if not any(P.contains_point(np.mean(h['r'], 0)) or P.contains_points(np.array(h['r'])).any() for P in nohouse)]
+lots = []
+for A in PAINT.LOTS:
+    A = np.array(A, float); P = MPath(A)
+    xs = np.arange(A[:, 0].min(), A[:, 0].max() + 1, 1.0); zs = np.arange(A[:, 1].min(), A[:, 1].max() + 1, 1.0)
+    S = np.array([[x, z] for x in xs for z in zs]); S = np.vstack([S[P.contains_points(S)], A])
+    hy = dem_at(lat_of(S[:, 1]), lon_of(S[:, 0])) - BASE
+    # 地形に合わせた傾いた平らな面 y = a x + b z + c(最小二乗)。路面は少しだけ上に
+    a_, b_, c_ = np.linalg.lstsq(np.c_[S, np.ones(len(S))], hy, rcond=None)[0]
+    lots.append({'pts': [[float(x), float(z)] for x, z in A], 'plane': [round(float(a_), 5), round(float(b_), 5), round(float(c_) + 0.05, 3)]})
+
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
@@ -199,10 +214,10 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
-        'osmRoads': osm_roads, 'houses': houses}   # 湖の中に木を立てない
+        'osmRoads': osm_roads, 'houses': houses, 'lots': lots}   # 湖の中に木を立てない
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
-    for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'lots', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
+    for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
         if key in old: data[key] = old[key]
 # ガードレール: ない所の方が多いので、はじめは全部なし(必要な所はあとで指定する。利用者の指示)。railL / railR: 1 = ある、0 = なし
 data.setdefault('railL', [0] * n); data.setdefault('railR', [0] * n)

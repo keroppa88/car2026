@@ -386,7 +386,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     dRoad[iz * (cols + 1) + ix] = d;
     // 2 本の道(つづら折りの上と下)の間は、道わきの細かい地面がとちゅうで止まってすき間ができるので、粗い地面を下げない(地面の下が見えないように)
     const between = !akagi && legs.length > 1 && legs[1].d < EDGE + STRIP + 4;
-    const h = H(x, z) - 6 * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
+    // 傾いた平らな駐車場(plane)のまわり 8m は下げない(道わきの細かい地面が駐車場のふちで止まるので、下げると穴に見える)
+    const byLot = lots.some((L) => L.plane && !L.cliff && x > L.x0 - 8 && x < L.x1 + 8 && z > L.z0 - 8 && z < L.z1 + 8 && (inPoly(L, x, z) || edgeDist(L, x, z) < 8));
+    const h = H(x, z) - (byLot ? 0 : 6) * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
     // 白線なし(plain)の脇道の近く(升目 1.5 個分)は、路面より下げる(6m 升目の地面が路面の上に四角く出ない)
     const on = osmNearest(x, z, 12); let hh = h;
     // 傾いた平らな駐車場(plane)の中は、駐車場の面より下げる(6m 升目の地面が駐車場の上に出ない)。ふちは駐車場の側面(草の色)でふさぐ
@@ -566,9 +568,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (let i = 0; i < n; i++) {
       const p = route[i], nn = tangents[i];
       for (let s = 0; s < 2; s++) { const across = s ? band.to : band.from, o = (i * 2 + s) * 3; v[o] = p.x + nn.x * across; v[o + 1] = p.y + band.y; v[o + 2] = p.z + nn.z * across; }
-      if (i + 1 >= n) continue;
-      const gap = bandSide && (edgeGap(i, bandSide) || edgeGap(i + 1, bandSide));
-      (gap ? gapInd : ind).push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+      if (i + 1 >= n && !closed) continue;
+      const j = (i + 1) % n;   // 一周の輪(closed): 最後の点は最初の点へつなぐ(スタートの所で道が切れない)
+      const gap = bandSide && (edgeGap(i, bandSide) || edgeGap(j, bandSide));
+      (gap ? gapInd : ind).push(i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1);
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(v, 3)); geo.setIndex(ind); geo.computeVertexNormals();
     const lineTop = band.name === 'GunmaEdgeLine' || band.name === 'GunmaCenterLine';   // 白線・中央線は待避所や駐車場の板より必ず手前に
@@ -615,8 +618,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         }
         return nearestRoute(x / ids.length, z / ids.length).d >= EDGE - 0.15;
       };
-      for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < m; k++) {
-        const a2 = base + i * m + k, b2 = a2 + m;
+      for (let i = 0; i + 1 < n || (closed && i < n); i++) for (let k = 0; k + 1 < m; k++) {
+        const a2 = base + i * m + k, b2 = i + 1 < n ? a2 + m : base + k;   // 一周の輪: 最後の点は最初の点へ
         if (!clearOfRoad([a2, b2, a2 + 1, b2 + 1])) continue;
         if (lots.some((L) => L.cliff) && (() => { const ids = [a2, b2, a2 + 1, b2 + 1], xs = ids.map((id) => v[id * 3]), zs = ids.map((id) => v[id * 3 + 2]), cx = xs.reduce((a, b) => a + b) / 4, cz = zs.reduce((a, b) => a + b) / 4, rr = Math.max(...ids.map((id, j) => Math.hypot(xs[j] - cx, zs[j] - cz))); if (ids.every((id) => nearestRoute(v[id * 3], v[id * 3 + 2]).d < CLIFF_CL + 0.05 && !lots.some((L) => L.cliff && (inPoly(L, v[id * 3], v[id * 3 + 2]) || edgeDist(L, v[id * 3], v[id * 3 + 2]) < 3)))) return false; return lots.some((L) => L.cliff && cx > L.x0 - rr - 2 && cx < L.x1 + rr + 2 && cz > L.z0 - rr - 2 && cz < L.z1 + rr + 2 && (inPoly(L, cx, cz) || edgeDist(L, cx, cz) < rr + 1)); })()) continue;   // 崖の駐車場にかかる四角は張らない(細かい地面が代わりに覆う)
         if ((slabs.length || lots.length) && [a2, b2, a2 + 1, b2 + 1].some((id) => slabs.concat(lots).some((S) => inPoly(S, v[id * 3], v[id * 3 + 2]) || edgeDist(S, v[id * 3], v[id * 3 + 2]) < 1))) continue;   // 板の駐車場の上・ふちには道わきの地面を張らない(盛り上がりが板にかぶらない)
