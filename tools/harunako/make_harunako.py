@@ -18,7 +18,7 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'tools/harunako'
 OSM, DEM, OUT = HERE / 'harunako.osm', HERE / 'harunako_dem.npz', ROOT / 'map/harunako-course.json'
-STEP, CELL, PAD = 3.0, 6.0, 130.0
+STEP, CELL, PAD = 3.0, 6.0, 330.0   # PAD: 脇道(本線から 300m まで)の下も 6m 升目の地面
 MID_CELL, MID_HALF = 24.0, 3000.0
 # 一周の交差点(OSM の点): 北西(県道33号と北の道)、南東(県道33号と東の道)、北東(東の道と北の道)
 NW, SE, NE = '915604003', '742653395', '915604007'
@@ -154,17 +154,58 @@ far = {'x0': round(F['x0'] + dx, 1), 'z0': round(F['z0'] + dz, 1), 'cell': F['ce
        'water': [{'pts': [[round(float(a), 1), round(float(b), 1)] for a, b in lake[::2]], 'y': round(lake_lv - BASE + 0.15, 2), 'lift': 0}],
        'peaks': [[p[0], round(p[1] + dx), round(p[2] + dz), round(p[3] + hd['base'] - BASE)] for p in F['peaks']]}
 
+# ---- 脇道(本線から 300m まで入れる。利用者の指示)と建物(OSM の建物の形を長方形にする) ----
+from scipy.spatial import cKDTree
+SIDE = 300.0
+loopset = set(refs)
+WIDTH = {'primary': 7, 'secondary': 6.5, 'tertiary': 6, 'unclassified': 5, 'residential': 4.5, 'service': 3.5, 'track': 3, 'path': 1.5, 'footway': 1.5, 'steps': 1.5, 'pedestrian': 2.5}
+KIND = lambda h: 'asphalt' if h in ('primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service') else 'dirt' if h == 'track' else 'trail'
+rt = cKDTree(Q)
+osm_roads = []
+for wid, (tg, nd) in W.items():
+    h = tg.get('highway')
+    if h not in WIDTH or tg.get('area') == 'yes': continue
+    nd = [r for r in nd if r in N]
+    # 本線そのもの(一周の点を 2 つ続けて通る所)は除く
+    keep = [not (a in loopset and b in loopset) for a, b in zip(nd, nd[1:])]
+    Pw = np.array([[(N[r][1] - lon0) * KX, -(N[r][0] - lat0) * KZ] for r in nd])
+    if len(Pw) < 2: continue
+    dd, _ = rt.query(Pw)
+    run = []
+    def flush():
+        if len(run) >= 2: osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in run], 'w': WIDTH[h], 'kind': KIND(h), 'hw': h, 'name': tg.get('name', '')})
+    for k in range(len(Pw) - 1):
+        ok = keep[k] and min(dd[k], dd[k + 1]) < SIDE
+        if ok:
+            if not run: run = [Pw[k]]
+            run.append(Pw[k + 1])
+        else:
+            flush(); run = []
+    flush()
+houses = []
+for wid, (tg, nd) in W.items():
+    if 'building' not in tg: continue
+    Pw = np.array([[(N[r][1] - lon0) * KX, -(N[r][0] - lat0) * KZ] for r in nd if r in N], np.float32)
+    if len(Pw) < 4 or rt.query(Pw.mean(0))[0] > SIDE: continue
+    (cx, cz), (w_, l_), ang = cv2.minAreaRect(Pw)
+    if w_ * l_ < 20: continue
+    box = cv2.boxPoints(((cx, cz), (w_, l_), ang))
+    houses.append({'type': 'hotel' if tg.get('building') == 'hotel' and w_ * l_ > 300 else 'house', 'r': [[round(float(x), 2), round(float(z), 2)] for x, z in box]})
+
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
         'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
         'mid': mid, 'far': far,
-        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]]}   # 湖の中に木を立てない
+        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
+        'osmRoads': osm_roads, 'houses': houses}   # 湖の中に木を立てない
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
-    for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'osmRoads', 'trees', 'lots', 'houses', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
+    for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'lots', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
         if key in old: data[key] = old[key]
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+from collections import Counter
+print('脇道', len(osm_roads), Counter(r['kind'] for r in osm_roads), ' 建物', len(houses), Counter(h['type'] for h in houses))
 print('長さ', round(L), 'm  点', n, ' 高さ', round(y.min()), '〜', round(y.max()), ' 基準', BASE, ' 湖面', round(lake_lv, 1),
       ' 地面', nx, 'x', nz, ' 中景', mid['nx'], 'x', mid['nz'], ' 榛名富士の点', len(fuji_poly), ' ', OUT.stat().st_size // 1024, 'KB')

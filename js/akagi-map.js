@@ -410,6 +410,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) { if (sp[by * bc + bx] === 1) continue;
       const x = minX + (bx + 0.5) * CB * G.cell, z = minZ + (by + 0.5) * CB * G.cell, r = CB * G.cell * 0.75;
       if (polys.some((A) => x > A.x0 - r && x < A.x1 + r && z > A.z0 - r && z < A.z1 + r && (inPoly(A, x, z) || edgeDist(A, x, z) < r))) sp[by * bc + bx] = 1; } }
+  // 脇道(OSM の車の道)のまわりも、本線と同じく near m までは 6m 升目(路面の上に粗い地面が出ないように)
+  if (LOD.near != null && osmRoads.length) for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) { if (sp[by * bc + bx] === 1) continue;
+    const x = minX + (bx + 0.5) * CB * G.cell, z = minZ + (by + 0.5) * CB * G.cell; if (osmNearest(x, z, LOD.near + CB * G.cell * 0.75)) sp[by * bc + bx] = 1; }
   // コースから見える稜線(空との境目。tools/gunma/ridge_keep.mjs で前もって求めた点)のまわりは細かいまま(尾根の線をなめらかに。利用者の指示)
   const ridge = new Uint8Array(bc * bl), RIDGE_FINE = globalThis.__ridgeFine ?? false;   // 稜線: 48m にはしない(24m まで)。RIDGE_FINE なら 6m のまま
   for (const [x, z] of data.ridgeKeep || []) { const ix = Math.round((x - minX) / G.cell), iz = Math.round((z - minZ) / G.cell);
