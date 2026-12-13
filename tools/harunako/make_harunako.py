@@ -18,7 +18,7 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'tools/harunako'
 OSM, DEM, OUT = HERE / 'harunako.osm', HERE / 'harunako_dem.npz', ROOT / 'map/harunako-course.json'
-STEP, CELL, PAD = 3.0, 6.0, 330.0   # PAD: 脇道(本線から 300m まで)の下も 6m 升目の地面
+STEP, CELL, PAD = 3.0, 6.0, 630.0   # PAD: 脇道(本線から 600m まで)の下も 6m 升目の地面
 MID_CELL, MID_HALF = 24.0, 3000.0
 # 一周の交差点(OSM の点): 北西(県道33号と北の道)、南東(県道33号と東の道)、北東(東の道と北の道)
 NW, SE, NE = '915604003', '742653395', '915604007'
@@ -156,7 +156,7 @@ far = {'x0': round(F['x0'] + dx, 1), 'z0': round(F['z0'] + dz, 1), 'cell': F['ce
 
 # ---- 脇道(本線から 300m まで入れる。利用者の指示)と建物(OSM の建物の形を長方形にする) ----
 from scipy.spatial import cKDTree
-SIDE = 300.0
+SIDE = 600.0   # 本線から 600m まで(利用者の指示)
 loopset = set(refs)
 WIDTH = {'primary': 7, 'secondary': 6.5, 'tertiary': 6, 'unclassified': 5, 'residential': 4.5, 'service': 3.5, 'track': 3, 'path': 1.5, 'footway': 1.5, 'steps': 1.5, 'pedestrian': 2.5}
 KIND = lambda h: 'asphalt' if h in ('primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service') else 'dirt' if h == 'track' else 'trail'
