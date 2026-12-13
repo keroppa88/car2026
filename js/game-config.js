@@ -584,7 +584,7 @@ export const MAP_CONFIGS = {
   // 榛名湖: 湖を一周する道(県道33号と湖の東・北の道、約5.3km)。赤城山と同じ作りで、つなぎ目のない輪(tools/harunako/make_harunako.py)
   harunako: {
     ...commonMap,
-    label: '榛名湖',
+    label: '秋名湖',
     file: 'procedural:haruna',
     preview: 'picture/harunako.jpeg?v=1',
     courseData: 'map/harunako-course.json?v=20261213-1',
