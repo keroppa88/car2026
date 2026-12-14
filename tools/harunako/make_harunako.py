@@ -291,7 +291,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
         'osmRoads': osm_roads, 'houses': houses, 'lots': lots, 'piers': piers,
-        'paintAreas': [{'pts': A, 'color': 0xc9b48c} for A in PAINT.SAND]}   # 砂地の色   # 湖の中に木を立てない
+        'paintAreas': [{'pts': A, 'color': 0x5c574b} for A in PAINT.SAND]}   # 砂地の色: 草地(道ばたの草)より少し暗く、彩度を落とす   # 湖の中に木を立てない
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
     for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
