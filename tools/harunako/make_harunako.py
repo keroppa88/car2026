@@ -266,6 +266,28 @@ for A in PAINT.ROADS_ADD:
         for k, (i0, i1) in enumerate(((0, 1), (-1, -2))):   # 端を伸ばす(つながる道・ほかの線に重ねる)
             d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * (w / 2 + 1.0)
         osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''})
+# 黒い線(ROAD_LINES): 線のとおりに道を足す。幅はつながる道の幅
+for P in PAINT.ROAD_LINES:
+    P = np.array(P, float); ws = [w for w in (width_near(P[0]), width_near(P[-1])) if w]; w = max(ws) if ws else 4.5
+    for i0, i1 in ((0, 1), (-1, -2)):
+        d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * (w / 2 + 1.0)
+    osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''})
+# 赤(CLEAR): 中の道(塗って足した道も)を消す
+from shapely.geometry import Polygon as SPoly, Point as SPt
+from shapely.ops import unary_union
+CLEAR_U = unary_union([SPoly(A).buffer(0) for A in PAINT.CLEAR])
+_kept = []
+for R in osm_roads:
+    run = []
+    for a_, b_ in zip(R['pts'], R['pts'][1:]):
+        if CLEAR_U.contains(SPt((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2)):
+            if len(run) >= 2: _kept.append(dict(R, pts=run))
+            run = []
+        else:
+            if not run: run = [a_]
+            run.append(b_)
+    if len(run) >= 2: _kept.append(dict(R, pts=run))
+osm_roads = _kept
 # 船着き場・桟橋(ピンク): 板張りの面。高さは湖面 + 0.6m。板の向き = 形のいちばん長い向きに直角(dir: 長い向きの角度)
 piers = []
 for A in PAINT.PIERS:
@@ -282,6 +304,38 @@ for A in PAINT.LOTS:
     # 地形に合わせた傾いた平らな面 y = a x + b z + c(最小二乗)。路面は少しだけ上に
     a_, b_, c_ = np.linalg.lstsq(np.c_[S, np.ones(len(S))], hy, rcond=None)[0]
     lots.append({'pts': [[float(x), float(z)] for x, z in A], 'plane': [round(float(a_), 5), round(float(b_), 5), round(float(c_) + 0.05, 3)]})
+
+# 舗装(PAVE: 黒い塗り・水色): 細長い所は中心線に沿った高さ(line)、短い所は傾いた平らな面(plane)
+def dem_line(P):
+    hy = dem_at(lat_of(P[:, 1]), lon_of(P[:, 0])) - BASE
+    k = 3; hy = np.array([hy[max(0, i - k):i + k + 1].mean() for i in range(len(hy))])
+    return [[round(float(x), 2), round(float(z), 2), round(float(y) + 0.05, 3)] for (x, z), y in zip(P, hy)]
+for A in PAINT.PAVE:
+    A = np.array(A, float); (cx, cz), (w_, l_), ang = cv2.minAreaRect(A.astype(np.float32))
+    if max(w_, l_) > 25:
+        cls = centerlines(A, 0.5)
+        if cls:
+            P = max(cls, key=lambda c: np.sum(np.linalg.norm(np.diff(c[0], axis=0), axis=1)))[0]
+            # 中心線を 2m おきに並べ直して、両端は形の外まで少し伸ばす
+            seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.r_[0, np.cumsum(seg)]
+            t = np.arange(0, cum[-1] + 0.01, 2.0); P = np.c_[np.interp(t, cum, P[:, 0]), np.interp(t, cum, P[:, 1])]
+            for i0, i1 in ((0, 1), (-1, -2)):
+                d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * 6
+            lots.append({'pts': [[float(x), float(z)] for x, z in A], 'line': dem_line(P)}); continue
+    S_ = np.array([[x, z] for x in np.arange(A[:, 0].min(), A[:, 0].max() + 1, 1.0) for z in np.arange(A[:, 1].min(), A[:, 1].max() + 1, 1.0)])
+    S_ = np.vstack([S_[MPath(A).contains_points(S_)] if len(S_) else np.zeros((0, 2)), A])
+    hy = dem_at(lat_of(S_[:, 1]), lon_of(S_[:, 0])) - BASE
+    a_, b_, c_ = np.linalg.lstsq(np.c_[S_, np.ones(len(S_))], hy, rcond=None)[0]
+    lots.append({'pts': [[float(x), float(z)] for x, z in A], 'plane': [round(float(a_), 5), round(float(b_), 5), round(float(c_) + 0.05, 3)]})
+# 赤(CLEAR): 駐車場・舗装を、赤の形のところだけ切り取る。建物も消す
+_lots = []
+for LT in lots:
+    g = SPoly(LT['pts']).buffer(0).difference(CLEAR_U)
+    for part in getattr(g, 'geoms', [g]):
+        if part.is_empty or part.area < 4 or part.geom_type != 'Polygon': continue
+        _lots.append(dict(LT, pts=[[round(float(x), 2), round(float(z), 2)] for x, z in list(part.exterior.coords)[:-1]]))
+lots = _lots
+houses = [h for h in houses if not (CLEAR_U.contains(SPt(*np.mean(h['r'], 0))) or any(CLEAR_U.contains(SPt(*q)) for q in h['r']))]
 
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
