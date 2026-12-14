@@ -18,6 +18,9 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'tools/harunako'
 OSM, DEM, OUT = HERE / 'harunako.osm', HERE / 'harunako_dem.npz', ROOT / 'map/harunako-course.json'
+# 塗って決めた所(tools/harunako/paint.py)
+import importlib.util
+_sp = importlib.util.spec_from_file_location('paint', HERE / 'paint.py'); PAINT = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(PAINT)
 STEP, CELL, PAD = 3.0, 6.0, 630.0   # PAD: 脇道(本線から 600m まで)の下も 6m 升目の地面
 MID_CELL, MID_HALF = 24.0, 3000.0
 # 一周の交差点(OSM の点): 北西(県道33号と北の道)、南東(県道33号と東の道)、北東(東の道と北の道)
@@ -130,6 +133,13 @@ def sink(X, Z, h):
     m = LAKE_PATH.contains_points(np.c_[X.ravel(), Z.ravel()]).reshape(X.shape)
     return np.where(m, np.minimum(h, lake_lv - BASE - 1.5), h)
 gh = sink(GX, GZ, gh)
+# 砂地(白): 中の水面は地面にする(湖面より 0.45m 上まで上げる。水面は湖面 + 0.15m)
+SAND_PATHS = [MPath(np.array(A)) for A in PAINT.SAND]
+def sand_up(X, Z, h):
+    m = np.zeros(X.shape, bool)
+    for P in SAND_PATHS: m |= P.contains_points(np.c_[X.ravel(), Z.ravel()]).reshape(X.shape)
+    return np.where(m, np.maximum(h, lake_lv - BASE + 0.45), h)
+gh = sand_up(GX, GZ, gh)
 
 # ---- 24m の中景(湖のまわり約 3km。DEM のある所だけ。北の端 36.5 度より先は遠景) ----
 cx_, cz_ = XY(36.476, 138.867)
@@ -138,7 +148,7 @@ MX, MZ = np.meshgrid(mx, mz)
 mlat, mlon = lat_of(MZ), lon_of(MX)
 ok = (mlat > la_min + 2 * dla) & (mlat < la_min + (H.shape[0] - 3) * dla) & (mlon > lo_min + 2 * dlo) & (mlon < lo_min + (H.shape[1] - 3) * dlo)
 mh = np.where(ok, dem_at(mlat, mlon) - BASE, np.nan)
-mh = sink(MX, MZ, mh)
+mh = sand_up(MX, MZ, sink(MX, MZ, mh))
 # DEM のない所(北の端 36.5 度より先など)は切る
 rows = np.where(ok.any(1))[0]; cols_ = np.where(ok.any(0))[0]   # DEM の四角の中
 mh = mh[rows.min():rows.max() + 1, cols_.min():cols_.max() + 1]
@@ -193,9 +203,28 @@ for wid, (tg, nd) in W.items():
     houses.append({'type': 'hotel' if tg.get('building') == 'hotel' and w_ * l_ > 300 else 'house', 'r': [[round(float(x), 2), round(float(z), 2)] for x, z in box]})
 
 # ---- 塗って決めた所(tools/harunako/paint.py): 駐車場・アスファルト・道のつなぎ(lots)と、建物を消す所 ----
-import importlib.util
-_sp = importlib.util.spec_from_file_location('paint', HERE / 'paint.py'); PAINT = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(PAINT)
 nohouse = [MPath(np.array(A)) for A in PAINT.NO_HOUSES]
+# 道を消す所(水色・白の砂地): 中を通る所で道を切る
+noroad = [MPath(np.array(A)) for A in PAINT.NO_ROADS]
+_kept = []
+for R in osm_roads:
+    run = []
+    for a_, b_ in zip(R['pts'], R['pts'][1:]):
+        mpt = ((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2)
+        if any(P.contains_point(mpt) or P.contains_point(a_) and P.contains_point(b_) for P in noroad):
+            if len(run) >= 2: _kept.append(dict(R, pts=run))
+            run = []
+        else:
+            if not run: run = [a_]
+            run.append(b_)
+    if len(run) >= 2: _kept.append(dict(R, pts=run))
+osm_roads = _kept
+# 船着き場・桟橋(ピンク): 板張りの面。高さは湖面 + 0.6m。板の向き = 形のいちばん長い向きに直角(dir: 長い向きの角度)
+piers = []
+for A in PAINT.PIERS:
+    (cx, cz), (w_, l_), ang = cv2.minAreaRect(np.array(A, np.float32))
+    a = math.radians(ang) if w_ >= l_ else math.radians(ang + 90)
+    piers.append({'pts': A, 'y': round(lake_lv - BASE + 0.6, 2), 'dir': round(a, 4)})
 houses = [h for h in houses if not any(P.contains_point(np.mean(h['r'], 0)) or P.contains_points(np.array(h['r'])).any() for P in nohouse)]
 lots = []
 for A in PAINT.LOTS:
@@ -214,7 +243,8 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
-        'osmRoads': osm_roads, 'houses': houses, 'lots': lots}   # 湖の中に木を立てない
+        'osmRoads': osm_roads, 'houses': houses, 'lots': lots, 'piers': piers,
+        'paintAreas': [{'pts': A, 'color': 0xc9b48c} for A in PAINT.SAND]}   # 砂地の色   # 湖の中に木を立てない
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
     for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
