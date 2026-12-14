@@ -189,7 +189,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (!osmRoads.length) return null;
     const bx = Math.floor(x / 16), bz = Math.floor(z / 16); let best = null;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ri, k] of osmGrid.get(GK(bx + a, bz + b)) || []) {
-      const r = osmRoads[ri]; if (r.kind === 'trail') continue;
+      const r = osmRoads[ri]; if (r.kind === 'trail' && !data.osmCliff) continue;   // osmCliff(秋名湖): 山道も道として高さをそろえる
       const [px, pz] = r.pts[k], dd = Math.hypot(px - x, pz - z); if (dd <= reach && (!best || dd < best.d)) best = { r, k, d: dd };
     }
     return best;
@@ -396,7 +396,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const L of lots) if (L.plane && x > L.x0 - 7 && x < L.x1 + 7 && z > L.z0 - 7 && z < L.z1 + 7 && inPoly(L, x, z)) hh = Math.min(hh, lotY(L, x, z) - 0.35);
     if (on && on.r.plain) hh = Math.min(h, H(on.r.pts[on.k][0], on.r.pts[on.k][1]) - 0.25);
     // 道を先に作り、高さの差は段差(崖)にする所(osmCliff: 秋名湖)。脇道から 12m までは 6m 升目の地面を下げ、道の両わきの細かい面(段差と斜面)が覆う
-    if (data.osmCliff && on && on.r.kind !== 'trail') { const hw = on.r.w / 2 + 0.5, dk = 2.5 * (1 - THREE.MathUtils.smoothstep(on.d, hw + 10, hw + 12.5)); if (dk > 0) hh = Math.min(hh, Math.min(hh, osmProfile(on.r)[on.k]) - dk); }
+    if (data.osmCliff && on) { const hw = on.r.w / 2 + 0.5, dk = (on.r.kind === 'asphalt' ? 2.5 : 0.6) * (1 - THREE.MathUtils.smoothstep(on.d, hw + 1.5, hw + 3.5)); if (dk > 0) hh = Math.min(hh, Math.min(hh, osmProfile(on.r)[on.k]) - dk); }   // 林道・山道は細いので少しだけ下げる   // 下げるのは道の近くだけ(6m 升目の三角が、両わきの面の外へはみ出して斜めに見えないように)
     verts[k * 3] = x; verts[k * 3 + 1] = hh; verts[k * 3 + 2] = z;
     const mix = 0.5 + 0.5 * Math.sin(x * 0.021 + Math.sin(z * 0.017) * 2.3) * Math.sin(z * 0.013 - x * 0.007);
     const area = meadowCol(x, z) ? MEADOW : inAny(bushes, x, z) ? BUSHY : null;
@@ -973,12 +973,12 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // ---- OSM の脇道: 本線と同じ作り(路面・路肩・白い外側線、2 車線の道はオレンジのセンターライン)。木もれ日も本線と同じにかかる(group に入れる)。
   //      本線とつながる所(本線から 4m)は線を描かず、路面は本線の路面の下までのばす ----
   {
-    const bands = { GunmaRoad: [], GunmaShoulder: [], GunmaEdgeLine: [], GunmaCenterLine: [] }, ring = [], skirtV = [], cliffV = [];   // skirtV / cliffV: 秋名湖の脇道の両わき(斜面 / 段差)
+    const bands = { GunmaRoad: [], GunmaShoulder: [], GunmaEdgeLine: [], GunmaCenterLine: [] }, ring = [], skirtV = [], cliffV = [], dirtV = [], trailV = [];   // skirtV / cliffV: 秋名湖の脇道の両わき(斜面 / 段差)
     const grassC = forest.map((f, j) => f + (bush[j] - f) * 0.1);   // 土手の色: 6m 升目の地面と同じ
     const COL = { GunmaRoad: 0x4a4c4e, GunmaShoulder: 0x55575a, GunmaEdgeLine: 0xe6e6e0, GunmaCenterLine: 0xc8782c };
     for (const r of osmRoads) {
-      if (r.kind !== 'asphalt') continue;
-      const P = r.pts, hw = r.w / 2, ys = osmProfile(r), SH = 0.5;
+      if (r.kind !== 'asphalt' && !data.osmCliff) continue;
+      const P = r.pts, hw = r.w / 2, ys = osmProfile(r), SH = r.kind === 'asphalt' ? 0.5 : 0.15;   // 林道・山道(秋名湖): 路肩は細く
       const rows = P.map(([x, z], k) => {
         const a = P[Math.max(0, k - 2)], b = P[Math.min(P.length - 1, k + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
         const rd = roadAt(x, z);
@@ -1004,18 +1004,20 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         const OFF = [0.3, 1.5, 3, 5, 7.5, 10, 12.5];
         for (const sd of [-1, 1]) {
           const cols = rows.map((A) => { const e0 = hw + SH, top = [A.x + A.nx * sd * e0, A.y - 0.01, A.z + A.nz * sd * e0], out = [];
-            let last = null;
+            let last = true;
             for (const o of OFF) { const x = A.x + A.nx * sd * (e0 + o), z = A.z + A.nz * sd * (e0 + o);
-              const other = onOsmRoad(x, z, 0.2, true), rd = roadAt(x, z);
-              if (last && ((other && other !== r) || (rd && rd.d < EDGE + 0.5))) { out.push(last); continue; }   // ほかの道・本線に入る所は前の点に重ねる
-              last = [x, H(x, z) - 0.02, z]; out.push(last); }
+              const rd = roadAt(x, z);
+              if (!last || (rd && rd.d < EDGE + 0.5)) { last = null; out.push(null); continue; }   // 本線に入る所から先は張らない(本線の面が覆う)。ほかの脇道の上は、その道の高さ(路面のすぐ下)で続ける
+              last = [x, H(x, z) + 0.04, z]; out.push(last); }   // 6m 升目の地面より少し上
             return { top, out, ok: A.main > EDGE + 2 }; });
           for (let k = 0; k + 1 < cols.length; k++) { const A = cols[k], B = cols[k + 1]; if (!A.ok || !B.ok || !notOnMain(rows[k], rows[k + 1])) continue;
+            if (!A.out[0] || !B.out[0]) continue;
             const dA = A.out[0][1] - A.top[1], dB = B.out[0][1] - B.top[1];
             (Math.abs(dA) > 0.3 || Math.abs(dB) > 0.3 ? cliffV : skirtV).push(...A.top, ...B.top, ...B.out[0], ...A.top, ...B.out[0], ...A.out[0]);   // 段差の面
-            for (let j = 0; j + 1 < OFF.length; j++) skirtV.push(...A.out[j], ...B.out[j], ...B.out[j + 1], ...A.out[j], ...B.out[j + 1], ...A.out[j + 1]); }
+            for (let j = 0; j + 1 < OFF.length; j++) if (A.out[j + 1] && B.out[j + 1]) skirtV.push(...A.out[j], ...B.out[j], ...B.out[j + 1], ...A.out[j], ...B.out[j + 1], ...A.out[j + 1]); }
         }
       }
+      if (r.kind !== 'asphalt') { strip(r.kind === 'dirt' ? dirtV : trailV, -hw - SH, hw + SH, 0, notOnMain); continue; }   // 林道(土と砂利)・山道(踏み固めた土): 色だけの路面
       strip(bands.GunmaRoad, -hw, hw, 0, notOnMain);   // plain: 白線・オレンジ線・路肩の色違いなし(アスファルト色だけ)
       strip(bands.GunmaShoulder, -hw - SH, -hw, -0.01, away); strip(bands.GunmaShoulder, hw, hw + SH, -0.01, away);
       // 榛名山: 指定された行き止まりの脇道(953,-1354 ～ 854,-1130)は
@@ -1039,7 +1041,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       }
     }
     if (ring.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', color: new THREE.Color(...grassC), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); m.name = 'akagi-roadside'; scenery.add(m); }
-    if (skirtV.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(skirtV, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', color: new THREE.Color(...grassC), side: THREE.DoubleSide })); m.name = 'akagi-roadside'; scenery.add(m); }
+    if (skirtV.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(skirtV, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', color: new THREE.Color(...grassC), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.name = 'akagi-roadside'; scenery.add(m); }
+    for (const [v, c] of [[dirtV, 0x7d6c55], [trailV, 0x6e6250]]) if (v.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaShoulder', color: c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.name = 'akagi-osm-road'; group.add(m); }   // 走れる(路肩と同じ扱い)
     if (cliffV.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(cliffV, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaCliff', color: 0x6b5a45, side: THREE.DoubleSide })); m.name = 'akagi-osm-cliff'; scenery.add(m); }
     for (const [name, v] of Object.entries(bands)) {
       if (!v.length) continue;
