@@ -152,7 +152,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const lots = (data.lots || []).map((L) => Object.assign(region(L.pts), { spine: L.spine || [], plane: L.plane, line: L.line, road: !!L.road, cliff: !!L.cliff, surface: L.surface }));
   const lotY = (L, x, z) => { if (L.road) { const r = roadAt(x, z); return r ? r.y - 0.04 : 0; }   // road: いちばん近い道の高さ(道と同じ高さで、横は水平)
     if (L.plane) return L.plane[0] * x + L.plane[1] * z + L.plane[2];   // plane: [a, b, c] = 傾いた平らな面 y = a x + b z + c
-    if (L.line) { let bd = Infinity, y = 0; const q = L.line; for (let i = 0; i + 1 < q.length; i++) { const dx = q[i + 1][0] - q[i][0], dz = q[i + 1][1] - q[i][1], t = Math.max(0, Math.min(1, ((x - q[i][0]) * dx + (z - q[i][1]) * dz) / (dx * dx + dz * dz || 1))), px = q[i][0] + dx * t, pz = q[i][1] + dz * t, dd = (px - x) ** 2 + (pz - z) ** 2; if (dd < bd) { bd = dd; y = q[i][2] + (q[i + 1][2] - q[i][2]) * t; } } return y; }
+    if (L.line || L.lines) { let bd = Infinity, y = 0; for (const q of L.lines || [L.line]) for (let i = 0; i + 1 < q.length; i++) { const dx = q[i + 1][0] - q[i][0], dz = q[i + 1][1] - q[i][1], t = Math.max(0, Math.min(1, ((x - q[i][0]) * dx + (z - q[i][1]) * dz) / (dx * dx + dz * dz || 1))), px = q[i][0] + dx * t, pz = q[i][1] + dz * t, dd = (px - x) ** 2 + (pz - z) ** 2; if (dd < bd) { bd = dd; y = q[i][2] + (q[i + 1][2] - q[i][2]) * t; } } return y; }   // lines: 枝分かれした舗装(中心線を何本も)
  let bd = Infinity, y = 0; for (const [sx, sz, sy] of L.spine) { const dd = (sx - x) ** 2 + (sz - z) ** 2; if (dd < bd) { bd = dd; y = sy; } } return y; };   // 板の駐車場: 中は道と同じ高さで平ら(崖の上へ張り出してよい)。ふちはコンクリートの側面
   const flats = aprons.concat(sands);               // 道の高さにそろえる所(道から 18m より先は元の地面へ寄せる: 長い横道が浮かないように)
   // 一車線の横道(sideRoads: 中心線と幅)。本線の路面の中から始めて、奥へ。形は帯の多角形にして flats に入れる(高さの決め方は同じ)
@@ -165,12 +165,12 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   flats.push(...sideRoads);
   // OpenStreetMap の、本線以外の道(osmRoads: 見た目だけ。tools/haruna/osm_side_roads.py)。2m おきに区切って、近くを速く探せるように升目へ
   const osmRoads = (data.osmRoads || []).map((r) => {
-    const pts = [];
-    for (let k = 0; k + 1 < r.pts.length; k++) { const [ax, az] = r.pts[k], [bx, bz] = r.pts[k + 1], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 2)); for (let t = 0; t < m; t++) pts.push([ax + (bx - ax) * t / m, az + (bz - az) * t / m]); }
-    pts.push(r.pts[r.pts.length - 1]);
+    const pts = [], ys = r.ys ? [] : null;   // ys: 道の高さ(秋名湖: 作るときに、ならした地形から決めてある)
+    for (let k = 0; k + 1 < r.pts.length; k++) { const [ax, az] = r.pts[k], [bx, bz] = r.pts[k + 1], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 2)); for (let t = 0; t < m; t++) { pts.push([ax + (bx - ax) * t / m, az + (bz - az) * t / m]); if (ys) ys.push(r.ys[k] + (r.ys[k + 1] - r.ys[k]) * t / m); } }
+    pts.push(r.pts[r.pts.length - 1]); if (ys) ys.push(r.ys[r.ys.length - 1]);
     // 角をならす(端は動かさない)。OSM の折れ線の角が道の上に出ないように
     for (let it = 0; it < 4; it++) for (let k = 1; k + 1 < pts.length; k++) pts[k] = [(pts[k - 1][0] + 2 * pts[k][0] + pts[k + 1][0]) / 4, (pts[k - 1][1] + 2 * pts[k][1] + pts[k + 1][1]) / 4];
-    return { ...r, pts };
+    return ys ? { ...r, pts, prof: ys } : { ...r, pts };
   });
   const osmGrid = new Map();
   osmRoads.forEach((r, ri) => r.pts.forEach(([x, z], k) => { const key = GK(Math.floor(x / 16), Math.floor(z / 16)); if (!osmGrid.has(key)) osmGrid.set(key, []); osmGrid.get(key).push([ri, k]); }));
@@ -200,7 +200,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const raw = r.pts.map(([x, z]) => H0(x, z));
     r.prof = r.pts.map(([x, z], k) => { let a = 0, c = 0; for (let j = Math.max(0, k - 6); j <= Math.min(r.pts.length - 1, k + 6); j++) { a += raw[j]; c++; }
       let y = a / c; const rd = roadAt(x, z); if (rd && rd.d < EDGE + 12) y = THREE.MathUtils.lerp(rd.y - 0.05, y, THREE.MathUtils.smoothstep(rd.d, EDGE, EDGE + 12));
-      for (const L of lots) if (L.plane) { const e = inPoly(L, x, z) ? 0 : edgeDist(L, x, z); if (e < 10) y = THREE.MathUtils.lerp(lotY(L, x, z) - 0.05, y, THREE.MathUtils.smoothstep(e, 0, 10)); }   // 傾いた平らな駐車場へは、段なしでなめらかにつなぐ
+      for (const L of lots) if (L.plane || L.line || L.lines) { const e = inPoly(L, x, z) ? 0 : edgeDist(L, x, z); if (e < 10) y = THREE.MathUtils.lerp(lotY(L, x, z) - 0.05, y, THREE.MathUtils.smoothstep(e, 0, 10)); }   // 傾いた平らな駐車場へは、段なしでなめらかにつなぐ
       return y; });
     return r.prof;
   };
@@ -1008,7 +1008,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
             for (const o of OFF) { const x = A.x + A.nx * sd * (e0 + o), z = A.z + A.nz * sd * (e0 + o);
               const rd = roadAt(x, z);
               if (!last || (rd && rd.d < EDGE + 0.5)) { last = null; out.push(null); continue; }   // 本線に入る所から先は張らない(本線の面が覆う)。ほかの脇道の上は、その道の高さ(路面のすぐ下)で続ける
-              last = [x, H(x, z) + 0.04, z]; out.push(last); }   // 6m 升目の地面より少し上
+              const o2 = osmNearest(x, z, 10), onRoad = o2 && o2.d < o2.r.w / 2 + 1.0;   // ほかの道の上: 道を優先して、その下へ
+              last = [x, H(x, z) + (onRoad ? -0.3 : 0.04), z]; out.push(last); }   // 6m 升目の地面より少し上
             return { top, out, ok: A.main > EDGE + 2 }; });
           for (let k = 0; k + 1 < cols.length; k++) { const A = cols[k], B = cols[k + 1]; if (!A.ok || !B.ok || !notOnMain(rows[k], rows[k + 1])) continue;
             if (!A.out[0] || !B.out[0]) continue;

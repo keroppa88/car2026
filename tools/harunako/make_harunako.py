@@ -267,6 +267,16 @@ for A in PAINT.ROADS_ADD:
             d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * (w / 2 + 1.0)
         osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''})
 # 水色(CONNECT): 道をきれいにつなげる。塗った形の中心線を道に。二車線(6m 以上)、幅はとなりの道
+# 先に、水色の中の道(OSM の道も、塗って足した道も)を切り取る
+from shapely.geometry import Polygon as SPoly0, LineString as SLine0
+from shapely.ops import unary_union as _uu
+_CON = _uu([SPoly0(A).buffer(0) for A in PAINT.CONNECT])
+_k2 = []
+for R in osm_roads:
+    g = SLine0(R['pts']).difference(_CON)
+    for part in getattr(g, 'geoms', [g]):
+        if not part.is_empty and part.length >= 1: _k2.append(dict(R, pts=[[round(float(x), 2), round(float(z), 2)] for x, z in part.coords]))
+osm_roads = _k2
 for A in PAINT.CONNECT:
     for P, ends in centerlines(A):
         if len(P) < 2: continue
@@ -312,25 +322,35 @@ for A in PAINT.LOTS:
 # 舗装(PAVE: 黒い塗り・水色): 細長い所は中心線に沿った高さ(line)、短い所は傾いた平らな面(plane)
 def dem_line(P):
     hy = dem_at(lat_of(P[:, 1]), lon_of(P[:, 0])) - BASE
-    k = 3; hy = np.array([hy[max(0, i - k):i + k + 1].mean() for i in range(len(hy))])
+    k = 6; hy = np.array([hy[max(0, i - k):i + k + 1].mean() for i in range(len(hy))])   # 道(2.5m おき・前後 6 点)と同じくらいのならし
     return [[round(float(x), 2), round(float(z), 2), round(float(y) + 0.05, 3)] for (x, z), y in zip(P, hy)]
 for A in PAINT.PAVE:
     A = np.array(A, float); (cx, cz), (w_, l_), ang = cv2.minAreaRect(A.astype(np.float32))
     if max(w_, l_) > 25:
         cls = centerlines(A, 0.5)
         if cls:
-            P = max(cls, key=lambda c: np.sum(np.linalg.norm(np.diff(c[0], axis=0), axis=1)))[0]
-            # 中心線を 2m おきに並べ直して、両端は形の外まで少し伸ばす
-            seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.r_[0, np.cumsum(seg)]
-            t = np.arange(0, cum[-1] + 0.01, 2.0); P = np.c_[np.interp(t, cum, P[:, 0]), np.interp(t, cum, P[:, 1])]
-            for i0, i1 in ((0, 1), (-1, -2)):
-                d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * 6
-            lots.append({'pts': [[float(x), float(z)] for x, z in A], 'line': dem_line(P)}); continue
+            lines_ = []
+            for P, _e in cls:   # 枝分かれも全部: 中心線を 2m おきに並べ直して、両端は少し伸ばす
+                seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.r_[0, np.cumsum(seg)]
+                if cum[-1] < 2: continue
+                t = np.arange(0, cum[-1] + 0.01, 2.0); P = np.c_[np.interp(t, cum, P[:, 0]), np.interp(t, cum, P[:, 1])]
+                if len(P) < 2: continue
+                for i0, i1 in ((0, 1), (-1, -2)):
+                    d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * 4
+                lines_.append(dem_line(P))
+            if lines_: lots.append({'pts': [[float(x), float(z)] for x, z in A], 'lines': lines_}); continue
     S_ = np.array([[x, z] for x in np.arange(A[:, 0].min(), A[:, 0].max() + 1, 1.0) for z in np.arange(A[:, 1].min(), A[:, 1].max() + 1, 1.0)])
     S_ = np.vstack([S_[MPath(A).contains_points(S_)] if len(S_) else np.zeros((0, 2)), A])
     hy = dem_at(lat_of(S_[:, 1]), lon_of(S_[:, 0])) - BASE
     a_, b_, c_ = np.linalg.lstsq(np.c_[S_, np.ones(len(S_))], hy, rcond=None)[0]
     lots.append({'pts': [[float(x), float(z)] for x, z in A], 'plane': [round(float(a_), 5), round(float(b_), 5), round(float(c_) + 0.05, 3)]})
+# 道の点を 2.5m おきにそろえる(道の高さは前後の点でならすので、点の間かくがそろっていないと、重なる道どうしで高さがずれる)
+def resample(pts, step=2.5):
+    P = np.array(pts, float); seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.r_[0, np.cumsum(seg)]
+    if cum[-1] < 0.5: return pts
+    t = np.linspace(0, cum[-1], max(2, int(np.ceil(cum[-1] / step)) + 1))
+    return [[round(float(x), 2), round(float(z), 2)] for x, z in zip(np.interp(t, cum, P[:, 0]), np.interp(t, cum, P[:, 1]))]
+osm_roads = [dict(R, pts=resample(R['pts'])) for R in osm_roads]
 # 赤(CLEAR): 駐車場・舗装を、赤の形のところだけ切り取る。建物も消す
 _lots = []
 for LT in lots:
@@ -340,6 +360,40 @@ for LT in lots:
         _lots.append(dict(LT, pts=[[round(float(x), 2), round(float(z), 2)] for x, z in list(part.exterior.coords)[:-1]]))
 lots = _lots
 houses = [h for h in houses if not (CLEAR_U.contains(SPt(*np.mean(h['r'], 0))) or any(CLEAR_U.contains(SPt(*q)) for q in h['r']))]
+
+# ---- 道を優先(利用者の指示: 自動車ゲームなので道が途切れないこと)。道と舗装の高さを、ひとつのならした地形から取る ----
+# 地形を 2 次元でならした面(DEM をぼかす)から、どの道・舗装も同じ場所なら同じ高さになる(重なっても段がつかない)
+HS = ndimage.gaussian_filter(H, 2.0)
+def sm_at(x, z):
+    lat, lon = lat_of(np.asarray(z)), lon_of(np.asarray(x))
+    fy = np.clip((lat - la_min) / dla, 0, H.shape[0] - 1.001); fx = np.clip((lon - lo_min) / dlo, 0, H.shape[1] - 1.001)
+    iy, ix = np.asarray(fy).astype(int), np.asarray(fx).astype(int); ty, tx = fy - iy, fx - ix
+    return (HS[iy, ix] * (1 - tx) + HS[iy, ix + 1] * tx) * (1 - ty) + (HS[iy + 1, ix] * (1 - tx) + HS[iy + 1, ix + 1] * tx) * ty - BASE
+for LT in lots:
+    if 'plane' in LT:
+        A = np.array(LT['pts']); S_ = np.array([[x, z] for x in np.arange(A[:, 0].min(), A[:, 0].max() + 1, 1.0) for z in np.arange(A[:, 1].min(), A[:, 1].max() + 1, 1.0)])
+        S_ = np.vstack([S_[MPath(A).contains_points(S_)] if len(S_) else np.zeros((0, 2)), A])
+        a_, b_, c_ = np.linalg.lstsq(np.c_[S_, np.ones(len(S_))], sm_at(S_[:, 0], S_[:, 1]), rcond=None)[0]
+        LT['plane'] = [round(float(a_), 5), round(float(b_), 5), round(float(c_) + 0.05, 3)]
+    for key in ('line', 'lines'):
+        if key in LT:
+            ls = [LT[key]] if key == 'line' else LT[key]
+            ls = [[[q[0], q[1], round(float(sm_at(q[0], q[1])) + 0.05, 3)] for q in l] for l in ls]
+            LT[key] = ls[0] if key == 'line' else ls
+EDGE_ = 3.6 + 1.0
+route_xz, route_y = Q, y - BASE
+rtree2 = cKDTree(route_xz)
+plane_lots = [(MPath(np.array(LT['pts'])), np.array(LT['pts']), LT['plane']) for LT in lots if 'plane' in LT]
+def ss(e, a, b): t = np.clip((e - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+for R in osm_roads:
+    P = np.array(R['pts']); yv = sm_at(P[:, 0], P[:, 1]) + 0.1          # 舗装(+0.05)より少し上: 重なる所では道が見える
+    d, k = rtree2.query(P); yv = route_y[k] - 0.05 + (yv - (route_y[k] - 0.05)) * ss(d, EDGE_, EDGE_ + 12)   # 本線へはなめらかにつなぐ
+    for Pp, A, pl in plane_lots:   # 傾いた平らな駐車場へも段なしでつなぐ
+        inside = Pp.contains_points(P)
+        e = np.where(inside, 0, np.min(np.linalg.norm(P[:, None, :] - A[None, :, :], axis=2), axis=1))
+        ly = pl[0] * P[:, 0] + pl[1] * P[:, 1] + pl[2] - 0.05
+        yv = ly + (yv - ly) * ss(e, 0, 10)
+    R['ys'] = [round(float(v), 3) for v in yv]   # 道の高さ(点ごと)。js/akagi-map.js が 2m おきに並べ直すときに、いっしょに並べ直す
 
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
