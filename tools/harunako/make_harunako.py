@@ -219,6 +219,53 @@ for R in osm_roads:
             run.append(b_)
     if len(run) >= 2: _kept.append(dict(R, pts=run))
 osm_roads = _kept
+# 道をつなげる・欠けを足す(黒): 塗った形の中心線(細線化)を道にする。幅は、端の近くにある道(OSM)の幅。端は 3m 先まで伸ばして、つながる道に重ねる
+from skimage.morphology import skeletonize
+def centerlines(A, res=0.5):
+    A = np.array(A); x0_, z0_ = A.min(0) - 2
+    W_, H_ = (np.ceil((A.max(0) - A.min(0) + 4) / res)).astype(int)
+    im = np.zeros((H_, W_), np.uint8)
+    cv2.fillPoly(im, [np.round((A - [x0_, z0_]) / res).astype(np.int32)], 1)
+    sk = skeletonize(im > 0)
+    pts = set(zip(*np.nonzero(sk)))
+    nb = lambda q: [(q[0] + dy, q[1] + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if (dy or dx) and (q[0] + dy, q[1] + dx) in pts]
+    nodes = {q for q in pts if len(nb(q)) != 2}
+    seen, paths = set(), []
+    for n0 in nodes:
+        for q1 in nb(n0):
+            if (n0, q1) in seen: continue
+            path = [n0, q1]; prev, cur = n0, q1
+            while cur not in nodes:
+                nx_ = [q for q in nb(cur) if q != prev]
+                if not nx_: break
+                prev, cur = cur, nx_[0]; path.append(cur)
+            seen.add((path[-1], path[-2])); seen.add((n0, q1))
+            paths.append(path)
+    out = []
+    for path in paths:
+        P = np.array([[x0_ + c * res, z0_ + r * res] for r, c in path])
+        L = np.sum(np.linalg.norm(np.diff(P, axis=0), axis=1))
+        ends = [len(nb(path[0])) == 1, len(nb(path[-1])) == 1]
+        if L < 4: continue   # 細線化のひげ・分かれ目の小さな切れはし(つなぎは端を伸ばして埋める)
+        P = cv2.approxPolyDP(P.astype(np.float32).reshape(-1, 1, 2), 0.6, False).reshape(-1, 2).astype(float)
+        out.append((P, ends))
+    return out
+road_tree = [(np.array(R['pts']), R['w']) for R in osm_roads if R['kind'] != 'trail']
+def width_near(p):
+    best, w = 12.0, None
+    for Pw, ww in road_tree:
+        d = np.min(np.linalg.norm(Pw - p, axis=1))
+        if d < best: best, w = d, ww
+    return w
+for A in PAINT.ROADS_ADD:
+    for P, ends in centerlines(A):
+        if len(P) < 2: continue
+        ws = [w for w in (width_near(P[0]), width_near(P[-1])) if w]
+        w = max(ws) if ws else 4.5
+        P = P.copy()
+        for k, (i0, i1) in enumerate(((0, 1), (-1, -2))):   # 端を伸ばす(つながる道・ほかの線に重ねる)
+            d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * (w / 2 + 1.0)
+        osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''})
 # 船着き場・桟橋(ピンク): 板張りの面。高さは湖面 + 0.6m。板の向き = 形のいちばん長い向きに直角(dir: 長い向きの角度)
 piers = []
 for A in PAINT.PIERS:
