@@ -288,6 +288,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
         'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
+        'osmCliff': True,   # 脇道は道を先に作り、まわりの地面との高さの差は段差(崖)にする(利用者の指示)
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
         'osmRoads': osm_roads, 'houses': houses, 'lots': lots, 'piers': piers,

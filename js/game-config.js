@@ -587,7 +587,7 @@ export const MAP_CONFIGS = {
     label: '秋名湖',
     file: 'procedural:haruna',
     preview: 'picture/harunako.jpeg?v=1',
-    courseData: 'map/harunako-course.json?v=20261214-8',
+    courseData: 'map/harunako-course.json?v=20261214-9',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
