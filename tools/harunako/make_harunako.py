@@ -266,6 +266,14 @@ for A in PAINT.ROADS_ADD:
         for k, (i0, i1) in enumerate(((0, 1), (-1, -2))):   # 端を伸ばす(つながる道・ほかの線に重ねる)
             d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * (w / 2 + 1.0)
         osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''})
+# 水色(CONNECT): 道をきれいにつなげる。塗った形の中心線を道に。二車線(6m 以上)、幅はとなりの道
+for A in PAINT.CONNECT:
+    for P, ends in centerlines(A):
+        if len(P) < 2: continue
+        P = P.copy(); ws = [w for w in (width_near(P[0]), width_near(P[-1])) if w]; w = max(ws + [6.0])
+        for i0, i1 in ((0, 1), (-1, -2)):
+            d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * (w / 2 + 1.0)
+        osm_roads.append({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''})
 # 黒い線(ROAD_LINES): 線のとおりに道を足す。幅はつながる道の幅
 for P in PAINT.ROAD_LINES:
     P = np.array(P, float); ws = [w for w in (width_near(P[0]), width_near(P[-1])) if w]; w = max(ws) if ws else 4.5
@@ -276,17 +284,13 @@ for P in PAINT.ROAD_LINES:
 from shapely.geometry import Polygon as SPoly, Point as SPt
 from shapely.ops import unary_union
 CLEAR_U = unary_union([SPoly(A).buffer(0) for A in PAINT.CLEAR])
+from shapely.geometry import LineString as SLine
 _kept = []
-for R in osm_roads:
-    run = []
-    for a_, b_ in zip(R['pts'], R['pts'][1:]):
-        if CLEAR_U.contains(SPt((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2)):
-            if len(run) >= 2: _kept.append(dict(R, pts=run))
-            run = []
-        else:
-            if not run: run = [a_]
-            run.append(b_)
-    if len(run) >= 2: _kept.append(dict(R, pts=run))
+for R in osm_roads:   # 赤の形で道を切り取る(はみ出た所は残す)
+    g = SLine(R['pts']).difference(CLEAR_U)
+    for part in getattr(g, 'geoms', [g]):
+        if part.is_empty or part.length < 1: continue
+        _kept.append(dict(R, pts=[[round(float(x), 2), round(float(z), 2)] for x, z in part.coords]))
 osm_roads = _kept
 # 船着き場・桟橋(ピンク): 板張りの面。高さは湖面 + 0.6m。板の向き = 形のいちばん長い向きに直角(dir: 長い向きの角度)
 piers = []
