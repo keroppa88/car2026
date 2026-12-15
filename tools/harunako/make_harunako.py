@@ -436,6 +436,15 @@ cut_roads(GP_CLEAR_U)
 # 黒: 濃い道を優先。中の薄い道(林道・山道)は消す
 GP_DARK_U = unary_union([SPoly(A).buffer(0) for A in PAINT.GP_DARK])
 cut_roads(GP_DARK_U, kinds=('dirt', 'trail'))
+# 16:44 の指示 黒: 道を消す
+GP2_ERASE_U = unary_union([SPoly(A).buffer(0) for A in PAINT.GP2_ERASE])
+cut_roads(GP2_ERASE_U)
+# 16:44 の指示 赤: 欠けを補修。色(種類)はいちばん近い道に合わせる
+GP2_FILL_K = []
+for A in PAINT.GP2_FILL:
+    g = SPoly(A).buffer(0)
+    near = min(((SLine(R['pts']).distance(g), R['kind']) for R in osm_roads if len(R['pts']) >= 2), default=(0, 'asphalt'))
+    GP2_FILL_K.append((g, near[1]))
 
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 # ---- 地面に色を塗る(利用者の指示: 板をかぶせず、地面そのものに色を塗る)。脇道・駐車場・舗装・砂地 ----
@@ -471,10 +480,17 @@ D_ = (D_ * keep_).astype(np.uint8); T_ = (T_ * keep_).astype(np.uint8)
 # 赤: 塗った所と線の所は全部消して草地
 keep_ = 1 - raster([GP_CLEAR_U]).astype(np.float32) / 255
 A_, D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (A_, D_, T_, S_)]
+# 16:44 の指示: 黒は道を消す / 赤はとなりの道の色で補修 / 白は他の色を消して濃い道(舗装)で補修
+keep_ = 1 - raster([GP2_ERASE_U]).astype(np.float32) / 255
+A_, D_, T_ = [(c * keep_).astype(np.uint8) for c in (A_, D_, T_)]
+for g, k in GP2_FILL_K:
+    m_ = raster([g]); ch = {'asphalt': A_, 'dirt': D_, 'trail': T_}[k]; np.maximum(ch, m_, out=ch)
+m_ = raster([SPoly(A).buffer(0) for A in PAINT.GP2_DARK]); keep_ = 1 - m_.astype(np.float32) / 255
+D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (D_, T_, S_)]; np.maximum(A_, m_, out=A_)
 PNG = ROOT / 'map/harunako-paint.png'
 cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))   # cv2 は BGRA の順 → 絵の R=アスファルト G=林道 B=山道 A=砂地
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-2', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-3', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
