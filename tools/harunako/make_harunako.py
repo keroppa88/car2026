@@ -621,7 +621,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
-        'osmRoads': osm_roads, 'osmPaintOnly': True, 'groundPaint': ground_paint,
+        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
         'piers': piers, 'bldgs': bldgs}
 if OUT.exists():   # あとで塗って決めた物は残す

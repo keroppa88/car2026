@@ -390,12 +390,13 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const between = !akagi && legs.length > 1 && legs[1].d < EDGE + STRIP + 4;
     // 傾いた平らな駐車場(plane)のまわり 8m は下げない(道わきの細かい地面が駐車場のふちで止まるので、下げると穴に見える)
     const byLot = lots.some((L) => L.plane && !L.cliff && x > L.x0 - 8 && x < L.x1 + 8 && z > L.z0 - 8 && z < L.z1 + 8 && (inPoly(L, x, z) || edgeDist(L, x, z) < 8));
-    const h = H(x, z) - (byLot ? 0 : 6) * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
+    const h = H(x, z) - (byLot ? 0 : data.shallowDrop ? THREE.MathUtils.lerp(6, 0.6, between ? THREE.MathUtils.smoothstep(d, EDGE + 2, EDGE + 6) : THREE.MathUtils.smoothstep(d, EDGE + 8, EDGE + 14)) : 6) * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
+    // shallowDrop(秋名湖): 道から 14m より先は 0.6m だけ下げる。道わきの細かい地面がとちゅうで終わる所に、6m の溝ができて道や木が浮いて見えないように
     // 白線なし(plain)の脇道の近く(升目 1.5 個分)は、路面より下げる(6m 升目の地面が路面の上に四角く出ない)
     const on = osmNearest(x, z, 12); let hh = h;
     // 傾いた平らな駐車場(plane)の中は、駐車場の面より下げる(6m 升目の地面が駐車場の上に出ない)。ふちは駐車場の側面(草の色)でふさぐ
     for (const L of lots) if (L.plane && x > L.x0 - 7 && x < L.x1 + 7 && z > L.z0 - 7 && z < L.z1 + 7 && inPoly(L, x, z)) hh = Math.min(hh, lotY(L, x, z) - 0.35);
-    if (on && on.r.plain) hh = Math.min(h, H(on.r.pts[on.k][0], on.r.pts[on.k][1]) - 0.25);
+    if (on && on.r.plain && !data.osmPaintOnly) hh = Math.min(h, H(on.r.pts[on.k][0], on.r.pts[on.k][1]) - 0.25);
     // 道を先に作り、高さの差は段差(崖)にする所(osmCliff: 秋名湖)。脇道から 12m までは 6m 升目の地面を下げ、道の両わきの細かい面(段差と斜面)が覆う
     if (data.osmCliff && on) { const hw = on.r.w / 2 + 0.5, dk = (on.r.kind === 'asphalt' ? 2.5 : 0.6) * (1 - THREE.MathUtils.smoothstep(on.d, hw + 1.5, hw + 3.5)); if (dk > 0) hh = Math.min(hh, Math.min(hh, osmProfile(on.r)[on.k]) - dk); }   // 林道・山道は細いので少しだけ下げる   // 下げるのは道の近くだけ(6m 升目の三角が、両わきの面の外へはみ出して斜めに見えないように)
     verts[k * 3] = x; verts[k * 3 + 1] = hh; verts[k * 3 + 2] = z;
