@@ -628,8 +628,8 @@ def make_bldgs():
                 ext0, ext1 = min(lo, t0), max(hi, t1)   # 棟が四角の外(となりの棟の下)まで続く → 壁もそこまでのばす(T 字の家)
                 # 棟の端に斜めの線(隅棟)がつながっていれば寄棟の端、なければ切妻(四角の端まで)
                 def hip_at(t):
-                    q = np.array([t, 0.0]) if ax == 0 else np.array([0.0, t]); q[1 - ax] = np.mean([s_[1][1 - ax] for s_ in segs] + [s_[2][1 - ax] for s_ in segs])
-                    return any(min(np.linalg.norm(s_[1] - q), np.linalg.norm(s_[2] - q)) < 1.5 for s_ in diag)
+                    q = np.array([t, 0.0]) if ax == 0 else np.array([0.0, t]); q[1 - ax] = np.mean([s_[1][1 - ax] for s_ in segs if s_[0] == ax] + [s_[2][1 - ax] for s_ in segs if s_[0] == ax])
+                    return any(min(np.linalg.norm(s_[1] - q), np.linalg.norm(s_[2] - q)) < 1.5 for s_ in diag + [s_ for s_ in segs if s_[0] != ax])   # 棟と向きのちがう線(隅棟)も
                 g0 = t0 < lo + 1.5 or not hip_at(t0); g1 = t1 > hi - 1.5 or not hip_at(t1)
                 if ax == 0: u0, u1 = ext0, ext1
                 else: v0, v1 = ext0, ext1
