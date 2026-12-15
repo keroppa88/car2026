@@ -148,7 +148,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const paints = (data.paintAreas || []).map((A) => Object.assign(region(A.pts), { color: A.color ?? 0x4a4c4e }));
   const TUFT_LIT = 0.67;   // 草の株の色の倍率(昼の光で、光を受けない色のときと同じ明るさになる値)
   const pierR = (data.piers || []).map((P) => region(P.pts));   // 船着き場・桟橋(木を立てない)
-  let paintedAt = () => null;   // 地面に塗った色(groundPaint)の種類を返す。絵を読みこんだあとに決まる
+  let paintedAt = () => null, oldAsphAt = () => false;   // oldAsphAt: 目印の絵の古いアスファルト(秋名湖)   // 地面に塗った色(groundPaint)の種類を返す。絵を読みこんだあとに決まる
   const inPaint = (x, z) => paints.some((A) => x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1 && inPoly(A, x, z));
   const lots = (data.lots || []).map((L) => Object.assign(region(L.pts), { spine: L.spine || [], plane: L.plane, line: L.line, road: !!L.road, cliff: !!L.cliff, surface: L.surface }));
   const lotY = (L, x, z) => { if (L.road) { const r = roadAt(x, z); return r ? r.y - 0.04 : 0; }   // road: いちばん近い道の高さ(道と同じ高さで、横は水平)
@@ -582,7 +582,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     { name: 'GunmaCenterLine', from: -0.075, to: 0.075, y: 0.02, color: 0xc8782c },   // センターライン: オレンジの1本線(幅 15cm)
     { name: 'GunmaEdgeLine', from: -R + 0.1, to: -R + 0.25, y: 0.02, color: 0xe6e6e0 },
     { name: 'GunmaEdgeLine', from: R - 0.25, to: R - 0.1, y: 0.02, color: 0xe6e6e0 },
-  ];
+  ].filter((b) => !(data.noCenterLine && b.name === 'GunmaCenterLine'));   // noCenterLine(秋名湖): 本コースの中央線は描かない(利用者の指示)
   // 横道が本線に合流する所は、その側の外側線(白)を切る(横道の幅 + 前後 3m)
   // 待避所など、足した所(アスファルト・砂)が道にじかに接している所も、その側の外側線を切る(つなぎ目なしで続く)
   const edgeGap = (i, side) => {
@@ -1494,6 +1494,17 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     }
     scenery.add(g); g.updateMatrixWorld(true); if (body) colliders.push(body);
   }
+  // ---- 塗って決めた白線(edgeLines: 古いアスファルトの道の両わきの白線。[[x, z], ...] の線)。見えている地面の高さに沿わせる(幅 15cm)
+  if (data.edgeLines?.length) {
+    const lv = [];
+    for (const L of data.edgeLines) for (let k = 0; k + 1 < L.length; k++) {
+      const [ax, az] = L[k], [bx, bz] = L[k + 1], dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz) || 1, nx = -dz / len * 0.075, nz = dx / len * 0.075;
+      const ya = Hv(ax, az) + 0.04, yb = Hv(bx, bz) + 0.04;
+      lv.push(ax - nx, ya, az - nz, bx - nx, yb, bz - nz, ax + nx, ya, az + nz, ax + nx, ya, az + nz, bx - nx, yb, bz - nz, bx + nx, yb, bz + nz);
+    }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3)); lg.computeVertexNormals();
+    const lm = new THREE.Mesh(lg, new THREE.MeshLambertMaterial({ color: 0xdcdcd4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); lm.name = 'harunako-edge-line'; scenery.add(lm);
+  }
   // ---- 塗って決めた建物(bldgs: { fl: 階数, roofC: 屋根の色, parts: [{ c: 中心, a: 棟の向き, L: 棟の向きの長さ, W: 幅, roof: null | { t0, t1, rise } }] }) ----
   // 壁は白いグレー。roof がない部分は屋根のない四角い箱。t0 / t1: 寄棟の棟の端(null は切妻で四角の端まで)。床は足もとのいちばん高い所、下は土台
   if (data.bldgs?.length) {
@@ -2038,7 +2049,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (mesh === ground) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
-  const softGroundAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt') return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
+  const softGroundAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt' || oldAsphAt(x, z)) return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
   const start = data.start ?? 0, goal = data.goal ?? n - 1;
   // 姫百合駐車場側の発進位置: ゴール地点に最も近い駐車場の道路側の縁から、場内へ約3m入った位置。
   const parkingStart = (() => {
@@ -2107,20 +2118,22 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       gpA: { value: col(C.asphalt) }, gpD: { value: col(C.dirt) }, gpT: { value: col(C.trail) }, gpS: { value: col(C.sand) } };
     // 目印の色(mark: 地図データの建物の敷地をピンクに塗る。同じ範囲・細かさの白黒の絵)
     if (GP.mark) { const mt = new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1)); mt.flipY = false; mt.colorSpace = THREE.NoColorSpace; mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter;
-      U.gpMTex = { value: mt }; U.gpM = { value: col(GP.mark.color) }; }
+      U.gpMTex = { value: mt }; U.gpM = { value: col(GP.mark.color) }; U.gpO = { value: col(GP.mark.old ?? 0x66676a) };
+      // 走るときの路面: 目印の絵の G(古いアスファルト)もアスファルトとして読む
+      new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1) + '&cpu', (t2) => { try { const cv = document.createElement('canvas'); cv.width = t2.image.width; cv.height = t2.image.height; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(t2.image, 0, 0); const px2 = cx.getImageData(0, 0, cv.width, cv.height).data; oldAsphAt = (x, z) => { const i = Math.round((x - GP.x0) / GP.res), j = Math.round((z - GP.z0) / GP.res); return i >= 0 && j >= 0 && i < cv.width && j < cv.height && px2[(j * cv.width + i) * 4 + 1] > 127; }; } catch (e) { /* 読めなくても色は塗れる */ } }); }
     const gpMat = (m) => {
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (sh, r) => {
         prev?.call(m, sh, r);
         Object.assign(sh.uniforms, U);
         sh.vertexShader = 'varying vec3 gpW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngpW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + (GP.mark ? 'uniform sampler2D gpMTex;\nuniform vec3 gpM;\n' : '') + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + (GP.mark ? 'uniform sampler2D gpMTex;\nuniform vec3 gpM, gpO;\n' : '') + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 p = texture2D(gpTex, uv);
               diffuseColor.rgb = mix(diffuseColor.rgb, gpS, smoothstep(0.35, 0.65, p.a));
               diffuseColor.rgb = mix(diffuseColor.rgb, gpT, smoothstep(0.35, 0.65, p.b));
               diffuseColor.rgb = mix(diffuseColor.rgb, gpD, smoothstep(0.35, 0.65, p.g));
-              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(0.35, 0.65, p.r));${GP.mark ? '\n              diffuseColor.rgb = mix(diffuseColor.rgb, gpM, smoothstep(0.35, 0.65, texture2D(gpMTex, uv).r));' : ''} } }`);
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(0.35, 0.65, p.r));${GP.mark ? '\n              { vec4 q = texture2D(gpMTex, uv); diffuseColor.rgb = mix(diffuseColor.rgb, gpO, smoothstep(0.35, 0.65, q.g)); diffuseColor.rgb = mix(diffuseColor.rgb, gpM, smoothstep(0.35, 0.65, q.r)); }' : ''} } }`);
       };
       const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (key ? key() : '') + '-gp'; m.needsUpdate = true;
     };
