@@ -78,10 +78,11 @@ P = np.vstack([P, P[:1]])
 seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(seg)]); L = cum[-1]
 n = int(round(L / STEP)); ds = np.arange(n) * (L / n)
 Q = np.stack([np.interp(ds, cum, P[:, k]) for k in (0, 1)], 1)
-for _ in range(3): Q = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
+from scipy.ndimage import gaussian_filter1d
+Q = np.stack([gaussian_filter1d(Q[:, k], 2.5, mode='wrap') for k in (0, 1)], 1)   # 角をならす(輪のまま)。OSM の角が残らないように(いちばん小さい曲がりの半径 約14m、元の線から 2m 以内)
 lat_of = lambda zz: lat0 - zz / KZ; lon_of = lambda xx: lon0 + xx / KX
 y = dem_at(lat_of(Q[:, 1]), lon_of(Q[:, 0]))
-k = 15; y = np.mean([np.roll(y, s) for s in range(-k, k + 1)], 0)   # 前後 ±45m でならす(輪のまま)
+y = gaussian_filter1d(y, 4.0, mode='wrap')   # 高さは軽くならすだけ(約 12m)。コースのアップダウンを残す(利用者の指示)
 # スタート: 南の岸(県道33号)の、湖の真南あたり。そこを 0 番に回す
 lake_c = np.array([(138.867 - lon0) * KX, -(36.476 - lat0) * KZ])
 cand = [i for i in range(n) if Q[i, 1] > lake_c[1] + 400]
