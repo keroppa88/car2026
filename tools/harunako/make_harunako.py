@@ -526,8 +526,11 @@ old_roads = [g_ for R, g_ in asph_roads if (lambda L_: L_.length > 0 and L_.inte
 old_plazas = [g_ for g_ in asph_plazas if any(g_.intersects(L_) for L_ in W_LINES)] + [SPoly(A).buffer(0) for A in PAINT.OLD_PLAZAS]
 OLD_U = unary_union(old_roads + old_plazas)
 G_ = raster([OLD_U])
-G_ = np.maximum(G_, (raster([OLD_U.buffer(1.2)]) * ((A_ > 0) | (D_ > 0) | (T_ > 0))).astype(np.uint8))   # ふちに残る茶色(塗りのはみ出し)も、まわり 1.2m までは置きかえる
-G_ = cv2.GaussianBlur(G_, (5, 5), 1.0)   # ふちをなめらかに
+# 23:00 の指示: 置きかえた道は幅を一定に(ふちを広げない)。そのかわり、まわり 1.5m に残る薄い茶色のはみ出しは消す(置きかえなかった道・広場の所は残して、つながりを保つ)
+_ring = raster([OLD_U.buffer(1.5).difference(OLD_U)]) > 0
+_keep = raster([g_ for R, g_ in asph_roads if not g_.within(OLD_U.buffer(0.3))] + [g_ for g_ in asph_plazas if not g_.within(OLD_U.buffer(0.3))]) > 0
+A_ = np.where(_ring & ~_keep, 0, A_).astype(np.uint8)
+cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), np.dstack([np.zeros_like(M_), G_, M_]))   # cv2 は BGR → 絵の R = ピンクの目印、G = 古いアスファルト
 main_band2 = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(5.2)
 _others = unary_union([g_ for g_ in asph + dirt + trail if not g_.within(OLD_U.buffer(0.5))])   # つながる脇道(置きかえなかった道)の口では白線を切る
@@ -540,7 +543,7 @@ for g_ in getattr(el, 'geoms', [el]):
 print('古いアスファルトの道', len(old_roads), '広場', len(old_plazas), '白線', len(edge_lines), round(sum(SLine(L).length for L in edge_lines)), 'm')
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-14', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x55575a}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-15', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
@@ -649,7 +652,8 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
-        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'edgeLines': edge_lines, 'groundPaint': ground_paint,
+        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
+        'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
         'piers': piers, 'bldgs': bldgs}
 if OUT.exists():   # あとで塗って決めた物は残す
