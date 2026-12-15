@@ -383,6 +383,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const dRoad = new Float32Array((cols + 1) * (lines + 1));   // 道からの距離(遠い所の地面を粗くするのに使う)
   const forest = AKAGI_FOREST, bush = AKAGI_BUSH;
   const MEADOW = [0.19, 0.29, 0.085], BUSHY = [0.085, 0.15, 0.04];   // 草原(赤で囲んだ所)、草むら(黄で囲んだ所)   // 道から離れた所: 森の下の暗い影(草は1本ずつ描かず、地面の色だけ)
+  // roadBlend(秋名湖): 道わきの細かい地面の下の 6m 升目は、まわり(±6m)のいちばん低い地形まで下げる。
+  //   6m 升目の三角形は、どこでも元の地形より下になる(細かい地面を突き抜けて段に見えない)。道の下はさらに 0.5m
+  const hRaw = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null, h0Drop = (d) => 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5));   // 下げない高さ(道の下だけ 0.5m)。細かい地面が無い所はこちらに戻す
+  const nbrDrop = (x, z, d) => { if (d > EDGE + STRIP + 1) return 0; const h0 = H(x, z); let mn = h0; for (let dx = -6; dx <= 6; dx += 2) for (let dz = -6; dz <= 6; dz += 2) mn = Math.min(mn, H(x + dx, z + dz)); return h0 - mn + 0.05 + 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5)); };
   for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) {
     const x = minX + ix * G.cell, z = minZ + iz * G.cell, k = iz * (cols + 1) + ix, legs = legsAt(x, z);
     const d = legs.length ? legs[0].d : 1e9;
@@ -391,8 +395,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const between = !akagi && legs.length > 1 && legs[1].d < EDGE + STRIP + 4;
     // 傾いた平らな駐車場(plane)のまわり 8m は下げない(道わきの細かい地面が駐車場のふちで止まるので、下げると穴に見える)
     const byLot = lots.some((L) => L.plane && !L.cliff && x > L.x0 - 8 && x < L.x1 + 8 && z > L.z0 - 8 && z < L.z1 + 8 && (inPoly(L, x, z) || edgeDist(L, x, z) < 8));
-    const h = H(x, z) - (byLot ? 0 : data.shallowDrop ? THREE.MathUtils.lerp(6, 0.6, between ? THREE.MathUtils.smoothstep(d, EDGE + 2, EDGE + 6) : THREE.MathUtils.smoothstep(d, EDGE + 8, EDGE + 14)) : 6) * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
-    // shallowDrop(秋名湖): 道から 14m より先は 0.6m だけ下げる。道わきの細かい地面がとちゅうで終わる所に、6m の溝ができて道や木が浮いて見えないように
+    const h = H(x, z) - (byLot ? 0 : data.shallowDrop ? (data.roadBlend ? nbrDrop(x, z, d) : THREE.MathUtils.lerp(6, 0.6, between ? THREE.MathUtils.smoothstep(d, EDGE + 2, EDGE + 6) : THREE.MathUtils.smoothstep(d, EDGE + 8, EDGE + 14))) : 6) * (1 - (between ? THREE.MathUtils.smoothstep(d, EDGE + 6, EDGE + 12) : THREE.MathUtils.smoothstep(d, EDGE + STRIP - 8, EDGE + STRIP - 1))) - Math.max(underFlat(x, z), aprons.some((A) => x >= A.x0 - 7 && x <= A.x1 + 7 && z >= A.z0 - 7 && z <= A.z1 + 7 && edgeDist(A, x, z) < 6.5) ? 0.2 : 0);   // 間の所は道の近く(12m まで)だけ下げる。アスファルトを足した所のふち(升目 1 つ分)も下げる(粗い地面がふちからのぞかない)
+    // shallowDrop(秋名湖): 道から 14m より先は 0.6m だけ下げる。roadBlend(地形を道へなめらかにつないだ所)では、道の下だけ 0.5m 下げ、道の外は下げない(段差の線が見えないように)。道わきの細かい地面がとちゅうで終わる所に、6m の溝ができて道や木が浮いて見えないように
     // 白線なし(plain)の脇道の近く(升目 1.5 個分)は、路面より下げる(6m 升目の地面が路面の上に四角く出ない)
     const on = osmNearest(x, z, 12); let hh = h;
     // 傾いた平らな駐車場(plane)の中は、駐車場の面より下げる(6m 升目の地面が駐車場の上に出ない)。ふちは駐車場の側面(草の色)でふさぐ
@@ -401,6 +405,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     // 道を先に作り、高さの差は段差(崖)にする所(osmCliff: 秋名湖)。脇道から 12m までは 6m 升目の地面を下げ、道の両わきの細かい面(段差と斜面)が覆う
     if (data.osmCliff && on) { const hw = on.r.w / 2 + 0.5, dk = (on.r.kind === 'asphalt' ? 2.5 : 0.6) * (1 - THREE.MathUtils.smoothstep(on.d, hw + 1.5, hw + 3.5)); if (dk > 0) hh = Math.min(hh, Math.min(hh, osmProfile(on.r)[on.k]) - dk); }   // 林道・山道は細いので少しだけ下げる   // 下げるのは道の近くだけ(6m 升目の三角が、両わきの面の外へはみ出して斜めに見えないように)
     verts[k * 3] = x; verts[k * 3 + 1] = hh; verts[k * 3 + 2] = z;
+    if (hRaw) hRaw[k] = H(x, z) - Math.max(0, h0Drop(d));
     const mix = 0.5 + 0.5 * Math.sin(x * 0.021 + Math.sin(z * 0.017) * 2.3) * Math.sin(z * 0.013 - x * 0.007);
     const area = meadowCol(x, z) ? MEADOW : inAny(bushes, x, z) ? BUSHY : null;
     for (let c = 0; c < 3; c++) colors[k * 3 + c] = area ? area[c] * (0.92 + 0.16 * mix) : forest[c] + (bush[c] - forest[c]) * mix * (akagi ? 0 : 0.2)   /* 赤城山は波のしま模様なし(利用者の指示) */;
@@ -652,6 +657,23 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         if ((slabs.length || lots.length) && [a2, b2, a2 + 1, b2 + 1].some((id) => slabs.concat(lots).some((S) => inPoly(S, v[id * 3], v[id * 3 + 2]) || edgeDist(S, v[id * 3], v[id * 3 + 2]) < 1))) continue;   // 板の駐車場の上・ふちには道わきの地面を張らない(盛り上がりが板にかぶらない)
         ind.push(a2, b2, a2 + 1, a2 + 1, b2, b2 + 1); qInfo.push([side, i, k]);
       }
+    }
+    // roadBlend(秋名湖): 細かい地面(道わき)が張られていない所では、6m 升目を下げない(下げると穴・段に見える)
+    if (hRaw) {
+      const CS = 2, gx0 = minX, gz0 = minZ, gw = Math.ceil((maxX - minX) / CS) + 1, gh = Math.ceil((maxZ - minZ) / CS) + 1, cov = new Uint8Array(gw * gh);
+      for (let t = 0; t < ind.length; t += 3) {
+        const A = ind[t] * 3, B2 = ind[t + 1] * 3, C2 = ind[t + 2] * 3, ax = v[A], az = v[A + 2], bx = v[B2], bz = v[B2 + 2], cx = v[C2], cz = v[C2 + 2];
+        const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) continue;
+        for (let gx = Math.floor((Math.min(ax, bx, cx) - gx0) / CS); gx <= Math.ceil((Math.max(ax, bx, cx) - gx0) / CS); gx++) for (let gz = Math.floor((Math.min(az, bz, cz) - gz0) / CS); gz <= Math.ceil((Math.max(az, bz, cz) - gz0) / CS); gz++) {
+          if (gx < 0 || gz < 0 || gx >= gw || gz >= gh) continue; const px = gx0 + gx * CS, pz = gz0 + gz * CS;
+          const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den;
+          if (l1 >= -0.35 && l2 >= -0.35 && 1 - l1 - l2 >= -0.35) cov[gz * gw + gx] = 1; } }
+      const covered = (x, z) => { const gx = Math.round((x - gx0) / CS), gz = Math.round((z - gz0) / CS); if (gx < 0 || gz < 0 || gx >= gw || gz >= gh) return false; return cov[gz * gw + gx] === 1 || nearestRoute(x, z).d < EDGE + 0.3; };
+      const gpos = groundGeo.getAttribute('position'); let fixed = 0;
+      for (let k = 0; k < hRaw.length; k++) { const y = verts[k * 3 + 1]; if (y >= hRaw[k] - 0.01) continue; const x = verts[k * 3], z = verts[k * 3 + 2]; let ok = true;
+        for (let dx = -6; dx <= 6 && ok; dx += 2) for (let dz = -6; dz <= 6; dz += 2) if (!covered(x + dx, z + dz)) { ok = false; break; }
+        if (!ok) { verts[k * 3 + 1] = hRaw[k]; fixed++; } }
+      gpos.needsUpdate = true; groundGeo.computeVertexNormals(); groundGeo.computeBoundingSphere(); groundGeo.computeBoundingBox();
     }
     // 崖の色は面ごとにくっきり(上の点が崖なら、その面は崖の色)
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); geo.setAttribute('cut', new THREE.Float32BufferAttribute(cutV, 1)); geo.setIndex(ind);
