@@ -512,7 +512,7 @@ M_ = raster(marks)
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), M_)
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-7', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-8', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
@@ -553,6 +553,11 @@ def make_bldgs():
                                     if not best or ar > best[0]: best = (ar, i0, i1, j0, j1)
                 _, i0, i1, j0, j1 = best; cell[i0:i1 + 1, j0:j1 + 1] = False
                 rects.append([us[i0], us[i1 + 1], vs[j0], vs[j1 + 1]])
+            # 直角の形に直すと、塗った形から大きくはずれる(丸い・曲がった建物) → 塗った形のまま立てる(屋根のない箱)
+            sg = SPoly(A).buffer(0)
+            rg_ = unary_union([SPoly([c0 + u * a_ + v * b_ for a_, b_ in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]) for u0, u1, v0, v1 in rects])
+            if len(A) > 4 and sg.symmetric_difference(rg_).area > 0.12 * sg.area:
+                out.append({'fl': fl, 'roofC': 0, 'parts': [{'poly': [[round(float(x), 2), round(float(z), 2)] for x, z in A]}]}); continue
             parts = []
             for u0, u1, v0, v1 in rects:
                 segs = []
@@ -608,7 +613,7 @@ def make_bldgs():
             out.append({'fl': fl, 'roofC': [0xc08a74, 0xdcaeaa][h_], 'parts': ox})
     return out
 bldgs = make_bldgs()
-print('建物', len(bldgs), '部分', sum(len(b_['parts']) for b_ in bldgs), '屋根あり', sum(1 for b_ in bldgs if any(p_['roof'] for p_ in b_['parts'])))
+print('建物', len(bldgs), '部分', sum(len(b_['parts']) for b_ in bldgs), '屋根あり', sum(1 for b_ in bldgs if any(p_.get('roof') for p_ in b_['parts'])))
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
