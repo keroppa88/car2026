@@ -526,6 +526,8 @@ old_roads = [g_ for R, g_ in asph_roads if (lambda L_: L_.length > 0 and L_.inte
 old_plazas = [g_ for g_ in asph_plazas if any(g_.intersects(L_) for L_ in W_LINES)] + [SPoly(A).buffer(0) for A in PAINT.OLD_PLAZAS]
 OLD_U = unary_union(old_roads + old_plazas)
 G_ = raster([OLD_U])
+G_ = np.maximum(G_, (raster([OLD_U.buffer(1.2)]) * ((A_ > 0) | (D_ > 0) | (T_ > 0))).astype(np.uint8))   # ふちに残る茶色(塗りのはみ出し)も、まわり 1.2m までは置きかえる
+G_ = cv2.GaussianBlur(G_, (5, 5), 1.0)   # ふちをなめらかに
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), np.dstack([np.zeros_like(M_), G_, M_]))   # cv2 は BGR → 絵の R = ピンクの目印、G = 古いアスファルト
 main_band2 = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(5.2)
 _others = unary_union([g_ for g_ in asph + dirt + trail if not g_.within(OLD_U.buffer(0.5))])   # つながる脇道(置きかえなかった道)の口では白線を切る
@@ -538,7 +540,7 @@ for g_ in getattr(el, 'geoms', [el]):
 print('古いアスファルトの道', len(old_roads), '広場', len(old_plazas), '白線', len(edge_lines), round(sum(SLine(L).length for L in edge_lines)), 'm')
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-12', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x6a6b6e}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-14', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x6a6b6e}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
