@@ -391,7 +391,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   if (rawG) for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) { const x = minX + ix * G.cell, z = minZ + iz * G.cell; if ((legsAt(x, z)[0]?.d ?? 1e9) < EDGE + STRIP + 8) rawG[iz * (cols + 1) + ix] = H(x, z); else rawG[iz * (cols + 1) + ix] = NaN; }
   const rawAt = (x, z) => { const fx = (x - minX) / G.cell, fz = (z - minZ) / G.cell, ix = Math.floor(fx), iz = Math.floor(fz); if (ix < 0 || iz < 0 || ix >= cols || iz >= lines) return NaN; const tx = fx - ix, tz = fz - iz, a = iz * (cols + 1) + ix, b = a + cols + 1, Y = (k) => rawG[k];
     return tx + tz <= 1 ? Y(a) + (Y(a + 1) - Y(a)) * tx + (Y(b) - Y(a)) * tz : Y(b + 1) + (Y(b) - Y(b + 1)) * (1 - tx) + (Y(a + 1) - Y(b + 1)) * (1 - tz); };
-  const nbrDrop = (x, z, d) => { if (d > EDGE + STRIP + 1) return 0; let ex = 0; for (let dx = -6; dx <= 6; dx += 1.5) for (let dz = -6; dz <= 6; dz += 1.5) { const L = rawAt(x + dx, z + dz); if (L === L) ex = Math.max(ex, L - H(x + dx, z + dz)); } return ex + 0.05 + 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5)); };
+  const nbrDrop = (x, z, d) => { if (d > EDGE + STRIP + 1) return 0; let ex = 0; for (let dx = -6; dx <= 6; dx += 1.5) for (let dz = -6; dz <= 6; dz += 1.5) { const L = rawAt(x + dx, z + dz); if (L === L) ex = Math.max(ex, L - H(x + dx, z + dz)); } return ex + 0.15 + 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5)); };
   for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) {
     const x = minX + ix * G.cell, z = minZ + iz * G.cell, k = iz * (cols + 1) + ix, legs = legsAt(x, z);
     const d = legs.length ? legs[0].d : 1e9;
@@ -669,7 +669,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     // roadBlend(秋名湖): 道のふちに沿って、すき間ふさぎの細い地面(路肩の外 1.5m)を必ず張る(カーブの内側などで道わきの地面が欠けて、道が浮いて見えないように)
     if (data.roadBlend) {
       const ev = [], ec = [], g0 = forest.slice(0, 3);   // 色は奥の地面と同じ(帯が目立たないように)
-      const P2 = (i, sd, o) => { const p = route[i], nn = tangents[i], x = p.x + nn.x * sd * o, z = p.z + nn.z * sd * o; return [x, o <= EDGE ? p.y - 0.04 : H(x, z) - 0.02, z]; };
+      const P2 = (i, sd, o) => { const p = route[i], nn = tangents[i], x = p.x + nn.x * sd * o, z = p.z + nn.z * sd * o; return [x, o <= EDGE ? p.y - 0.09 : H(x, z) - 0.08, z]; };   // 道わきの地面より少し下(重なってちらつかない)
       for (const sd of [-1, 1]) for (let i = 0; i < n; i++) { const j = i + 1 < n ? i + 1 : (closed ? 0 : -1); if (j < 0) continue;
         const a0 = P2(i, sd, EDGE - 0.15), a1 = P2(i, sd, EDGE + 1.5), b0 = P2(j, sd, EDGE - 0.15), b1 = P2(j, sd, EDGE + 1.5);
         if (legsAt(a1[0], a1[2]).some((l) => l.d < EDGE - 0.2 && Math.abs(l.i - i) > 8 && (!closed || n - Math.abs(l.i - i) > 8))) continue;   // ほかの道の上にはかぶせない
@@ -2079,6 +2079,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   for (const mesh of shadeMeshes) {
     const pos = mesh.geometry.getAttribute('position'), mask = new Float32Array(pos.count);
     for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), z = pos.getZ(k); mask[k] = meadowCol(x, z) || inAny(bushes, x, z) || inAny(parkings, x, z) || inAny(flats, x, z) || lots.some((L) => (L.plane || L.line || L.road) && inPoly(L, x, z)) ? 0 : 1; }
+    if (data.noCanopy) mask.fill(0);   // noCanopy(秋名湖): 道の木陰の模様はなし(あとで場所を決める。利用者の指示)
     if (mesh === ground) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
@@ -2150,7 +2151,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const U = { gpTex: { value: tex }, gpBox: { value: new THREE.Vector4(GP.x0, GP.z0, GP.nx * GP.res, GP.nz * GP.res) },
       gpA: { value: col(C.asphalt) }, gpD: { value: col(C.dirt) }, gpT: { value: col(C.trail) }, gpS: { value: col(C.sand) } };
     // 目印の色(mark: 地図データの建物の敷地をピンクに塗る。同じ範囲・細かさの白黒の絵)
-    if (GP.mark) { const mt = new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1)); mt.flipY = false; mt.colorSpace = THREE.NoColorSpace; mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter;
+    if (GP.mark) { const mt = new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1)); mt.flipY = false; mt.colorSpace = THREE.NoColorSpace; mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter; mt.anisotropy = 8;
       U.gpMTex = { value: mt }; U.gpM = { value: col(GP.mark.color) }; U.gpO = { value: col(GP.mark.old ?? 0x66676a) };
       // 走るときの路面: 目印の絵の G(古いアスファルト)もアスファルトとして読む
       new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1) + '&cpu', (t2) => { try { const cv = document.createElement('canvas'); cv.width = t2.image.width; cv.height = t2.image.height; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(t2.image, 0, 0); const px2 = cx.getImageData(0, 0, cv.width, cv.height).data; oldAsphAt = (x, z) => { const i = Math.round((x - GP.x0) / GP.res), j = Math.round((z - GP.z0) / GP.res); return i >= 0 && j >= 0 && i < cv.width && j < cv.height && px2[(j * cv.width + i) * 4 + 1] > 127; }; } catch (e) { /* 読めなくても色は塗れる */ } }); }
@@ -2165,10 +2166,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + (GP.mark ? 'uniform sampler2D gpMTex;\nuniform vec3 gpM, gpO;\n' : '') + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 p = texture2D(gpTex, uv);
-              diffuseColor.rgb = mix(diffuseColor.rgb, gpS, smoothstep(0.35, 0.65, p.a));
-              diffuseColor.rgb = mix(diffuseColor.rgb, gpT, smoothstep(0.35, 0.65, p.b));
-              diffuseColor.rgb = mix(diffuseColor.rgb, gpD, smoothstep(0.35, 0.65, p.g));
-              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(0.35, 0.65, p.r));${GP.mark ? '\n              { vec4 q = texture2D(gpMTex, uv); diffuseColor.rgb = mix(diffuseColor.rgb, gpO, smoothstep(0.35, 0.65, q.g)); diffuseColor.rgb = mix(diffuseColor.rgb, gpM, smoothstep(0.35, 0.65, q.r)); }' : ''} } }`);
+              float gpFar = clamp(length(fwidth(uv * gpBox.zw)) / 1.2, 0.0, 1.0), gpLo = mix(0.35, 0.08, gpFar), gpHi = mix(0.65, 0.5, gpFar);   // 遠く(1 画素が大きい所)は、細い道が消えたり出たりしないように、うすい所も塗る
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpS, smoothstep(gpLo, gpHi, p.a));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpT, smoothstep(gpLo, gpHi, p.b));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpD, smoothstep(gpLo, gpHi, p.g));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(gpLo, gpHi, p.r));${GP.mark ? '\n              { vec4 q = texture2D(gpMTex, uv); diffuseColor.rgb = mix(diffuseColor.rgb, gpO, smoothstep(gpLo, gpHi, q.g)); diffuseColor.rgb = mix(diffuseColor.rgb, gpM, smoothstep(gpLo, gpHi, q.r)); }' : ''} } }`);
       };
       const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (key ? key() : '') + '-gp'; m.needsUpdate = true;
     };
