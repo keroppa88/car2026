@@ -546,6 +546,15 @@ A_ = np.where(_ring & ~_keep, 0, A_).astype(np.uint8)
 # 23:30 の指示 ----
 # 赤い線: 線に沿った道の幅を直す。線の上でいちばん多い色の道を、線のまわり 7.5m だけ消して、その種類の決まった幅で引き直す
 _WK = {'A': 4.6, 'D': 3.0, 'T': 1.5, 'G': 4.6}
+_RW = {'asphalt': 4.6, 'dirt': 3.0, 'trail': 1.5}
+def keep_side(zone):   # zone の中を消すとき、zone を横切る・つながる道(zone に沿っていない道)は残す(つながりを保つ)
+    gs = []
+    for R in osm_roads:
+        if len(R['pts']) < 2: continue
+        L_ = SLine(R['pts'])
+        if L_.intersects(zone) and L_.intersection(zone).length < 0.6 * L_.length:
+            gs.append(L_.difference(zone.buffer(-2.5) if zone.area > 50 else zone).buffer(_RW.get(R['kind'], 3) / 2, cap_style=1))
+    return raster(gs) > 0 if gs else np.zeros_like(A_, bool)
 for A in PAINT.GP5_FIXW:
     P_ = smooth_line(A, step=1.0, sig=1.0, ext=0.0); LS_ = SLine(P_)
     ms_ = raster([LS_.buffer(1.0, cap_style=2)]) > 0
@@ -553,9 +562,19 @@ for A in PAINT.GP5_FIXW:
     k = max(cnt, key=cnt.get)
     if cnt[k] == 0: continue
     cor = raster([LS_.buffer(7.5, cap_style=2)]) > 0
+    cor = cor & ~keep_side(LS_.buffer(7.5, cap_style=2))   # 横からつながる道は残す
     for kk in (('A', 'G') if k in ('A', 'G') else (k,)): ch[kk][cor] = 0   # 薄いアスファルトの下の茶色も一緒に消す
     np.maximum(ch[k], cv2.GaussianBlur(raster([LS_.buffer(_WK[k] / 2, cap_style=1, join_style=1)]), (5, 5), 1.0), out=ch[k])   # ふちはなめらかに
     print('幅を直した道', k, cnt)
+# 23:49 の指示 ピンク: この形どおりに道路の幅・駐車場の形を直す(中でいちばん多い色で形の中を塗り、まわり 5m のはみ出しを消す。横からつながる道は残す)
+for A in PAINT.GP6_SHAPE:
+    pg = SPoly(A).buffer(0); inside = raster([pg])
+    ch = {'A': A_, 'D': D_, 'T': T_, 'G': G_}; cnt = {k: int((v[inside > 127] > 127).sum()) for k, v in ch.items()}
+    k = max(cnt, key=cnt.get)
+    ring = (raster([pg.buffer(5.0).difference(pg)]) > 0) & ~keep_side(pg.buffer(5.0)) & ~(inside > 0)
+    for kk in (('A', 'G') if k in ('A', 'G') else (k,)): ch[kk][ring] = 0
+    np.maximum(ch[k], cv2.GaussianBlur(inside, (5, 5), 1.0), out=ch[k])
+    print('形を直した所', k, cnt)
 # 黄緑: 草地にする(塗りを全部消す)
 _gm = raster([unary_union([SPoly(A).buffer(0) for A in PAINT.GP5_GRASS])]) > 0
 for c_ in (A_, D_, T_, S_, G_): c_[_gm] = 0
@@ -581,7 +600,7 @@ for g_ in getattr(el, 'geoms', [el]):
 print('古いアスファルトの道', len(old_roads), '広場', len(old_plazas), '白線', len(edge_lines), round(sum(SLine(L).length for L in edge_lines)), 'm')
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-18', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-19', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
