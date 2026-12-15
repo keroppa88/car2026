@@ -498,7 +498,7 @@ cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))   # cv2 は BGRA の順 → �
 # 地図データ(OSM)の建物の敷地をピンクに塗る(17:44 の指示: あとで階数・棟を指定するための目印)。道(塗った道・本線)にかかる建物は無し。もう置いた建物とかさなるものも除く
 road_any = (A_ > 127) | (D_ > 127) | (T_ > 127)
 main_band = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(4.5)
-placed = unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_1F + PAINT.BLDG_2F])
+placed = unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_1F + PAINT.BLDG_2F + PAINT.BLDG_3F + PAINT.BLDG_4F])
 marks = []
 for h in houses:
     g = SPoly(h['r']).buffer(0)
@@ -509,7 +509,7 @@ M_ = raster(marks)
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), M_)
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-5', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-6', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
@@ -518,10 +518,11 @@ def make_bldgs():
     ridges = []
     for A in PAINT.BLDG_RIDGE:
         for a_, b_ in zip(A[:-1], A[1:]): ridges.append((np.array(a_, float), np.array(b_, float)))
-    for fl, polys in ((1, PAINT.BLDG_1F), (2, PAINT.BLDG_2F)):
+    for fl, polys in ((1, PAINT.BLDG_1F), (2, PAINT.BLDG_2F), (3, PAINT.BLDG_3F), (4, PAINT.BLDG_4F)):
         for bi, A in enumerate(polys):
             A = np.array(A, float)
             if np.linalg.norm(A[0] - A[-1]) < 2.5 and len(A) > 4: A = A[:-1]
+            if SPoly(A).buffer(0).area < 4: continue   # 形にならない線(面積がほぼ 0)は建物にしない
             E = np.roll(A, -1, 0) - A; ln = np.linalg.norm(E, axis=1); an = np.arctan2(E[:, 1], E[:, 0])
             th = math.atan2((ln * np.sin(4 * an)).sum(), (ln * np.cos(4 * an)).sum()) / 4   # 辺の向きの平均(90° ごと)
             u = np.array([math.cos(th), math.sin(th)]); v = np.array([-u[1], u[0]]); c0 = A.mean(0)
@@ -560,8 +561,12 @@ def make_bldgs():
                 if not segs:
                     parts.append({'r': [u0, u1, v0, v1], 'ridge': None}); continue
                 diag = [s_ for s_ in segs if s_[0] == 2]; segs = [s_ for s_ in segs if s_[0] != 2]
-                if not segs:
-                    parts.append({'r': [u0, u1, v0, v1], 'ridge': None}); continue
+                if not segs:   # 斜めの線(隅棟)だけ → 方形(ピラミッド形)の屋根。線がなければ屋根のない箱
+                    if diag:
+                        ax = 0 if (u1 - u0) >= (v1 - v0) else 1; lo, hi = (u0, u1) if ax == 0 else (v0, v1); hl_ = (hi - lo) / 2; hw_ = ((v1 - v0) if ax == 0 else (u1 - u0)) / 2
+                        cm = (lo + hi) / 2; parts.append({'r': [u0, u1, v0, v1], 'ridge': [ax, cm - (hl_ - hw_), cm + (hl_ - hw_)]})
+                    else: parts.append({'r': [u0, u1, v0, v1], 'ridge': None})
+                    continue
                 ax = max(set(s_[0] for s_ in segs), key=lambda k: sum(np.linalg.norm(s_[2] - s_[1]) for s_ in segs if s_[0] == k))
                 ts = [t for s_ in segs if s_[0] == ax for t in (s_[1][ax], s_[2][ax])]
                 lo, hi = (u0, u1) if ax == 0 else (v0, v1)
