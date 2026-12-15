@@ -396,6 +396,47 @@ for R in osm_roads:
         yv = ly + (yv - ly) * ss(e, 0, 10)
     R['ys'] = [round(float(v), 3) for v in yv]   # 道の高さ(点ごと)。js/akagi-map.js が 2m おきに並べ直すときに、いっしょに並べ直す
 
+# ---- 2026-12-15 13:11 の指示(paint.py の GP_*) ----
+def smooth_line(pts, step=2.0, sig=2.0, ext=2.0):   # 2m おきに並べ直して、ゆがみをならす(両端は少し伸ばしてつなぐ)
+    P = np.array(pts, float); seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.r_[0, np.cumsum(seg)]
+    t = np.arange(0, cum[-1] + 0.01, step); P = np.c_[np.interp(t, cum, P[:, 0]), np.interp(t, cum, P[:, 1])]
+    if len(P) > 4: P = np.c_[gaussian_filter1d(P[:, 0], sig, mode='nearest'), gaussian_filter1d(P[:, 1], sig, mode='nearest')]
+    for i0, i1 in ((0, 1), (-1, -2)):
+        d = P[i0] - P[i1]; d /= (np.linalg.norm(d) or 1); P[i0] = P[i0] + d * ext
+    return P
+def with_ys(R):
+    P = np.array(R['pts']); R['ys'] = [round(float(v) + 0.1, 3) for v in sm_at(P[:, 0], P[:, 1])]; return R
+def cut_roads(geom, kinds=None):   # geom の中にある道を切り取る
+    global osm_roads
+    out = []
+    for R in osm_roads:
+        if kinds and R['kind'] not in kinds: out.append(R); continue
+        g = SLine(R['pts']).difference(geom)
+        if g.equals(SLine(R['pts'])): out.append(R); continue
+        for part in getattr(g, 'geoms', [g]):
+            if part.is_empty or part.length < 1: continue
+            out.append(with_ys(dict(R, pts=[[round(float(x), 2), round(float(z), 2)] for x, z in part.coords])))
+    osm_roads = out
+# 水色の線: 線どおりに、幅一定のなめらかな道(幅はとなりの濃い道。元の道はこの帯の中だけ置きかえる)
+for A in PAINT.GP_ROAD_LINES:
+    P = smooth_line(A); LS_ = SLine(P)
+    ws = [R['w'] for R in osm_roads if R['kind'] == 'asphalt' and len(R['pts']) >= 2 and SLine(R['pts']).distance(LS_) < 4]
+    w = float(max(5.0, np.median(ws) if ws else 6.0))
+    cut_roads(LS_.buffer(w / 2 + 1.5, cap_style=2))
+    osm_roads.append(with_ys({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': w, 'kind': 'asphalt', 'hw': 'painted', 'name': ''}))
+# 黄緑の線: 薄い道を濃い道までつなげる(近くの薄い道と同じ種類・幅)
+for A in PAINT.GP_LIGHT_LINES:
+    P = smooth_line(A, ext=3.0); LS_ = SLine(P)
+    near = sorted((SLine(R['pts']).distance(LS_), i) for i, R in enumerate(osm_roads) if R['kind'] != 'asphalt' and len(R['pts']) >= 2)
+    R0 = osm_roads[near[0][1]] if near else {'kind': 'dirt', 'w': 3}
+    osm_roads.append(with_ys({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': R0['w'], 'kind': R0['kind'], 'hw': 'painted', 'name': ''}))
+# 赤: 塗った所と線の所は、道を消して草地にする
+GP_CLEAR_U = unary_union([SPoly(A).buffer(0) for A in PAINT.GP_CLEAR] + [SLine(A).buffer(4.0) for A in PAINT.GP_CLEAR_LINES])
+cut_roads(GP_CLEAR_U)
+# 黒: 濃い道を優先。中の薄い道(林道・山道)は消す
+GP_DARK_U = unary_union([SPoly(A).buffer(0) for A in PAINT.GP_DARK])
+cut_roads(GP_DARK_U, kinds=('dirt', 'trail'))
+
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 # ---- 地面に色を塗る(利用者の指示: 板をかぶせず、地面そのものに色を塗る)。脇道・駐車場・舗装・砂地 ----
 # 色ごとに、塗った割合(0〜255)を 1 枚の絵(PNG の R=アスファルト G=林道 B=山道 A=砂地)に描く。ふちはなめらか(アンチエイリアス)
@@ -407,6 +448,7 @@ asph += [_PG(LT['pts']).buffer(0) for LT in lots]
 dirt = [_LS(R['pts']).buffer(R['w'] / 2, cap_style=2, join_style=1) for R in osm_roads if R['kind'] == 'dirt' and len(R['pts']) >= 2]
 trail = [_LS(R['pts']).buffer(R['w'] / 2, cap_style=1, join_style=1) for R in osm_roads if R['kind'] == 'trail' and len(R['pts']) >= 2]
 sand = [_PG(A).buffer(0) for A in PAINT.SAND]
+asph += [_PG(A).buffer(0) for A in PAINT.GP_JOIN + PAINT.GP_DARK]   # 白: わき道を本線までつなぐ / 黒: 濃い道
 GP_RES = 0.8
 allu = _UU(asph + dirt + trail + sand)
 bx0, bz0, bx1, bz1 = [float(v) for v in allu.bounds]
@@ -423,10 +465,16 @@ def raster(geoms):
                 cv2.fillPoly(im, [np.round((np.array(hole.coords) - [bx0, bz0]) / GP_RES * 16).astype(np.int32)], 0, lineType=cv2.LINE_AA, shift=4)
     return im
 A_ = raster(asph); D_ = raster(dirt); T_ = raster(trail); S_ = raster(sand)
+# 濃い道を優先: 薄い道(林道・山道)が濃い道にはみ出た所は消す(13:11 の指示)
+keep_ = 1 - A_.astype(np.float32) / 255
+D_ = (D_ * keep_).astype(np.uint8); T_ = (T_ * keep_).astype(np.uint8)
+# 赤: 塗った所と線の所は全部消して草地
+keep_ = 1 - raster([GP_CLEAR_U]).astype(np.float32) / 255
+A_, D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (A_, D_, T_, S_)]
 PNG = ROOT / 'map/harunako-paint.png'
 cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))   # cv2 は BGRA の順 → 絵の R=アスファルト G=林道 B=山道 A=砂地
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-1', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-2', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
