@@ -667,6 +667,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       }
     }
     // roadBlend(秋名湖): 道のふちに沿って、すき間ふさぎの細い地面(路肩の外 1.5m)を必ず張る(カーブの内側などで道わきの地面が欠けて、道が浮いて見えないように)
+    let roadBand = null;
     if (data.roadBlend) {
       const ev = [], ec = [], g0 = forest.slice(0, 3);   // 色は奥の地面と同じ(帯が目立たないように)
       const P2 = (i, sd, o) => { const p = route[i], nn = tangents[i], x = p.x + nn.x * sd * o, z = p.z + nn.z * sd * o; return [x, o <= EDGE ? p.y - 0.09 : H(x, z) - 0.08, z]; };   // 道わきの地面より少し下(重なってちらつかない)
@@ -685,7 +686,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       cg.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(cv2_.length / 3).fill([0, 1, 0]).flat(), 3));
       const cm = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide })); cm.name = 'harunako-road-curtain'; scenery.add(cm);
       cm.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(normal, upV) < 0.0) normal = -normal; }'); };   // 裏から見ても上向きの明るさ
-      const em = new THREE.Mesh(eg, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8 })); em.name = 'akagi-roadside'; scenery.add(em);
+      const em = new THREE.Mesh(eg, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8 })); em.name = 'akagi-roadside'; scenery.add(em); roadBand = em;
     }
     // roadBlend(秋名湖): 細かい地面(道わき)が張られていない所では、6m 升目を下げない(下げると穴・段に見える)
     if (hRaw) {
@@ -702,6 +703,30 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       for (let k = 0; k < hRaw.length; k++) { const y = verts[k * 3 + 1]; if (y >= hRaw[k] - 0.01) continue; const x = verts[k * 3], z = verts[k * 3 + 2]; let ok = true;
         for (let dx = -6; dx <= 6 && ok; dx += 2) for (let dz = -6; dz <= 6; dz += 2) if (!covered(x + dx, z + dz)) { ok = false; break; }
         if (!ok) { verts[k * 3 + 1] = hRaw[k]; fixed++; } }
+      // 一番上に出ない面は消す(重なった面がチラチラしないように。利用者の案):
+      //   道わきの細かい地面がきちんと張られている所(内側)は、下の 6m 升目の三角形と、すき間ふさぎの帯を消す。道の下の 6m 升目も消す
+      const covS = new Uint8Array(gw * gh);
+      for (let t = 0; t < ind.length; t += 3) {
+        const A = ind[t] * 3, B2 = ind[t + 1] * 3, C2 = ind[t + 2] * 3, ax = v[A], az = v[A + 2], bx = v[B2], bz = v[B2 + 2], cx = v[C2], cz = v[C2 + 2];
+        const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) continue;
+        for (let gx = Math.floor((Math.min(ax, bx, cx) - gx0) / CS); gx <= Math.ceil((Math.max(ax, bx, cx) - gx0) / CS); gx++) for (let gz = Math.floor((Math.min(az, bz, cz) - gz0) / CS); gz <= Math.ceil((Math.max(az, bz, cz) - gz0) / CS); gz++) {
+          if (gx < 0 || gz < 0 || gx >= gw || gz >= gh) continue; const px = gx0 + gx * CS, pz = gz0 + gz * CS;
+          const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den;
+          if (l1 >= 0 && l2 >= 0 && 1 - l1 - l2 >= 0) covS[gz * gw + gx] = 1; } }
+      const hidden = (x, z) => { const fx = (x - gx0) / CS, fz = (z - gz0) / CS, x0 = Math.floor(fx), z0 = Math.floor(fz);   // まわりの 4 つの升目の点がどれも細かい地面の中(または道の中)
+        for (const [a, b] of [[x0, z0], [x0 + 1, z0], [x0, z0 + 1], [x0 + 1, z0 + 1]]) { if (a < 0 || b < 0 || a >= gw || b >= gh) return false; if (!covS[b * gw + a] && nearestRoute(gx0 + a * CS, gz0 + b * CS).d > EDGE - 0.5) return false; }
+        return true; };
+      const gi = groundGeo.getIndex().array, keepI = []; let cut = 0;
+      for (let t = 0; t < gi.length; t += 3) { const a = gi[t] * 3, b = gi[t + 1] * 3, c = gi[t + 2] * 3;
+        const P = [[verts[a], verts[a + 2]], [verts[b], verts[b + 2]], [verts[c], verts[c + 2]]];
+        const pts = [...P, [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], [(P[2][0] + P[0][0]) / 2, (P[2][1] + P[0][1]) / 2], [(P[0][0] + P[1][0] + P[2][0]) / 3, (P[0][1] + P[1][1] + P[2][1]) / 3]];
+        if (pts.every(([x, z]) => hidden(x, z))) { cut++; continue; }
+        keepI.push(gi[t], gi[t + 1], gi[t + 2]); }
+      groundGeo.setIndex(keepI);
+      if (roadBand) { const bp = roadBand.geometry.getAttribute('position').array, bc = roadBand.geometry.getAttribute('color').array, nv = [], nc = [];
+        for (let q = 0; q < bp.length; q += 18) { let all = true; for (let k = 0; k < 18 && all; k += 3) if (!hidden(bp[q + k], bp[q + k + 2])) all = false;
+          if (all) continue; for (let k = 0; k < 18; k++) { nv.push(bp[q + k]); nc.push(bc[q + k]); } }
+        const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(nv, 3)); ng.setAttribute('color', new THREE.Float32BufferAttribute(nc, 3)); ng.computeVertexNormals(); roadBand.geometry.dispose(); roadBand.geometry = ng; }
       gpos.needsUpdate = true; groundGeo.computeVertexNormals(); groundGeo.computeBoundingSphere(); groundGeo.computeBoundingBox();
     }
     // 崖の色は面ごとにくっきり(上の点が崖なら、その面は崖の色)
@@ -1526,6 +1551,14 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       plate(1.2, 0.8, lam(0x86a7b8), 0, base + 1.5, 1.13); plate(1.2, 0.8, lam(0x86a7b8), 0.92, base + 1.5, 0, Math.PI / 2); plate(0.8, 1.9, lam(0x9a9a94), -0.92, base + 0.95, 0, -Math.PI / 2);
     }
     scenery.add(g); g.updateMatrixWorld(true); if (body) colliders.push(body);
+  }
+  // ---- 湖の見えない壁(lakeWall: 岸に沿った線。桟橋もふくめ、車は湖に入れない) ----
+  if (data.lakeWall?.length) {
+    const wv = [];
+    for (const L of data.lakeWall) for (let k = 0; k + 1 < L.length; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], ya = H(ax, az), yb = H(bx, bz);
+      wv.push(ax, ya - 3, az, bx, yb - 3, bz, ax, ya + 4, az, ax, ya + 4, az, bx, yb - 3, bz, bx, yb + 4, bz); }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.computeVertexNormals();
+    const wm = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })); wm.name = 'harunako-lake-wall'; scenery.add(wm); wm.updateMatrixWorld(true); colliders.push(wm);
   }
   // ---- 塗って決めた白線(edgeLines: 古いアスファルトの道の両わきの白線。[[x, z], ...] の線)。見えている地面の高さに沿わせる(幅 15cm)
   if (data.edgeLines?.length) {
