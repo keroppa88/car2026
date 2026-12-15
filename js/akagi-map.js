@@ -2052,19 +2052,22 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.premultiplyAlpha = false; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8;
     const U = { gpTex: { value: tex }, gpBox: { value: new THREE.Vector4(GP.x0, GP.z0, GP.nx * GP.res, GP.nz * GP.res) },
       gpA: { value: col(C.asphalt) }, gpD: { value: col(C.dirt) }, gpT: { value: col(C.trail) }, gpS: { value: col(C.sand) } };
+    // 目印の色(mark: 地図データの建物の敷地をピンクに塗る。同じ範囲・細かさの白黒の絵)
+    if (GP.mark) { const mt = new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1)); mt.flipY = false; mt.colorSpace = THREE.NoColorSpace; mt.magFilter = THREE.LinearFilter; mt.minFilter = THREE.LinearMipmapLinearFilter;
+      U.gpMTex = { value: mt }; U.gpM = { value: col(GP.mark.color) }; }
     const gpMat = (m) => {
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (sh, r) => {
         prev?.call(m, sh, r);
         Object.assign(sh.uniforms, U);
         sh.vertexShader = 'varying vec3 gpW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngpW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + (GP.mark ? 'uniform sampler2D gpMTex;\nuniform vec3 gpM;\n' : '') + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 p = texture2D(gpTex, uv);
               diffuseColor.rgb = mix(diffuseColor.rgb, gpS, smoothstep(0.35, 0.65, p.a));
               diffuseColor.rgb = mix(diffuseColor.rgb, gpT, smoothstep(0.35, 0.65, p.b));
               diffuseColor.rgb = mix(diffuseColor.rgb, gpD, smoothstep(0.35, 0.65, p.g));
-              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(0.35, 0.65, p.r)); } }`);
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(0.35, 0.65, p.r));${GP.mark ? '\n              diffuseColor.rgb = mix(diffuseColor.rgb, gpM, smoothstep(0.35, 0.65, texture2D(gpMTex, uv).r));' : ''} } }`);
       };
       const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (key ? key() : '') + '-gp'; m.needsUpdate = true;
     };

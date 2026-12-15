@@ -495,8 +495,21 @@ m_ = raster([SPoly(A).buffer(0) for A in PAINT.GP2_DARK]); keep_ = 1 - m_.astype
 D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (D_, T_, S_)]; np.maximum(A_, m_, out=A_)
 PNG = ROOT / 'map/harunako-paint.png'
 cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))   # cv2 は BGRA の順 → 絵の R=アスファルト G=林道 B=山道 A=砂地
+# 地図データ(OSM)の建物の敷地をピンクに塗る(17:44 の指示: あとで階数・棟を指定するための目印)。道(塗った道・本線)にかかる建物は無し。もう置いた建物とかさなるものも除く
+road_any = (A_ > 127) | (D_ > 127) | (T_ > 127)
+main_band = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(4.5)
+placed = unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_1F + PAINT.BLDG_2F])
+marks = []
+for h in houses:
+    g = SPoly(h['r']).buffer(0)
+    if g.intersects(main_band) or g.intersects(placed): continue
+    if (road_any & (raster([g]) > 0)).any(): continue
+    marks.append(g)
+M_ = raster(marks)
+cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), M_)
+print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-4', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-5', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
