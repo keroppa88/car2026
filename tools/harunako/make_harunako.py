@@ -707,7 +707,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
         'lod': {'near': 42, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
         'mid': mid, 'far': far,
-        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],   # 湖の中に木を立てない
+        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]] + [[[round(float(x), 2), round(float(z), 2)] for x, z in A] for A in PAINT.NO_TREES],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
         'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
         'groundPaint': ground_paint,
