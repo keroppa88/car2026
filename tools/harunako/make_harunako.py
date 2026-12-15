@@ -82,7 +82,12 @@ from scipy.ndimage import gaussian_filter1d
 Q = np.stack([gaussian_filter1d(Q[:, k], 2.5, mode='wrap') for k in (0, 1)], 1)   # 角をならす(輪のまま)。OSM の角が残らないように(いちばん小さい曲がりの半径 約14m、元の線から 2m 以内)
 lat_of = lambda zz: lat0 - zz / KZ; lon_of = lambda xx: lon0 + xx / KX
 y = dem_at(lat_of(Q[:, 1]), lon_of(Q[:, 0]))
-y = gaussian_filter1d(y, 4.0, mode='wrap')   # 高さは軽くならすだけ(約 12m)。コースのアップダウンを残す(利用者の指示)
+y_raw = y
+y = gaussian_filter1d(y_raw, 2.0, mode='wrap')   # 高さは軽くならすだけ(約 6m。利用者の指示 20:37)。コースのアップダウンを残す(利用者の指示)
+# 地形データのくぼみ(橋・水路など)で、坂の変わり方が急な所(3m で 2.5% 超)だけ、まわりを 12m でならす(車がはねないように)
+_g = np.diff(y, append=y[:1]) / STEP; _dg = np.abs(np.diff(_g, append=_g[:1]))
+_w = np.clip(gaussian_filter1d((_dg > 0.025).astype(float), 4.0, mode='wrap') * 6, 0, 1)
+y = y * (1 - _w) + gaussian_filter1d(y_raw, 4.0, mode='wrap') * _w
 # スタート: 南の岸(県道33号)の、湖の真南あたり。そこを 0 番に回す
 lake_c = np.array([(138.867 - lon0) * KX, -(36.476 - lat0) * KZ])
 cand = [i for i in range(n) if Q[i, 1] > lake_c[1] + 400]
@@ -512,7 +517,7 @@ M_ = raster(marks)
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), M_)
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-8', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-9', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
@@ -621,7 +626,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
-        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'groundPaint': ground_paint,
+        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
         'piers': piers, 'bldgs': bldgs}
 if OUT.exists():   # あとで塗って決めた物は残す

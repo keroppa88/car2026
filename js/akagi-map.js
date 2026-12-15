@@ -373,6 +373,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (let k = legs.length - 1; k >= 0; k--) {   // 近い道ほどあとで(強く)効かせる
       const { d, y } = legs[k], e = d - EDGE;
       if (e <= 0) return y - 0.05;
+      if (data.roadBlend) { h = THREE.MathUtils.lerp(y - 0.05, h, THREE.MathUtils.smoothstep(e, 0, data.roadBlend)); continue; }   // 秋名湖: 道の高さから roadBlend m かけて元の地形へなめらかに(段差・急な土手を作らない)
       h = THREE.MathUtils.clamp(h, y - 0.1 - FILL * Math.max(0, e - 0.3), y - 0.1 + CUT * Math.max(0, e - DITCH));
     }
     return h;
@@ -481,9 +482,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'AkagiGround';
   // 地面の高さ(車・木の置き場所)は H をそのまま使う(道のわきの崖・斜面も正しい高さ)
-  const groundHeightAt = (x, z) => H(x, z);
-  const groundNormalAt = (x, z) => new THREE.Vector3(H(x - 1, z) - H(x + 1, z), 2, H(x, z - 1) - H(x, z + 1)).normalize();
-  const terrainHeightAt = (x, z) => (x < minX || x > maxX || z < minZ || z > maxZ ? -Infinity : H(x, z));
+  // 車が走る地面の高さ。shallowDrop(秋名湖)では、道わきの細かい地面より外は、見えている(粗く描いた)地面の高さ(車が浮いて見えないように)
+  const Hv = !data.shallowDrop ? H : (x, z) => { const r = roadAt(x, z); if (r && r.d < EDGE + STRIP - 1) return H(x, z); return visGroundY(x, z) ?? H(x, z); };
+  const groundHeightAt = (x, z) => Hv(x, z);
+  const groundNormalAt = (x, z) => new THREE.Vector3(Hv(x - 1, z) - Hv(x + 1, z), 2, Hv(x, z - 1) - Hv(x, z + 1)).normalize();
+  const terrainHeightAt = (x, z) => (x < minX || x > maxX || z < minZ || z > maxZ ? -Infinity : Hv(x, z));
 
   const farHazeU = { value: new THREE.Color(0.49, 0.56, 0.62) };   // 遠景の山のモヤの色
   // 地図の外の遠い地面。data.far(80m 升目、tools/haruna/make_far.py)があれば、その本当の高さ。なければ 60m 升目・半径 6km で地形の端のまま。内側と重なる所は下げる
