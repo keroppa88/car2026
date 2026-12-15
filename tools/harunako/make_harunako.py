@@ -463,12 +463,16 @@ loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 from shapely.geometry import LineString as _LS, Polygon as _PG
 from shapely.ops import unary_union as _UU
 SHOULDER_ = 0.5
-asph = [_LS(R['pts']).buffer(R['w'] / 2 + SHOULDER_, cap_style=2, join_style=1) for R in osm_roads if R['kind'] == 'asphalt' and len(R['pts']) >= 2]
-asph += [_PG(LT['pts']).buffer(0) for LT in lots]
+# 22:33 の指示: 濃い色の道(アスファルトの塗り)は、マップ全域で幅をほぼ一定に。車 2 台がぎりぎり通れる幅(本コースよりやや狭い 4.6m)。広場(lots など)は今のまま
+ASPH_W = 4.6
+asph_roads = [(R, _LS(R['pts']).buffer(ASPH_W / 2, cap_style=1, join_style=1)) for R in osm_roads if R['kind'] == 'asphalt' and len(R['pts']) >= 2]
+asph = [g_ for _, g_ in asph_roads]
+asph_plazas = [_PG(LT['pts']).buffer(0) for LT in lots]
+asph += asph_plazas
 dirt = [_LS(R['pts']).buffer(R['w'] / 2, cap_style=2, join_style=1) for R in osm_roads if R['kind'] == 'dirt' and len(R['pts']) >= 2]
 trail = [_LS(R['pts']).buffer(R['w'] / 2, cap_style=1, join_style=1) for R in osm_roads if R['kind'] == 'trail' and len(R['pts']) >= 2]
 sand = [_PG(A).buffer(0) for A in PAINT.SAND]
-asph += [_PG(A).buffer(0) for A in PAINT.GP_JOIN + PAINT.GP_DARK]   # 白: わき道を本線までつなぐ / 黒: 濃い道
+_jd = [_PG(A).buffer(0) for A in PAINT.GP_JOIN + PAINT.GP_DARK]; asph += _jd; asph_plazas += _jd   # 白: わき道を本線までつなぐ / 黒: 濃い道
 GP_RES = 0.8
 allu = _UU(asph + dirt + trail + sand)
 bx0, bz0, bx1, bz1 = [float(v) for v in allu.bounds]
@@ -515,18 +519,17 @@ for h in houses:
     marks.append(g)
 M_ = raster(marks)
 # 22:26 の指示: 白い線を引いた道・広場は古いアスファルトの色(目印の絵の G)。道の両わきに白線(edgeLines)、中央線なし
-old_roads = []
-for A in PAINT.OLD_ROADS:
-    P_ = smooth_line(A, step=2.0, sig=1.5, ext=0.0); LS_ = SLine(P_)
-    ws = [R['w'] for R in osm_roads if len(R['pts']) >= 2 and SLine(R['pts']).distance(LS_) < 4]
-    w = float(np.clip(np.median(ws) if ws else 5.0, 4.0, 7.0))
-    old_roads.append(LS_.buffer(w / 2, cap_style=1, join_style=1))
-old_plazas = [SPoly(A).buffer(0) for A in PAINT.OLD_PLAZAS]
+# 22:26 / 22:35 の指示: 白い線を置いた所の道・広場(薄い茶色)を、古いアスファルトの色に置きかえる(目印の絵の G)。
+#   白い線に沿って新しく道を作るのではなく、白い線がある道・広場そのものを置きかえる。道の両わきに白線(edgeLines)、中央線なし
+W_LINES = [SLine(A) for A in PAINT.OLD_ROADS]; W_NEAR = unary_union([L_.buffer(4.0) for L_ in W_LINES])
+old_roads = [g_ for R, g_ in asph_roads if (lambda L_: L_.length > 0 and L_.intersection(W_NEAR).length >= 0.4 * L_.length)(SLine(R['pts']))]
+old_plazas = [g_ for g_ in asph_plazas if any(g_.intersects(L_) for L_ in W_LINES)] + [SPoly(A).buffer(0) for A in PAINT.OLD_PLAZAS]
 OLD_U = unary_union(old_roads + old_plazas)
 G_ = raster([OLD_U])
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), np.dstack([np.zeros_like(M_), G_, M_]))   # cv2 は BGR → 絵の R = ピンクの目印、G = 古いアスファルト
 main_band2 = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(5.2)
-el = OLD_U.buffer(-0.4).boundary.difference(unary_union(old_plazas).buffer(1.0)).difference(main_band2)
+_others = unary_union([g_ for g_ in asph + dirt + trail if not g_.within(OLD_U.buffer(0.5))])   # つながる脇道(置きかえなかった道)の口では白線を切る
+el = OLD_U.buffer(-0.4).boundary.difference(unary_union(old_plazas + asph_plazas).buffer(1.0)).difference(main_band2).difference(_others.buffer(0.6))
 edge_lines = []
 for g_ in getattr(el, 'geoms', [el]):
     if g_.length < 2: continue
@@ -535,7 +538,7 @@ for g_ in getattr(el, 'geoms', [el]):
 print('古いアスファルトの道', len(old_roads), '広場', len(old_plazas), '白線', len(edge_lines), round(sum(SLine(L).length for L in edge_lines)), 'm')
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-10', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x6a6b6e}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-12', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x6a6b6e}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
@@ -640,7 +643,7 @@ print('建物', len(bldgs), '部分', sum(len(b_['parts']) for b_ in bldgs), '�
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
-        'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
+        'lod': {'near': 42, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う

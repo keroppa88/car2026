@@ -386,7 +386,12 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // roadBlend(秋名湖): 道わきの細かい地面の下の 6m 升目は、まわり(±6m)のいちばん低い地形まで下げる。
   //   6m 升目の三角形は、どこでも元の地形より下になる(細かい地面を突き抜けて段に見えない)。道の下はさらに 0.5m
   const hRaw = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null, h0Drop = (d) => 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5));   // 下げない高さ(道の下だけ 0.5m)。細かい地面が無い所はこちらに戻す
-  const nbrDrop = (x, z, d) => { if (d > EDGE + STRIP + 1) return 0; const h0 = H(x, z); let mn = h0; for (let dx = -6; dx <= 6; dx += 2) for (let dz = -6; dz <= 6; dz += 2) mn = Math.min(mn, H(x + dx, z + dz)); return h0 - mn + 0.05 + 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5)); };
+  // 6m 升目の面が元の地形より上に出る量(まわり ±6m で、升目の三角形の高さ - 地形 のいちばん大きい値)だけ下げる。平らな斜面ではほとんど下げない
+  const rawG = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null;
+  if (rawG) for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) { const x = minX + ix * G.cell, z = minZ + iz * G.cell; if ((legsAt(x, z)[0]?.d ?? 1e9) < EDGE + STRIP + 8) rawG[iz * (cols + 1) + ix] = H(x, z); else rawG[iz * (cols + 1) + ix] = NaN; }
+  const rawAt = (x, z) => { const fx = (x - minX) / G.cell, fz = (z - minZ) / G.cell, ix = Math.floor(fx), iz = Math.floor(fz); if (ix < 0 || iz < 0 || ix >= cols || iz >= lines) return NaN; const tx = fx - ix, tz = fz - iz, a = iz * (cols + 1) + ix, b = a + cols + 1, Y = (k) => rawG[k];
+    return tx + tz <= 1 ? Y(a) + (Y(a + 1) - Y(a)) * tx + (Y(b) - Y(a)) * tz : Y(b + 1) + (Y(b) - Y(b + 1)) * (1 - tx) + (Y(a + 1) - Y(b + 1)) * (1 - tz); };
+  const nbrDrop = (x, z, d) => { if (d > EDGE + STRIP + 1) return 0; let ex = 0; for (let dx = -6; dx <= 6; dx += 1.5) for (let dz = -6; dz <= 6; dz += 1.5) { const L = rawAt(x + dx, z + dz); if (L === L) ex = Math.max(ex, L - H(x + dx, z + dz)); } return ex + 0.05 + 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE, EDGE + 1.5)); };
   for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) {
     const x = minX + ix * G.cell, z = minZ + iz * G.cell, k = iz * (cols + 1) + ix, legs = legsAt(x, z);
     const d = legs.length ? legs[0].d : 1e9;
