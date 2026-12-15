@@ -489,6 +489,9 @@ A_, D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (A_, D_, T_, S_)]
 # 16:44 の指示: 黒は道を消す / 赤はとなりの道の色で補修 / 白は他の色を消して濃い道(舗装)で補修
 keep_ = 1 - raster([GP2_ERASE_U]).astype(np.float32) / 255
 A_, D_, T_ = [(c * keep_).astype(np.uint8) for c in (A_, D_, T_)]
+# 19:26 の指示 黒: 色塗りの無効化(その範囲の塗りを全部消して草地に)
+keep_ = 1 - raster([unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_DEL])]).astype(np.float32) / 255
+A_, D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (A_, D_, T_, S_)]
 for g, k in GP2_FILL_K:
     m_ = raster([g]); ch = {'asphalt': A_, 'dirt': D_, 'trail': T_}[k]; np.maximum(ch, m_, out=ch)
 m_ = raster([SPoly(A).buffer(0) for A in PAINT.GP2_DARK]); keep_ = 1 - m_.astype(np.float32) / 255
@@ -502,17 +505,18 @@ placed = unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_1F + PAINT.BLDG_2F 
 marks = []
 for h in houses:
     g = SPoly(h['r']).buffer(0)
-    if g.intersects(main_band) or g.intersects(placed): continue
+    if g.intersects(main_band) or g.intersects(placed) or g.intersects(unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_DEL])): continue
     if (road_any & (raster([g]) > 0)).any(): continue
     marks.append(g)
 M_ = raster(marks)
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), M_)
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-6', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-7', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
+BLDG_DEL_U = unary_union([SPoly(A).buffer(0) for A in PAINT.BLDG_DEL])
 def make_bldgs():
     out = []
     ridges = []
@@ -522,7 +526,8 @@ def make_bldgs():
         for bi, A in enumerate(polys):
             A = np.array(A, float)
             if np.linalg.norm(A[0] - A[-1]) < 2.5 and len(A) > 4: A = A[:-1]
-            if SPoly(A).buffer(0).area < 4: continue   # 形にならない線(面積がほぼ 0)は建物にしない
+            if SPoly(A).buffer(0).area < 4: continue
+            if SPoly(A).buffer(0).intersection(BLDG_DEL_U).area > 0.3 * SPoly(A).buffer(0).area: continue   # 黒(19:26): 建物削除(ふちが少しふれただけの建物は残す)   # 形にならない線(面積がほぼ 0)は建物にしない
             E = np.roll(A, -1, 0) - A; ln = np.linalg.norm(E, axis=1); an = np.arctan2(E[:, 1], E[:, 0])
             th = math.atan2((ln * np.sin(4 * an)).sum(), (ln * np.cos(4 * an)).sum()) / 4   # 辺の向きの平均(90° ごと)
             u = np.array([math.cos(th), math.sin(th)]); v = np.array([-u[1], u[0]]); c0 = A.mean(0)
