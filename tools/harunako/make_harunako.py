@@ -396,15 +396,47 @@ for R in osm_roads:
     R['ys'] = [round(float(v), 3) for v in yv]   # 道の高さ(点ごと)。js/akagi-map.js が 2m おきに並べ直すときに、いっしょに並べ直す
 
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
+# ---- 地面に色を塗る(利用者の指示: 板をかぶせず、地面そのものに色を塗る)。脇道・駐車場・舗装・砂地 ----
+# 色ごとに、塗った割合(0〜255)を 1 枚の絵(PNG の R=アスファルト G=林道 B=山道 A=砂地)に描く。ふちはなめらか(アンチエイリアス)
+from shapely.geometry import LineString as _LS, Polygon as _PG
+from shapely.ops import unary_union as _UU
+SHOULDER_ = 0.5
+asph = [_LS(R['pts']).buffer(R['w'] / 2 + SHOULDER_, cap_style=2, join_style=1) for R in osm_roads if R['kind'] == 'asphalt' and len(R['pts']) >= 2]
+asph += [_PG(LT['pts']).buffer(0) for LT in lots]
+dirt = [_LS(R['pts']).buffer(R['w'] / 2, cap_style=2, join_style=1) for R in osm_roads if R['kind'] == 'dirt' and len(R['pts']) >= 2]
+trail = [_LS(R['pts']).buffer(R['w'] / 2, cap_style=1, join_style=1) for R in osm_roads if R['kind'] == 'trail' and len(R['pts']) >= 2]
+sand = [_PG(A).buffer(0) for A in PAINT.SAND]
+GP_RES = 0.8
+allu = _UU(asph + dirt + trail + sand)
+bx0, bz0, bx1, bz1 = [float(v) for v in allu.bounds]
+bx0 = max(bx0 - 4, float(x0)); bz0 = max(bz0 - 4, float(z0)); bx1 = min(bx1 + 4, float(x0 + (nx - 1) * CELL)); bz1 = min(bz1 + 4, float(z0 + (nz - 1) * CELL))
+gw, gh_ = int(np.ceil((bx1 - bx0) / GP_RES)) + 1, int(np.ceil((bz1 - bz0) / GP_RES)) + 1
+def raster(geoms):
+    im = np.zeros((gh_, gw), np.uint8)
+    for g in geoms:
+        for part in getattr(g, 'geoms', [g]):
+            if part.is_empty: continue
+            ext = np.round((np.array(part.exterior.coords) - [bx0, bz0]) / GP_RES * 16).astype(np.int32)
+            cv2.fillPoly(im, [ext], 255, lineType=cv2.LINE_AA, shift=4)
+            for hole in part.interiors:
+                cv2.fillPoly(im, [np.round((np.array(hole.coords) - [bx0, bz0]) / GP_RES * 16).astype(np.int32)], 0, lineType=cv2.LINE_AA, shift=4)
+    return im
+A_ = raster(asph); D_ = raster(dirt); T_ = raster(trail); S_ = raster(sand)
+PNG = ROOT / 'map/harunako-paint.png'
+cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))   # cv2 は BGRA の順 → 絵の R=アスファルト G=林道 B=山道 A=砂地
+ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
+                'ver': '20261215-1', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
         'lod': {'near': 20, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
-        'osmCliff': True,   # 脇道は道を先に作り、まわりの地面との高さの差は段差(崖)にする(利用者の指示)
         'mid': mid, 'far': far,
-        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
-        'osmRoads': osm_roads, 'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22) 'lots': lots, 'piers': piers,
-        'paintAreas': [{'pts': A, 'color': 0x5c574b} for A in PAINT.SAND]}   # 砂地の色: 草地(道ばたの草)より少し暗く、彩度を落とす   # 湖の中に木を立てない
+        'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],   # 湖の中に木を立てない
+        # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
+        'osmRoads': osm_roads, 'osmPaintOnly': True, 'groundPaint': ground_paint,
+        'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
+        'piers': piers}
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
     for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
@@ -414,5 +446,6 @@ data.setdefault('railL', [0] * n); data.setdefault('railR', [0] * n)
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 from collections import Counter
 print('脇道', len(osm_roads), Counter(r['kind'] for r in osm_roads), ' 建物', len(houses), Counter(h['type'] for h in houses))
+print('地面の色の絵', gw, 'x', gh_, PNG.stat().st_size // 1024, 'KB')
 print('長さ', round(L), 'm  点', n, ' 高さ', round(y.min()), '〜', round(y.max()), ' 基準', BASE, ' 湖面', round(lake_lv, 1),
       ' 地面', nx, 'x', nz, ' 中景', mid['nx'], 'x', mid['nz'], ' 榛名富士の点', len(fuji_poly), ' ', OUT.stat().st_size // 1024, 'KB')

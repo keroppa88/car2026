@@ -148,6 +148,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const paints = (data.paintAreas || []).map((A) => Object.assign(region(A.pts), { color: A.color ?? 0x4a4c4e }));
   const TUFT_LIT = 0.67;   // 草の株の色の倍率(昼の光で、光を受けない色のときと同じ明るさになる値)
   const pierR = (data.piers || []).map((P) => region(P.pts));   // 船着き場・桟橋(木を立てない)
+  let paintedAt = () => null;   // 地面に塗った色(groundPaint)の種類を返す。絵を読みこんだあとに決まる
   const inPaint = (x, z) => paints.some((A) => x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1 && inPoly(A, x, z));
   const lots = (data.lots || []).map((L) => Object.assign(region(L.pts), { spine: L.spine || [], plane: L.plane, line: L.line, road: !!L.road, cliff: !!L.cliff, surface: L.surface }));
   const lotY = (L, x, z) => { if (L.road) { const r = roadAt(x, z); return r ? r.y - 0.04 : 0; }   // road: いちばん近い道の高さ(道と同じ高さで、横は水平)
@@ -341,7 +342,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (inCut(x, z)) return h;
     { // OSM の脇道: 道の上は道の高さ、両わき 4m で元の地面へ
       const o = osmNearest(x, z, 12);
-      if (o) { const y = osmProfile(o.r)[o.k], e = o.d - o.r.w / 2 - (data.osmCliff ? 0.55 : 0.6); if (e <= 0) return y; if (e < 4 && !data.osmCliff) h = THREE.MathUtils.lerp(y, h, THREE.MathUtils.smoothstep(e, 0, 4)); }   // osmCliff: 道の外は元の地面のまま(段差)
+      if (o && !data.osmPaintOnly) { const y = osmProfile(o.r)[o.k], e = o.d - o.r.w / 2 - (data.osmCliff ? 0.55 : 0.6); if (e <= 0) return y; if (e < 4 && !data.osmCliff) h = THREE.MathUtils.lerp(y, h, THREE.MathUtils.smoothstep(e, 0, 4)); }   // osmCliff: 道の外は元の地面のまま(段差)
     }
     for (const S of sideRoads) {   // 一車線の横道: 坂をゆるめた高さの並び(prof)に沿う。まわり 6m で元の地面へ
       if (x < S.x0 - APRON_BLEND || x > S.x1 + APRON_BLEND || z < S.z0 - APRON_BLEND || z > S.z1 + APRON_BLEND) continue;
@@ -977,6 +978,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const grassC = forest.map((f, j) => f + (bush[j] - f) * 0.1);   // 土手の色: 6m 升目の地面と同じ
     const COL = { GunmaRoad: 0x4a4c4e, GunmaShoulder: 0x55575a, GunmaEdgeLine: 0xe6e6e0, GunmaCenterLine: 0xc8782c };
     for (const r of osmRoads) {
+      if (data.osmPaintOnly) continue;   // 秋名湖: 脇道は地面に塗るだけ(groundPaint)
       if (r.kind !== 'asphalt' && !data.osmCliff) continue;
       const P = r.pts, hw = r.w / 2, ys = osmProfile(r), SH = r.kind === 'asphalt' ? 0.5 : 0.15;   // 林道・山道(秋名湖): 路肩は細く
       const rows = P.map(([x, z], k) => {
@@ -1955,7 +1957,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     if (mesh === ground) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
-  const softGroundAt = (x, z) => { if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
+  const softGroundAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt') return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
   const start = data.start ?? 0, goal = data.goal ?? n - 1;
   // 姫百合駐車場側の発進位置: ゴール地点に最も近い駐車場の道路側の縁から、場内へ約3m入った位置。
   const parkingStart = (() => {
@@ -2009,6 +2011,37 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     };
     paintMat(ground.material);
     scenery.traverse((o) => { if (o.isMesh && o.name === 'akagi-roadside') paintMat(o.material); });
+  }
+  // 地面に色を塗る(groundPaint: 秋名湖の脇道・駐車場・舗装・砂地)。絵(PNG)の R=アスファルト G=林道 B=山道 A=砂地 の割合で、地面の色を変える。
+  // 板を重ねないので、地面の高さはそのまま(浮き・段差・途切れが出ない)
+  if (data.groundPaint) {
+    const GP = data.groundPaint, C = GP.colors, col = (h) => new THREE.Color(h);
+    const tex = new THREE.TextureLoader().load(GP.src + '?v=' + (GP.ver || 1), (t) => {
+      // 走るときの路面(アスファルトは草地より走りやすい)用に、画素を読めるようにしておく
+      try { const cv = document.createElement('canvas'); cv.width = t.image.width; cv.height = t.image.height; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(t.image, 0, 0); const px = cx.getImageData(0, 0, cv.width, cv.height).data;
+        paintedAt = (x, z) => { const i = Math.round((x - GP.x0) / GP.res), j = Math.round((z - GP.z0) / GP.res); if (i < 0 || j < 0 || i >= cv.width || j >= cv.height) return null; const k = (j * cv.width + i) * 4; return px[k] > 127 ? 'asphalt' : px[k + 1] > 127 ? 'dirt' : px[k + 2] > 127 ? 'trail' : px[k + 3] > 127 ? 'sand' : null; }; } catch (e) { /* 読めなくても色は塗れる */ }
+    });
+    tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.premultiplyAlpha = false; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8;
+    const U = { gpTex: { value: tex }, gpBox: { value: new THREE.Vector4(GP.x0, GP.z0, GP.nx * GP.res, GP.nz * GP.res) },
+      gpA: { value: col(C.asphalt) }, gpD: { value: col(C.dirt) }, gpT: { value: col(C.trail) }, gpS: { value: col(C.sand) } };
+    const gpMat = (m) => {
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (sh, r) => {
+        prev?.call(m, sh, r);
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = 'varying vec3 gpW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngpW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          { vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;
+            if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 p = texture2D(gpTex, uv);
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpS, smoothstep(0.35, 0.65, p.a));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpT, smoothstep(0.35, 0.65, p.b));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpD, smoothstep(0.35, 0.65, p.g));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gpA, smoothstep(0.35, 0.65, p.r)); } }`);
+      };
+      const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (key ? key() : '') + '-gp'; m.needsUpdate = true;
+    };
+    gpMat(ground.material);
+    scenery.traverse((o) => { if (o.isMesh && o.name === 'akagi-roadside') gpMat(o.material); });
   }
   // 駐車した車: 見えている地面(粗い升目・道わきの地面・舗装)の高さを 4 つのタイヤの所で測り、高さと傾きを合わせる(地面にめり込まないように)
   // 高さと傾きを書きこんである車(parkedFixed: [x, z, y, pitch, roll]、test/fix_parked_cars.mjs で作る)はそのまま使い、起動のたびに測らない
