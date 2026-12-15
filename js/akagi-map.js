@@ -435,8 +435,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const a = VI(ix, iz), b = a + cols + 1; idx.push(a, b, a + 1, a + 1, b, b + 1);
   }
   // 扇形: 区画(左上 x0, z0、大きさ n 升目、細かさ S)のふちを、時計回りに 4 本の辺で回る。辺は 4 升目ごとに、となりの細かさ(と自分の細かさの小さい方)で点を打つ
-  const fan = (x0, z0, n, S, bx0, by0) => {
-    const c = VI(x0 + n / 2, z0 + n / 2), ring = [], m = n / CB;
+  const fanRing = (x0, z0, n, S, bx0, by0) => {
+    const ring = [], m = n / CB;
     const sides = [   // [辺の始まりからの点(k 升目), となりの 4 区画]
       [(k) => VI(x0 + k, z0), (q) => spAt(bx0 + q, by0 - 1)],
       [(k) => VI(x0 + n, z0 + k), (q) => spAt(bx0 + m, by0 + q)],
@@ -448,7 +448,26 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       if (st >= n) { ring.push(pt(0)); continue; }
       for (let q = 0; q < m; q++) { const s2 = Math.min(CB, nb(q)); for (let k = 0; k < CB; k += s2) ring.push(pt(q * CB + k)); }
     }
+    return ring;
+  };
+  const fan = (x0, z0, n, S, bx0, by0) => {
+    const c = VI(x0 + n / 2, z0 + n / 2), ring = fanRing(x0, z0, n, S, bx0, by0);
     for (let k = 0; k < ring.length; k++) idx.push(c, ring[(k + 1) % ring.length], ring[k]);   // 細かい升目と同じ向き(表が上)
+  };
+  // 見えている地面(粗い所は扇形の三角形)の高さ。木を、粗く描いた地面にぴったり立てるのに使う
+  const visGroundY = (x, z) => {
+    const fx = (x - minX) / G.cell, fz = (z - minZ) / G.cell, ix = Math.floor(fx), iz = Math.floor(fz);
+    if (ix < 0 || iz < 0 || ix >= cols || iz >= lines) return null;
+    const bx = Math.floor(ix / CB), by = Math.floor(iz / CB), S = bx < bc && by < bl ? sp[by * bc + bx] : 1, Y = (k) => verts[k * 3 + 1];
+    if (S === 1) { const tx = fx - ix, tz = fz - iz, a = VI(ix, iz), b = a + cols + 1;
+      return tx + tz <= 1 ? Y(a) + (Y(a + 1) - Y(a)) * tx + (Y(b) - Y(a)) * tz : Y(b + 1) + (Y(b) - Y(b + 1)) * (1 - tx) + (Y(a + 1) - Y(b + 1)) * (1 - tz); }
+    const bx0 = S === 8 ? bx - (bx % 2) : bx, by0 = S === 8 ? by - (by % 2) : by, n = S === 8 ? 2 * CB : CB, x0 = bx0 * CB, z0 = by0 * CB;
+    const c = VI(x0 + n / 2, z0 + n / 2), ring = fanRing(x0, z0, n, S, bx0, by0), P = (k) => [verts[k * 3], verts[k * 3 + 2], verts[k * 3 + 1]], C0 = P(c);
+    for (let k = 0; k < ring.length; k++) { const A = P(ring[k]), B = P(ring[(k + 1) % ring.length]);
+      const d = (A[0] - C0[0]) * (B[1] - C0[1]) - (B[0] - C0[0]) * (A[1] - C0[1]); if (Math.abs(d) < 1e-9) continue;
+      const u = ((x - C0[0]) * (B[1] - C0[1]) - (B[0] - C0[0]) * (z - C0[1])) / d, v = ((A[0] - C0[0]) * (z - C0[1]) - (x - C0[0]) * (A[1] - C0[1])) / d;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return C0[2] + (A[2] - C0[2]) * u + (B[2] - C0[2]) * v; }
+    return null;
   };
   for (let by = 0; by < bl; by++) for (let bx = 0; bx < bc; bx++) {
     const S = sp[by * bc + bx];
@@ -1980,6 +1999,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const noTreeA = (data.noTreeAreas || []).map(region);   // 座標で「この中の木を消す」と決めた範囲
     for (let k = trees.length - 1; k >= 0; k--) { const [x, , z] = trees[k], r = roadAt(x, z); if (noSpot.some(([sx, sz, sr]) => Math.hypot(sx - x, sz - z) < sr) || noTreeA.some((P) => inPoly(P, x, z)) || (r && r.d < RAIL + 0.8) || noTr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3.5)) trees.splice(k, 1); }
     for (const [x, z, h] of data.treesExact || []) trees.push([x, groundHeightAt(x, z) - 0.3, z, h]);   // 座標で決めた木(その場所にそのまま)
+    // shallowDrop(秋名湖): 道わきの細かい地面の外は、粗く描いた地面の高さに立てる(木が浮いたり埋まったりしないように)
+    if (data.shallowDrop) for (const t of trees) { const r = roadAt(t[0], t[2]); if (r && r.d < EDGE + STRIP - 1) continue; const y = visGroundY(t[0], t[2]); if (y != null) t[1] = y - 0.3; }
     for (const m of treeBillboards(trees, 'akagi-trees')) scenery.add(m);
   }
 
