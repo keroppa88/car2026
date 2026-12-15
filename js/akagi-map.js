@@ -1449,6 +1449,34 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     }
     scenery.add(g); g.updateMatrixWorld(true); if (body) colliders.push(body);
   }
+  // ---- 塗って決めた建物(bldgs: { fl: 階数, roofC: 屋根の色, parts: [{ c: 中心, a: 棟の向き, L: 棟の向きの長さ, W: 幅, roof: null | { t0, t1, rise } }] }) ----
+  // 壁は白いグレー。roof がない部分は屋根のない四角い箱。t0 / t1: 寄棟の棟の端(null は切妻で四角の端まで)。床は足もとのいちばん高い所、下は土台
+  if (data.bldgs?.length) {
+    const wallM = new THREE.MeshLambertMaterial({ color: 0xe2e2de }), baseM = new THREE.MeshLambertMaterial({ color: 0x8a857c }), capM = new THREE.MeshLambertMaterial({ color: 0xb9b9b4 });
+    const roofMs = {}, roofM = (c) => (roofMs[c] ||= new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
+    for (const B of data.bldgs) {
+      const corners = B.parts.flatMap((P) => { const ux = Math.cos(P.a), uz = Math.sin(P.a), hl = P.L / 2, hw = P.W / 2; return [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([s, t]) => [P.c[0] + ux * hl * s - uz * hw * t, P.c[1] + uz * hl * s + ux * hw * t]); });
+      const hs = corners.map(([x, z]) => H(x, z)), y0 = Math.min(...hs) - 0.3, yF = Math.max(...hs) + 0.15, yW = yF + B.fl * 3.2;
+      for (const P of B.parts) {
+        const g = new THREE.Group(); g.position.set(P.c[0], 0, P.c[1]); g.rotation.y = -P.a; g.name = 'harunako-bldg';
+        const box = (w, h, d, mat, y) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); b.position.set(0, y + h / 2, 0); g.add(b); return b; };
+        box(P.L, yF - y0, P.W, baseM, y0);
+        const body = box(P.L, yW - yF, P.W, wallM, yF);
+        const hl = P.L / 2, hw = P.W / 2;
+        if (!P.roof) box(P.L + 0.3, 0.35, P.W + 0.3, capM, yW);   // 屋根のない四角い建物: 上のふちだけ
+        else {
+          const o = 0.5, R = P.roof.rise, yE = yW - R * o / hw, yR = yW + R, r0 = P.roof.t0 ?? -(hl + o), r1 = P.roof.t1 ?? (hl + o), ex = hl + o, ez = hw + o, rv = [], wv = [];
+          const tri = (arr, a, b, c) => arr.push(...a, ...b, ...c);
+          for (const s of [-1, 1]) { const A = [-ex, yE, s * ez], Bq = [ex, yE, s * ez], C = [r1, yR, 0], D = [r0, yR, 0]; tri(rv, A, Bq, C); tri(rv, A, C, D); }   // 両側の流れ
+          if (P.roof.t0 != null) tri(rv, [-ex, yE, -ez], [-ex, yE, ez], [r0, yR, 0]); else tri(wv, [-hl, yW, -hw], [-hl, yW, hw], [-hl, yR, 0]);   // 端: 寄棟は屋根、切妻は妻壁
+          if (P.roof.t1 != null) tri(rv, [ex, yE, -ez], [ex, yE, ez], [r1, yR, 0]); else tri(wv, [hl, yW, -hw], [hl, yW, hw], [hl, yR, 0]);
+          const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3)); rg.computeVertexNormals(); g.add(new THREE.Mesh(rg, roofM(B.roofC)));
+          if (wv.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.computeVertexNormals(); g.add(new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0xe2e2de, side: THREE.DoubleSide }))); }
+        }
+        scenery.add(g); g.updateMatrixWorld(true); colliders.push(body);
+      }
+    }
+  }
   // ---- 座標で決めた木陰(shadeAreas: { pts, fade, opacity }): まわりの木陰と同じ色味・模様(暗い所に光の斑点)を地面に重ね、外へだんだん薄く ----
   if (data.shadeAreas?.length) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c2 = cv.getContext('2d');
@@ -1907,7 +1935,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const trees = [];
     const terr = (data.terraces || []).map((T) => region(T.pts));
     const noTr = (data.noTrees || []).map(region);   // 塗って決めた「木も草も生やさない所」
-    const noTree = (x, z) => inPaint(x, z) || pierR.some((R) => x > R.x0 - 3 && x < R.x1 + 3 && z > R.z0 - 3 && z < R.z1 + 3 && (inPoly(R, x, z) || edgeDist(R, x, z) < 3)) || noTr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3.5) || terr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3) || lots.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 2) || (data.houses || []).some((Hs) => { const c = Hs.r.reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]); return Math.hypot(c[0] - x, c[1] - z) < 14; }) || inAny(meadows, x, z) || inAny(bushes, x, z) || parkings.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 4) || flats.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 2) || (data.decks || []).some((l) => (Array.isArray(l) ? l : l.pts).some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 8)) || !!onOsmRoad(x, z, 1.2) || (data.sidewalks || []).some((l) => l.some(([sx, sz]) => Math.abs(sx - x) < 6 && Math.abs(sz - z) < 6));   // 草原・草むら・駐車場・アスファルト・砂には木を立てない
+    const noTree = (x, z) => inPaint(x, z) || pierR.some((R) => x > R.x0 - 3 && x < R.x1 + 3 && z > R.z0 - 3 && z < R.z1 + 3 && (inPoly(R, x, z) || edgeDist(R, x, z) < 3)) || noTr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3.5) || terr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3) || lots.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 2) || (data.houses || []).some((Hs) => { const c = Hs.r.reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]); return Math.hypot(c[0] - x, c[1] - z) < 14; }) || (data.bldgs || []).some((B) => B.parts.some((P) => { const dx = x - P.c[0], dz = z - P.c[1], u = dx * Math.cos(P.a) + dz * Math.sin(P.a), v = -dx * Math.sin(P.a) + dz * Math.cos(P.a); return Math.abs(u) < P.L / 2 + 3 && Math.abs(v) < P.W / 2 + 3; })) || inAny(meadows, x, z) || inAny(bushes, x, z) || parkings.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 4) || flats.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 2) || (data.decks || []).some((l) => (Array.isArray(l) ? l : l.pts).some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 8)) || !!onOsmRoad(x, z, 1.2) || (data.sidewalks || []).some((l) => l.some(([sx, sz]) => Math.abs(sx - x) < 6 && Math.abs(sz - z) < 6));   // 草原・草むら・駐車場・アスファルト・砂には木を立てない
     const tooSteep = (x, z) => Math.hypot(H(x + 1.5, z) - H(x - 1.5, z), H(x, z + 1.5) - H(x, z - 1.5)) / 3 > Math.tan(70 * Math.PI / 180);   // 70度より急な斜面には木が生えない
     // 道ぞいの木(3m ごとに両側を見る)
     for (let i = 0; i < n; i++) for (const side of [-1, 1]) {

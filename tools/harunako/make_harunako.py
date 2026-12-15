@@ -445,6 +445,12 @@ for A in PAINT.GP2_FILL:
     g = SPoly(A).buffer(0)
     near = min(((SLine(R['pts']).distance(g), R['kind']) for R in osm_roads if len(R['pts']) >= 2), default=(0, 'asphalt'))
     GP2_FILL_K.append((g, near[1]))
+# 17:04 の指示 黒い線: 途切れた道路・山道を結ぶ(両端でいちばん近い道と同じ種類・幅)
+for A in PAINT.GP3_LINK:
+    P = smooth_line(A, ext=3.0); ends = [SPt(*A[0]), SPt(*A[-1])]
+    near = min(((min(SLine(R['pts']).distance(e) for e in ends), i) for i, R in enumerate(osm_roads) if len(R['pts']) >= 2), default=None)
+    R0 = osm_roads[near[1]] if near else {'kind': 'asphalt', 'w': 5}
+    osm_roads.append(with_ys({'pts': [[round(float(x), 2), round(float(z), 2)] for x, z in P], 'w': R0['w'], 'kind': R0['kind'], 'hw': 'painted', 'name': ''}))
 
 loop_poly = [[round(float(a), 1), round(float(b), 1)] for a, b in Q[::4]]
 # ---- 地面に色を塗る(利用者の指示: 板をかぶせず、地面そのものに色を塗る)。脇道・駐車場・舗装・砂地 ----
@@ -490,8 +496,96 @@ D_, T_, S_ = [(c * keep_).astype(np.uint8) for c in (D_, T_, S_)]; np.maximum(A_
 PNG = ROOT / 'map/harunako-paint.png'
 cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))   # cv2 は BGRA の順 → 絵の R=アスファルト G=林道 B=山道 A=砂地
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261215-3', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261215-4', 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
+# ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
+# 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
+def make_bldgs():
+    out = []
+    ridges = []
+    for A in PAINT.BLDG_RIDGE:
+        for a_, b_ in zip(A[:-1], A[1:]): ridges.append((np.array(a_, float), np.array(b_, float)))
+    for fl, polys in ((1, PAINT.BLDG_1F), (2, PAINT.BLDG_2F)):
+        for bi, A in enumerate(polys):
+            A = np.array(A, float)
+            if np.linalg.norm(A[0] - A[-1]) < 2.5 and len(A) > 4: A = A[:-1]
+            E = np.roll(A, -1, 0) - A; ln = np.linalg.norm(E, axis=1); an = np.arctan2(E[:, 1], E[:, 0])
+            th = math.atan2((ln * np.sin(4 * an)).sum(), (ln * np.cos(4 * an)).sum()) / 4   # 辺の向きの平均(90° ごと)
+            u = np.array([math.cos(th), math.sin(th)]); v = np.array([-u[1], u[0]]); c0 = A.mean(0)
+            UV = np.c_[(A - c0) @ u, (A - c0) @ v]
+            def snap(vals):   # 近い値(1.5m 以内)はひとつにまとめる
+                o = np.sort(vals); groups = [[o[0]]]
+                for t in o[1:]:
+                    (groups[-1].append(t) if t - groups[-1][-1] < 1.5 else groups.append([t]))
+                cen = [float(np.mean(g)) for g in groups]
+                return cen, lambda t: min(cen, key=lambda c: abs(c - t))
+            us, su = snap(UV[:, 0]); vs, sv = snap(UV[:, 1])
+            poly = MPath(np.array([[su(a_), sv(b_)] for a_, b_ in UV]))
+            cell = np.array([[poly.contains_point(((us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2)) for j in range(len(vs) - 1)] for i in range(len(us) - 1)])
+            rects = []
+            while cell.any():   # いちばん大きな四角から順に取る
+                best = None
+                for i0 in range(cell.shape[0]):
+                    for i1 in range(i0, cell.shape[0]):
+                        for j0 in range(cell.shape[1]):
+                            for j1 in range(j0, cell.shape[1]):
+                                if cell[i0:i1 + 1, j0:j1 + 1].all():
+                                    ar = (us[i1 + 1] - us[i0]) * (vs[j1 + 1] - vs[j0])
+                                    if not best or ar > best[0]: best = (ar, i0, i1, j0, j1)
+                _, i0, i1, j0, j1 = best; cell[i0:i1 + 1, j0:j1 + 1] = False
+                rects.append([us[i0], us[i1 + 1], vs[j0], vs[j1 + 1]])
+            parts = []
+            for u0, u1, v0, v1 in rects:
+                segs = []
+                for a_, b_ in ridges:
+                    pa, pb = np.array([(a_ - c0) @ u, (a_ - c0) @ v]), np.array([(b_ - c0) @ u, (b_ - c0) @ v]); m_ = (pa + pb) / 2
+                    if not (u0 - 0.5 < m_[0] < u1 + 0.5 and v0 - 0.5 < m_[1] < v1 + 0.5): continue
+                    d = pb - pa; ang = abs(math.atan2(d[1], d[0])) % math.pi
+                    if min(ang, math.pi - ang) < math.radians(20): segs.append((0, pa, pb))
+                    elif abs(ang - math.pi / 2) < math.radians(20): segs.append((1, pa, pb))
+                    else: segs.append((2, pa, pb))   # 斜めの線(隅棟・谷)
+                if not segs:
+                    parts.append({'r': [u0, u1, v0, v1], 'ridge': None}); continue
+                diag = [s_ for s_ in segs if s_[0] == 2]; segs = [s_ for s_ in segs if s_[0] != 2]
+                if not segs:
+                    parts.append({'r': [u0, u1, v0, v1], 'ridge': None}); continue
+                ax = max(set(s_[0] for s_ in segs), key=lambda k: sum(np.linalg.norm(s_[2] - s_[1]) for s_ in segs if s_[0] == k))
+                ts = [t for s_ in segs if s_[0] == ax for t in (s_[1][ax], s_[2][ax])]
+                lo, hi = (u0, u1) if ax == 0 else (v0, v1)
+                t0, t1 = min(ts), max(ts)
+                ext0, ext1 = min(lo, t0), max(hi, t1)   # 棟が四角の外(となりの棟の下)まで続く → 壁もそこまでのばす(T 字の家)
+                # 棟の端に斜めの線(隅棟)がつながっていれば寄棟の端、なければ切妻(四角の端まで)
+                def hip_at(t):
+                    q = np.array([t, 0.0]) if ax == 0 else np.array([0.0, t]); q[1 - ax] = np.mean([s_[1][1 - ax] for s_ in segs] + [s_[2][1 - ax] for s_ in segs])
+                    return any(min(np.linalg.norm(s_[1] - q), np.linalg.norm(s_[2] - q)) < 1.5 for s_ in diag)
+                g0 = t0 < lo + 1.5 or not hip_at(t0); g1 = t1 > hi - 1.5 or not hip_at(t1)
+                if ax == 0: u0, u1 = ext0, ext1
+                else: v0, v1 = ext0, ext1
+                parts.append({'r': [u0, u1, v0, v1], 'ridge': [ax, None if g0 else t0, None if g1 else t1]})
+            # 屋根の高さ: 勾配 0.4(高さは 4.5m まで)。T 字などの翼は、主屋の高さを超えない
+            for P_ in parts:
+                if P_['ridge']:
+                    u0, u1, v0, v1 = P_['r']; hw = ((v1 - v0) if P_['ridge'][0] == 0 else (u1 - u0)) / 2; P_['rise'] = round(min(4.5, 0.4 * hw), 2)
+            if len(parts) > 1:
+                mx = max((P_ for P_ in parts if P_['ridge']), key=lambda P_: (P_['r'][1] - P_['r'][0]) * (P_['r'][3] - P_['r'][2]), default=None)
+                for P_ in parts:
+                    if P_['ridge'] and mx: P_['rise'] = min(P_['rise'], mx['rise'])
+            ox = []
+            for P_ in parts:   # 世界の座標へ: 中心、向き(棟の向き = 長さ L の向き)、長さ、幅
+                u0, u1, v0, v1 = P_['r']; cu, cv = (u0 + u1) / 2, (v0 + v1) / 2; cc = c0 + u * cu + v * cv
+                rg = P_['ridge']
+                if rg and rg[0] == 1:   # 棟が v の向き: 軸を入れかえる
+                    ang_, L_, W_ = th + math.pi / 2, v1 - v0, u1 - u0; t0 = None if rg[1] is None else rg[1] - cv; t1 = None if rg[2] is None else rg[2] - cv
+                else:
+                    ang_, L_, W_ = th, u1 - u0, v1 - v0
+                    t0 = None if not rg or rg[1] is None else rg[1] - cu; t1 = None if not rg or rg[2] is None else rg[2] - cu
+                ox.append({'c': [round(float(cc[0]), 2), round(float(cc[1]), 2)], 'a': round(float(ang_), 4), 'L': round(float(L_), 2), 'W': round(float(W_), 2),
+                           'roof': None if not rg else {'t0': None if t0 is None else round(float(t0), 2), 't1': None if t1 is None else round(float(t1), 2), 'rise': P_['rise']}})
+            h_ = int(abs(c0[0] * 7 + c0[1] * 13)) % 2
+            out.append({'fl': fl, 'roofC': [0xc08a74, 0xdcaeaa][h_], 'parts': ox})
+    return out
+bldgs = make_bldgs()
+print('建物', len(bldgs), '部分', sum(len(b_['parts']) for b_ in bldgs), '屋根あり', sum(1 for b_ in bldgs if any(p_['roof'] for p_ in b_['parts'])))
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
         'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
@@ -501,7 +595,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
         'osmRoads': osm_roads, 'osmPaintOnly': True, 'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
-        'piers': piers}
+        'piers': piers, 'bldgs': bldgs}
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
     for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):
