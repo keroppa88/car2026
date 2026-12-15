@@ -758,10 +758,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       for (let q = 0; q < nQuad; q++) { const [sd, i] = qInfo[q], t = topS.get(sd * 100000 + i); if (t !== undefined && cy(q) - route[i].y < t - 0.3) steepQ[q] = 1; }
     }
     for (let q = 0; q < nQuad; q++) {
-      const t = q * 6, steep = steepQ[q], cut = cutQ[q];
+      const t = q * 6, steep = data.roadBlend ? 0 : steepQ[q], cut = data.roadBlend ? 0 : cutQ[q];   // roadBlend(秋名湖): 崖・茂みの暗い色にしない(遠くから黒い線に見えて道が浮いて見える)
       for (let j = 0; j < 6; j++) {
         if (steep) { const v2 = 0.85 + 0.25 * Math.sin(pos.getX(t + j) * 0.7 + pos.getY(t + j) * 1.3) * Math.sin(pos.getZ(t + j) * 0.5); C.setRGB(rock[0] * v2, rock[1] * v2, rock[2] * v2); }
-        else if (cut > 0.4 || cutA.getX(t + j) > 0.4) C.setRGB(0.05, 0.085, 0.03);   // 崖の上のふち・低い切り土: 茂み
+        else if (!data.roadBlend && (cut > 0.4 || cutA.getX(t + j) > 0.4)) C.setRGB(0.05, 0.085, 0.03);   // 崖の上のふち・低い切り土: 茂み
         else C.setRGB(col.getX(t + j), col.getY(t + j), col.getZ(t + j));
         col.setXYZ(t + j, C.r, C.g, C.b);
       }
@@ -784,7 +784,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       });
       qInfo.forEach(([sd, i], q) => { if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
       const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
-      for (const C of chunks.values()) { const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }
+      for (const C of chunks.values()) { const f = mk(C.fine), c2 = mk(data.roadBlend ? C.fine : C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かいまま(粗い作りの継ぎ目に黒いすき間が出て、道が浮いて見えないように)
     }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
@@ -815,6 +815,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     }
   }
 
+  // roadBlend(秋名湖): 道路の面は、裏から見ても上向きの面として明るさを決める(遠くから低く見たとき、道のふちの裏が黒い線に見えて道が浮いて見えないように)
+  if (data.roadBlend) group.traverse((o) => { if (!o.isMesh || !/^Gunma(Road|Shoulder|EdgeLine)$/.test(o.name)) return; const m = o.material, prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(normal, upV) < 0.0) normal = -normal; }'); };
+    const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (key ? key() : '') + '-up'; m.needsUpdate = true; });
   // スタート・ゴール位置を示す横断白線は描画しない。
 
   // ---- ガードレール(白、高さ 0.8m、両側)。見えない壁(高さ 1.2m)で当たり判定 ----
@@ -2146,6 +2150,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         prev?.call(m, sh, r);
         Object.assign(sh.uniforms, U);
         sh.vertexShader = 'varying vec3 gpW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngpW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        // 地面は裏から見ても上向きの面として明るさを決める(遠くから低く見たとき、道わきの地面の裏が黒い線に見えて道が浮いて見えないように)
+        if (data.roadBlend) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(normal, upV) < 0.0) normal = -normal; }');
         sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + (GP.mark ? 'uniform sampler2D gpMTex;\nuniform vec3 gpM, gpO;\n' : '') + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 p = texture2D(gpTex, uv);
