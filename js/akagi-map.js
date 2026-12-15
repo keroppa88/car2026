@@ -675,6 +675,16 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         if (legsAt(a1[0], a1[2]).some((l) => l.d < EDGE - 0.2 && Math.abs(l.i - i) > 8 && (!closed || n - Math.abs(l.i - i) > 8))) continue;   // ほかの道の上にはかぶせない
         ev.push(...a0, ...b0, ...a1, ...a1, ...b0, ...b1); for (let q = 0; q < 6; q++) ec.push(...g0); }
       const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ev, 3)); eg.setAttribute('color', new THREE.Float32BufferAttribute(ec, 3)); eg.computeVertexNormals();
+      // 道のふちの下に、地面色のカーテン(深さ 2m)を下げる。道を横から見ても、道と地面の間にすき間が見えない(上向きの面と同じ明るさ)
+      const cv2_ = [], cc2 = [];
+      for (const sd of [-1, 1]) for (let i = 0; i < n; i++) { const j = i + 1 < n ? i + 1 : (closed ? 0 : -1); if (j < 0) continue;
+        const A0 = P2(i, sd, EDGE - 0.02), B0 = P2(j, sd, EDGE - 0.02), A1 = [A0[0], route[i].y - 2.0, A0[2]], B1 = [B0[0], route[j].y - 2.0, B0[2]];
+        A0[1] = route[i].y - 0.03; B0[1] = route[j].y - 0.03;
+        cv2_.push(...A0, ...B0, ...A1, ...A1, ...B0, ...B1); for (let q = 0; q < 6; q++) cc2.push(...g0); }
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cv2_, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(cc2, 3));
+      cg.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(cv2_.length / 3).fill([0, 1, 0]).flat(), 3));
+      const cm = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide })); cm.name = 'harunako-road-curtain'; scenery.add(cm);
+      cm.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(normal, upV) < 0.0) normal = -normal; }'); };   // 裏から見ても上向きの明るさ
       const em = new THREE.Mesh(eg, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8 })); em.name = 'akagi-roadside'; scenery.add(em);
     }
     // roadBlend(秋名湖): 細かい地面(道わき)が張られていない所では、6m 升目を下げない(下げると穴・段に見える)
