@@ -403,7 +403,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'osmCliff': True,   # 脇道は道を先に作り、まわりの地面との高さの差は段差(崖)にする(利用者の指示)
         'mid': mid, 'far': far,
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]],
-        'osmRoads': osm_roads, 'houses': houses, 'lots': lots, 'piers': piers,
+        'osmRoads': osm_roads, 'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22) 'lots': lots, 'piers': piers,
         'paintAreas': [{'pts': A, 'color': 0x5c574b} for A in PAINT.SAND]}   # 砂地の色: 草地(道ばたの草)より少し暗く、彩度を落とす   # 湖の中に木を立てない
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
