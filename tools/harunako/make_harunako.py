@@ -589,6 +589,21 @@ np.maximum(G_, cv2.GaussianBlur(raster([unary_union([SPoly(A).buffer(0) for A in
 G_ = cv2.GaussianBlur(G_, (5, 5), 1.2)   # 薄いアスファルトのふちをなめらかに(升目の段々が見えないように)
 cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), np.dstack([np.zeros_like(M_), G_, M_]))   # cv2 は BGR → 絵の R = ピンクの目印、G = 古いアスファルト
+# 黄緑(15:31 の指示): この中に木を植える。3.5m おきくらい。塗った道・広場・建物・湖・本コースの上は避ける
+_road = (np.maximum.reduce([A_, D_, T_, S_, G_]) > 60).astype(np.uint8)
+_road = cv2.dilate(_road, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(round(1.5 / GP_RES)) + 1,) * 2))
+_avoid = unary_union([placed.buffer(2.0), SPoly(lake).buffer(-1.0), main_band.buffer(1.5)])
+_rng = np.random.default_rng(20261216); tree_fill = []
+for A in PAINT.TREE_FILL:
+    pg = SPoly(A).buffer(0); x0_, z0_, x1_, z1_ = pg.bounds
+    for xx in np.arange(x0_, x1_ + 0.1, 3.5):
+        for zz in np.arange(z0_, z1_ + 0.1, 3.5):
+            tx, tz = xx + _rng.uniform(-1.2, 1.2), zz + _rng.uniform(-1.2, 1.2); hh = 10 + _rng.uniform(0, 8)
+            if not pg.contains(SPt(tx, tz)) or _avoid.contains(SPt(tx, tz)): continue
+            i_, j_ = int(round((tx - bx0) / GP_RES)), int(round((tz - bz0) / GP_RES))
+            if 0 <= j_ < _road.shape[0] and 0 <= i_ < _road.shape[1] and _road[j_, i_]: continue
+            tree_fill.append([round(float(tx), 2), round(float(tz), 2), round(float(hh), 1)])
+print('植えた木', len(tree_fill))
 main_band2 = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(5.2)
 _others = unary_union([g_ for g_ in asph + dirt + trail if not g_.within(OLD_U.buffer(0.5))])   # つながる脇道(置きかえなかった道)の口では白線を切る
 el = OLD_U.buffer(-0.4).boundary.difference(unary_union(old_plazas + asph_plazas).buffer(1.0)).difference(main_band2).difference(_others.buffer(0.6))
@@ -600,7 +615,7 @@ for g_ in getattr(el, 'geoms', [el]):
 print('古いアスファルトの道', len(old_roads), '広場', len(old_plazas), '白線', len(edge_lines), round(sum(SLine(L).length for L in edge_lines)), 'm')
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261216-20', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261216-21', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
@@ -722,7 +737,8 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'noCanopy': True, 'treeMaxRoad': 20, 'pierBlock': True, 'sparkleWater': True, 'sun': [-0.526, 0.682, 0.508], 'lakeWall': lake_wall, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
         'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
-        'piers': piers, 'bldgs': bldgs}
+        'piers': piers, 'bldgs': bldgs, 'treeFill': tree_fill,
+        'canopyLines': [[[round(float(x), 2), round(float(z), 2)] for x, z in L] for L in PAINT.CANOPY_LINES]}
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())
     for key in ('meadows', 'bushes', 'railL', 'railR', 'aprons', 'woods', 'signs', 'trees', 'ridgeKeep', 'ridgeKeepFar', 'hideGround'):

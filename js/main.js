@@ -13,17 +13,17 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s152';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s153';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
-import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261127-1';
+import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
 import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-1';
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=20261216-60';
+import { buildAkagiMap } from './akagi-map.js?v=20261216-61';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -7419,7 +7419,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           if (layer) layer.visible = false;
         }
         // 木もれ日: 道に木の影の模様。木陰のある所とない所がある(js/akagi-map.js の akagiGrove と同じ式)
-        gunmaCanopy = createCanopyShade(gunmaCourse.seam, { flecks: true, depth: 0.62, scale: 0.07, masked: true });   // masked: 草原・草むら・駐車場には木陰なし(頂点の canopyMask)
+        gunmaCanopy = createCanopyShade(gunmaCourse.seam, { flecks: true, depth: 0.62, scale: 0.07, masked: true, noGrove: COURSE_KEY === 'harunako' });   // masked: 草原・草むら・駐車場には木陰なし(頂点の canopyMask)
         const shadedBands = new Set(['GunmaRoad', 'GunmaShoulder', 'GunmaCenterLine', 'GunmaEdgeLine', 'GunmaGrass']);
         gunmaCourse.group.traverse((mesh) => {
           if (mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);

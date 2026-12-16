@@ -59,11 +59,11 @@ export function createCanopyShade(seam, opts = {}) {
           vec2 shadeUV = canopyRing.xz * ${opts.scale ?? 0.055};
           shadeUV.x += sin(canopyTime*0.35+canopyRing.z*0.08)*0.012;
           float shade = texture2D(canopyMap, shadeUV).r;
-          float grove = smoothstep(-0.4,0.65,sin(canopyRing.x*0.035+sin(canopyRing.z*0.048)));
+          float grove = ${opts.noGrove ? '1.0' : 'smoothstep(-0.4,0.65,sin(canopyRing.x*0.035+sin(canopyRing.z*0.048)))'};   // noGrove(秋名湖): 木陰の場所は canopyMask だけで決める
           diffuseColor.rgb *= 1.0 - (1.0-shade)*${opts.depth ?? 0.72}*grove*canopyStrength*vCanopyMask;
         `);
       };
-      material.customProgramCacheKey = () => `gunma-canopy-v3-${opts.depth ?? 0.72}-${opts.scale ?? 0.055}-${!!opts.masked}-${beforeKey}`;
+      material.customProgramCacheKey = () => `gunma-canopy-v3-${opts.depth ?? 0.72}-${opts.scale ?? 0.055}-${!!opts.masked}-${!!opts.noGrove}-${beforeKey}`;
       materials.set(source, material);
       return material;
     },

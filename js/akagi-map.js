@@ -2179,6 +2179,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (let k = trees.length - 1; k >= 0; k--) { const [x, , z] = trees[k], r = roadAt(x, z); if (noSpot.some(([sx, sz, sr]) => Math.hypot(sx - x, sz - z) < sr) || noTreeA.some((P) => inPoly(P, x, z)) || (r && r.d < RAIL + 0.8) || noTr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3.5)) trees.splice(k, 1); }
     for (const [x, z, h] of data.treesExact || []) trees.push([x, groundHeightAt(x, z) - 0.3, z, h]);   // 座標で決めた木(その場所にそのまま)
     if (data.treeMaxRoad != null) for (let k = trees.length - 1; k >= 0; k--) { const r = roadAt(trees[k][0], trees[k][2]); if (!r || r.d > EDGE + data.treeMaxRoad) trees.splice(k, 1); }   // treeMaxRoad(秋名湖): 本コースの道のふちから treeMaxRoad m より遠い木はなくす(軽く)
+    for (const [x, z, h] of data.treeFill || []) { const r = roadAt(x, z); if (r && r.d < RAIL + 0.8) continue; trees.push([x, groundHeightAt(x, z) - 0.3, z, h]); }   // treeFill(秋名湖): 塗った所に植えた木(道から遠くても消さない)
     // shallowDrop(秋名湖): 道わきの細かい地面の外は、粗く描いた地面の高さに立てる(木が浮いたり埋まったりしないように)
     if (data.shallowDrop) for (const t of trees) { const y = Hv(t[0], t[2]); if (y != null) t[1] = y - 0.3; }   // 木も見えている地面の高さに立てる
     for (const m of treeBillboards(trees, 'akagi-trees')) scenery.add(m);
@@ -2186,12 +2187,19 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
 
   // 道(路肩まで)の外: 草地・森(走ると砂煙、速さが落ちる)
   // 木陰の模様をかける強さ(頂点ごと)。草原・草むら・駐車場は木がないので 0
+  const canopyL = (data.canopyLines || []).map((P) => { const xs = P.map((q) => q[0]), zs = P.map((q) => q[1]); return { pts: P, x0: Math.min(...xs) - 10, x1: Math.max(...xs) + 10, z0: Math.min(...zs) - 10, z1: Math.max(...zs) + 10 }; });
   const shadeMeshes = [ground]; group.traverse((o) => { if (o.isMesh) shadeMeshes.push(o); }); scenery.traverse((o) => { if (o.name === 'akagi-roadside') shadeMeshes.push(o); });
   for (const mesh of shadeMeshes) {
     const pos = mesh.geometry.getAttribute('position'), mask = new Float32Array(pos.count);
     for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), z = pos.getZ(k); mask[k] = meadowCol(x, z) || inAny(bushes, x, z) || inAny(parkings, x, z) || inAny(flats, x, z) || lots.some((L) => (L.plane || L.line || L.road) && inPoly(L, x, z)) ? 0 : 1; }
-    if (data.noCanopy) mask.fill(0);   // noCanopy(秋名湖): 道の木陰の模様はなし(あとで場所を決める。利用者の指示)
-    if (mesh === ground) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
+    if (data.noCanopy) {   // noCanopy(秋名湖): 道の木陰の模様は、線を引いた道(canopyLines)の上だけ
+      mask.fill(0);
+      for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), z = pos.getZ(k); let d = 1e9;
+        for (const L of canopyL) { if (x < L.x0 || x > L.x1 || z < L.z0 || z > L.z1) continue;
+          for (let i = 0; i + 1 < L.pts.length; i++) { const [ax, az] = L.pts[i], [bx, bz] = L.pts[i + 1], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } }
+        mask[k] = 1 - THREE.MathUtils.smoothstep(d, 4, 9); }
+    }
+    if (mesh === ground && !data.noCanopy) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
   const softGroundAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt' || oldAsphAt(x, z)) return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
