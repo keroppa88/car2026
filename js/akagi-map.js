@@ -73,6 +73,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   };
 
   // ---- 地面。元の地形(T)を、道ごとに「切り土(山側: 側溝の先はグレーの崖)」と「盛り土(谷側: ゆるい草の斜面)」で削る・盛る(H) ----
+  // 高さの表が「となりとの差(10cm 単位)」で書いてあれば(秋名湖)、元の高さに戻す
+  for (const T of [data.ground, data.mid, data.far]) if (T && T.hd && !T.h) { const h = new Float32Array(T.nx * T.nz); for (let j = 0; j < T.nz; j++) { let a = 0; for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; a += T.hd[k]; h[k] = a / 10; } } T.h = h; delete T.hd; }
   const G = data.ground, cols = G.nx - 1, lines = G.nz - 1;
   const minX = G.x0, minZ = G.z0, maxX = G.x0 + cols * G.cell, maxZ = G.z0 + lines * G.cell;
   const R = AKAGI_ROAD_HALF, EDGE = R + SHOULDER, STRIP = 30;   // STRIP: 道の両わきの細かい地面の幅(路肩の外から)
@@ -385,9 +387,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const MEADOW = [0.19, 0.29, 0.085], BUSHY = [0.085, 0.15, 0.04];   // 草原(赤で囲んだ所)、草むら(黄で囲んだ所)   // 道から離れた所: 森の下の暗い影(草は1本ずつ描かず、地面の色だけ)
   // roadBlend(秋名湖): 道わきの細かい地面の下の 6m 升目は、まわり(±6m)のいちばん低い地形まで下げる。
   //   6m 升目の三角形は、どこでも元の地形より下になる(細かい地面を突き抜けて段に見えない)。道の下はさらに 0.5m
-  const hRaw = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null, h0Drop = (d) => 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE - 1.5, EDGE));   // 下げない高さ(道の下だけ 0.5m)。細かい地面が無い所はこちらに戻す
+  let hRaw = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null; const _hRawDummy = 0, h0Drop = (d) => 0.5 * (1 - THREE.MathUtils.smoothstep(d, EDGE - 1.5, EDGE));   // 下げない高さ(道の下だけ 0.5m)。細かい地面が無い所はこちらに戻す
   // 6m 升目の面が元の地形より上に出る量(まわり ±6m で、升目の三角形の高さ - 地形 のいちばん大きい値)だけ下げる。平らな斜面ではほとんど下げない
-  const rawG = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null;
+  let rawG = data.roadBlend ? new Float32Array((cols + 1) * (lines + 1)) : null;   // 作るときだけ使う(使い終わったら捨てる)
   if (rawG) for (let iz = 0; iz <= lines; iz++) for (let ix = 0; ix <= cols; ix++) { const x = minX + ix * G.cell, z = minZ + iz * G.cell; if ((legsAt(x, z)[0]?.d ?? 1e9) < EDGE + STRIP + 8) rawG[iz * (cols + 1) + ix] = H(x, z); else rawG[iz * (cols + 1) + ix] = NaN; }
   const rawAt = (x, z) => { const fx = (x - minX) / G.cell, fz = (z - minZ) / G.cell, ix = Math.floor(fx), iz = Math.floor(fz); if (ix < 0 || iz < 0 || ix >= cols || iz >= lines) return NaN; const tx = fx - ix, tz = fz - iz, a = iz * (cols + 1) + ix, b = a + cols + 1, Y = (k) => rawG[k];
     return tx + tz <= 1 ? Y(a) + (Y(a + 1) - Y(a)) * tx + (Y(b) - Y(a)) * tz : Y(b + 1) + (Y(b) - Y(b + 1)) * (1 - tx) + (Y(a + 1) - Y(b + 1)) * (1 - tz); };
@@ -783,6 +785,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
           if (all) continue; for (let k = 0; k < 18; k++) { nv.push(bp[q + k]); nc.push(bc[q + k]); } }
         const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(nv, 3)); ng.setAttribute('color', new THREE.Float32BufferAttribute(nc, 3)); ng.computeVertexNormals(); roadBand.geometry.dispose(); roadBand.geometry = ng; }
       gpos.needsUpdate = true; groundGeo.computeVertexNormals(); groundGeo.computeBoundingSphere(); groundGeo.computeBoundingBox();
+      hRaw = null; rawG = null;   // 作るときだけ使った表を捨てる(メモリを空ける)
     }
     // 崖の色は面ごとにくっきり(上の点が崖なら、その面は崖の色)
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); geo.setAttribute('cut', new THREE.Float32BufferAttribute(cutV, 1)); geo.setIndex(ind);
@@ -1030,7 +1033,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       }
       for (let i = 0; i < pts.length; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
-        side.push(ax, y, az, bx, y, bz, bx, y - 0.3, bz, ax, y, az, bx, y - 0.3, bz, ax, y - 0.3, az);
+        const dep = data.pierBlock ? 1.2 : 0.3;   // pierBlock(秋名湖): 杭なしの箱(水の中まで厚み)
+        side.push(ax, y, az, bx, y, bz, bx, y - dep, bz, ax, y, az, bx, y - dep, bz, ax, y - dep, az);
         const L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.round(L / 3));
         for (let t = 0; t < m; t++) { const x = ax + (bx - ax) * t / m, z = az + (bz - az) * t / m, ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1); posts.push([x + uz * 0.12, y, z - ux * 0.12]); }   // 杭: ふちの 12cm 内側、3m おき
       }
@@ -1039,8 +1043,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })); m.name = 'harunako-pier'; scenery.add(m);
     const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(side, 3)); g2.computeVertexNormals();
     const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ color: 0x5c4630, side: THREE.DoubleSide })); m2.name = 'harunako-pier-side'; scenery.add(m2);
+    if (!data.pierBlock) {
     const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.09, 2.5, 6), new THREE.MeshLambertMaterial({ color: 0x3e3226 }), posts.length), M4 = new THREE.Matrix4();
     posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, M4.makeTranslation(x, y - 1.25, z))); pm.name = 'harunako-pier-post'; pm.computeBoundingSphere(); scenery.add(pm);
+    }
   }
   // ---- 展望台のウッドデッキと木の柵(decks: 塗った黄緑の線)。線から道と反対の側へ奥行き 4m の板張り。奥のふちに柵(柱・笠木・縦の格子)。
   //      車は入れない(デッキのまわりに見えない壁) ----
@@ -2169,6 +2175,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const noTreeA = (data.noTreeAreas || []).map(region);   // 座標で「この中の木を消す」と決めた範囲
     for (let k = trees.length - 1; k >= 0; k--) { const [x, , z] = trees[k], r = roadAt(x, z); if (noSpot.some(([sx, sz, sr]) => Math.hypot(sx - x, sz - z) < sr) || noTreeA.some((P) => inPoly(P, x, z)) || (r && r.d < RAIL + 0.8) || noTr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3.5)) trees.splice(k, 1); }
     for (const [x, z, h] of data.treesExact || []) trees.push([x, groundHeightAt(x, z) - 0.3, z, h]);   // 座標で決めた木(その場所にそのまま)
+    if (data.treeMaxRoad != null) for (let k = trees.length - 1; k >= 0; k--) { const r = roadAt(trees[k][0], trees[k][2]); if (!r || r.d > EDGE + data.treeMaxRoad) trees.splice(k, 1); }   // treeMaxRoad(秋名湖): 本コースの道のふちから treeMaxRoad m より遠い木はなくす(軽く)
     // shallowDrop(秋名湖): 道わきの細かい地面の外は、粗く描いた地面の高さに立てる(木が浮いたり埋まったりしないように)
     if (data.shallowDrop) for (const t of trees) { const y = Hv(t[0], t[2]); if (y != null) t[1] = y - 0.3; }   // 木も見えている地面の高さに立てる
     for (const m of treeBillboards(trees, 'akagi-trees')) scenery.add(m);

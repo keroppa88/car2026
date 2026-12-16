@@ -707,14 +707,19 @@ _lw = _lk.exterior.difference(main_band) if hasattr(_lk, 'exterior') else unary_
 lake_wall = [[[round(float(x), 2), round(float(z), 2)] for x, z in g_.segmentize(3.0).coords] for g_ in getattr(_lw, 'geoms', [_lw]) if g_.length > 2]
 print('湖の壁', len(lake_wall), '本', round(sum(SLine(L).length for L in lake_wall)), 'm')
 print('建物', len(bldgs), '部分', sum(len(b_['parts']) for b_ in bldgs), '屋根あり', sum(1 for b_ in bldgs if any(p_.get('roof') for p_ in b_['parts'])))
+# 高さの表を小さく: 10cm 単位の整数にして、行ごとに「となりとの差」で書く(JS の akagi-map.js で元に戻す)。ダウンロードを小さく
+def pack_h(G_):
+    h_ = np.round(np.array(G_['h'], float).reshape(G_['nz'], G_['nx']) * 10).astype(np.int64)
+    d_ = np.diff(h_, axis=1, prepend=0)
+    G2 = {k: v for k, v in G_.items() if k != 'h'}; G2['hd'] = d_.ravel().tolist(); return G2
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
-        'ground': {'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]},
+        'ground': pack_h({'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]}),
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
-        'lod': {'near': 42, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
-        'mid': mid, 'far': far,
+        'lod': {'near': 30, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
+        'mid': pack_h(mid), 'far': dict(pack_h(far), **({'water': far['water']} if 'water' in far else {})),
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]] + [[[round(float(x), 2), round(float(z), 2)] for x, z in A] for A in PAINT.NO_TREES],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
-        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'noCanopy': True, 'sparkleWater': True, 'sun': [-0.526, 0.682, 0.508], 'lakeWall': lake_wall, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
+        'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'noCanopy': True, 'treeMaxRoad': 20, 'pierBlock': True, 'sparkleWater': True, 'sun': [-0.526, 0.682, 0.508], 'lakeWall': lake_wall, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
         'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
         'piers': piers, 'bldgs': bldgs}
