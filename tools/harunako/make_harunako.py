@@ -587,6 +587,9 @@ for c_ in (A_, T_, S_, G_): c_[_wm > 127] = 0
 np.maximum(D_, _wm, out=D_)
 np.maximum(G_, cv2.GaussianBlur(raster([unary_union([SPoly(A).buffer(0) for A in PAINT.GP5_OLD])]), (5, 5), 1.0), out=G_)
 G_ = cv2.GaussianBlur(G_, (5, 5), 1.2)   # 薄いアスファルトのふちをなめらかに(升目の段々が見えないように)
+# 19:34 の指示: いちばん最後に草地にする所(薄いアスファルトなど、あとから足した塗りも消す)
+_gl = cv2.GaussianBlur(raster([unary_union([SPoly(A).buffer(0) for A in PAINT.GRASS_LAST])]), (5, 5), 1.0).astype(np.float32) / 255
+for c_ in (A_, D_, T_, S_, G_): c_[:] = (c_ * (1 - _gl)).astype(c_.dtype)
 cv2.imwrite(str(PNG), np.dstack([S_, T_, D_, A_]))
 cv2.imwrite(str(ROOT / 'map/harunako-mark.png'), np.dstack([np.zeros_like(M_), G_, M_]))   # cv2 は BGR → 絵の R = ピンクの目印、G = 古いアスファルト
 # 黄緑(15:31 の指示): この中に木を植える。3.5m おきくらい。塗った道・広場・建物・湖・本コースの上は避ける
@@ -657,7 +660,7 @@ for g_ in getattr(el, 'geoms', [el]):
 print('古いアスファルトの道', len(old_roads), '広場', len(old_plazas), '白線', len(edge_lines), round(sum(SLine(L).length for L in edge_lines)), 'm')
 print('ピンクの敷地', len(marks), '/', len(houses))
 ground_paint = {'src': 'map/harunako-paint.png', 'x0': round(bx0, 2), 'z0': round(bz0, 2), 'res': GP_RES, 'nx': gw, 'nz': gh_,
-                'ver': '20261216-22', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
+                'ver': '20261216-24', 'mark': {'src': 'map/harunako-mark.png', 'color': 0xf07aa8, 'old': 0x4e5053}, 'colors': {'asphalt': 0x3a3e46, 'dirt': 0x7d6c55, 'trail': 0x6e6250, 'sand': 0x5c574b}}
 
 # ---- 建物(17:04 の指示): □ 1 つが 1 つの建物。赤 = 1 階、白 = 2 階。角を直角にそろえた四角(左右均等)にする ----
 # 黄緑の線 = 棟。線が四角の端まで → 切妻、端の手前で止まる(角へ斜めの線) → 寄棟。棟のない建物は屋根のない四角い箱
