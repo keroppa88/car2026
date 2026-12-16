@@ -874,7 +874,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       });
       qInfo.forEach(([sd, i], q) => { if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
       const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
-      for (const C of chunks.values()) { const f = mk(C.fine), c2 = mk(data.roadBlend ? C.fine : C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かいまま(粗い作りの継ぎ目に黒いすき間が出て、道が浮いて見えないように)
+      for (const C of chunks.values()) { if (data.roadBlend) { mk(C.fine); continue; } const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かい作りを 1 枚だけ(粗い作りの継ぎ目に黒いすき間が出ないように。同じものを 2 枚持たない)
     }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
@@ -1629,22 +1629,27 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // ---- 塗って決めた建物(bldgs: { fl: 階数, roofC: 屋根の色, parts: [{ c: 中心, a: 棟の向き, L: 棟の向きの長さ, W: 幅, roof: null | { t0, t1, rise } }] }) ----
   // 壁は白いグレー。roof がない部分は屋根のない四角い箱。t0 / t1: 寄棟の棟の端(null は切妻で四角の端まで)。床は足もとのいちばん高い所、下は土台
   if (data.bldgs?.length) {
-    const wallM = new THREE.MeshLambertMaterial({ color: 0xe2e2de }), baseM = new THREE.MeshLambertMaterial({ color: 0x8a857c }), capM = new THREE.MeshLambertMaterial({ color: 0xb9b9b4 });
+    const bgrp = new THREE.Group();   // いったんここに作って、あとで色ごとにまとめる(描く回数を減らす)
+    const wallM = new THREE.MeshLambertMaterial({ color: 0xe2e2de }), capM = new THREE.MeshLambertMaterial({ color: 0xb9b9b4 });
     const roofMs = {}, roofM = (c) => (roofMs[c] ||= new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
+    const gableM = new THREE.MeshLambertMaterial({ color: 0xe2e2de, side: THREE.DoubleSide });
     for (const B of data.bldgs) {
+      // 壁は一色(土台も壁と同じ色)。本コースから 60m より遠い屋根のある建物は、壁も屋根と同じ色(利用者の指示)
+      const c0 = B.parts[0].c || B.parts[0].poly[0], farB = B.parts.some((P) => P.roof) && nearestRoute(c0[0], c0[1]).d > 60;
+      const wM = farB ? roofM(B.roofC) : wallM, gM = farB ? roofM(B.roofC) : gableM;
       const corners = B.parts.flatMap((P) => { if (P.poly) return P.poly; const ux = Math.cos(P.a), uz = Math.sin(P.a), hl = P.L / 2, hw = P.W / 2; return [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([s, t]) => [P.c[0] + ux * hl * s - uz * hw * t, P.c[1] + uz * hl * s + ux * hw * t]); });
       const hs = corners.map(([x, z]) => H(x, z)), y0 = Math.min(...hs) - 0.3, yF = Math.max(...hs) + 0.15, yW = yF + B.fl * 3.2;
       for (const P of B.parts) {
         if (P.poly) {   // 丸い・曲がった建物: 塗った形のまま立てる(屋根のない箱)
           const sh = new THREE.Shape(P.poly.map(([x, z]) => new THREE.Vector2(x, z))), eg = new THREE.ExtrudeGeometry(sh, { depth: yW - y0, bevelEnabled: false });
-          eg.rotateX(Math.PI / 2); const m = new THREE.Mesh(eg, wallM); m.position.y = yW; m.name = 'harunako-bldg'; scenery.add(m); m.updateMatrixWorld(true); colliders.push(m);
-          const cg = new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI / 2); const cap = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ color: 0xb9b9b4, side: THREE.DoubleSide })); cap.position.y = yW + 0.02; scenery.add(cap);
+          eg.rotateX(Math.PI / 2); const m = new THREE.Mesh(eg, wallM); m.position.y = yW; m.name = 'harunako-bldg'; bgrp.add(m); m.updateMatrixWorld(true); colliders.push(m);
+          const cg = new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI / 2); const cap = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ color: 0xb9b9b4, side: THREE.DoubleSide })); cap.position.y = yW + 0.02; bgrp.add(cap);
           continue;
         }
         const g = new THREE.Group(); g.position.set(P.c[0], 0, P.c[1]); g.rotation.y = -P.a; g.name = 'harunako-bldg';
         const box = (w, h, d, mat, y) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); b.position.set(0, y + h / 2, 0); g.add(b); return b; };
-        box(P.L, yF - y0, P.W, baseM, y0);
-        const body = box(P.L, yW - yF, P.W, wallM, yF);
+        box(P.L, yF - y0, P.W, wM, y0);
+        const body = box(P.L, yW - yF, P.W, wM, yF);
         const hl = P.L / 2, hw = P.W / 2;
         if (!P.roof) box(P.L + 0.3, 0.35, P.W + 0.3, capM, yW);   // 屋根のない四角い建物: 上のふちだけ
         else {
@@ -1654,11 +1659,19 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
           if (P.roof.t0 != null) tri(rv, [-ex, yE, -ez], [-ex, yE, ez], [r0, yR, 0]); else tri(wv, [-hl, yW, -hw], [-hl, yW, hw], [-hl, yR, 0]);   // 端: 寄棟は屋根、切妻は妻壁
           if (P.roof.t1 != null) tri(rv, [ex, yE, -ez], [ex, yE, ez], [r1, yR, 0]); else tri(wv, [hl, yW, -hw], [hl, yW, hw], [hl, yR, 0]);
           const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3)); rg.computeVertexNormals(); g.add(new THREE.Mesh(rg, roofM(B.roofC)));
-          if (wv.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.computeVertexNormals(); g.add(new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0xe2e2de, side: THREE.DoubleSide }))); }
+          if (wv.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.computeVertexNormals(); g.add(new THREE.Mesh(wg, gM)); }
         }
-        scenery.add(g); g.updateMatrixWorld(true); colliders.push(body);
+        bgrp.add(g); g.updateMatrixWorld(true); colliders.push(body);
       }
     }
+    // 同じ色(材質)の部品を 1 つにまとめて描く(見た目は同じ、描く回数が減る)。ぶつかる壁(colliders)は元の形のまま
+    bgrp.updateMatrixWorld(true);
+    const groups = new Map();
+    bgrp.traverse((o) => { if (!o.isMesh) return; const m = o.material, key = m.color.getHexString() + '-' + m.side; let G2 = groups.get(key); if (!G2) groups.set(key, (G2 = { mat: m, pos: [], nrm: [] }));
+      let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); if (!geo.getAttribute('normal')) geo.computeVertexNormals(); geo.applyMatrix4(o.matrixWorld);
+      G2.pos.push(...geo.getAttribute('position').array); G2.nrm.push(...geo.getAttribute('normal').array); geo.dispose(); });
+    for (const G2 of groups.values()) { const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(G2.pos, 3)); mg.setAttribute('normal', new THREE.Float32BufferAttribute(G2.nrm, 3));
+      const mm = new THREE.Mesh(mg, G2.mat); mm.name = 'harunako-bldg'; scenery.add(mm); }
   }
   // ---- 座標で決めた木陰(shadeAreas: { pts, fade, opacity }): まわりの木陰と同じ色味・模様(暗い所に光の斑点)を地面に重ね、外へだんだん薄く ----
   if (data.shadeAreas?.length) {
