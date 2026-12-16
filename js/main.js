@@ -12058,7 +12058,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const m = 80, sc = Math.min(W / (b - a + 2 * m), H2 / (d - c + 2 * m)), ox = (W - (b - a) * sc) / 2 - a * sc, oy = bar + (H2 - (d - c) * sc) / 2 - c * sc;
       g.strokeStyle = MINIMAP_ROAD; g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = Math.max(2.5, Math.min(W, H) * 0.014); g.shadowColor = MINIMAP_ROAD; g.shadowBlur = 8;
       g.beginPath(); R.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, ox + p.x * sc, oy + p.z * sc)); g.closePath(); g.stroke(); g.shadowBlur = 0;
-      drawCarMark(g, ox + player.pos.x * sc, oy + player.pos.z * sc, fx, fz, Math.max(8, Math.min(W, H) * 0.035) * (COURSE_KEY === 'harunako' ? 4 : 1));   // 秋名湖: 自車の印は 4 倍(利用者の指示)
+      drawCarMark(g, ox + player.pos.x * sc, oy + player.pos.z * sc, fx, fz, Math.max(8, Math.min(W, H) * 0.035) * (COURSE_KEY === 'harunako' ? 4 / 3 : 1));   // 榛名湖: 自車の印は 4 倍のさらに 1/3(利用者の指示)
       if (bar) drawSectionBar(g, W, H);
       return;
     }
