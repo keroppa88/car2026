@@ -1512,7 +1512,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   function applyNight() {
     for (const o of gunmaCourse?.swanNightHide || []) o.visible = !nightMode;
-    if (gunmaCourse?.moon) gunmaCourse.moon.visible = nightMode;   // 榛名湖: 夜は榛名富士の後ろに月   // 榛名湖: 夜間モード(N)では赤の所のスワンボートを消す(利用者の指示)
+    if (gunmaCourse?.moon) gunmaCourse.moon.visible = nightMode && bonnetView === 0;   // 榛名湖: 夜は榛名富士の後ろに月(ボンネット視点では出さない)   // 榛名湖: 夜間モード(N)では赤の所のスワンボートを消す(利用者の指示)
     applyWeatherSky();
     // 空(horizon)の明るさに合わせて地表も暗くする。空だけ暗く地面が昼のままだと
     // 夕暮れや曇天に見えないため。0=昼のまま / 1=夜間モードと同じ暗さ。
@@ -2478,6 +2478,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 一周して通常カメラへ戻った時だけ既定の位置へ戻す。
   function switchBonnetView() {
     bonnetView = (bonnetView + 1) % 3;
+    if (gunmaCourse?.moon) gunmaCourse.moon.visible = nightMode && bonnetView === 0;   // 榛名湖: ボンネット視点では月を出さない(利用者の指示)
     if (bonnetView !== 0) return;
     demoCamCycleAt = performance.now();
     cam.yaw = 0;
@@ -11800,6 +11801,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     bonnetBarsEl.style.display = bonnetView === 1 ? 'block' : 'none';
     document.body.dataset.bonnetView = String(bonnetView);
+    if (gunmaCourse?.moon) gunmaCourse.moon.visible = nightMode && bonnetView === 0;   // 榛名湖: ボンネット視点では月を出さない
     document.body.dataset.camYaw = cam.yaw.toFixed(3);
   }
 
