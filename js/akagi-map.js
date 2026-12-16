@@ -15,6 +15,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const nightSwap = [];   // 夜(N)だけ、粗い作りに入れかえる物: [昼の物, 夜の物](夜は暗くて細かさが見えない。軽くするため。利用者の指示)
   const nightHide = [];   // 夜は描かない物
   const lakes = [];   // 湖 [{ pts, y }]
+  const swanNightHide = [];   // 夜間モード(N)で消すスワンボート
   const tuftTiles = [];   // 草の株の区画(近くだけ描く)
   const roadsideChunks = [];   // 道わきの斜面の区切り(遠い区切りは粗い作り)
   const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R;
@@ -1136,11 +1137,18 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     }
     const geo = new THREE.PlaneGeometry(BL, BH); geo.translate(0, BH / 2 - BH * 0.12, 0); geo.rotateY(Math.PI / 2);   // 板は船の前後の向き(+z が前)、下 0.4m は水の中
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+    // swanNightHide(赤の塗り): 夜間モード(N)ではこの中の船を消す → 中と外で形を分け、中の形は swanNightHide に入れる(main.js が N で切りかえる)
+    const NH = (data.swanNightHide || []).map((P) => (x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; });
+    const hideAt = (q) => NH.some((f) => f(q[0], q[1]));
     kinds.forEach(([body, shade], ki) => {
-      const my = spots.filter((q, k) => (q[3] ?? k % 3) === ki); if (!my.length) return;
-      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: drawSwan(body, shade), alphaTest: 0.5, side: THREE.DoubleSide }), my.length);
-      my.forEach(([x, z, h], k) => im.setMatrixAt(k, M.compose(V.set(x, L0.y, z), Q.setFromAxisAngle(Y, h), S)));
-      im.name = 'harunako-swan-boat'; im.computeBoundingSphere(); scenery.add(im);
+      const mat = new THREE.MeshLambertMaterial({ map: drawSwan(body, shade), alphaTest: 0.5, side: THREE.DoubleSide });
+      for (const night of [false, true]) {
+        const my = spots.filter((q, k) => (q[3] ?? k % 3) === ki && hideAt(q) === night); if (!my.length) continue;
+        const im = new THREE.InstancedMesh(geo, mat, my.length);
+        my.forEach(([x, z, h], k) => im.setMatrixAt(k, M.compose(V.set(x, L0.y, z), Q.setFromAxisAngle(Y, h), S)));
+        im.name = 'harunako-swan-boat'; im.computeBoundingSphere(); scenery.add(im);
+        if (night) swanNightHide.push(im);
+      }
     });
   }
   // ---- 水面から突き出た 2 本の足(lakeLegs: [[x1, z1, x2, z2]]。線の両はしが足の幅)。横から見た絵を 1 枚の板に(ぺらぺら)。しぶきなし ----
@@ -2478,7 +2486,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
-  return { closed, lakes, treePts, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { closed, lakes, treePts, swanNightHide, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
