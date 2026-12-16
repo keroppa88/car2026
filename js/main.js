@@ -7824,6 +7824,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (DEBUG_MAP && pageQuery.get('debugNight') === '1' && !nightMode) {
         nightMode = true;
       }
+      if (COURSE_KEY === 'harunako') nightMode = true;   // 榛名湖: 最初から N を押した夜間の状態(利用者の指示)
       // 初期の照明を確定させる。horizonの明度が最初から50%未満なら
       // この時点で地表も暗い状態から始まる。
       applyNight();
