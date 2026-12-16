@@ -1081,7 +1081,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // ---- スワンボート(秋名湖): 横から見た絵を 1 枚の板に貼る(ぺらぺら)。白・黄・ピンク。船着き場のわきに並べ、湖の上にも浮かべる ----
   if (data.swanBoats && lakes.length) {
     const L0 = lakes[0], LP = L0.pts, inLake = (x, z) => { let c = false; for (let i = 0, j = LP.length - 1; i < LP.length; j = i++) { const [xi, zi] = LP[i], [xj, zj] = LP[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
-    const BL = 3.9 * 1.8, BH = 2.0 * 3.9 * 1.8 / 3.2;   // 板の大きさ: 3.9m の 1.8 倍(全長 7m。利用者の指示)。高さは絵の縦横比のまま
+    const BL = 3.9 * 1.8 * 0.9, BH = 2.0 * 3.9 * 1.8 * 0.9 / 3.2;   // 板の大きさ: 3.9m の 1.8 倍のさらに 0.9 倍(全長 6.3m。利用者の指示)。高さは絵の縦横比のまま
     const drawSwan = (body, shade) => {
       const cv = document.createElement('canvas'); cv.width = 320; cv.height = 200; const c = cv.getContext('2d');
       c.lineJoin = 'round'; c.lineCap = 'round';
