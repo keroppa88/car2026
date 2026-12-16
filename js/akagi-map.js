@@ -76,7 +76,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
 
   // ---- 地面。元の地形(T)を、道ごとに「切り土(山側: 側溝の先はグレーの崖)」と「盛り土(谷側: ゆるい草の斜面)」で削る・盛る(H) ----
   // 高さの表が「となりとの差(10cm 単位)」で書いてあれば(秋名湖)、元の高さに戻す
-  for (const T of [data.ground, data.mid, data.far]) if (T && T.hd && !T.h) { const h = new Float32Array(T.nx * T.nz); for (let j = 0; j < T.nz; j++) { let a = 0; for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; a += T.hd[k]; h[k] = a / 10; } } T.h = h; delete T.hd; }
+  // 高さはちょうど -300m(-3000)の所は「コースから見えないので捨てた所」(榛名湖)。sunk に印を付け、その三角形は作らない
+  for (const T of [data.ground, data.mid, data.far]) if (T && T.hd && !T.h) { const h = new Float32Array(T.nx * T.nz), sk = new Uint8Array(T.nx * T.nz); let any = false; for (let j = 0; j < T.nz; j++) { let a = 0; for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; a += T.hd[k]; h[k] = a / 10; if (a === -3000) { sk[k] = 1; any = true; } } } T.h = h; if (any) T.sunk = sk; delete T.hd; }
+  const dropSunk = (idx, sk) => { if (!sk) return idx; const out = []; for (let t = 0; t + 2 < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!sk[a] && !sk[b] && !sk[c]) out.push(a, b, c); } return out; };
   const G = data.ground, cols = G.nx - 1, lines = G.nz - 1;
   const minX = G.x0, minZ = G.z0, maxX = G.x0 + cols * G.cell, maxZ = G.z0 + lines * G.cell;
   const R = AKAGI_ROAD_HALF, EDGE = R + SHOULDER, STRIP = 30;   // STRIP: 道の両わきの細かい地面の幅(路肩の外から)
@@ -492,7 +494,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const groundGeo = new THREE.BufferGeometry();
   groundGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
   groundGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  groundGeo.setIndex(idx); groundGeo.computeVertexNormals();
+  groundGeo.setIndex(dropSunk(idx, G.sunk)); groundGeo.computeVertexNormals();
   const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'AkagiGround';
   // 地面の高さ(車・木の置き場所)は H をそのまま使う(道のわきの崖・斜面も正しい高さ)
@@ -555,10 +557,10 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         const hi = THREE.MathUtils.smoothstep(y, 300, 800), n = 0.5 + 0.5 * Math.sin(x * 0.013 + Math.sin(z * 0.011) * 2);
         const kk = akagi ? 1.2 : 0.85, kn = akagi ? 0 : 0.06; C1.setRGB(forest[0] * (kk + kn * n) + 0.02 * hi, forest[1] * (kk + kn * n) + 0.015 * hi, forest[2] * (kk + kn * n) + 0.01 * hi); fc.push(C1.r, C1.g, C1.b);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); g.setIndex(farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, B)); g.computeVertexNormals();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); g.setIndex(dropSunk(farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, B), F.sunk)); g.computeVertexNormals();
       const m1 = new THREE.Mesh(g, farMat); m1.name = name; scenery.add(m1);
       // 夜の遠い地面: もっと大きい区画にまとめる。稜線のシルエットは残る
-      const g2 = g.clone(); g2.setIndex(farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, B2)); const m2 = new THREE.Mesh(g2, farMat); m2.name = name + '-night'; m2.visible = false; scenery.add(m2); nightSwap.push([m1, m2]);
+      const g2 = g.clone(); g2.setIndex(dropSunk(farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, B2), F.sunk)); const m2 = new THREE.Mesh(g2, farMat); m2.name = name + '-night'; m2.visible = false; scenery.add(m2); nightSwap.push([m1, m2]);
     };
     // 中景(24m 升目): 道から遠いので 48m(2×2 升目)にまとめる。中の地面とのさかい目と稜線は 24m のまま
     if (M) farGrid(M, (x, z) => inG(x, z, 30), (x, z) => groundHeightAt(x, z), 2, 4, 'AkagiMidGround');
