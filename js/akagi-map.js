@@ -493,7 +493,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   ground.name = 'AkagiGround';
   // 地面の高さ(車・木の置き場所)は H をそのまま使う(道のわきの崖・斜面も正しい高さ)
   // 車が走る地面の高さ。shallowDrop(秋名湖)では、道わきの細かい地面より外は、見えている(粗く描いた)地面の高さ(車が浮いて見えないように)
-  const Hv = !data.shallowDrop ? H : (x, z) => { const r = roadAt(x, z); if (r && r.d < EDGE + STRIP - 1) return H(x, z); return visGroundY(x, z) ?? H(x, z); };
+  // roadBlend(秋名湖): 道わきの細かい地面の上では、車はその三角形の高さを走る(見た目の地面と高さが一致する。利用者の指示)
+  let stripY = null;
+  const Hv = !data.shallowDrop ? H : (x, z) => { const r = roadAt(x, z); if (r && r.d < EDGE) return H(x, z); const sy = stripY ? stripY(x, z) : null; if (sy != null) return sy; if (r && r.d < EDGE + STRIP - 1) return H(x, z); return visGroundY(x, z) ?? H(x, z); };
   const groundHeightAt = (x, z) => Hv(x, z);
   const groundNormalAt = (x, z) => new THREE.Vector3(Hv(x - 1, z) - Hv(x + 1, z), 2, Hv(x, z - 1) - Hv(x, z + 1)).normalize();
   const terrainHeightAt = (x, z) => (x < minX || x > maxX || z < minZ || z > maxZ ? -Infinity : Hv(x, z));
@@ -705,6 +707,19 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         if (!ok) { verts[k * 3 + 1] = hRaw[k]; fixed++; } }
       // 一番上に出ない面は消す(重なった面がチラチラしないように。利用者の案):
       //   道わきの細かい地面がきちんと張られている所(内側)は、下の 6m 升目の三角形と、すき間ふさぎの帯を消す。道の下の 6m 升目も消す
+      // 細かい地面の三角形を 4m の升目に分けておき、(x, z) の真上・真下の三角形の高さをすぐ引けるようにする(車の高さ用)
+      { const TS = 4, cells = new Map(), key = (a, b) => a * 65536 + b;
+        for (let t = 0; t < ind.length; t += 3) { const A = ind[t] * 3, B2 = ind[t + 1] * 3, C2 = ind[t + 2] * 3;
+          const x0 = Math.floor(Math.min(v[A], v[B2], v[C2]) / TS), x1 = Math.floor(Math.max(v[A], v[B2], v[C2]) / TS), z0 = Math.floor(Math.min(v[A + 2], v[B2 + 2], v[C2 + 2]) / TS), z1 = Math.floor(Math.max(v[A + 2], v[B2 + 2], v[C2 + 2]) / TS);
+          if (x1 - x0 > 8 || z1 - z0 > 8) continue;
+          for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) { const k = key(a + 32768, b + 32768); let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push(t); } }
+        stripY = (x, z) => { const c = cells.get(key(Math.floor(x / TS) + 32768, Math.floor(z / TS) + 32768)); if (!c) return null; let best = null;
+          for (const t of c) { const A = ind[t] * 3, B2 = ind[t + 1] * 3, C2 = ind[t + 2] * 3, ax = v[A], az = v[A + 2], bx = v[B2], bz = v[B2 + 2], cx = v[C2], cz = v[C2 + 2];
+            const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) continue;
+            const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den, l3 = 1 - l1 - l2;
+            if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+            const y = l1 * v[A + 1] + l2 * v[B2 + 1] + l3 * v[C2 + 1]; if (best == null || y > best) best = y; }   // 重なっていれば上の面
+          return best; }; }
       const covS = new Uint8Array(gw * gh);
       for (let t = 0; t < ind.length; t += 3) {
         const A = ind[t] * 3, B2 = ind[t + 1] * 3, C2 = ind[t + 2] * 3, ax = v[A], az = v[A + 2], bx = v[B2], bz = v[B2 + 2], cx = v[C2], cz = v[C2 + 2];
@@ -2102,7 +2117,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (let k = trees.length - 1; k >= 0; k--) { const [x, , z] = trees[k], r = roadAt(x, z); if (noSpot.some(([sx, sz, sr]) => Math.hypot(sx - x, sz - z) < sr) || noTreeA.some((P) => inPoly(P, x, z)) || (r && r.d < RAIL + 0.8) || noTr.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < 3.5)) trees.splice(k, 1); }
     for (const [x, z, h] of data.treesExact || []) trees.push([x, groundHeightAt(x, z) - 0.3, z, h]);   // 座標で決めた木(その場所にそのまま)
     // shallowDrop(秋名湖): 道わきの細かい地面の外は、粗く描いた地面の高さに立てる(木が浮いたり埋まったりしないように)
-    if (data.shallowDrop) for (const t of trees) { const r = roadAt(t[0], t[2]); if (r && r.d < EDGE + STRIP - 1) continue; const y = visGroundY(t[0], t[2]); if (y != null) t[1] = y - 0.3; }
+    if (data.shallowDrop) for (const t of trees) { const y = Hv(t[0], t[2]); if (y != null) t[1] = y - 0.3; }   // 木も見えている地面の高さに立てる
     for (const m of treeBillboards(trees, 'akagi-trees')) scenery.add(m);
   }
 
