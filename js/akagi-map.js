@@ -14,6 +14,7 @@ export const akagiGrove = (x, z) => THREE.MathUtils.smoothstep(Math.sin(x * 0.03
 export function buildAkagiMap(data, { akagi = true } = {}) {
   const nightSwap = [];   // 夜(N)だけ、粗い作りに入れかえる物: [昼の物, 夜の物](夜は暗くて細かさが見えない。軽くするため。利用者の指示)
   const nightHide = [];   // 夜は描かない物
+  const lakes = [];   // 湖 [{ pts, y }]
   const tuftTiles = [];   // 草の株の区画(近くだけ描く)
   const roadsideChunks = [];   // 道わきの斜面の区切り(遠い区切りは粗い作り)
   const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R;
@@ -566,7 +567,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const W of F.water || []) {
       const shape = new THREE.Shape(W.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
       const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ color: 0x3f6f86, side: THREE.DoubleSide }));
-      wm.rotation.x = -Math.PI / 2; wm.position.y = W.y + (W.lift ?? 1.6); wm.name = 'AkagiFarLake'; scenery.add(wm);   // lift: 水面を地形より上げる量(榛名山の遠景は 1.6m、榛名湖は湖面の高さそのまま)
+      wm.rotation.x = -Math.PI / 2; wm.position.y = W.y + (W.lift ?? 1.6); wm.name = 'AkagiFarLake'; scenery.add(wm);
+      lakes.push({ pts: W.pts, y: wm.position.y });   // 湖の形と水面の高さ(水面のモヤに使う)   // lift: 水面を地形より上げる量(榛名山の遠景は 1.6m、榛名湖は湖面の高さそのまま)
       // sparkleWater(秋名湖): 太陽の光がきらめく水面。景色の映り込みは使わず、計算だけの細かい波で、太陽の方向に光の帯と粒のきらめきを出す(軽い)
       if (data.sparkleWater && data.sun) {
         const WU = { swTime: { value: 0 }, swSun: { value: new THREE.Vector3(...data.sun).normalize() }, swCam: { value: new THREE.Vector3() } };   // swCam: カメラの位置(Lambert の材質には cameraPosition が渡らないので自分で渡す)
@@ -2364,7 +2366,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
-  return { closed, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { closed, lakes, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

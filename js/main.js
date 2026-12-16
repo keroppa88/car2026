@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s154';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s155';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -23,11 +23,11 @@ import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=20261216-62';
+import { buildAkagiMap } from './akagi-map.js?v=20261216-63';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
-import { createMoorFog } from './moor-fog.js?v=20261115-roadside-fog-restored-1';
+import { createMoorFog } from './moor-fog.js?v=20261216-lake-2';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
@@ -6406,7 +6406,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const isUphill = !!selected.reverse;   // のぼりのスタート(道を逆向きに走る)
           // 姫百合側は駐車場ポリゴンを基準にしない。指定された道路センターライン座標を基準にする。
           // 指定点(-1515.9, 1735.17)に最も近いコース中心線の点を求め、その地点の接線で進行方向を決める。
-          const anchor = isHimeyuri ? { x: -1515.9, z: 1735.17 } : null;   // 指示で塗った所(赤、2026-11-27)
+          const anchor = isHimeyuri ? { x: -1515.9, z: 1735.17 } : selected.anchor ?? null;   // anchor: この点にいちばん近い道の点から始める   // 指示で塗った所(赤、2026-11-27)
           let index = selected.routeEnd === 'goal' ? gunmaCourse.goal : gunmaCourse.start;
           if (anchor) {
             let bestDistance = Infinity;
@@ -7321,6 +7321,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const HEADLIGHT_UPPER_RANGE_SCALE = OSAKA_COURSE ? 0.25 : 0.70;  // 車体より上への照射角を30%縮小(大阪は 75% 縮小。上空を照らさない)
     const HEADLIGHT_BRIGHTNESS_SCALE = OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
     const HEADLIGHT_Y = 0.75, HEADLIGHT_Z = 2.55;
+    // 秋名湖: 照らす左右の幅を半分に(上下はそのまま)。円い光の円錐に、横が半分の楕円の絵(SpotLight.map)をかけて切り取る
+    const headlightNarrowMap = COURSE_KEY === 'harunako' ? (() => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+      c.fillStyle = '#000'; c.fillRect(0, 0, 256, 256);
+      c.translate(128, 128); c.scale(0.5, 1); const gr = c.createRadialGradient(0, 0, 0, 0, 0, 128);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(0.7, '#fff'); gr.addColorStop(1, '#000');
+      c.fillStyle = gr; c.beginPath(); c.arc(0, 0, 128, 0, Math.PI * 2); c.fill();
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; return t;
+    })() : null;
     for (const side of [-1, 1]) {
       const baseIntensity = NEO_COURSE ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
       const intensity = baseIntensity * HEADLIGHT_BRIGHTNESS_SCALE;
@@ -7344,6 +7353,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const targetY = HEADLIGHT_Y - Math.tan(aimDownAngle) * dz;
       const decay = gunmaHeadlights ? 0.5 : 1.5;
       const light = new THREE.SpotLight(0xffeecb, intensity, distance, angle, NEO_COURSE ? 1 : 0.6, decay);
+      if (headlightNarrowMap) light.map = headlightNarrowMap;
       light.position.set(side * (NEO_COURSE ? NEO_LAMP_X : HEADLIGHT_OFFSET_X), HEADLIGHT_Y, HEADLIGHT_Z);
       light.visible = vehicleLightsShouldBeVisible();
       if (NEO_COURSE) {
@@ -7413,7 +7423,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         scene.add(gunmaCourse.ground);
         scene.add(gunmaCourse.scenery);
         // 赤城山: 嵐が丘・富士と同じ柔らかい霧を、標高に関係なくルート沿い各所へ配置。
-        moorFog = createMoorFog(scene, gunmaCourse, { roadside: true });
+        moorFog = createMoorFog(scene, gunmaCourse, { roadside: true, lakes: COURSE_KEY === 'harunako' ? gunmaCourse.lakes : null });   // 秋名湖: 湖の上(岸から 20m 沖)にもモヤ
         for (const name of ['gunma-cloud-floor', 'gunma-mist-sheets']) {
           const layer = scene.getObjectByName(name);
           if (layer) layer.visible = false;

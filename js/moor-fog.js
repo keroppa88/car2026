@@ -55,6 +55,33 @@ export function createMoorFog(scene, course, options = {}) {
       travelled += length;
     }
   }
+  // 秋名湖用(options.lakes: [{ pts: [[x, z], ...], y }]): 湖の上、岸から約 20m 沖に、岸にそって水面のモヤ
+  for (const L of options.lakes || []) {
+    const P = L.pts, nP = P.length; let area = 0;
+    for (let i = 0; i < nP; i++) { const [ax, az] = P[i], [bx, bz] = P[(i + 1) % nP]; area += ax * bz - bx * az; }
+    const inside = (x, z) => { let c = false; for (let i = 0, j = nP - 1; i < nP; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+    let nextAt = 0, travelled = 0, patch = 0;
+    for (let i = 0; i < nP; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % nP], dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
+      if (length < 0.001) continue;
+      const sgn = area > 0 ? 1 : -1, nx = -dz / length * sgn, nz = dx / length * sgn;   // 湖の内側への向き
+      while (travelled + length >= nextAt) {
+        const t = (nextAt - travelled) / length;
+        if (hash(patch, 5, 0x77) > 0.12) {
+          const off = 20 + (hash(patch, 6, 0x37) - 0.5) * 8;
+          const cx = ax + dx * t + nx * off, cz = az + dz * t + nz * off;
+          if (inside(cx, cz)) for (let k = 0; k < 6; k++) {
+            const angle = hash(patch, k, 0x13) * Math.PI * 2, spread = Math.sqrt(hash(patch, k, 0x29)) * 10;
+            const x = cx + Math.cos(angle) * spread, z = cz + Math.sin(angle) * spread;
+            const width = 26 + hash(patch, k, 0x47) * 20, height = width * (0.22 + hash(patch, k, 0x53) * 0.12);
+            roadPuffs.push({ x, y: L.y + height * 0.22, z, width, height, depth: 0.85 + hash(patch, k, 0x67) * 0.15 });
+          }
+        }
+        nextAt += 20; patch++;
+      }
+      travelled += length;
+    }
+  }
   const cells = Math.ceil(RADIUS / CELL);
   const capacity = Math.ceil(Math.PI * cells * cells) * PUFFS + roadPuffs.length;
   const material = new THREE.ShaderMaterial({
