@@ -621,6 +621,12 @@ for A in PAINT.GRASS_TUFTS:
             if 0 <= j_ < _road2.shape[0] and 0 <= i_ < _road2.shape[1] and _road2[j_, i_]: continue
             grass_spots += [round(float(tx), 1), round(float(tz), 1)]
 print('草の株', len(grass_spots) // 2)
+# 赤線(15:56 の指示): 駐車の車。線のまん中に、線の向きで(前後はばらばら)
+park_exact = []
+for (ax, az), (bx, bz) in PAINT.PARKED_LINES:
+    ang = math.atan2(bx - ax, bz - az) + (math.pi if _rng.uniform() < 0.5 else 0.0)
+    park_exact.append([round((ax + bx) / 2, 2), round((az + bz) / 2, 2), round(ang, 4)])
+print('駐車の車', len(park_exact))
 main_band2 = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(5.2)
 _others = unary_union([g_ for g_ in asph + dirt + trail if not g_.within(OLD_U.buffer(0.5))])   # つながる脇道(置きかえなかった道)の口では白線を切る
 el = OLD_U.buffer(-0.4).boundary.difference(unary_union(old_plazas + asph_plazas).buffer(1.0)).difference(main_band2).difference(_others.buffer(0.6))
@@ -754,7 +760,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'noCanopy': True, 'treeMaxRoad': 20, 'pierBlock': True, 'sparkleWater': True, 'sun': [-0.526, 0.682, 0.508], 'lakeWall': lake_wall, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
         'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
-        'piers': piers, 'bldgs': bldgs, 'treeFill': tree_fill, 'grassSpots': grass_spots,
+        'piers': piers, 'bldgs': bldgs, 'treeFill': tree_fill, 'grassSpots': grass_spots, 'parkCarsExact': park_exact, 'parkedMax': 200,
         'canopyLines': [[[round(float(x), 2), round(float(z), 2)] for x, z in L] for L in PAINT.CANOPY_LINES]}
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())

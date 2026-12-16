@@ -2303,6 +2303,12 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     scenery.traverse((o) => { if (o.isMesh && o.name === 'akagi-roadside') gpMat(o.material); });
   }
   // 駐車した車: 見えている地面(粗い升目・道わきの地面・舗装)の高さを 4 つのタイヤの所で測り、高さと傾きを合わせる(地面にめり込まないように)
+  // parkCarsExact(秋名湖): 座標で決めた駐車の車 [x, z, 向き]。道にはみ出しているものもある(利用者の指示)
+  for (const [x, z, ang] of data.parkCarsExact || []) {
+    const y = Hv(x, z), hit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.6, 4.3), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(x, y + 0.8, z); hit.rotation.y = ang; hit.name = 'akagi-parked-car-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
+    parkedCars.push({ x, z, y, heading: ang, hit });
+  }
   // 高さと傾きを書きこんである車(parkedFixed: [x, z, y, pitch, roll]、test/fix_parked_cars.mjs で作る)はそのまま使い、起動のたびに測らない
   const fixedKey = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10), fixed = new Map((data.parkedFixed || []).map((f) => [fixedKey(f[0], f[1]), f]));
   const hitsFixed = []; scenery.traverse((o) => { if (o.name === 'akagi-parked-car-hit') hitsFixed.push(o); });
@@ -2360,8 +2366,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const fadeIndex = data.fadeAt ? nearestRoute(data.fadeAt[0], data.fadeAt[1], 4).i : null;
   const loopTopIndex = data.loopTopAt ? nearestRoute(data.loopTopAt[0], data.loopTopAt[1], 4).i : null;   // くだりで端まで来たら、ここへ戻る
   // 駐車の車は 30 台まで(利用者の指示: 榛名山 38 → 30)。間引いた車は当たり判定も外す。全体から均等に間引く
-  if (parkedCars.length > 30) {
-    const N = parkedCars.length, keep = new Set(Array.from({ length: 30 }, (_, k) => Math.floor(k * N / 30)));
+  const parkedMax = data.parkedMax ?? 30;   // 秋名湖は線で 1 台ずつ決めたので間引かない
+  if (parkedCars.length > parkedMax) {
+    const N = parkedCars.length, keep = new Set(Array.from({ length: parkedMax }, (_, k) => Math.floor(k * N / parkedMax)));
     const drop = parkedCars.filter((_, k) => !keep.has(k));
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
