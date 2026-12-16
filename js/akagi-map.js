@@ -1153,6 +1153,17 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       }
     });
   }
+  // ---- 月(moon: { az 方位(度、+z から +x へ), el 高さ(度), size 見かけの直径(度) })。夜だけ(main.js が切りかえる)。カメラからいつも同じ向き・遠くに置き、手前の山に隠れる ----
+  let moon = null;
+  if (data.moon) {
+    const az = THREE.MathUtils.degToRad(data.moon.az), el = THREE.MathUtils.degToRad(data.moon.el), dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    const DIST = 25000, tex = new THREE.TextureLoader().load('picture/harunako-moon.png?v=2'); tex.colorSpace = THREE.SRGBColorSpace;
+    moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, transparent: true }));
+    const sz = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(data.moon.size) / 2); moon.scale.set(sz, sz, 1);
+    moon.frustumCulled = false; moon.name = 'harunako-moon'; moon.visible = false;
+    moon.onBeforeRender = (r, sc, cam) => { moon.position.copy(cam.position).addScaledVector(dir, DIST); moon.updateMatrixWorld(); moon.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, moon.matrixWorld); };
+    scenery.add(moon);
+  }
   // ---- 水面から突き出た 2 本の足(lakeLegs: [[x1, z1, x2, z2]]。線の両はしが足の幅)。横から見た絵を 1 枚の板に(ぺらぺら)。しぶきなし ----
   if (data.lakeLegs && lakes.length) {
     // 絵は利用者がくれたもの(picture/harunako-legs.png: 白い所は透かし、水の輪は切った。下=水面)
@@ -2470,7 +2481,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   }
   // 遠景の山のモヤの明るさ(空の明るさに合わせる: 1 = 昼、0 = 夜の濃いグレー)。曲で空を暗くしたときも山が光らないように
   let farNight = false, farShade = 1;
-  const applyFar = () => { const k = farNight ? 0 : farShade; farHazeU.value.setRGB(0.045 + (0.49 - 0.045) * k, 0.05 + (0.56 - 0.05) * k, 0.058 + (0.62 - 0.058) * k); };
+  const NF = data.nightFar || [0.045, 0.05, 0.058];   // 夜の遠い山の色(nightFar: 榛名湖は暗いグレーで山影がかすかに見える)
+  const applyFar = () => { const k = farNight ? 0 : farShade; farHazeU.value.setRGB(NF[0] + (0.49 - NF[0]) * k, NF[1] + (0.56 - NF[1]) * k, NF[2] + (0.62 - NF[2]) * k); };
   const setFarShade = (k) => { farShade = k; applyFar(); };
   const setNight = (on) => {
  farNight = on; applyFar(); for (const [d, nn] of nightSwap) { d.visible = !on; nn.visible = on; } for (const o of nightHide) o.visible = !on; for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
@@ -2488,7 +2500,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
-  return { closed, lakes, treePts, swanNightHide, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

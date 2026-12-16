@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261216-interior-watch-3';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s172';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s174';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -23,7 +23,7 @@ import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=20261216-84';
+import { buildAkagiMap } from './akagi-map.js?v=20261216-86';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -1510,8 +1510,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return 1;
   }
 
+  let harunakoNightFog = null;   // 榛名湖の夜の霞
   function applyNight() {
-    for (const o of gunmaCourse?.swanNightHide || []) o.visible = !nightMode;   // 榛名湖: 夜間モード(N)では赤の所のスワンボートを消す(利用者の指示)
+    for (const o of gunmaCourse?.swanNightHide || []) o.visible = !nightMode;
+    if (gunmaCourse?.moon) gunmaCourse.moon.visible = nightMode;   // 榛名湖: 夜は榛名富士の後ろに月
+    if (COURSE_KEY === 'harunako') {   // 榛名湖の夜: 遠くの山は暗いグレーの霞で、山影がかすかに見える(利用者の指示)
+      harunakoNightFog ||= new THREE.Fog(0x262a31, 250, 2600);
+      if (nightMode) scene.fog = harunakoNightFog; else if (scene.fog === harunakoNightFog) scene.fog = null;
+    }   // 榛名湖: 夜間モード(N)では赤の所のスワンボートを消す(利用者の指示)
     applyWeatherSky();
     // 空(horizon)の明るさに合わせて地表も暗くする。空だけ暗く地面が昼のままだと
     // 夕暮れや曇天に見えないため。0=昼のまま / 1=夜間モードと同じ暗さ。
