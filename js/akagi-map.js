@@ -1081,7 +1081,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // ---- スワンボート(秋名湖): 横から見た絵を 1 枚の板に貼る(ぺらぺら)。白・黄・ピンク。船着き場のわきに並べ、湖の上にも浮かべる ----
   if (data.swanBoats && lakes.length) {
     const L0 = lakes[0], LP = L0.pts, inLake = (x, z) => { let c = false; for (let i = 0, j = LP.length - 1; i < LP.length; j = i++) { const [xi, zi] = LP[i], [xj, zj] = LP[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
-    const BL = 3.2, BH = 2.0;   // 板の大きさ(長さ 3.2m、高さ 2m)
+    const BL = 3.9, BH = 2.0 * 3.9 / 3.2;   // 板の大きさ: 車(4.3m)より少し短い 3.9m(利用者の指示)。高さは絵の縦横比のまま
     const drawSwan = (body, shade) => {
       const cv = document.createElement('canvas'); cv.width = 320; cv.height = 200; const c = cv.getContext('2d');
       c.lineJoin = 'round'; c.lineCap = 'round';
@@ -1134,7 +1134,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       spots.push([x, z, rnd() * Math.PI * 2]); got++;
     }
     }
-    const geo = new THREE.PlaneGeometry(BL, BH); geo.translate(0, BH / 2 - 0.3, 0); geo.rotateY(Math.PI / 2);   // 板は船の前後の向き(+z が前)、下 0.3m は水の中
+    const geo = new THREE.PlaneGeometry(BL, BH); geo.translate(0, BH / 2 - 0.4, 0); geo.rotateY(Math.PI / 2);   // 板は船の前後の向き(+z が前)、下 0.4m は水の中
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
     kinds.forEach(([body, shade], ki) => {
       const my = spots.filter((q, k) => (q[3] ?? k % 3) === ki); if (!my.length) return;
