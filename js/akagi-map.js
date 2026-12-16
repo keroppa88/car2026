@@ -565,6 +565,46 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       const shape = new THREE.Shape(W.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
       const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ color: 0x3f6f86, side: THREE.DoubleSide }));
       wm.rotation.x = -Math.PI / 2; wm.position.y = W.y + (W.lift ?? 1.6); wm.name = 'AkagiFarLake'; scenery.add(wm);   // lift: 水面を地形より上げる量(榛名山の遠景は 1.6m、榛名湖は湖面の高さそのまま)
+      // sparkleWater(秋名湖): 太陽の光がきらめく水面。景色の映り込みは使わず、計算だけの細かい波で、太陽の方向に光の帯と粒のきらめきを出す(軽い)
+      if (data.sparkleWater && data.sun) {
+        const WU = { swTime: { value: 0 }, swSun: { value: new THREE.Vector3(...data.sun).normalize() }, swCam: { value: new THREE.Vector3() } };   // swCam: カメラの位置(Lambert の材質には cameraPosition が渡らないので自分で渡す)
+        wm.material.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, WU);
+          sh.vertexShader = 'varying vec3 swW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nswW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.fragmentShader = 'uniform float swTime;\nuniform vec3 swSun, swCam;\nvarying vec3 swW;\n'
+            + 'float swH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
+            + sh.fragmentShader.replace('#include <fog_fragment>', `
+            {
+              vec2 p = swW.xz; float t = swTime;
+              // 向きと細かさのちがう波を重ねる(傾きだけを計算)
+              vec2 g = vec2(0.0);
+              g += vec2(0.80, 0.60) * cos(dot(p, vec2(0.80, 0.60)) * 0.35 + t * 0.9) * 0.10;
+              g += vec2(-0.50, 0.87) * cos(dot(p, vec2(-0.50, 0.87)) * 0.62 - t * 1.3) * 0.07;
+              g += vec2(0.97, -0.26) * cos(dot(p, vec2(0.97, -0.26)) * 1.10 + t * 1.9) * 0.05;
+              g += vec2(-0.71, -0.71) * cos(dot(p, vec2(-0.71, -0.71)) * 1.90 - t * 2.4) * 0.035;
+              g += vec2(0.26, 0.97) * cos(dot(p, vec2(0.26, 0.97)) * 3.30 + t * 3.1) * 0.025;
+              g += vec2(-0.94, 0.34) * cos(dot(p, vec2(-0.94, 0.34)) * 5.70 - t * 3.7) * 0.018;
+              vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+              vec3 V = normalize(swCam - swW);
+              vec3 R = reflect(-V, n);
+              float s = max(dot(R, swSun), 0.0);
+              float fres = pow(1.0 - max(dot(V, n), 0.0), 4.0);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.62, 0.74, 0.86), fres * 0.55);   // 遠くの水面は空の色に寄せる
+              float path = pow(s, 12.0) * 0.35;                                                  // 太陽の方向の光の帯
+              // 波の小さな面(升目ごとに向きがばらばら、時間で入れかわる)が太陽を映した所だけ、きらっと光る粒
+              float d = length(swCam - swW), cs = clamp(d * 0.012, 0.35, 6.0);      // 遠いほど升目を大きく(ちらつきすぎない)
+              vec2 q = p / cs; float ph = floor(t * 2.5 + swH(floor(q)) * 7.0);
+              vec2 cell = floor(q) + ph * 0.0137;
+              vec2 r = (vec2(swH(cell), swH(cell + 3.1)) - 0.5) * 0.9;
+              vec3 n2 = normalize(vec3(-(g.x + r.x), 1.0, -(g.y + r.y)));
+              float s2 = max(dot(reflect(-V, n2), swSun), 0.0);
+              float grain = smoothstep(0.985, 0.998, s2) * step(0.55, swH(cell + 7.7)) * 2.2;
+              gl_FragColor.rgb += vec3(1.0, 0.96, 0.86) * (path + grain);
+            }
+            #include <fog_fragment>`);
+        };
+        wm.onBeforeRender = (r, sc, cam) => { WU.swTime.value = performance.now() / 1000; cam.getWorldPosition(WU.swCam.value); };
+      }
     }
     // (遠くの 2D の山並みの輪は、大きすぎて不自然なのでやめた)
   } else {
