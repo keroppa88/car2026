@@ -1157,7 +1157,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const tex = new THREE.TextureLoader().load('picture/harunako-legs.png?v=3'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x303040 });   // 日かげ側でも黒ずみすぎないように
     for (const [x1, z1, x2, z2] of data.lakeLegs) {
-      const w = Math.hypot(x2 - x1, z2 - z1), h = w * 620 / 446, geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - h * 0.03, 0);   // 足の根元は水の中
+      const w = Math.hypot(x2 - x1, z2 - z1) * 2 / 3, h = w * 620 / 446, geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - h * 0.03, 0);   // 足の根元は水の中
       const m = new THREE.Mesh(geo, mat); m.position.set((x1 + x2) / 2, lakes[0].y, (z1 + z2) / 2); m.rotation.y = Math.atan2(z1 - z2, x2 - x1);
       m.name = 'harunako-lake-legs'; scenery.add(m);
     }
