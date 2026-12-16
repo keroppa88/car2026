@@ -768,15 +768,24 @@ lake_wall = [[[round(float(x), 2), round(float(z), 2)] for x, z in g_.segmentize
 print('湖の壁', len(lake_wall), '本', round(sum(SLine(L).length for L in lake_wall)), 'm')
 print('建物', len(bldgs), '部分', sum(len(b_['parts']) for b_ in bldgs), '屋根あり', sum(1 for b_ in bldgs if any(p_.get('roof') for p_ in b_['parts'])))
 # 高さの表を小さく: 10cm 単位の整数にして、行ごとに「となりとの差」で書く(JS の akagi-map.js で元に戻す)。ダウンロードを小さく
-def pack_h(G_):
+# 本コースから見えない所(山の裏側)は高さを捨てて容量を減らす(21:00 の指示)。tools/harunako/viewshed.py が作った印を使う。
+# 捨てた所は 300m 下に沈める(山の向こう側へ落ちる崖になり、コースからは見えない)。元の高さは heights_raw.npz に残す(viewshed.py が使う)
+_VS = ROOT / 'tools/harunako/viewshed.npz'
+_vs = dict(np.load(_VS)) if _VS.exists() else {}
+_raw = {}
+def pack_h(G_, key=None):
     h_ = np.round(np.array(G_['h'], float).reshape(G_['nz'], G_['nx']) * 10).astype(np.int64)
+    if key:
+        _raw[key] = h_.copy()
+        m_ = _vs.get(key)
+        if m_ is not None and m_.shape == h_.shape: h_[~m_] = -3000; print('見えない所を捨てた', key, round(float((~m_).mean()) * 100, 1), '%')
     d_ = np.diff(h_, axis=1, prepend=0)
     G2 = {k: v for k, v in G_.items() if k != 'h'}; G2['hd'] = d_.ravel().tolist(); return G2
 data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'start': 0, 'goal': n - 1, 'route': route,
-        'ground': pack_h({'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]}),
+        'ground': pack_h({'x0': round(float(x0), 2), 'z0': round(float(z0), 2), 'cell': CELL, 'nx': nx, 'nz': nz, 'h': [round(float(v), 1) for v in gh.ravel()]}, 'ground'),
         # 地面の細かさ: 道から near m までは 6m、mid m までは 24m、その先は 48m。fine の中(湖側・榛名富士)は 6m のまま
         'lod': {'near': 30, 'mid': 100, 'fine': [loop_poly, fuji_poly]},
-        'mid': pack_h(mid), 'far': dict(pack_h(far), **({'water': far['water']} if 'water' in far else {})),
+        'mid': pack_h(mid, 'mid'), 'far': dict(pack_h(far, 'far'), **({'water': far['water']} if 'water' in far else {})),
         'noTreeAreas': [[[round(float(a), 1), round(float(b), 1)] for a, b in lake]] + [[[round(float(x), 2), round(float(z), 2)] for x, z in A] for A in PAINT.NO_TREES],   # 湖の中に木を立てない
         # 脇道は地面に塗るだけ(板の道は作らない。地面の高さも変えない)。osmRoads は木を避ける・地図などに使う
         'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'noCanopy': True, 'treeMaxRoad': 20, 'pierBlock': True, 'sparkleWater': True, 'sun': [-0.526, 0.682, 0.508], 'lakeWall': lake_wall, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
@@ -810,6 +819,7 @@ data['railL'], data['railR'] = side_marks(PAINT.RAIL_LINES)
 data['fenceL'], data['fenceR'] = side_marks(PAINT.FENCE_LINES)
 print('ガードレール', sum(data['railL']), sum(data['railR']), ' 木の柵', sum(data['fenceL']), sum(data['fenceR']))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+np.savez_compressed(ROOT / 'tools/harunako/heights_raw.npz', **_raw)   # 捨てる前の高さ(viewshed.py が見え方を調べるのに使う)
 from collections import Counter
 print('脇道', len(osm_roads), Counter(r['kind'] for r in osm_roads), ' 建物', len(houses), Counter(h['type'] for h in houses))
 print('地面の色の絵', gw, 'x', gh_, PNG.stat().st_size // 1024, 'KB')
