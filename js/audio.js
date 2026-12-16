@@ -214,7 +214,9 @@ function audioModule() {
   }
 
   // Browsers block audio until a user gesture — call this from input handlers.
+  let silenced = false;   // silence() で止めた(次の操作まで鳴らさない)
   function unlock() {
+    silenced = false;
     if (!ctx) {
       try { init(); } catch (e) { console.warn('WebAudio unavailable:', e); return; }
     }
@@ -393,7 +395,9 @@ function audioModule() {
       src.loop = true;
       src.connect(gain);
       src.start();
-      interiorNode = { src, gain, url };
+      const node = { src, gain, url, steadyAt: t + INTERIOR_SWITCH_S + 0.2, ended: false };
+      src.onended = () => { node.ended = true; };   // 止めていないのに終わったら、見張り(checkInterior)が鳴らし直す
+      interiorNode = node;
     }).catch((e) => console.warn('interior sound failed:', e));
   }
 
@@ -408,6 +412,17 @@ function audioModule() {
     if (!node) return;
     try { node.src.stop(); } catch (e) { /* 既に停止している */ }
     node.gain.disconnect();
+  }
+
+  // 車内音の見張り(毎フレーム): 鳴っているはずの車内音が、止まっていたり音量が 0 のまま残っていたりしたら直す
+  // (走っていると数秒途切れて、また戻ることがあった。利用者の指示 2026-12-16)
+  let interiorFixes = 0;
+  function checkInterior(t) {
+    const node = interiorNode; if (!node) return;
+    if (node.ended) { interiorNode = null; interiorFixes++; try { node.gain.disconnect(); } catch (e) { /* 外れている */ } playInterior(node.url); return; }
+    if (t > node.steadyAt && interiorVolume > 0.01 && node.gain.gain.value < interiorVolume * 0.5) {
+      cancelGain(node.gain.gain, t); node.gain.gain.setValueAtTime(interiorVolume, t); node.steadyAt = t + 0.3; interiorFixes++;
+    }
   }
 
   function setInteriorVolume(v) {
@@ -500,6 +515,7 @@ function audioModule() {
     revN = 0;
     gearToneNow = null;
     gearToneThrottle = null;
+    silenced = true;
     if (ctx.state === 'running') ctx.suspend();
   }
 
@@ -508,8 +524,10 @@ function audioModule() {
    *      drifting, brakeSkid, speed (|forward m/s|) }
    */
   function update(dt, s) {
+    if (ctx && ctx.state === 'suspended' && !silenced) ctx.resume();   // ブラウザが勝手に止めた音は、次の操作を待たずに戻す(silence() で止めた時は戻さない)
     if (!ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime;
+    checkInterior(t);
 
     // 止まっていてアクセルも踏んでいないときは、何速に入っていてもエンジンは
     // アイドリングしているだけなので、ギア位置に関わらず N の音として鳴らす。
@@ -652,6 +670,7 @@ function audioModule() {
         engNoiseVol: engNoiseGain.gain.value,
         screech: screechGain.gain.value,
         interior: interiorPlaying(),
+        interiorFixes,
         gearTone: toneGain ? +toneGain.gain.value.toFixed(4) : null,
         gearToneVolume,
         gearToneWave: toneOsc ? toneOsc.type : null,
