@@ -8690,6 +8690,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     haruna: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',
     route66: 'David Ferguson,The Housebuilding Song (2021)',
+    harunako: 'Akira Senju,The Mystery Of Rampo (1995)',
   }[COURSE_KEY] ?? (COURSE_KEY === 'osaka' ? OSAKA_THEME_PICK : null);
   // ルート66はステージ既定の空のまま流す(曲の空色は当てない)。
   const GUNMA_THEME_KEEP_SKY = ROUTE66_COURSE;
@@ -8712,7 +8713,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       gunmaThemeRetryAt = performance.now() + 1000;
     }
   }
+  // コースの曲が終わったら、リストの次ではなくこの曲へ(榛名湖。利用者の指示)
+  const GUNMA_THEME_NEXT = { harunako: '稲垣潤一,あの頃のまま (1984)' }[COURSE_KEY] ?? null;
   function playNext(isAuto = true) {
+    if (GUNMA_THEME_NEXT && isAuto && musicItems[musicSel]?.label === GUNMA_THEME_LABEL) {
+      const nx = musicItems.findIndex((it) => it.label === GUNMA_THEME_NEXT);
+      if (nx >= 0 && musicItems[nx].url) { musicSel = nx; playCurrent(isAuto); return; }
+    }
     for (let step = 1; step <= musicItems.length; step++) {
       const idx = (musicSel + step) % musicItems.length;
       if (musicItems[idx].url) { musicSel = idx; playCurrent(isAuto); return; }
