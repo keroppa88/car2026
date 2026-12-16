@@ -623,7 +623,9 @@ for A in PAINT.GRASS_TUFTS:
 print('草の株', len(grass_spots) // 2)
 # 赤線(15:56 の指示): 駐車の車。線のまん中に、線の向きで(前後はばらばら)
 park_exact = []
+_pdel = unary_union([SPoly(A).buffer(0) for A in PAINT.PARKED_DEL])
 for (ax, az), (bx, bz) in PAINT.PARKED_LINES:
+    if _pdel.contains(SPt((ax + bx) / 2, (az + bz) / 2)): continue   # 赤(19:28): この中の駐車は消す
     ang = math.atan2(bx - ax, bz - az) + (math.pi if _rng.uniform() < 0.5 else 0.0)
     park_exact.append([round((ax + bx) / 2, 2), round((az + bz) / 2, 2), round(ang, 4)])
 # 16:24 の指示: 木の茂る所の駐車の車は道に半分はみ出す → 近い道のふちに車のまん中を置いた位置も入れておく(木の茂る所かどうかは JS が木の数で決める)
