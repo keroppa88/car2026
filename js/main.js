@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261216-interior-watch-3';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s169';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s170';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -8714,13 +8714,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       gunmaThemeRetryAt = performance.now() + 1000;
     }
   }
-  // コースの曲が終わったら、リストの次ではなくこの曲へ(榛名湖。利用者の指示)
-  const GUNMA_THEME_NEXT = { harunako: '稲垣潤一,あの頃のまま (1984)' }[COURSE_KEY] ?? null;
   function playNext(isAuto = true) {
-    if (GUNMA_THEME_NEXT && isAuto && musicItems[musicSel]?.label === GUNMA_THEME_LABEL) {
-      const nx = musicItems.findIndex((it) => it.label === GUNMA_THEME_NEXT);
-      if (nx >= 0 && musicItems[nx].url) { musicSel = nx; playCurrent(isAuto); return; }
-    }
     for (let step = 1; step <= musicItems.length; step++) {
       const idx = (musicSel + step) % musicItems.length;
       if (musicItems[idx].url) { musicSel = idx; playCurrent(isAuto); return; }
