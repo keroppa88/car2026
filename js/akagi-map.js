@@ -1145,23 +1145,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   }
   // ---- 水面から突き出た 2 本の足(lakeLegs: [[x1, z1, x2, z2]]。線の両はしが足の幅)。横から見た絵を 1 枚の板に(ぺらぺら)。しぶきなし ----
   if (data.lakeLegs && lakes.length) {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 384; const c = cv.getContext('2d');
-    c.lineJoin = 'round'; c.lineCap = 'round';
-    // 足の輪郭(左の足。下=水面、上=足の裏。つま先は左向き)。前(左)を下から上へ、つま先を回って後ろ(右)を上から下へ
-    const L = [[60, 384], [58, 330], [56, 284], [50, 252], [47, 236], [48, 216], [42, 176], [34, 128], [30, 104], [28, 92], [22, 78], [14, 62], [6, 44], [2, 30], [2, 20], [6, 13], [11, 15], [14, 9], [19, 11], [22, 6], [28, 9], [31, 5], [37, 10], [42, 22], [48, 38], [56, 54], [64, 66], [68, 78], [64, 90], [56, 98], [56, 112], [64, 142], [76, 180], [82, 212], [82, 238], [88, 272], [98, 330], [108, 384]];   // 足の裏: かかと(右下)が出て、指(上)は 4 つの山
-    const draw = (P) => {
-      c.beginPath(); c.moveTo(P[0][0], P[0][1]);
-      for (let k = 1; k < P.length; k++) { const [x0, y0] = P[k - 1], [x1, y1] = P[k]; c.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); }
-      c.lineTo(P[P.length - 1][0], P[P.length - 1][1]); c.closePath();
-      c.fillStyle = '#cbb4dc'; c.fill(); c.strokeStyle = '#4a3658'; c.lineWidth = 3; c.stroke();   // 肌は薄い紫(利用者の指示)
-    };
-    draw(L.map(([x, y]) => [x + 8, y]));   // 左の足: ほぼまっすぐ、上ほど左へ
-    // 右の足: 同じ形を右へ移し、上ほど右へ。ひざ(y=236)で少し曲がる(ひざが右へ出る)
-    draw(L.map(([x, y]) => [x + 88 + (y >= 236 ? 0.30 * (384 - y) : 0.30 * 148 + 0.18 * (236 - y)), y]));
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x2e2838 });   // 日かげ側でも黒ずみすぎないように
+    // 絵は利用者がくれたもの(picture/harunako-legs.png: 白い所は透かし、水の輪は切った。下=水面)
+    const tex = new THREE.TextureLoader().load('picture/harunako-legs.png?v=1'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x303040 });   // 日かげ側でも黒ずみすぎないように
     for (const [x1, z1, x2, z2] of data.lakeLegs) {
-      const w = Math.hypot(x2 - x1, z2 - z1), h = w * 384 / 256, geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - h * 0.03, 0);   // 足の根元は水の中
+      const w = Math.hypot(x2 - x1, z2 - z1), h = w * 386 / 288, geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - h * 0.03, 0);   // 足の根元は水の中
       const m = new THREE.Mesh(geo, mat); m.position.set((x1 + x2) / 2, lakes[0].y, (z1 + z2) / 2); m.rotation.y = Math.atan2(z1 - z2, x2 - x1);
       m.name = 'harunako-lake-legs'; scenery.add(m);
     }
