@@ -1108,6 +1108,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const kinds = [['#f6f5f0', '#b9b9b2'], ['#f4d24c', '#b8962a'], ['#f4a9c6', '#c27795']];
     let sd = 7; const rnd = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
     const spots = [];   // [x, z, 向き(板の向き: 船の前の方向)]
+    if (data.swanExact) for (const [x, z, h, k] of data.swanExact) spots.push([x, z, h, k]);   // swanExact: 座標で決めた船 [x, z, 向き, 種類(0 白・1 黄・2 ピンク)]。あれば自動では置かない(利用者の指示)
+    else {
     // 船着き場のわき: 湖に面した辺に、船を辺と直角に(船尾を辺に向けて)2.3m おきに並べる
     for (const P of data.piers || []) {
       const pts = P.pts, n0 = spots.length; let a2 = 0; for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; a2 += ax * bz - bx * az; }
@@ -1131,10 +1133,11 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       if (spots.some((q) => Math.hypot(q[0] - x, q[1] - z) < 25)) continue;
       spots.push([x, z, rnd() * Math.PI * 2]); got++;
     }
+    }
     const geo = new THREE.PlaneGeometry(BL, BH); geo.translate(0, BH / 2 - 0.3, 0); geo.rotateY(Math.PI / 2);   // 板は船の前後の向き(+z が前)、下 0.3m は水の中
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
     kinds.forEach(([body, shade], ki) => {
-      const my = spots.filter((_, k) => k % 3 === ki); if (!my.length) return;
+      const my = spots.filter((q, k) => (q[3] ?? k % 3) === ki); if (!my.length) return;
       const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: drawSwan(body, shade), alphaTest: 0.5, side: THREE.DoubleSide }), my.length);
       my.forEach(([x, z, h], k) => im.setMatrixAt(k, M.compose(V.set(x, L0.y, z), Q.setFromAxisAngle(Y, h), S)));
       im.name = 'harunako-swan-boat'; im.computeBoundingSphere(); scenery.add(im);
