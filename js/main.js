@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261207-rivals-1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s159';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261216-s160';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -23,7 +23,7 @@ import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261117-tidy-1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=20261216-65';
+import { buildAkagiMap } from './akagi-map.js?v=20261216-66';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -11853,7 +11853,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   function cycleMiniMap() {
     if (miniMapKind() === 'none') { miniMapBeep(); return; }
-    miniMap.mode = OSAKA_COURSE ? (miniMap.mode + 1) % 3 : miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大阪は 2 回目で全体図、3 回目で消す)
+    miniMap.mode = OSAKA_COURSE || COURSE_KEY === 'harunako' ? (miniMap.mode + 1) % 3 : miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大阪・秋名湖は 2 回目で全体図、3 回目で消す)
     if (!miniMap.el) {
       const el = document.createElement('div'); el.id = 'mini-map';
       el.style.cssText = 'position:fixed;z-index:40;pointer-events:none;border:2px solid rgba(255,255,255,0.7);border-radius:6px;overflow:hidden;box-sizing:border-box;';
@@ -12052,7 +12052,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       drawCarMark(g, ox + (px - r.x0) * r.ppm * sc, oy + (pz - r.z0) * r.ppm * sc, fx * c - fz * sn, fx * sn + fz * c, Math.max(7, Math.min(W, H) * 0.035));
       return;
     }
-    if (OSAKA_COURSE && miniMap.mode === 2 && gunmaCourse?.route) {   // 大阪の全体図: 北が上、回さない。環状線と自車だけ(利用者の指示)
+    if ((OSAKA_COURSE || COURSE_KEY === 'harunako') && miniMap.mode === 2 && gunmaCourse?.route) {   // 大阪・秋名湖の全体図: 北が上、回さない。環状線と自車だけ(利用者の指示)
       const R = gunmaCourse.route; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of R) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); }
       const bar = gunmaCourse.sectionAt ? Math.max(12, Math.min(W * 0.085, H * 0.06)) * 1.7 : 0, H2 = H - bar;   // 上に区間の名前の帯
       const m = 80, sc = Math.min(W / (b - a + 2 * m), H2 / (d - c + 2 * m)), ox = (W - (b - a) * sc) / 2 - a * sc, oy = bar + (H2 - (d - c) * sc) / 2 - c * sc;

@@ -2162,6 +2162,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       g.name = 'haruna-building'; scenery.add(g); g.updateMatrixWorld(true); colliders.push(body);
     }
   }
+  let treePts = [];
   // ---- 森(2D の木)。木陰のある所(akagiGrove。道の木陰の模様と同じ式)は、背の高い木を道のすぐ脇に並べて道にかぶせる。
   //      木陰のない所は、木は道から少し離して、日なたの草むらが見える ----
   {
@@ -2212,6 +2213,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     // shallowDrop(秋名湖): 道わきの細かい地面の外は、粗く描いた地面の高さに立てる(木が浮いたり埋まったりしないように)
     if (data.shallowDrop) for (const t of trees) { const y = Hv(t[0], t[2]); if (y != null) t[1] = y - 0.3; }   // 木も見えている地面の高さに立てる
     for (const m of treeBillboards(trees, 'akagi-trees')) scenery.add(m);
+    treePts = trees;   // 駐車の車が木の茂る所にあるかを見る(秋名湖)
   }
 
   // 道(路肩まで)の外: 草地・森(走ると砂煙、速さが落ちる)
@@ -2329,7 +2331,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   }
   // 駐車した車: 見えている地面(粗い升目・道わきの地面・舗装)の高さを 4 つのタイヤの所で測り、高さと傾きを合わせる(地面にめり込まないように)
   // parkCarsExact(秋名湖): 座標で決めた駐車の車 [x, z, 向き]。道にはみ出しているものもある(利用者の指示)
-  for (const [x, z, ang] of data.parkCarsExact || []) {
+  for (let [x, z, ang, sx, sz] of data.parkCarsExact || []) {
+    // 木の茂る所(まわり 6m に木が 2 本以上)の車は、道に半分はみ出す(sx, sz: 車のまん中を道のふちに置いた位置。利用者の指示)
+    if (sx != null && treePts.filter((t) => Math.abs(t[0] - x) < 6 && Math.abs(t[2] - z) < 6 && Math.hypot(t[0] - x, t[2] - z) < 6).length >= 2) { x = sx; z = sz; }
     const y = Hv(x, z), hit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.6, 4.3), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(x, y + 0.8, z); hit.rotation.y = ang; hit.name = 'akagi-parked-car-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
     parkedCars.push({ x, z, y, heading: ang, hit });
@@ -2398,7 +2402,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
-  return { closed, lakes, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { closed, lakes, treePts, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

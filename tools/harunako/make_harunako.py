@@ -626,7 +626,24 @@ park_exact = []
 for (ax, az), (bx, bz) in PAINT.PARKED_LINES:
     ang = math.atan2(bx - ax, bz - az) + (math.pi if _rng.uniform() < 0.5 else 0.0)
     park_exact.append([round((ax + bx) / 2, 2), round((az + bz) / 2, 2), round(ang, 4)])
-print('駐車の車', len(park_exact))
+# 16:24 の指示: 木の茂る所の駐車の車は道に半分はみ出す → 近い道のふちに車のまん中を置いた位置も入れておく(木の茂る所かどうかは JS が木の数で決める)
+_route_line = SLine([[p_[0], p_[2]] for p_ in route] + [[route[0][0], route[0][2]]])
+_roadm = np.maximum.reduce([A_, D_, T_, G_]) > 127
+def _on_road(x, z):
+    i_, j_ = int(round((x - bx0) / GP_RES)), int(round((z - bz0) / GP_RES))
+    if 0 <= j_ < _roadm.shape[0] and 0 <= i_ < _roadm.shape[1] and _roadm[j_, i_]: return True
+    return _route_line.distance(SPt(x, z)) < 4.5
+for c_ in park_exact:
+    x, z, ang = c_; vx, vz = math.cos(ang), -math.sin(ang); best = None
+    if not _on_road(x, z):
+        for sd in (-1, 1):
+            for k in range(1, 41):
+                t = k * 0.2
+                if _on_road(x + vx * sd * t, z + vz * sd * t):
+                    if best is None or t < best[0]: best = (t, sd)
+                    break
+    if best: c_ += [round(x + vx * best[1] * best[0], 2), round(z + vz * best[1] * best[0], 2)]
+print('駐車の車', len(park_exact), ' 道のふちへ寄せられる車', sum(len(c_) > 3 for c_ in park_exact))
 main_band2 = SLine([[float(a_), float(b_)] for a_, b_ in Q] + [[float(Q[0][0]), float(Q[0][1])]]).buffer(5.2)
 _others = unary_union([g_ for g_ in asph + dirt + trail if not g_.within(OLD_U.buffer(0.5))])   # つながる脇道(置きかえなかった道)の口では白線を切る
 el = OLD_U.buffer(-0.4).boundary.difference(unary_union(old_plazas + asph_plazas).buffer(1.0)).difference(main_band2).difference(_others.buffer(0.6))
