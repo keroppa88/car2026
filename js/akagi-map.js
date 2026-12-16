@@ -1317,7 +1317,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     m.name = nm; scenery.add(m);
   }
   // ---- 草むら(拡張のまわり): 拡張の近くの芝生の帯と、拡張の外まわり(外へ 3m)に、草の株を生やす。株は交差した 3 枚の板 ----
-  if (parkAprons.length || data.grassAreas?.length) {
+  if (parkAprons.length || data.grassAreas?.length || data.grassSpots?.length) {
     let sd = 3; const rnd = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
     const nearApron = (x, z) => parkAprons.some((A) => x > A.x0 - 25 && x < A.x1 + 25 && z > A.z0 - 25 && z < A.z1 + 25 && (inPoly(A, x, z) || edgeDist(A, x, z) < 25));
     const spots = [];
@@ -1340,6 +1340,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
         const e = edgeDist(P, tx, tz); if (e < fade && rnd() > 0.15 + 0.85 * e / fade) tryAt(tx, tz);
       }
     }
+    { const gs = data.grassSpots || [];   // grassSpots(秋名湖): 塗った所に生やす草の株 [x, z, x, z, ...]。見えている地面の高さに立てる
+      for (let k = 0; k + 1 < gs.length; k += 2) { const x = gs[k], z = gs[k + 1], r = roadAt(x, z); if (r && r.d < EDGE + 0.3) continue; spots.push([x, Hv(x, z) - 0.02, z]); } }
     for (const A of parkAprons) for (let k = 0; k < A.pts.length; k++) {   // 拡張の外まわり
       const [ax, az] = A.pts[k], [bx, bz] = A.pts[(k + 1) % A.pts.length], L = Math.hypot(bx - ax, bz - az); if (L < 0.3) continue;
       let nx = -(bz - az) / L, nz = (bx - ax) / L; if (inPoly(A, (ax + bx) / 2 + nx, (az + bz) / 2 + nz)) { nx = -nx; nz = -nz; }
