@@ -777,7 +777,7 @@ data = {'origin': [float(lat0), float(lon0)], 'base': BASE, 'closed': True, 'sta
         'osmRoads': osm_roads, 'osmPaintOnly': True, 'shallowDrop': True, 'roadBlend': 12, 'noCenterLine': True, 'noCanopy': True, 'treeMaxRoad': 20, 'pierBlock': True, 'sparkleWater': True, 'sun': [-0.526, 0.682, 0.508], 'lakeWall': lake_wall, 'edgeLines': [],   # 23:00 の指示: 置きかえた道の両わきの白線はなし
         'groundPaint': ground_paint,
         'houses': [],   # 建物はすべて置かない(利用者の指示 2026-12-14 23:22)
-        'piers': piers, 'bldgs': bldgs, 'treeFill': tree_fill, 'grassSpots': grass_spots, 'parkCarsExact': park_exact, 'parkedMax': 200,
+        'piers': piers, 'bldgs': bldgs, 'treeFill': tree_fill, 'swanBoats': True, 'grassSpots': grass_spots, 'parkCarsExact': park_exact, 'parkedMax': 200,
         'canopyLines': [[[round(float(x), 2), round(float(z), 2)] for x, z in L] for L in PAINT.CANOPY_LINES]}
 if OUT.exists():   # あとで塗って決めた物は残す
     old = json.loads(OUT.read_text())

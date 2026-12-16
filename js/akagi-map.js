@@ -1078,6 +1078,68 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     posts.forEach(([x, y, z], i) => pm.setMatrixAt(i, M4.makeTranslation(x, y - 1.25, z))); pm.name = 'harunako-pier-post'; pm.computeBoundingSphere(); scenery.add(pm);
     }
   }
+  // ---- スワンボート(秋名湖): 横から見た絵を 1 枚の板に貼る(ぺらぺら)。白・黄・ピンク。船着き場のわきに並べ、湖の上にも浮かべる ----
+  if (data.swanBoats && lakes.length) {
+    const L0 = lakes[0], LP = L0.pts, inLake = (x, z) => { let c = false; for (let i = 0, j = LP.length - 1; i < LP.length; j = i++) { const [xi, zi] = LP[i], [xj, zj] = LP[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+    const BL = 3.2, BH = 2.0;   // 板の大きさ(長さ 3.2m、高さ 2m)
+    const drawSwan = (body, shade) => {
+      const cv = document.createElement('canvas'); cv.width = 320; cv.height = 200; const c = cv.getContext('2d');
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      // 船体(下): 薄い水色がかった灰色、上のふちに青い線
+      c.fillStyle = '#c9d3da'; c.beginPath(); c.moveTo(22, 150); c.lineTo(304, 150); c.quadraticCurveTo(300, 180, 270, 186); c.lineTo(60, 186); c.quadraticCurveTo(30, 182, 22, 150); c.fill();
+      c.strokeStyle = '#3f6fa8'; c.lineWidth = 4; c.beginPath(); c.moveTo(22, 150); c.lineTo(304, 150); c.stroke();
+      // 胴(体の色)と、はね上がった尾
+      c.fillStyle = body; c.beginPath(); c.moveTo(34, 148); c.quadraticCurveTo(36, 108, 80, 100); c.lineTo(250, 100); c.quadraticCurveTo(285, 98, 300, 62); c.quadraticCurveTo(312, 70, 306, 100); c.quadraticCurveTo(304, 140, 296, 148); c.closePath(); c.fill();
+      // 屋根(アーチ)と窓
+      c.fillStyle = body; c.beginPath(); c.moveTo(112, 104); c.quadraticCurveTo(120, 42, 190, 40); c.quadraticCurveTo(250, 42, 268, 104); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(120,150,175,0.9)'; c.beginPath(); c.moveTo(128, 100); c.quadraticCurveTo(136, 56, 186, 54); c.lineTo(186, 100); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(200, 54); c.quadraticCurveTo(240, 58, 252, 100); c.lineTo(200, 100); c.closePath(); c.fill();
+      c.strokeStyle = shade; c.lineWidth = 3; c.beginPath(); c.moveTo(34, 148); c.quadraticCurveTo(36, 108, 80, 100); c.lineTo(250, 100); c.quadraticCurveTo(285, 98, 300, 62); c.stroke();
+      c.beginPath(); c.moveTo(112, 104); c.quadraticCurveTo(120, 42, 190, 40); c.quadraticCurveTo(250, 42, 268, 104); c.stroke();
+      // 首(S 字)と頭・くちばし
+      c.strokeStyle = body; c.lineWidth = 24; c.beginPath(); c.moveTo(70, 118); c.quadraticCurveTo(98, 70, 70, 50); c.quadraticCurveTo(52, 36, 66, 24); c.stroke();
+      c.strokeStyle = shade; c.lineWidth = 2; c.beginPath(); c.moveTo(84, 118); c.quadraticCurveTo(110, 70, 82, 48); c.stroke();
+      c.fillStyle = body; c.beginPath(); c.arc(64, 24, 15, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#f08a1c'; c.beginPath(); c.moveTo(52, 18); c.lineTo(28, 30); c.lineTo(52, 32); c.closePath(); c.fill();
+      c.fillStyle = '#222'; c.beginPath(); c.moveTo(52, 16); c.lineTo(46, 24); c.lineTo(52, 33); c.closePath(); c.fill(); c.beginPath(); c.arc(62, 20, 2.5, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#3f6fa8'; c.lineWidth = 6; c.beginPath(); c.moveTo(76, 76); c.lineTo(96, 82); c.stroke();   // 首の青い輪
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+    };
+    const kinds = [['#f6f5f0', '#b9b9b2'], ['#f4d24c', '#b8962a'], ['#f4a9c6', '#c27795']];
+    let sd = 7; const rnd = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const spots = [];   // [x, z, 向き(板の向き: 船の前の方向)]
+    // 船着き場のわき: 湖に面した辺に、船を辺と直角に(船尾を辺に向けて)2.3m おきに並べる
+    for (const P of data.piers || []) {
+      const pts = P.pts, n0 = spots.length; let a2 = 0; for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; a2 += ax * bz - bx * az; }
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], len = Math.hypot(bx - ax, bz - az); if (len < 3) continue;
+        const ux = (bx - ax) / len, uz = (bz - az) / len, ox = a2 > 0 ? uz : -uz, oz = a2 > 0 ? -ux : ux;   // 外向き
+        for (let t = 1.4; t < len - 1.2; t += 2.3) {
+          const x = ax + ux * t + ox * (0.4 + BL / 2), z = az + uz * t + oz * (0.4 + BL / 2);
+          if (spots.length - n0 >= 6) break;   // 1 つの船着き場に 6 そうまで
+          if (!inLake(x, z) || !inLake(x + ox * BL, z + oz * BL) || rnd() < 0.25) continue;
+          if (spots.some((q) => Math.hypot(q[0] - x, q[1] - z) < 2.1)) continue;
+          spots.push([x, z, Math.atan2(ox, oz)]);
+        }
+      }
+    }
+    // 湖の上: 岸から離れた所に、ばらばらの向きで浮かべる
+    let xs = LP.map((q) => q[0]), zs = LP.map((q) => q[1]); const X0 = Math.min(...xs), X1 = Math.max(...xs), Z0 = Math.min(...zs), Z1 = Math.max(...zs);
+    for (let k = 0, got = 0; k < 4000 && got < 14; k++) {
+      const x = X0 + rnd() * (X1 - X0), z = Z0 + rnd() * (Z1 - Z0);
+      if (!inLake(x, z) || [0, 1, 2, 3, 4, 5, 6, 7].some((a) => !inLake(x + Math.cos(a * 0.785) * 30, z + Math.sin(a * 0.785) * 30))) continue;   // 岸から 30m 以上
+      if (spots.some((q) => Math.hypot(q[0] - x, q[1] - z) < 25)) continue;
+      spots.push([x, z, rnd() * Math.PI * 2]); got++;
+    }
+    const geo = new THREE.PlaneGeometry(BL, BH); geo.translate(0, BH / 2 - 0.3, 0); geo.rotateY(Math.PI / 2);   // 板は船の前後の向き(+z が前)、下 0.3m は水の中
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+    kinds.forEach(([body, shade], ki) => {
+      const my = spots.filter((_, k) => k % 3 === ki); if (!my.length) return;
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: drawSwan(body, shade), alphaTest: 0.5, side: THREE.DoubleSide }), my.length);
+      my.forEach(([x, z, h], k) => im.setMatrixAt(k, M.compose(V.set(x, L0.y, z), Q.setFromAxisAngle(Y, h), S)));
+      im.name = 'harunako-swan-boat'; im.computeBoundingSphere(); scenery.add(im);
+    });
+  }
   // ---- 展望台のウッドデッキと木の柵(decks: 塗った黄緑の線)。線から道と反対の側へ奥行き 4m の板張り。奥のふちに柵(柱・笠木・縦の格子)。
   //      車は入れない(デッキのまわりに見えない壁) ----
   for (const D of data.decks || []) {
