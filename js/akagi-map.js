@@ -1157,10 +1157,16 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // ---- 月(moon: { az 方位(度、+z から +x へ), el 高さ(度), size 見かけの直径(度) })。夜だけ(main.js が切りかえる)。カメラからいつも同じ向き・遠くに置き、手前の山に隠れる ----
   let moon = null;
   if (data.moon) {
-    const az = THREE.MathUtils.degToRad(data.moon.az), el = THREE.MathUtils.degToRad(data.moon.el), dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    // chase: 客観視点(第三者視点)のときの高さと大きさ(moon.setChase(true) で切りかえ。main.js が視点に合わせて呼ぶ)
     const DIST = 25000, tex = new THREE.TextureLoader().load('picture/harunako-moon.png?v=2'); tex.colorSpace = THREE.SRGBColorSpace;
     moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthWrite: false, transparent: true }));
-    const sz = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(data.moon.size) / 2); moon.scale.set(sz, sz, 1);
+    const dir = new THREE.Vector3();
+    const place = (M) => {
+      const az = THREE.MathUtils.degToRad(data.moon.az), el = THREE.MathUtils.degToRad(M.el); dir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+      const sz = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(M.size) / 2); moon.scale.set(sz, sz, 1);
+    };
+    place(data.moon);
+    moon.setChase = (on) => place(on && data.moon.chase ? data.moon.chase : data.moon);
     moon.frustumCulled = false; moon.name = 'harunako-moon'; moon.visible = false;
     moon.onBeforeRender = (r, sc, cam) => { moon.position.copy(cam.position).addScaledVector(dir, DIST); moon.updateMatrixWorld(); moon.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, moon.matrixWorld); };
     scenery.add(moon);
