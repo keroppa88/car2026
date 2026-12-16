@@ -777,7 +777,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       for (let t = 0; t < gi.length; t += 3) { const a = gi[t] * 3, b = gi[t + 1] * 3, c = gi[t + 2] * 3;
         const P = [[verts[a], verts[a + 2]], [verts[b], verts[b + 2]], [verts[c], verts[c + 2]]];
         const pts = [...P, [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], [(P[2][0] + P[0][0]) / 2, (P[2][1] + P[0][1]) / 2], [(P[0][0] + P[1][0] + P[2][0]) / 3, (P[0][1] + P[1][1] + P[2][1]) / 3]];
-        if (pts.every(([x, z]) => hidden(x, z))) { cut++; continue; }
+        const big = Math.max(Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]), Math.hypot(P[1][0] - P[2][0], P[1][1] - P[2][1]), Math.hypot(P[2][0] - P[0][0], P[2][1] - P[0][1])) > 9;   // 粗い大きな三角形は、点がまばらで判定をまちがえるので消さない
+        if (!big && pts.every(([x, z]) => hidden(x, z))) { cut++; continue; }
         keepI.push(gi[t], gi[t + 1], gi[t + 2]); }
       groundGeo.setIndex(keepI);
       if (roadBand) { const bp = roadBand.geometry.getAttribute('position').array, bc = roadBand.geometry.getAttribute('color').array, nv = [], nc = [];
@@ -2263,7 +2264,9 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       U.gpMTex = { value: mt }; U.gpM = { value: col(GP.mark.color) }; U.gpO = { value: col(GP.mark.old ?? 0x66676a) };
       // 走るときの路面: 目印の絵の G(古いアスファルト)もアスファルトとして読む
       new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1) + '&cpu', (t2) => { try { const cv = document.createElement('canvas'); cv.width = t2.image.width; cv.height = t2.image.height; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(t2.image, 0, 0); const px2 = cx.getImageData(0, 0, cv.width, cv.height).data; oldAsphAt = (x, z) => { const i = Math.round((x - GP.x0) / GP.res), j = Math.round((z - GP.z0) / GP.res); return i >= 0 && j >= 0 && i < cv.width && j < cv.height && px2[(j * cv.width + i) * 4 + 1] > 127; }; } catch (e) { /* 読めなくても色は塗れる */ } }); }
+    const gpDone = new WeakSet();   // 同じ材質を共有する形が多いので、1 つの材質には 1 回だけ足す(何度も重ねると、うすい塗りが濃くなって白っぽいまだらになる)
     const gpMat = (m) => {
+      if (gpDone.has(m)) return; gpDone.add(m);
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (sh, r) => {
         prev?.call(m, sh, r);
