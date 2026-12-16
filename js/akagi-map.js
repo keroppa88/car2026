@@ -1143,6 +1143,33 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
       im.name = 'harunako-swan-boat'; im.computeBoundingSphere(); scenery.add(im);
     });
   }
+  // ---- 水面から突き出た 2 本の足(lakeLegs: [[x1, z1, x2, z2]]。線の両はしが足の幅)。横から見た絵を 1 枚の板に(ぺらぺら) ----
+  if (data.lakeLegs && lakes.length) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 384; const c = cv.getContext('2d');
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    // 1 本の足(下=水面、上=足の裏)。sgn: 左右の傾き
+    const leg = (bx, sgn) => {
+      const P = (x, y) => [bx + x * sgn, y];
+      const pts = [P(-26, 352), P(-30, 300), P(-22, 230), P(-14, 200), P(-12, 150), P(-6, 100), P(0, 70), P(-4, 52), P(-2, 30), P(6, 18), P(18, 16), P(24, 26), P(16, 40), P(16, 64), P(20, 100), P(26, 150), P(24, 200), P(30, 232), P(34, 300), P(30, 352)];
+      c.fillStyle = '#e9c29c'; c.strokeStyle = '#6a4630'; c.lineWidth = 3;
+      c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(160,100,70,0.25)'; c.beginPath(); c.ellipse(...P(8, 215), 10, 14, 0, 0, Math.PI * 2); c.fill();   // ひざ
+      c.strokeStyle = '#6a4630'; c.lineWidth = 2; for (let k = 0; k < 4; k++) { const [x, y] = P(2 + k * 5, 18 + k * 1.5); c.beginPath(); c.arc(x, y, 3, Math.PI, 0); c.stroke(); }   // 足の指
+    };
+    c.save(); c.setTransform(1, 0, 0.18, 1, 0, 0); leg(44, 1); c.restore();     // 左の足: 上ほど左へ(V の字に開く)
+    c.save(); c.setTransform(1, 0, -0.18, 1, 0, 0); leg(212, 1); c.restore();   // 右の足: 上ほど右へ
+    // 水の輪としぶき
+    c.fillStyle = 'rgba(150,200,225,0.9)'; c.beginPath(); c.ellipse(128, 356, 120, 14, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(235,248,255,0.95)'; c.lineWidth = 3; c.beginPath(); c.ellipse(128, 354, 104, 9, 0, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(235,248,255,0.95)'; for (const [x, y, r] of [[40, 336, 4], [214, 334, 4], [58, 326, 3], [196, 324, 3]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, emissive: 0x3a2a20 });   // 日かげ側でも黒ずみすぎないように
+    for (const [x1, z1, x2, z2] of data.lakeLegs) {
+      const w = Math.hypot(x2 - x1, z2 - z1), h = w * 384 / 256, geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - h * 0.06, 0);
+      const m = new THREE.Mesh(geo, mat); m.position.set((x1 + x2) / 2, lakes[0].y, (z1 + z2) / 2); m.rotation.y = Math.atan2(z1 - z2, x2 - x1);
+      m.name = 'harunako-lake-legs'; scenery.add(m);
+    }
+  }
   // ---- 展望台のウッドデッキと木の柵(decks: 塗った黄緑の線)。線から道と反対の側へ奥行き 4m の板張り。奥のふちに柵(柱・笠木・縦の格子)。
   //      車は入れない(デッキのまわりに見えない壁) ----
   for (const D of data.decks || []) {
