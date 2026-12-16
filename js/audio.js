@@ -377,19 +377,23 @@ function audioModule() {
   function playInterior(url) {
     unlock();
     if (!ctx) return;
+    interiorWanted = url;
     if (interiorNode && interiorNode.url === url) return;
     loadInterior(url).then((buf) => {
       // 読み込み中に別の音へ切り替わった/停止した場合は捨てる。
-      if (!ctx || (interiorNode && interiorNode.url === url)) return;
+      if (!ctx || interiorWanted !== url || (interiorNode && interiorNode.url === url)) return;
       // 新旧を同じ時刻から重ねる。片方だけ先に始まると合計音量が波打つ。
-      const t = ctx.currentTime;
-      fadeOutInterior(INTERIOR_SWITCH_S, t);
+      // 時刻は少し先(0.03 秒後)にする。今の時刻ちょうどにすると、音の時計が進んだ瞬間にカーブが後ろへずれ、
+      // カーブ終わりの音量固定と重なってエラーになり、次の乗り換えまで無音になっていた(利用者の指摘 2026-12-16)
+      const t = ctx.currentTime + 0.03;
+      try { fadeOutInterior(INTERIOR_SWITCH_S, t); } catch (e) { stopInteriorNow(); interiorWanted = url; }
       const gain = ctx.createGain();
       gain.gain.value = 0;             // カーブ開始前に鳴らさない
-      gain.gain.setValueCurveAtTime(
-        equalPowerCurve(interiorVolume, true), t, INTERIOR_SWITCH_S);
-      // カーブ終了後の値を固定しておく(以降の音量変更の基準になる)。
-      gain.gain.setValueAtTime(interiorVolume, t + INTERIOR_SWITCH_S + 0.001);
+      try {
+        gain.gain.setValueCurveAtTime(equalPowerCurve(interiorVolume, true), t, INTERIOR_SWITCH_S);
+        // カーブ終了後の値を固定しておく(以降の音量変更の基準になる)。
+        gain.gain.setValueAtTime(interiorVolume, t + INTERIOR_SWITCH_S + 0.01);
+      } catch (e) { gain.gain.cancelScheduledValues(0); gain.gain.value = interiorVolume; }   // 予約できなくても鳴らす
       gain.connect(ctx.destination);   // 効果音のmasterとは独立(従来のAudio要素と同じ扱い)
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -403,11 +407,13 @@ function audioModule() {
   }
 
   function stopInterior() {
-    if (ctx) fadeOutInterior(0.12);
+    interiorWanted = null;
+    if (ctx) { try { fadeOutInterior(0.12, ctx.currentTime + 0.03); } catch (e) { stopInteriorNow(); } }
   }
 
   // フェードを待たずに車内音を切る(silence() で suspend する時間軸は進まないため)。
   function stopInteriorNow() {
+    interiorWanted = null;
     const node = interiorNode;
     interiorNode = null;
     if (!node) return;
@@ -418,9 +424,14 @@ function audioModule() {
   // 車内音の見張り(毎フレーム): 鳴っているはずの車内音が、止まっていたり音量が 0 のまま残っていたりしたら直す
   // (走っていると数秒途切れて、また戻ることがあった。利用者の指示 2026-12-16)
   let interiorFixes = 0;
+  let interiorWanted = null;   // 鳴らしたい車内音(playInterior で決め、stopInterior で消す)
   function checkInterior(t) {
-    const node = interiorNode; if (!node) return;
-    if (node.ended) { interiorNode = null; interiorFixes++; try { node.gain.disconnect(); } catch (e) { /* 外れている */ } playInterior(node.url); return; }
+    const node = interiorNode;
+    if (!node) {   // 鳴らしたいのに何も鳴っていない(切り替えに失敗した)ときは鳴らし直す。読み込み中は待つ
+      if (interiorWanted && !interiorLoading.has(interiorWanted)) { interiorFixes++; const u = interiorWanted; interiorWanted = null; playInterior(u); }
+      return;
+    }
+    if (node.ended) { interiorNode = null; interiorFixes++; try { node.gain.disconnect(); } catch (e) { /* 外れている */ } playInterior(interiorWanted || node.url); return; }
     if (t > node.steadyAt && interiorVolume > 0.01 && node.gain.gain.value < interiorVolume * 0.5) {
       cancelGain(node.gain.gain, t); node.gain.gain.setValueAtTime(interiorVolume, t); node.steadyAt = t + 0.3; interiorFixes++;
     }
