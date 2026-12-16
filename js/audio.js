@@ -215,12 +215,13 @@ function audioModule() {
 
   // Browsers block audio until a user gesture — call this from input handlers.
   let silenced = false;   // silence() で止めた(次の操作まで鳴らさない)
+  let lastResumeTry = 0, lastCtxTime = -1, stallSince = 0, audioRestarts = 0;   // 音が止まったときの立て直し(update)
   function unlock() {
     silenced = false;
     if (!ctx) {
       try { init(); } catch (e) { console.warn('WebAudio unavailable:', e); return; }
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});   // 'interrupted' からも戻す
     loadGearSound();
   }
 
@@ -524,9 +525,21 @@ function audioModule() {
    *      drifting, brakeSkid, speed (|forward m/s|) }
    */
   function update(dt, s) {
-    if (ctx && ctx.state === 'suspended' && !silenced) ctx.resume();   // ブラウザが勝手に止めた音は、次の操作を待たずに戻す(silence() で止めた時は戻さない)
-    if (!ctx || ctx.state !== 'running') return;
+    // ブラウザや機械の都合で止まった音は、次のキー操作を待たずに戻す(ゲームパッドのボタンでは戻せないため)。
+    // silence() で止めた時は戻さない。止まった状態は 'suspended' のほか 'interrupted' のこともある
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !silenced) {
+      const now = performance.now();
+      if (now - lastResumeTry > 500) { lastResumeTry = now; ctx.resume().catch(() => {}); audioRestarts++; }
+    }
+    if (!ctx || ctx.state !== 'running') { stallSince = 0; return; }
     const t = ctx.currentTime;
+    // 'running' のままでも、音の時計が進まなくなる(音の出口が止まる)ことがある。1.5 秒止まっていたら一度止めて動かし直す
+    {
+      const now = performance.now();
+      if (t !== lastCtxTime) { lastCtxTime = t; stallSince = 0; }
+      else if (!stallSince) stallSince = now;
+      else if (now - stallSince > 1500 && !silenced) { stallSince = 0; audioRestarts++; ctx.suspend().then(() => ctx.resume()).catch(() => {}); }
+    }
     checkInterior(t);
 
     // 止まっていてアクセルも踏んでいないときは、何速に入っていてもエンジンは
@@ -671,6 +684,7 @@ function audioModule() {
         screech: screechGain.gain.value,
         interior: interiorPlaying(),
         interiorFixes,
+        audioRestarts,
         gearTone: toneGain ? +toneGain.gain.value.toFixed(4) : null,
         gearToneVolume,
         gearToneWave: toneOsc ? toneOsc.type : null,
