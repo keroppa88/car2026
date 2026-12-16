@@ -962,18 +962,20 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     const wall = [], panel = [], has = route.map((_, i) => railAt(i, side));
     const railPt = (i, along = 0) => { const p = route[i], nn = tangents[i], fx = -nn.z, fz = nn.x; return [p.x + nn.x * side * RAIL + fx * along, p.y, p.z + nn.z * side * RAIL + fz * along]; };
     const quad = (P, A, Bq, y0, y1) => P.push(A[0], A[1] + y0, A[2], Bq[0], Bq[1] + y0, Bq[2], Bq[0], Bq[1] + y1, Bq[2], A[0], A[1] + y0, A[2], Bq[0], Bq[1] + y1, Bq[2], A[0], A[1] + y1, A[2]);
-    for (let i = 0; i + 1 < n; i++) {
-      if (!has[i] || !has[i + 1]) continue;
-      const A = railPt(i), Bq = railPt(i + 1);
+    const nx1 = (i) => (closed ? (i + 1) % n : i + 1), pv1 = (i) => (closed ? (i + n - 1) % n : i - 1);   // 一周の輪は最後の点の次が最初の点
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      if (!has[i] || !has[nx1(i)]) continue;
+      const A = railPt(i), Bq = railPt(nx1(i));
       quad(panel, A, Bq, 0.45, 0.8); quad(wall, A, Bq, -0.1, 1.1);
     }
     // 途切れる所は支柱の所。レールは端の支柱から 0.4m だけ先へ出す(写真のように)。足したガードレール(extraRails)につながる端は出さない
     const joined = (i) => { const [x, , z] = railPt(i); return extraEnds.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 0.6); };
     for (let i = 0; i < n; i++) {
       if (!has[i]) continue;
-      if ((i === 0 || !has[i - 1] || i === n - 1 || !has[i + 1]) && joined(i)) { const [x, , z] = railPt(i); routeRailEnds.push([x, z]); continue; }
-      if (i === 0 || !has[i - 1]) { const A = railPt(i, -0.4), Bq = railPt(i); quad(panel, A, Bq, 0.45, 0.8); quad(wall, A, Bq, -0.1, 1.1); }
-      if (i === n - 1 || !has[i + 1]) { const A = railPt(i), Bq = railPt(i, 0.4); quad(panel, A, Bq, 0.45, 0.8); quad(wall, A, Bq, -0.1, 1.1); }
+      const st = closed ? !has[pv1(i)] : i === 0 || !has[i - 1], en = closed ? !has[nx1(i)] : i === n - 1 || !has[i + 1];
+      if ((st || en) && joined(i)) { const [x, , z] = railPt(i); routeRailEnds.push([x, z]); continue; }
+      if (st) { const A = railPt(i, -0.4), Bq = railPt(i); quad(panel, A, Bq, 0.45, 0.8); quad(wall, A, Bq, -0.1, 1.1); }
+      if (en) { const A = railPt(i), Bq = railPt(i, 0.4); quad(panel, A, Bq, 0.45, 0.8); quad(wall, A, Bq, -0.1, 1.1); }
     }
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(panel, 3)); pg.computeVertexNormals();
     const pm = new THREE.Mesh(pg, railMat); pm.name = 'GunmaGuardrail'; scenery.add(pm);
@@ -984,7 +986,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     let c = 0;
     for (let i = 0; i < n; i++) {
       if (!has[i]) continue;
-      const end = i === 0 || !has[i - 1] || i === n - 1 || !has[i + 1];
+      const end = closed ? !has[pv1(i)] || !has[nx1(i)] : i === 0 || !has[i - 1] || i === n - 1 || !has[i + 1];
       if (i % 2 && !end) continue;
       const p = route[i], nn = tangents[i];
       posts.setMatrixAt(c++, M.makeTranslation(p.x + nn.x * side * (RAIL + 0.08), p.y + 0.4, p.z + nn.z * side * (RAIL + 0.08)));
@@ -992,6 +994,29 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     posts.count = c; posts.name = 'GunmaGuardrail'; posts.computeBoundingSphere(); scenery.add(posts);
   }
 
+  // ---- 木の柵(fenceL / fenceR: 道の点ごとに 1 = ある。秋名湖)。道のふちから 1m あけて、茶色い木の杭(2m おき)と横木 2 本。当たり判定あり ----
+  if (data.fenceL || data.fenceR) {
+    const FO = EDGE + 1.0, wood = new THREE.MeshLambertMaterial({ name: 'HarunaWoodFence', color: 0x6b4a2e, side: THREE.DoubleSide }), bars = [], wall = [], postPts = [];
+    const quad = (P, A, Bq, y0, y1) => P.push(A[0], A[1] + y0, A[2], Bq[0], Bq[1] + y0, Bq[2], Bq[0], Bq[1] + y1, Bq[2], A[0], A[1] + y0, A[2], Bq[0], Bq[1] + y1, Bq[2], A[0], A[1] + y1, A[2]);
+    for (const side of [-1, 1]) {
+      const f = side > 0 ? data.fenceL : data.fenceR; if (!f) continue;
+      const pt = (i) => { const p = route[i], nn = tangents[i], x = p.x + nn.x * side * FO, z = p.z + nn.z * side * FO; return [x, Hv(x, z), z]; };
+      const nx1 = (i) => (closed ? (i + 1) % n : i + 1);
+      for (let i = 0; i < (closed ? n : n - 1); i++) {
+        if (!f[i] || !f[nx1(i)]) continue;
+        const A = pt(i), Bq = pt(nx1(i));
+        quad(bars, A, Bq, 0.45, 0.58); quad(bars, A, Bq, 0.85, 0.98); quad(wall, A, Bq, -0.1, 1.1);
+      }
+      for (let i = 0; i < n; i++) if (f[i]) postPts.push(pt(i));   // 道の点は 3m おき → 杭は 3m おき
+    }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bars, 3)); bg.computeVertexNormals();
+    const bm = new THREE.Mesh(bg, wood); bm.name = 'HarunaWoodFence'; scenery.add(bm);
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); wg.computeVertexNormals();
+    const wm = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })); wm.name = 'akagi-guardrail'; scenery.add(wm); colliders.push(wm);
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 1.1, 0.14), wood, Math.max(1, postPts.length)), M = new THREE.Matrix4();
+    postPts.forEach(([x, y, z], i) => posts.setMatrixAt(i, M.makeTranslation(x, y + 0.5, z))); posts.count = postPts.length;
+    posts.name = 'HarunaWoodFence'; posts.computeBoundingSphere(); scenery.add(posts);
+  }
   // ---- 足した所(待避所・横道)のふちのガードレール(extraRails の折れ線)。2m おきに区切って地面の高さに沿わせる。支柱は 4m おき ----
   for (const [railLines, mat] of [[data.extraRails, railMat], [data.blackRails, new THREE.MeshLambertMaterial({ name: 'HarunaBlackRail', color: 0x1e1f21, side: THREE.DoubleSide })]]) if (railLines?.length) {   // blackRails: 黒いガードレール
     const panel = [], wall = [], postPts = [];

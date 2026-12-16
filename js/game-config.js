@@ -587,7 +587,7 @@ export const MAP_CONFIGS = {
     label: '秋名湖',
     file: 'procedural:haruna',
     preview: 'picture/harunako.jpeg?v=1',
-    courseData: 'map/harunako-course.json?v=20261216-11',
+    courseData: 'map/harunako-course.json?v=20261216-12',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
@@ -600,7 +600,7 @@ export const MAP_CONFIGS = {
     roadMotionStep: 0.15,
     // スタート地点はコース選択後に選ぶ。route の両端から座標と進行方向を取得する。
     starts: [
-      { key: 'lake', label: '南西の岸から（右回り）', anchor: { x: -480.5, z: -221 }, reverse: true },   // 右回り(道を逆向き)の左車線。利用者の指示 2026-12-16
+      { key: 'lake', label: '南西の岸から（右回り）', anchor: { x: -545.1, z: -267.75 }, pos: { x: -545.1, z: -267.75 }, reverse: true },   // 右回り(道を逆向き)の左車線。pos: 車をこの点にそのまま置く(利用者の指示 2026-12-16 16:22)
     ],
     noStartScreen: true,   // スタート地点は 1 か所: コースを選んだらそのまま始める
     spawnReference: 'fixed',

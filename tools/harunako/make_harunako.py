@@ -768,6 +768,25 @@ if OUT.exists():   # あとで塗って決めた物は残す
         if key in old: data[key] = old[key]
 # ガードレール: ない所の方が多いので、はじめは全部なし(必要な所はあとで指定する。利用者の指示)。railL / railR: 1 = ある、0 = なし
 data.setdefault('railL', [0] * n); data.setdefault('railR', [0] * n)
+# 赤線(16:18 の指示): 本コースのわきにガードレール。線の点に近い道の点の間を、線のある側だけ 1 にする。水色: 木の柵(fenceL / fenceR)
+def side_marks(lines):
+    RR = np.array([[p[0], p[2]] for p in route]); TT = np.roll(RR, -1, 0) - np.roll(RR, 1, 0); TT /= np.linalg.norm(TT, axis=1)[:, None]
+    L_, R_ = [0] * n, [0] * n
+    for line in lines:
+        hits = []
+        for q in line:
+            d = np.hypot(*(RR - np.array(q)).T); i = int(np.argmin(d)); sd = float((np.array(q) - RR[i]) @ np.array([-TT[i][1], TT[i][0]]))
+            hits.append((i, sd))
+        for (i0, s0), (i1, s1) in zip(hits, hits[1:]):
+            if abs(s0) > 10 or abs(s1) > 10: continue   # 道から離れた所(線の端の折り返し)は数えない
+            arr = R_ if s0 + s1 > 0 else L_   # 左の法線の側(>0) = JS の side -1 = railR
+            fwd = (i1 - i0) % n
+            a0, cnt = (i0, fwd) if fwd <= n // 2 else (i1, (i0 - i1) % n)
+            for k in range(cnt + 1): arr[(a0 + k) % n] = 1
+    return L_, R_
+data['railL'], data['railR'] = side_marks(PAINT.RAIL_LINES)
+data['fenceL'], data['fenceR'] = side_marks(PAINT.FENCE_LINES)
+print('ガードレール', sum(data['railL']), sum(data['railR']), ' 木の柵', sum(data['fenceL']), sum(data['fenceR']))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 from collections import Counter
 print('脇道', len(osm_roads), Counter(r['kind'] for r in osm_roads), ' 建物', len(houses), Counter(h['type'] for h in houses))
