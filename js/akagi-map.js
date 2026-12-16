@@ -578,14 +578,16 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
             + sh.fragmentShader.replace('#include <fog_fragment>', `
             {
               vec2 p = swW.xz; float t = swTime;
-              // 向きと細かさのちがう波を重ねる(傾きだけを計算)
-              vec2 g = vec2(0.0);
-              g += vec2(0.80, 0.60) * cos(dot(p, vec2(0.80, 0.60)) * 0.35 + t * 0.9) * 0.10;
-              g += vec2(-0.50, 0.87) * cos(dot(p, vec2(-0.50, 0.87)) * 0.62 - t * 1.3) * 0.07;
-              g += vec2(0.97, -0.26) * cos(dot(p, vec2(0.97, -0.26)) * 1.10 + t * 1.9) * 0.05;
-              g += vec2(-0.71, -0.71) * cos(dot(p, vec2(-0.71, -0.71)) * 1.90 - t * 2.4) * 0.035;
-              g += vec2(0.26, 0.97) * cos(dot(p, vec2(0.26, 0.97)) * 3.30 + t * 3.1) * 0.025;
-              g += vec2(-0.94, 0.34) * cos(dot(p, vec2(-0.94, 0.34)) * 5.70 - t * 3.7) * 0.018;
+              // 向きと細かさのちがう波を重ねる(傾きだけを計算)。大きめで高めの波(荒い水面)
+              // 遠く(1 画素が大きい所)では、細かい波ほど消していく(細かすぎる波がモアレのしまに見えないように)
+              float fw = max(length(fwidth(p)), 1e-4); vec2 g = vec2(0.0);
+              #define SWW(dx, dy, k, sp, a) g += vec2(dx, dy) * cos(dot(p, vec2(dx, dy)) * (k) + t * (sp)) * (a) * clamp((6.2832 / (k) / fw - 3.0) / 5.0, 0.0, 1.0);
+              SWW(0.80, 0.60, 0.16, 0.6, 0.20)
+              SWW(-0.50, 0.87, 0.27, 0.9, 0.15)
+              SWW(0.97, -0.26, 0.45, 1.3, 0.11)
+              SWW(-0.71, -0.71, 0.75, 1.7, 0.08)
+              SWW(0.26, 0.97, 1.25, 2.2, 0.055)
+              SWW(-0.94, 0.34, 2.10, 2.8, 0.035)
               vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
               vec3 V = normalize(swCam - swW);
               vec3 R = reflect(-V, n);
