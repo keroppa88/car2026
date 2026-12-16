@@ -507,6 +507,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   const terrainHeightAt = (x, z) => (x < minX || x > maxX || z < minZ || z > maxZ ? -Infinity : Hv(x, z));
 
   const farHazeU = { value: new THREE.Color(0.49, 0.56, 0.62) };   // 遠景の山のモヤの色
+  const nfAmtU = { value: 0 }, nfColU = { value: new THREE.Color(...(data.nightFar || [0, 0, 0])) };   // nightFar(榛名湖): 夜だけ、遠くの地面(山)を暗いグレーの霞にする
   // 地図の外の遠い地面。data.far(80m 升目、tools/haruna/make_far.py)があれば、その本当の高さ。なければ 60m 升目・半径 6km で地形の端のまま。内側と重なる所は下げる
   // 地図の外の遠い地面の三角形(利用者の指示): 中の地面の下に沈めた所は描かない。B×B 升目を 1 区画にまとめて扇形に張る。
   //   コースから見える稜線(data.ridgeKeepFar)と、中の地面とのさかい目の区画は細かいまま。となりが細かい辺は、ふちの点をすべて使う(すき間なし)
@@ -2426,6 +2427,18 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     gpMat(ground.material);
     scenery.traverse((o) => { if (o.isMesh && o.name === 'akagi-roadside') gpMat(o.material); });
   }
+  // nightFar(榛名湖): 夜は、遠くの地面だけ暗いグレーへ寄せる(山影がかすかに見える)。湖・木・建物など、ほかの物の明るさは変えない
+  if (data.nightFar) {
+    const m = ground.material, prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      prev?.(sh, r);
+      sh.uniforms.nfAmt = nfAmtU; sh.uniforms.nfCol = nfColU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNfD;').replace('#include <project_vertex>', '#include <project_vertex>\nvNfD = length(mvPosition.xyz);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNfD;\nuniform float nfAmt;\nuniform vec3 nfCol;')
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, nfCol, nfAmt * smoothstep(250.0, 2600.0, vNfD));');
+    };
+    const key = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (key ? key() : '') + '-nf'; m.needsUpdate = true;
+  }
   // 駐車した車: 見えている地面(粗い升目・道わきの地面・舗装)の高さを 4 つのタイヤの所で測り、高さと傾きを合わせる(地面にめり込まないように)
   // parkCarsExact(秋名湖): 座標で決めた駐車の車 [x, z, 向き]。道にはみ出しているものもある(利用者の指示)
   for (let [x, z, ang, sx, sz] of data.parkCarsExact || []) {
@@ -2482,7 +2495,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // 遠景の山のモヤの明るさ(空の明るさに合わせる: 1 = 昼、0 = 夜の濃いグレー)。曲で空を暗くしたときも山が光らないように
   let farNight = false, farShade = 1;
   const NF = data.nightFar || [0.045, 0.05, 0.058];   // 夜の遠い山の色(nightFar: 榛名湖は暗いグレーで山影がかすかに見える)
-  const applyFar = () => { const k = farNight ? 0 : farShade; farHazeU.value.setRGB(NF[0] + (0.49 - NF[0]) * k, NF[1] + (0.56 - NF[1]) * k, NF[2] + (0.62 - NF[2]) * k); };
+  const applyFar = () => { nfAmtU.value = farNight ? 1 : 0; const k = farNight ? 0 : farShade; farHazeU.value.setRGB(NF[0] + (0.49 - NF[0]) * k, NF[1] + (0.56 - NF[1]) * k, NF[2] + (0.62 - NF[2]) * k); };
   const setFarShade = (k) => { farShade = k; applyFar(); };
   const setNight = (on) => {
  farNight = on; applyFar(); for (const [d, nn] of nightSwap) { d.visible = !on; nn.visible = on; } for (const o of nightHide) o.visible = !on; for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
