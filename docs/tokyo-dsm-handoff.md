@@ -20,6 +20,8 @@
 ## ネットワーク
 - この作業場所からは www.geospatial.jp に直接つながらない(2026-12-17 時点)。ユーザーに「許可するドメイン」へ `www.geospatial.jp` を足してもらい、新しい会話で続ける(設定は新しい会話から効く)。
 - 1枚ずつのダウンロードの URL は、リソース「オリジナルデータ(DSM)及びグラウンドデータ(DEM)」のページから図郭の名前で探す。
+- 2026-12-17 追記: www.geospatial.jp にはつながるようになった(データセット `tokyopc-23ku-2024` のページ・リソースページは読める)。
+- ただし LAS の ZIP 本体は geospatial.jp ではなく `gic-tokyo.s3.ap-northeast-1.amazonaws.com` に置かれている。このドメインは未許可でダウンロードできない。ユーザーに「許可するドメイン」へ足してもらい、新しい会話で続ける。
 
 ## OSM(道すじ・どれが高架か)
 - `tools/tokyo_dsm/tokyo-elevated.osm.gz`: ユーザーが overpass-turbo で書き出した OpenStreetMap(首都高・線路などを含む、lat 35.6535–35.7432 / lon 139.7029–139.8421)。地図データ © OpenStreetMap contributors (ODbL)。外から来たデータなので `python3 -I` で読む。
