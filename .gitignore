@@ -10,4 +10,3 @@ tools/akagi/paint/match_*.json
 test/_*_tmp.mjs
 __pycache__/
 tools/harunako/heights_raw.npz
-tools/tokyo/tokyo.osm

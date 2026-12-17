@@ -863,38 +863,6 @@ export const MAP_CONFIGS = {
     mapWhiteGlow: false,
     roadNightEmissive: false,
   },
-  // 東京: TOKYO(日本橋)を元に、まわりを削った新しいマップ(tools/tokyo/make_tokyo.py)。高架はここから作り直していく。TOKYO はそのまま残す
-  tokyo2: {
-    ...commonMap,
-    label: '東京',
-    file: 'map/map_tokyoeki.glb',
-    preview: 'picture/nihonbashi.png',
-    cityData: 'map/tokyo-city.json?v=20261217-6',
-    demoRouteData: 'map/tokyo-demo-route.json?v=20261217-1',   // デモで周回する道すじ
-    autoDriveMode: 'cityLoop',   // 道すじを周回(カーブの手前で減速)
-    // 主な建物は PLATEAU(国土交通省 3D都市モデル)の本物の形に置き換える
-    landmarkData: 'map/tokyo-landmarks.json?v=20261217-1',
-    // 首都高・東京高速道路(KK線)は PLATEAU の橋梁モデルの形
-    bridgeData: 'map/tokyo-bridges.json?v=20261217-4',
-    scale: 1,
-    assetRevision: '20261022-tokyoeki-3',
-    spawnSearchRadius: 40,
-    roadMaterial: 'M06_Steel_Smoke',
-    roadMaterialAliases: ['M06_Steel_Smoke'],
-    supportSurfaceMode: 'drivable',
-    loopMode: 'none',
-    spawnSurfaceMode: 'mapSurface',
-    spawnReference: 'fixed',
-    // コレド日本橋の前(永代通り・大手町方面・一方通行3車線の真ん中の車線)
-    spawnReferenceX: 398.4,
-    spawnReferenceZ: -685.4,
-    spawnExactReference: true,
-    spawnDirectionMode: 'configured',
-    spawnHeading: -2.035,
-    treePlacement: { ...commonTrees, enabled: false, seed: 20261024 },
-    mapWhiteGlow: false,
-    roadNightEmissive: false,
-  },
   // 湘南(稲村ヶ崎〜大磯): 国道134号に沿った細長いステージ。OpenStreetMap から組み立てる
   shonan: {
     ...commonMap,
@@ -945,7 +913,7 @@ export const MENU_GROUPS = [
     ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'], ['osaka', '地理データ、大阪の環状線'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['nihonbashi', '地理データ、東京駅エリア'], ['tokyo2', '地理データ、東京駅エリア(作成中)'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
+    ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
   ] },
 ];
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている
