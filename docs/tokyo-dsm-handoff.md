@@ -23,6 +23,15 @@
 - 2026-12-17 追記: www.geospatial.jp にはつながるようになった(データセット `tokyopc-23ku-2024` のページ・リソースページは読める)。
 - ただし LAS の ZIP 本体は geospatial.jp ではなく `gic-tokyo.s3.ap-northeast-1.amazonaws.com` に置かれている。このドメインは未許可でダウンロードできない。ユーザーに「許可するドメイン」へ足してもらい、新しい会話で続ける。
 
+- 2026-12-17 22時 追記: `gic-tokyo.s3.ap-northeast-1.amazonaws.com` にもつながるようになった。1枚の URL は `https://gic-tokyo.s3.ap-northeast-1.amazonaws.com/2024/dig/lp/<図郭名>.zip`(リソースの索引タイル `.../2024/dig/Vectortile/23ku/lp/{z}/{x}/{y}.pbf` の MESH_NO と URL で確認)。68枚 合計 約7.6GB。
+
+## 手順1 済み(2026-12-17)
+- `tools/tokyo_dsm/las_grid.py`(1枚の LAS → npz)で 68枚すべて処理済み。出力は作業場所の `/home/claude/dsm_out/<図郭名>.npz`(合計 37MB、リポジトリには入れていない)。
+- npz の中身: `top` = マスの中のいちばん高い点、`low` = 地面から 1.5m 以上の点(分類2以外)のうちいちばん低い点、`ground` = 地面(分類2の平均、抜けは近くの値)、`near` = 線から 15m 以内、`e0`/`n0` = 格子の左上(EPSG:6677)、`cell` = 0.5。高さは標高(m)、float16。
+- LAS の分類: 1 = 地物、2 = 地面、3 = 地面として使わなかった点。1枚 約640万点(約53点/m²)。
+- わかったこと: 東京駅ではホームの屋根(地面から約15m)が `top` になる。屋根のすき間では `low` に線路面(約8m)が 2.5〜3m 幅の帯で出る。屋根の真下はどちらでも見えない(手順3でつなぐ)。
+- 点のないマスは主に川・堀の水面(日本橋川の首都高の下など)。掘割は地面より低いので `low` には出ない(`top` を使う)。
+
 ## OSM(道すじ・どれが高架か)
 - `tools/tokyo_dsm/tokyo-elevated.osm.gz`: ユーザーが overpass-turbo で書き出した OpenStreetMap(首都高・線路などを含む、lat 35.6535–35.7432 / lon 139.7029–139.8421)。地図データ © OpenStreetMap contributors (ODbL)。外から来たデータなので `python3 -I` で読む。
 - 首都高: motorway / motorway_link。bridge=yes(高架)、cutting=yes(掘割、3.3km)、tunnel=yes / covered=yes(トンネル)。KK線は `name=東京高速道路KK線` の 1本だけ(消す)。
