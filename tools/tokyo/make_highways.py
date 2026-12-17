@@ -1,6 +1,7 @@
 # 東京マップ: 首都高の高架を OpenStreetMap(tools/tokyo/tokyo.osm)から作り直す(見た目だけ。阪神高速のつくりを手本に)
 #   - 高さ: 段(layer)→ 高さ。分岐・つながりを 1 つの網にして、なめらかに解く
 #   - 出入り口(地面の道につながる連絡路): 地面(0m)まで坂で下ろす
+#   - 掘割(cutting=yes): 路面を地面より 7m 下げる。トンネル(tunnel=yes / covered=yes)は 9m 下(描かない。掘割との境はトンネルの口)
 # 先に tools/tokyo/make_tokyo.py を走らせておく。map/tokyo-city.json に highways を足し、古い首都高(elevated の高架・PLATEAU の首都高)を外す
 # 地図データ © OpenStreetMap contributors (ODbL)
 import json, math, sys
@@ -26,8 +27,8 @@ for w in R.iter('way'):
     if len(refs) < 2: continue
     hw = t.get('highway')
     if hw in ('motorway', 'motorway_link'):
-        if t.get('tunnel') in ('yes', 'building_passage') or layer(t) < 0: continue
-        MW.append({'refs': refs, 'layer': layer(t), 'bridge': t.get('bridge') in ('yes', 'viaduct'), 'link': hw == 'motorway_link',
+        tun = t.get('tunnel') in ('yes', 'building_passage') or t.get('covered') == 'yes'
+        MW.append({'tunnel': tun, 'cut': t.get('cutting') == 'yes', 'refs': refs, 'layer': layer(t), 'bridge': t.get('bridge') in ('yes', 'viaduct'), 'link': hw == 'motorway_link',
                    'lanes': int(t['lanes']) if t.get('lanes', '').isdigit() else (1 if hw == 'motorway_link' else 2), 'oneway': t.get('oneway', 'yes') != 'no', 'name': t.get('name', '')})
     elif hw and hw not in ('footway', 'steps', 'path', 'cycleway', 'pedestrian', 'construction', 'proposed') and t.get('tunnel') != 'yes' and layer(t) == 0:
         GROUND.update(refs)
@@ -54,9 +55,13 @@ N = len(P); P = np.array(P)
 fixed = np.full(N, np.nan); target = np.full(N, np.nan)
 key_of = {v: k for k, v in pid.items()}
 touch = lambda m: any(r in GROUND for r in (m['refs'][0], m['refs'][-1]))
+TRENCH, TUNNEL = -7.0, -9.0
+for m in MW:   # 掘割・トンネルは決まった深さ。それ以外の地面の部分は前後の間をまっすぐに(地面の道とつながる所は 0)
+    if m['tunnel']:
+        for u in m['seq']: fixed[u] = TUNNEL
 for m in MW:
-    if not m['bridge'] and m['layer'] <= 0:
-        for u in m['seq']: fixed[u] = 0.0
+    if m['cut'] and not m['tunnel']:
+        for u in m['seq']: fixed[u] = TRENCH   # トンネルとの境(口)も掘割の深さ
 for m in MW:
     for r in (m['refs'][0], m['refs'][-1]):
         if r in GROUND: fixed[pid[r]] = 0.0
@@ -74,6 +79,14 @@ for it in range(6000):
     hn = (w * np.nan_to_num(target) + s) / (w + d)
     h = np.where(free, hn, h)
 print('高さ', round(h.min(), 1), '〜', round(h.max(), 1))
+# トンネルの口: 掘割の道のはしがトンネルの道とつながる所
+TUN_END = {r for m in MW if m['tunnel'] for r in (m['refs'][0], m['refs'][-1])}
+def rec(m, run):
+    o = {'p': run, 'ln': m['lanes'], 'link': m['link']}
+    if m['tunnel']: o['tunnel'] = True; return o
+    for k, r, q in (('portal0', m['refs'][0], run[0]), ('portal1', m['refs'][-1], run[-1])):
+        if r in TUN_END and q[1] < -3 and abs(q[0] - P[pid[r]][0]) < 0.1 and abs(q[2] - P[pid[r]][1]) < 0.1: o[k] = True
+    return o
 # 出力: 道ごとに [x, y, z] の点(地図の範囲の中だけ)
 out = []
 for m in MW:
@@ -83,9 +96,10 @@ for m in MW:
     for p, k in zip(pts, ins + [False]):
         if k: run.append(p)
         elif run:
-            if len(run) >= 2: out.append({'p': run, 'ln': m['lanes'], 'link': m['link'], 'g0': run[0][1] < 0.3, 'g1': run[-1][1] < 0.3})
+            if len(run) >= 2: out.append(rec(m, run))
             run = []
-    if run and len(run) >= 2: out.append({'p': run, 'ln': m['lanes'], 'link': m['link'], 'g0': run[0][1] < 0.3, 'g1': run[-1][1] < 0.3})
+    if run and len(run) >= 2: out.append(rec(m, run))
+out = [o for o in out if not o.get('tunnel')]   # トンネルは描かない
 D['highways'] = out
 D['elevated'] = [e for e in D['elevated'] if not e.get('up')]   # 古い首都高の高架の板は外す(地面の部分は残す)
 json.dump(D, open(ROOT / 'map/tokyo-city.json', 'w'), ensure_ascii=False, separators=(',', ':'))
