@@ -574,6 +574,78 @@ function buildElevated(data, g) {
   const m = solidMesh(deck, new THREE.MeshLambertMaterial({ color: CONCRETE, side: THREE.DoubleSide })); m.name = 'shutoko'; g.add(m);
 }
 
+// 東京: 首都高の高架(OpenStreetMap の線から。高さは tools/tokyo/make_highways.py で解いた点ごとの値)
+// 路面・白線・壁高欄(1.1m)・桁・橋脚。出入り口は地面まで下りる
+function buildHighways(data, g, onRoad) {
+  const S = { p: [], n: [] }, R = { p: [], n: [] }, W = { p: [], n: [] };
+  const tri = (o, a, b, c) => { o.p.push(...a, ...b, ...c); const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; for (let q = 0; q < 3; q++) o.n.push(nx, ny, nz); };
+  const quad = (o, a, b, c, d) => { tri(o, a, b, c); tri(o, a, c, d); };
+  const GIRDER = 1.8, WALL = 1.1, WT = 0.35;
+  // 高架の足元の地図(2m 升目ごとに、そこを通る一番低い路面の高さ)。橋脚が下の高架や連絡路に立たないように
+  const lowAt = new Map(), K = (x, z) => Math.floor(x / 2) * 100003 + Math.floor(z / 2);
+  for (const hw of data.highways) {
+    const r = (hw.ln * LANE + 2.0) / 2 + 1;
+    for (let i = 0; i + 1 < hw.p.length; i++) {
+      const [x0, y0, z0] = hw.p[i], [x1, y1, z1] = hw.p[i + 1], L = Math.hypot(x1 - x0, z1 - z0), m = Math.max(1, Math.ceil(L / 1.5));
+      for (let k = 0; k <= m; k++) {
+        const x = x0 + (x1 - x0) * k / m, z = z0 + (z1 - z0) * k / m, y = y0 + (y1 - y0) * k / m;
+        for (let dx = -r; dx <= r; dx += 1.5) for (let dz = -r; dz <= r; dz += 1.5) {
+          if (dx * dx + dz * dz > r * r) continue; const q = K(x + dx, z + dz), v = lowAt.get(q); if (v === undefined || y < v) lowAt.set(q, y);
+        }
+      }
+    }
+  }
+  for (const hw of data.highways) {
+    const p = hw.p, n = p.length, w = hw.ln * LANE + 2.0, hw2 = w / 2;
+    // 点ごとの横向き(つなぎ目で角を合わせる)
+    const N = p.map((q, i) => {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
+      let dx = b[0] - a[0], dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l];
+    });
+    const at = (i, off, y) => [p[i][0] + N[i][0] * off, y, p[i][2] + N[i][1] * off];
+    // 地面の点: 高架から道なりに 25m までだけ描く(出入り口の取り付け)
+    const near = p.map((q) => (q[1] >= 0.3 ? 0 : 1e9));
+    for (let i = 1; i < n; i++) near[i] = Math.min(near[i], near[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
+    for (let i = n - 2; i >= 0; i--) near[i] = Math.min(near[i], near[i + 1] + Math.hypot(p[i][0] - p[i + 1][0], p[i][2] - p[i + 1][2]));
+    for (let i = 0; i + 1 < n; i++) {
+      const y0 = p[i][1], y1 = p[i + 1][1]; if (y0 < 0.3 && y1 < 0.3 && !(hw.link && near[i] < 25 && near[i + 1] < 25)) continue;   // 地面の所は描かない(出入り口の取り付けは描く)
+      const t0 = y0 + 0.25, t1 = y1 + 0.25;                       // 路面(地面に着く所でも少しだけ浮かす)
+      const b0 = Math.max(0.02, y0 - GIRDER), b1 = Math.max(0.02, y1 - GIRDER);
+      quad(R, at(i, -hw2, t0), at(i + 1, -hw2, t1), at(i + 1, hw2, t1), at(i, hw2, t0));
+      quad(S, at(i, hw2, b0), at(i + 1, hw2, b1), at(i + 1, -hw2, b1), at(i, -hw2, b0));    // 裏
+      for (const sd of [-1, 1]) {
+        const o = sd * hw2, oi = sd * (hw2 - WT);
+        // 外側の面(桁 + 壁高欄)
+        const A = at(i, o, b0), B = at(i + 1, o, b1), C = at(i + 1, o, t1 + WALL), D = at(i, o, t0 + WALL);
+        sd > 0 ? quad(S, A, B, C, D) : quad(S, B, A, D, C);
+        // 壁高欄の内側と上面
+        const E = at(i, oi, t0), F = at(i + 1, oi, t1), G = at(i + 1, oi, t1 + WALL), H = at(i, oi, t0 + WALL);
+        sd > 0 ? quad(S, F, E, H, G) : quad(S, E, F, G, H);
+        sd > 0 ? quad(S, H, D, C, G) : quad(S, D, H, G, C);
+        // 白線(端から 0.6m 内側、幅 0.15m)
+        const l0 = sd * (hw2 - WT - 0.6), l1 = sd * (hw2 - WT - 0.75);
+        const P0 = at(i, l0, t0 + 0.02), P1 = at(i + 1, l0, t1 + 0.02), P2 = at(i + 1, l1, t1 + 0.02), P3 = at(i, l1, t0 + 0.02);
+        sd > 0 ? quad(W, P0, P1, P2, P3) : quad(W, P1, P0, P3, P2);
+      }
+    }
+    // 橋脚: 30m おき。高い所だけ、道の上は避ける(前後にずらす)
+    let acc = 15;
+    for (let i = 0; i + 1 < n; i++) {
+      const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][2] - p[i][2]); acc += L; if (acc < 30) continue;
+      const y = p[i][1]; if (y < GIRDER + 2.5) continue;
+      if (onRoad && onRoad(p[i][0], p[i][2])) continue;           // 道の上なら次の点へ
+      if (lowAt.get(K(p[i][0], p[i][2])) < y - 3) continue;        // 下に別の高架・連絡路があるなら次の点へ
+      acc = 0;
+      const pw = Math.min(w * 0.55, 6), pd = 1.8, ang = Math.atan2(N[i][1], N[i][0]);
+      boxInto(S, p[i][0], (y - GIRDER) / 2, p[i][2], pw, y - GIRDER, pd, -ang);
+    }
+  }
+  const mat = new THREE.MeshLambertMaterial({ color: CONCRETE, side: THREE.DoubleSide });
+  const road = new THREE.MeshLambertMaterial({ color: ASPHALT, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const white = new THREE.MeshBasicMaterial({ color: 0xd8d8d0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const [o, m, nm] of [[S, mat, 'shutoko'], [R, road, 'shutoko-road'], [W, white, 'shutoko-line']]) { if (!o.p.length) continue; const ms = solidMesh(o, m); ms.name = nm; g.add(ms); }
+}
+
 // ---- 線路の高架・ホーム・ホームの屋根(OSM の railway / building=roof から) ----
 function slab(rings, y0, depth, out) {
   // 多角形を厚み depth の板にして y0 の高さに置く
@@ -2281,6 +2353,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       document.body.dataset.osmLandmarks = String(lm.landmarks.length);
     }
     T('makeBlocker', () => { blocked = makeBlocker(data, native); });
+    if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
