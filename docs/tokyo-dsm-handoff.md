@@ -32,6 +32,18 @@
 - わかったこと: 東京駅ではホームの屋根(地面から約15m)が `top` になる。屋根のすき間では `low` に線路面(約8m)が 2.5〜3m 幅の帯で出る。屋根の真下はどちらでも見えない(手順3でつなぐ)。
 - 点のないマスは主に川・堀の水面(日本橋川の首都高の下など)。掘割は地面より低いので `low` には出ない(`top` を使う)。
 
+## 手順2 済み(2026-12-17)
+- `tools/tokyo_dsm/dsm_sample.py` の `DSM(folder).sample(x, z)`: ゲームの座標で格子を読み、`top` / `low`(地面からの高さ)と `ground`(地面の標高)を返す。原点・縮尺は sheets.py と同じ。
+- 確かめたこと: PLATEAU の首都高(`map/nihonbashi-bridges.json` の moto)のふちと DSM の路面のふちは、ずらしなしで重なる(4か所の絵で確認)。
+- PLATEAU の高さは「標高 − 3.0m」(`tools/plateau/bridges_build.py` の GROUND = 3.0)。DSM の標高 − PLATEAU = 3.2m(ばらつき ±0.5m)なので、標高どうしでは 0.2m ほどで合う。
+- この場所の地面の標高は −0.8〜4.5m とばらつく。今回は決めたとおり「その場の地面からの高さ」を使うので、PLATEAU(一律 3.0m 引き)とは場所によって ±1.5m ほど違う。
+
+## 手順3(首都高)済み(2026-12-17)
+- `tools/tokyo_dsm/deck_profile.py` → `/home/claude/dsm_out/deck_moto.json`(生の値)、`deck_clean.py` → `deck_moto_clean.json`(ならした値)。首都高 181本、2m おき 約3万点、4秒ずつ。
+- 高さの基準は「まわりの道路」= 中心から横に 20〜35m の地面の中央値。点群の地面(分類2)は掘割の底も地面にするので、真下の地面を使うと掘割が 0m になる。これで掘割は −4〜−7m。
+- ならし方: 上に高い layer の線が中心線どうし 4m 以内にある所は見えないとする(8m だと、となりに並ぶ線まで隠した)/ 前後 ±20m の中央値から 1m 離れた点(照明・標識・車)は外す / 外した所は前後を直線でつなぐ / 幅はとなりの線との真ん中で切って中央値。格子の中で DSM で見えた所は 69%。
+- 残っている気になる所: 5号池袋線の 3〜4m の段(本物か、まわりの道路の高さの変わり目か未確認)、1号上野線の途中 約40m だけ 15m に上がる所(上をまたぐものを拾った可能性)。
+
 ## OSM(道すじ・どれが高架か)
 - `tools/tokyo_dsm/tokyo-elevated.osm.gz`: ユーザーが overpass-turbo で書き出した OpenStreetMap(首都高・線路などを含む、lat 35.6535–35.7432 / lon 139.7029–139.8421)。地図データ © OpenStreetMap contributors (ODbL)。外から来たデータなので `python3 -I` で読む。
 - 首都高: motorway / motorway_link。bridge=yes(高架)、cutting=yes(掘割、3.3km)、tunnel=yes / covered=yes(トンネル)。KK線は `name=東京高速道路KK線` の 1本だけ(消す)。
