@@ -9,8 +9,8 @@
 #    橋の線と地上の線が変わる点(橋台)は 1m へ寄せる。
 #    地面の道とつながる点は 0m(一般道の橋とつながる点も 0m へ強く)、トンネルは地下(-6.5m へ)。covered(ビルの下など)は高さだけ解き(点群の値は使わない)、描かない。
 #    掘割では地面より上(+1m 以上)の値は使わない(上を通る道・高架を拾うため)。KK線(廃止)にだけつながる連絡路は出さない。坂が 7% をこえる所はなめらかさを強めて解き直す
-#  - 中心は OSM の線のまま(横にずらさない)。幅は実測(車線数×3.25 + 1.0〜4.5m)を前後 ±28m でならす。左右の幅 wl / wr を別々に持ち、
-#    向きが逆の並んだ帯(高さ ±1m)がある側は、中心線どうしの真ん中まで(そこに中央の壁)
+#  - 幅は実測を「車線数×3.5m + 2.5m」(1車線 6.0m、2車線 9.5m)〜それ +2.5m に収め、前後 ±28m でならす。左右の幅 wl / wr を別々に持つ。
+#    向きが逆の並んだ帯(高さ ±1m)と路面が重なる所は、幅は削らずに中心線をおたがい反対側へずらす(最大 3m。合流・分岐の点と帯のはしの近くはずらさない)
 #  - OSM で続きの線がないまま空中で終わるはしは、点群(図郭全体の格子 dsm_full、las_grid.py --full)で路面の続きをたどって延ばす
 #  - トンネル・covered(ビルの下などの覆われた区間)は描かず、そこにつながるはしに口の印 pt = [はじめ, おわり] を付ける
 #  - 壁: 同じ向きの別の帯(高さ ±1m)の路面の内側に入るふちは、壁高欄・白線を作らない(合流・分岐で車線をふさがない)。wm: 1 = 左を開ける, 2 = 右を開ける
@@ -31,6 +31,7 @@ from dsm_sample import ROOT, KX, KZ, LON0, LAT0, DSM
 src, osm_path = sys.argv[1:3]
 GRID = sys.argv[3] if len(sys.argv) > 3 else '/home/claude/dsm_out'
 LANE, STEP = 3.25, 4.0
+wmin = lambda lanes: lanes * 3.5 + 2.5   # 帯の幅の下限(車線 3.5m + 路肩と壁高欄。1車線 6.0m、2車線 9.5m)
 CITY = os.path.join(ROOT, 'map', 'nihonbashi-city.json'); BRG = os.path.join(ROOT, 'map', 'nihonbashi-bridges.json')
 D = json.load(open(CITY))
 AREA = Polygon(D['area']); KEEP = prep(AREA.buffer(5)); NEAR = prep(AREA.buffer(400))
@@ -116,8 +117,7 @@ for m in MW:
         if m['kind'] == 'cutting' and P[j, 2] > 1.0: continue   # 掘割の上を通る道・高架を拾った値は使わない
         if P[j, 5] == 1 and not np.isnan(P[j, 2]): meas[u] = P[j, 2] if np.isnan(meas[u]) else (meas[u] + P[j, 2]) / 2
         if not np.isnan(P[j, 3]) and not np.isnan(P[j, 4]) and P[j, 5] == 1:
-            base = m['lanes'] * LANE
-            wsum[u] += np.clip(P[j, 3] + P[j, 4], base + 1.0, base + 4.5); wcnt[u] += 1
+            wsum[u] += np.clip(P[j, 3] + P[j, 4], wmin(m['lanes']), wmin(m['lanes']) + 2.5); wcnt[u] += 1
 # 点群の候補(点ごとに、中心 ±1m の「いちばん高い面」と「いちばん低い面」の中央値。基準はまわりの道路 = 横 20〜35m の地面)
 dsm = DSM(GRID)
 seq_kind = np.array([''] * N, dtype=object)
@@ -271,12 +271,12 @@ if os.environ.get('DEBUG_WAYS'):   # 調べる用: 線ごとの高さ・実測�
 ws = np.where(wcnt > 0, wsum / np.maximum(wcnt, 1), np.nan)
 WS = np.full(N, np.nan)
 for m in MW:
-    s = np.array(m['seq']); base = m['lanes'] * LANE + 2.0
+    s = np.array(m['seq']); base = wmin(m['lanes'])
     v = ws[s]; o = np.empty(len(s))
     for j in range(len(s)):
         q = v[max(0, j - 7):j + 8]; q = q[~np.isnan(q)]
         o[j] = q.mean() if len(q) else base
-    WS[s] = np.where(np.isnan(WS[s]), o, np.minimum(WS[s], o))
+    WS[s] = np.where(np.isnan(WS[s]), o, np.maximum(WS[s], o))   # 共有する点(合流・分岐)では広い方
 
 # 帯ごとの点・向き
 strips = []
@@ -284,6 +284,41 @@ for m in MW:
     s = np.array(m['seq']); xz = X[s]
     tg = np.gradient(xz, axis=0); tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9
     strips.append(dict(m=m, s=s, xz=xz, tg=tg))
+# 向きが逆の並んだ帯(高さ ±1m)と路面が重なる所: 幅は削らず、中心線をおたがい反対側へずらして離す(最大 3m)。
+# 合流・分岐の点(ほかの線と共有する点)から 10m まではずらさず、40m までに少しずつ。それでも重なる所は中央側の路肩を 0.3m まで細くする
+SP = np.concatenate([st['xz'] for st in strips]); SO = np.concatenate([np.full(len(st['s']), k) for k, st in enumerate(strips)])
+SI = np.concatenate([np.arange(len(st['s'])) for st in strips]); stree = cKDTree(SP)
+shared_n = np.zeros(N, int)
+for m in MW:
+    for u in set(m['seq']): shared_n[u] += 1
+for k, st in enumerate(strips):
+    s_ = st['s']; nv = np.stack([-st['tg'][:, 1], st['tg'][:, 0]], 1); c = np.zeros(len(s_))
+    for j, nb in enumerate(stree.query_ball_point(st['xz'], 20.0)):
+        cl, cr = 0.0, 0.0
+        for q in nb:
+            o, i2 = SO[q], SI[q]
+            if o == k: continue
+            u2 = strips[o]['s'][i2]
+            if abs(h[u2] - h[s_[j]]) > 1.0 or np.dot(strips[o]['tg'][i2], st['tg'][j]) > -0.5: continue
+            v = SP[q] - st['xz'][j]
+            if abs(np.dot(v, st['tg'][j])) > 2.5: continue
+            lat_ = np.dot(v, nv[j]); need = WS[s_[j]] / 2 + WS[u2] / 2
+            if abs(lat_) >= need: continue
+            push = (need - abs(lat_)) / 2   # 相手も同じだけずれる
+            if lat_ > 0: cr = max(cr, push)
+            else: cl = max(cl, push)
+        c[j] = cl - cr   # 右に相手がいれば左へ(-)
+    sl = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(st['xz'], axis=0).T))])
+    fix = [j for j in range(len(s_)) if shared_n[s_[j]] > 1] or [-1]   # ほかの線とつながる点だけ(口・地図の端のはしはずらしてよい)
+    dfix = np.min(np.abs(sl[:, None] - sl[fix][None, :]), 1) if fix != [-1] else np.full(len(s_), 1e9)
+    c = np.array([c[max(0, j - 4):j + 5].mean() for j in range(len(c))])
+    c = np.clip(c, -3.0, 3.0) * np.clip((dfix - 10.0) / 30.0, 0.0, 1.0)
+    st['shift'] = c
+for st in strips:
+    nv = np.stack([-st['tg'][:, 1], st['tg'][:, 0]], 1); st['xz'] = st['xz'] + nv * st['shift'][:, None]
+    tg = np.gradient(st['xz'], axis=0); tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9; st['tg'] = tg
+print('中心線をずらした点', sum(int((np.abs(st['shift']) > 0.05).sum()) for st in strips), ' 最大', round(max(float(np.abs(st['shift']).max()) for st in strips), 2), 'm')
+
 # 細かい点(1m おき)で、ほかの帯の路面かどうかを調べる
 FP, FH, FW, FT, FO = [], [], [], [], []
 for k, st in enumerate(strips):
@@ -298,19 +333,48 @@ FP, FH, FW, FT, FO = map(np.array, (FP, FH, FW, FT, FO)); ftree = cKDTree(FP)
 # 左右の幅(中心から路面のふちまで)。向きが逆の並んだ帯(高さ ±1m)がある側は、中心線どうしの真ん中まで(そこに中央の壁)
 for k, st in enumerate(strips):
     s_ = st['s']; nv = np.stack([-st['tg'][:, 1], st['tg'][:, 0]], 1)
-    hl = WS[s_] / 2; hr = WS[s_] / 2
+    hl = np.maximum(WS[s_], wmin(st['m']['lanes'])) / 2; hr = hl.copy()   # この帯の車線数の下限より狭くしない
     for j, nb in enumerate(ftree.query_ball_point(st['xz'], 20.0)):
         for q in nb:
             if FO[q] == k or abs(FH[q] - h[s_[j]]) > 1.0 or np.dot(FT[q], st['tg'][j]) > -0.5: continue
             v = FP[q] - st['xz'][j]
             if abs(np.dot(v, st['tg'][j])) > 2.0: continue
             lat_ = np.dot(v, nv[j])
-            if lat_ > 0.5: hr[j] = min(hr[j], max(lat_ / 2, 2.0))
-            elif lat_ < -0.5: hl[j] = min(hl[j], max(-lat_ / 2, 2.0))
+            mh = st['m']['lanes'] * 3.5 / 2 + 0.3   # 中央側の路肩は 0.3m まで細くしてよい(車線は残す)
+            if lat_ > 0.5: hr[j] = min(hr[j], max(lat_ / 2, mh))
+            elif lat_ < -0.5: hl[j] = min(hl[j], max(-lat_ / 2, mh))
     for a_ in (hl, hr):   # 段にならないように: 前後 ±3 点の最小 → 前後 ±2 点の平均
         mn = np.array([a_[max(0, j - 3):j + 4].min() for j in range(len(a_))])
         a_[:] = np.array([mn[max(0, j - 2):j + 3].mean() for j in range(len(mn))])
     st['hl'], st['hr'] = hl, hr
+# つなぎ目で左右の幅をそろえる: 帯のおわりと次の帯のはじめが同じ点で、向きがいちばんそろう組は、同じ幅にして前後 24m でなじませる
+at_node = {}
+for k, st in enumerate(strips):
+    if st['m']['kind'] in ('tunnel', 'covered'): continue
+    at_node.setdefault(st['s'][-1], []).append(('e', k)); at_node.setdefault(st['s'][0], []).append(('s', k))
+def blend(st, side, e, val, n_=6):
+    a_ = st[side]; L_ = len(a_)
+    for m_ in range(min(n_, L_)):
+        j = m_ if e == 's' else L_ - 1 - m_
+        f = 1 - m_ / n_
+        a_[j] = a_[j] * (1 - f) + val * f
+nfix = 0
+for u, lst in at_node.items():
+    ends = [k for r, k in lst if r == 'e']; starts = [k for r, k in lst if r == 's']
+    best = None
+    for ke in ends:
+        for ks in starts:
+            if ke == ks: continue
+            d_ = float(np.dot(strips[ke]['tg'][-1], strips[ks]['tg'][0]))
+            if d_ > 0.8 and (best is None or d_ > best[0]): best = (d_, ke, ks)
+    if not best: continue
+    _, ke, ks = best
+    for side in ('hl', 'hr'):
+        v = (strips[ke][side][-1] + strips[ks][side][0]) / 2
+        blend(strips[ke], side, 'e', v); blend(strips[ks], side, 's', v)
+    nfix += 1
+print('幅をそろえたつなぎ目', nfix)
+
 # 細かい点に左右の幅を入れ直す
 FL, FR = [], []
 for k, st in enumerate(strips):
