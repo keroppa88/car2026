@@ -1,4 +1,7 @@
-# 東京マップ: 東京高速道路(KK線)を作り直す(見た目だけ)
+# 東京マップ: 東京高速道路(KK線)は廃止されたので全部消す(PLATEAU の KK線の形を外す。作り直した高架も出さない)
+# 以下の作り直しの処理は KK_BUILD = True の時だけ
+KK_BUILD = False
+# (旧) 東京高速道路(KK線)を作り直す(見た目だけ)
 #   OSM には KK線の線がない(2025年に廃止)ので、PLATEAU の KK線の形(足元の多角形)から中心線を出す
 #   - 下は商店のビル(路面の下から地面までの壁)、上は首都高と同じつくりの路面(上下 2車線ずつ、真ん中に線)
 #   - 高さは PLATEAU の上面の高さ
@@ -47,7 +50,7 @@ W = np.clip(np.array(W), 16, 26)
 for _ in range(20): W[1:-1] = (W[:-2] + W[1:-1] * 2 + W[2:]) / 4   # 幅もなめらかに(壁の段差を作らない)
 W = list(W)
 print('KK線 中心線', round(L), 'm  高さ', round(H.min(), 1), '〜', round(H.max(), 1), ' 幅(中央値)', round(float(np.median(W)), 1))
-D['highways'] = [h for h in D['highways'] if not h.get('kk')] + [{'p': [[round(x, 2), round(float(y), 2), round(z, 2)] for (x, z), y in zip(P, H)], 'ws': [round(min(w, 26), 1) for w in W], 'ln': 4, 'link': False, 'kk': True}]
+D['highways'] = [h for h in D['highways'] if not h.get('kk')] + ([] if not KK_BUILD else [{'p': [[round(x, 2), round(float(y), 2), round(z, 2)] for (x, z), y in zip(P, H)], 'ws': [round(min(w, 26), 1) for w in W], 'ln': 4, 'link': False, 'kk': True}])
 # 下の商店のビルは buildHighways で(路面の下から地面までの壁)
 B['bridges'] = [b for b in B['bridges'] if b not in KK]   # PLATEAU の KK線(箱の形)は外す
 json.dump(D, open(ROOT / 'map/tokyo-city.json', 'w'), ensure_ascii=False, separators=(',', ':'))

@@ -27,6 +27,7 @@ for w in R.iter('way'):
     if len(refs) < 2: continue
     hw = t.get('highway')
     if hw in ('motorway', 'motorway_link'):
+        if 'KK線' in t.get('name', ''): continue   # KK線は廃止(消す)
         tun = t.get('tunnel') in ('yes', 'building_passage') or t.get('covered') == 'yes'
         MW.append({'tunnel': tun, 'cut': t.get('cutting') == 'yes', 'refs': refs, 'layer': layer(t), 'bridge': t.get('bridge') in ('yes', 'viaduct'), 'link': hw == 'motorway_link',
                    'lanes': int(t['lanes']) if t.get('lanes', '').isdigit() else (1 if hw == 'motorway_link' else 2), 'oneway': t.get('oneway', 'yes') != 'no', 'name': t.get('name', '')})
