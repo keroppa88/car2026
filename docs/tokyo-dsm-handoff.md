@@ -44,6 +44,18 @@
 - ならし方: 上に高い layer の線が中心線どうし 4m 以内にある所は見えないとする(8m だと、となりに並ぶ線まで隠した)/ 前後 ±20m の中央値から 1m 離れた点(照明・標識・車)は外す / 外した所は前後を直線でつなぐ / 幅はとなりの線との真ん中で切って中央値。格子の中で DSM で見えた所は 69%。
 - 残っている気になる所: 5号池袋線の 3〜4m の段(本物か、まわりの道路の高さの変わり目か未確認)、1号上野線の途中 約40m だけ 15m に上がる所(上をまたぐものを拾った可能性)。
 
+## 手順4(首都高)済み(2026-12-18)
+- 作り直し方: `deck_profile.py` → `deck_clean.py` → `make_highways.py`(引数は各ファイルの頭)。make_highways は `map/nihonbashi-city.json` に `highways` を入れて `elevated`(推測の高さの古い板 138本)を空にし、`map/nihonbashi-bridges.json` から PLATEAU の首都高(moto 14個)と KK線(6個)を外す。何度走らせても同じ結果。
+- deck_profile は、連絡路の地面の部分も含めて、トンネル・KK線以外の首都高をすべて読むようにした(210本)。
+- つなぎ目: 同じ OSM の点でつながる線どうしは高さを平均、地面の道(OSM の一般道)につながるはしは 0m、別の線の途中につながるはしはその線の高さ。どれも前後 30m でなじませる。
+- ならし: 高さは前後 ±8m の平均。幅は実測(車線数×3.25 + 1.0〜4.5m に収める)、中心のずれも実測(±1.0m まで、はしの 20m はずらさない)。幅とずれは前後 ±30m の平均。
+- KK線: PLATEAU の other のうち、土橋から北(有楽町→京橋)と東(銀座8丁目→汐留)へ一続きにつながる 5つと、土橋で重なる小さな板 1つ。make_highways.py の `KK_AT` で位置を指定。新橋の南の大きな other(JR の高架)と、汐留の南の 1つ(KK線か決めきれない)は残した。
+- 描く処理: `js/osm-city.js` の `buildHighways`(前回の commit 79f2206 / b253ce9 のものから KK線の部分を除いて戻した)。`hw.ws` で点ごとの幅。
+- わかったこと: TOKYO の地面のもとの面は −0.30m で、奥へずらして描く(polygonOffset 4)。トンネルの口の暗い箱は、天井を −0.6m に下げ、さらに奥へずらす(polygonOffset 8)ことで、斜め上から見ても地面の下に隠れるようにした。
+- 斜めからの絵: `node tools/tokyo_dsm/shots.mjs <views.json> <出力フォルダ>`(views.json = [{name, eye:[x,y,z], at:[x,y,z], fov}]、ゲームの座標)。
+- まだ確かめていない所: 5号池袋線の 3〜4m の段、1号上野線の 15m(地図の北のはしの近く)。
+- 次: 線路(手順5)。
+
 ## OSM(道すじ・どれが高架か)
 - `tools/tokyo_dsm/tokyo-elevated.osm.gz`: ユーザーが overpass-turbo で書き出した OpenStreetMap(首都高・線路などを含む、lat 35.6535–35.7432 / lon 139.7029–139.8421)。地図データ © OpenStreetMap contributors (ODbL)。外から来たデータなので `python3 -I` で読む。
 - 首都高: motorway / motorway_link。bridge=yes(高架)、cutting=yes(掘割、3.3km)、tunnel=yes / covered=yes(トンネル)。KK線は `name=東京高速道路KK線` の 1本だけ(消す)。

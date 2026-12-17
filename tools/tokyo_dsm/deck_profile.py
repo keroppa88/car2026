@@ -1,6 +1,7 @@
 # 手順3(首都高): OSM の中心線の上で DSM を読み、路面の高さと幅を出す(まだ「見えない所をつなぐ」前の生の値)
 # 使い方: python3 -I deck_profile.py <tokyo-elevated.osm.gz> <格子のフォルダ> <出力.json>
-# 出力: ways = [{id, name, kind(bridge/cutting/other), layer, pts: [[x, z, h, wl, wr], ...]}]
+# 対象: トンネル・KK線以外の首都高(motorway / motorway_link)すべて(連絡路の地面の部分も)
+# 出力: ways = [{id, name, kind(bridge/cutting/other), layer, link, lanes, ends(両はしの OSM の点), pts: [[x, z, h, wl, wr], ...]}]
 #   x, z = ゲームの座標(2m おき), h = 中心の、まわりの道路(横 20〜35m の地面)からの高さ(DSM の上面, m, 掘割はマイナス), wl / wr = 中心から左 / 右の路面のふちまで(m)
 import gzip, json, math, os, sys
 import xml.etree.ElementTree as ET
@@ -21,13 +22,15 @@ for w in R.iter('way'):
     if t.get('highway') not in ('motorway', 'motorway_link'): continue
     if t.get('tunnel') or t.get('covered') or t.get('name') == '東京高速道路KK線': continue
     lay = t.get('layer', '0')
-    if not (t.get('bridge') or t.get('cutting') or lay != '0'): continue
-    ll = [NODE[n.get('ref')] for n in w.iter('nd') if n.get('ref') in NODE]
+    refs = [n.get('ref') for n in w.iter('nd') if n.get('ref') in NODE]
+    ll = [NODE[r] for r in refs]
     if len(ll) < 2: continue
     L = LineString([((lo - LON0) * KX, -(la - LAT0) * KZ) for lo, la in ll])
     if not L.intersects(A): continue
     kind = 'bridge' if t.get('bridge') else 'cutting' if t.get('cutting') else 'other'
-    ways.append(dict(id=w.get('id'), name=t.get('name', ''), ref=t.get('ref', ''), kind=kind, layer=int(float(lay)), line=L))
+    lanes = int(t['lanes']) if t.get('lanes', '').isdigit() else (1 if t['highway'] == 'motorway_link' else 2)
+    ways.append(dict(id=w.get('id'), name=t.get('name', ''), ref=t.get('ref', ''), kind=kind, layer=int(float(lay)),
+                     link=t['highway'] == 'motorway_link', lanes=lanes, ends=[refs[0], refs[-1]], line=L))
 
 d = DSM(grid_dir)
 offs = np.arange(-HALF, HALF + 1e-6, DO)
