@@ -575,11 +575,12 @@ function buildElevated(data, g) {
 }
 
 // TOKYO: 首都高(OpenStreetMap の線の上で、東京都の点群データ(DSM)から実測した高さ・幅。tools/tokyo_dsm/make_highways.py)
-// 路面・白線・壁高欄(1.1m)・桁・橋脚・掘割(地面の穴)・トンネルの口。出入り口は地面まで下りる。hw.ws = 点ごとの幅
+// 路面・白線・壁高欄(1.1m)・桁・橋脚・掘割(地面の穴)・トンネルの口。出入り口は地面まで下りる。
+// hw.wl / hw.wr = 点ごとの左右の幅、hw.wm = 壁を開けるふち(1 = 左, 2 = 右。合流・分岐で別の帯の路面とつながる所)
 function buildHighways(data, g, onRoad) {
   const S0 = { p: [], n: [] }, R0 = { p: [], n: [] }, W0 = { p: [], n: [] };
   // 掘割(地面より下): 別の入れ物にして先に描き、そのあと地面の高さに見えない板(奥行きだけ)を置く = 地面に穴(川と同じやり方)
-  const TS = { p: [], n: [] }, TR = { p: [], n: [] }, TW = { p: [], n: [] }, TD = { p: [], n: [] }, MASK = [];
+  const TS = { p: [], n: [] }, TR = { p: [], n: [] }, TW = { p: [], n: [] }, TD = { p: [], n: [] }, TD2 = { p: [], n: [] }, MASK = [];   // TD2: 地面より上の口の中
   const ends = new Map(), EK = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[2] * 2);
   for (const hw of data.highways) for (const q of [hw.p[0], hw.p[hw.p.length - 1]]) ends.set(EK(q), (ends.get(EK(q)) || 0) + 1);
   const tri = (o, a, b, c) => { o.p.push(...a, ...b, ...c); const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; for (let q = 0; q < 3; q++) o.n.push(nx, ny, nz); };
@@ -601,14 +602,16 @@ function buildHighways(data, g, onRoad) {
   }
   for (const hw of data.highways) {
     const p = hw.p, n = p.length;
-    let w = hw.ln * LANE + 2.0, hw2 = w / 2;   // hw.ws があれば点ごとの幅
+    let w = hw.ln * LANE + 2.0, hw2 = w / 2;   // hw.wl / hw.wr(左右の幅)か hw.ws があれば点ごとの幅
     // 点ごとの横向き(つなぎ目で角を合わせる)
     const N = p.map((q, i) => {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
       let dx = b[0] - a[0], dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l];
     });
+    const half = (i, sd) => (hw.wl ? (sd < 0 ? hw.wl[i] : hw.wr[i]) : hw.ws ? hw.ws[i] / 2 : hw2);   // 中心から左(sd<0)・右(sd>0)のふちまで
+    const open = (i, sd) => hw.wm && (hw.wm[i] & (sd < 0 ? 1 : 2));   // そのふちは別の帯の路面の上(合流・分岐): 壁高欄・白線を作らない
     const at = (i, off, y) => {
-      if (hw.ws && Math.abs(off) > hw2 - 2) off += Math.sign(off) * (hw.ws[i] / 2 - hw2);   // はしの物は点ごとの幅に合わせる(つなぎ目のすき間をなくす)
+      if ((hw.ws || hw.wl) && Math.abs(off) > hw2 - 2) off += Math.sign(off) * (half(i, Math.sign(off)) - hw2);   // はしの物は点ごとの幅に合わせる(つなぎ目のすき間をなくす)
       return [p[i][0] + N[i][0] * off, y, p[i][2] + N[i][1] * off];
     };
     // 地面の点: 高架から道なりに 25m までだけ描く(出入り口の取り付け)
@@ -616,9 +619,19 @@ function buildHighways(data, g, onRoad) {
     for (let i = 1; i < n; i++) near[i] = Math.min(near[i], near[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
     for (let i = n - 2; i >= 0; i--) near[i] = Math.min(near[i], near[i + 1] + Math.hypot(p[i][0] - p[i + 1][0], p[i][2] - p[i + 1][2]));
     for (let i = 0; i + 1 < n; i++) {
-      if (hw.ws) { w = (hw.ws[i] + hw.ws[i + 1]) / 2; hw2 = w / 2; }
+      if (hw.wl) { hw2 = (hw.wl[i] + hw.wr[i] + hw.wl[i + 1] + hw.wr[i + 1]) / 4; w = hw2 * 2; } else if (hw.ws) { w = (hw.ws[i] + hw.ws[i + 1]) / 2; hw2 = w / 2; }
       const y0 = p[i][1], y1 = p[i + 1][1];
-      if (Math.abs(y0) < 0.3 && Math.abs(y1) < 0.3 && !(hw.link && near[i] < 25 && near[i + 1] < 25)) continue;   // 地面の所は描かない(出入り口の取り付けは描く)
+      if (Math.abs(y0) < 0.3 && Math.abs(y1) < 0.3 && !(hw.link && near[i] < 25 && near[i + 1] < 25)) {   // 地面の所: 路面と白線だけ(壁・桁なし)。出入り口の取り付け(高架から 25m)はふつうに描く
+        const g0 = y0 + 0.05, g1 = y1 + 0.05;
+        quad(R0, at(i, -hw2, g0), at(i + 1, -hw2, g1), at(i + 1, hw2, g1), at(i, hw2, g0));
+        for (const sd of [-1, 1]) {
+          if (open(i, sd) && open(i + 1, sd)) continue;
+          const l0 = sd * (hw2 - 0.6), l1 = sd * (hw2 - 0.75);
+          const P0 = at(i, l0, g0 + 0.02), P1 = at(i + 1, l0, g1 + 0.02), P2 = at(i + 1, l1, g1 + 0.02), P3 = at(i, l1, g0 + 0.02);
+          sd > 0 ? quad(W0, P0, P1, P2, P3) : quad(W0, P1, P0, P3, P2);
+        }
+        continue;
+      }
       const dig = Math.min(y0, y1) < -0.05, [S, R, W] = dig ? [TS, TR, TW] : [S0, R0, W0];
       const t0 = y0 + 0.25, t1 = y1 + 0.25;                       // 路面(地面に着く所でも少しだけ浮かす)
       let b0 = y0 < 0.3 ? y0 - GIRDER : Math.max(0.02, y0 - GIRDER), b1 = y1 < 0.3 ? y1 - GIRDER : Math.max(0.02, y1 - GIRDER);
@@ -627,14 +640,16 @@ function buildHighways(data, g, onRoad) {
         const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][2] - p[i][2]), m = Math.max(1, Math.ceil(L));
         for (let k = 0; k < m; k++) {
           const a = k / m, b = (k + 1) / m, cx = p[i][0] + (p[i + 1][0] - p[i][0]) * (a + b) / 2, cz = p[i][2] + (p[i + 1][2] - p[i][2]) * (a + b) / 2;
-          if (onRoad && [-0.6, 0, 0.6].some((f) => onRoad(cx + N[i][0] * f * hw2, cz + N[i][1] * f * hw2))) continue;
-          const Q = (u, sd) => [p[i][0] + (p[i + 1][0] - p[i][0]) * u + (N[i][0] * (1 - u) + N[i + 1][0] * u) * sd * hw2, 0.2, p[i][2] + (p[i + 1][2] - p[i][2]) * u + (N[i][1] * (1 - u) + N[i + 1][1] * u) * sd * hw2];
+          // 上を一般道が横切る所(橋)は穴をあけない。ただし車がくぐれる深さ(4.5m)がない浅い所は、道と重なっても穴をあける(坂の上で地面がふさがないように)
+          if (Math.min(y0, y1) < -4.5 && onRoad && [-0.6, 0, 0.6].some((f) => onRoad(cx + N[i][0] * f * hw2, cz + N[i][1] * f * hw2))) continue;
+          const Q = (u, sd) => { const hh = (1 - u) * half(i, sd) + u * half(i + 1, sd); return [p[i][0] + (p[i + 1][0] - p[i][0]) * u + (N[i][0] * (1 - u) + N[i + 1][0] * u) * sd * hh, 0.2, p[i][2] + (p[i + 1][2] - p[i][2]) * u + (N[i][1] * (1 - u) + N[i + 1][1] * u) * sd * hh]; };
           MASK.push(...Q(a, -1), ...Q(b, -1), ...Q(b, 1), ...Q(a, -1), ...Q(b, 1), ...Q(a, 1));
         }
       }
       quad(R, at(i, -hw2, t0), at(i + 1, -hw2, t1), at(i + 1, hw2, t1), at(i, hw2, t0));
       quad(S, at(i, hw2, b0), at(i + 1, hw2, b1), at(i + 1, -hw2, b1), at(i, -hw2, b0));    // 裏
       for (const sd of [-1, 1]) {
+        if (open(i, sd) && open(i + 1, sd)) continue;   // 合流・分岐で別の帯の路面とつながっている側
         const o = sd * hw2, oi = sd * (hw2 - WT);
         // 外側の面(桁 + 壁高欄)
         const A = at(i, o, b0), B = at(i + 1, o, b1), C = at(i + 1, o, u1), D = at(i, o, u0);
@@ -649,9 +664,23 @@ function buildHighways(data, g, onRoad) {
         sd > 0 ? quad(W, P0, P1, P2, P3) : quad(W, P1, P0, P3, P2);
       }
     }
-    // 掘割のはしで続きの道がない所(トンネルの口・地図の端): 中が暗いトンネルを 12m 作る
-    for (const [i, j] of [[0, 1], [n - 1, n - 2]]) {
-      const y = p[i][1]; if (y > -1 || (ends.get(EK(p[i])) || 0) > 1) continue;
+    // トンネル・覆われた区間の口(hw.pt)と、掘割のはしで続きの道がない所(地図の端): 中が暗いトンネルを 12m 作る
+    for (const [i, j, e] of [[0, 1, 0], [n - 1, n - 2, 1]]) {
+      const y = p[i][1], isP = hw.pt ? hw.pt[e] : 0;
+      if (!isP && (y > -1 || (ends.get(EK(p[i])) || 0) > 1)) continue;
+      if (y > -1) {   // 地面より上で覆いに入る口: コンクリートの覆い(屋根・横の壁・口の上の壁)と暗い中
+        const dx = p[i][0] - p[j][0], dz = p[i][2] - p[j][2], l = Math.hypot(dx, dz) || 1, fx = dx / l * 12, fz = dz / l * 12;
+        const t = y + 0.25, top = t + 5.0, M = (off, yy, f) => { const q = at(i, off, yy); return [q[0] + fx * f, yy, q[2] + fz * f]; };
+        const hl = half(i, -1) + 0.4, hr = half(i, 1) + 0.4;
+        quad(S0, M(-hl, top, 0), M(hr, top, 0), M(hr, top + 1.2, 0), M(-hl, top + 1.2, 0));          // 口の上の壁
+        quad(S0, M(-hl, top + 1.2, 0), M(hr, top + 1.2, 0), M(hr, top + 1.2, 1), M(-hl, top + 1.2, 1));   // 屋根
+        quad(S0, M(-hl, Math.min(0, t), 0), M(-hl, Math.min(0, t), 1), M(-hl, top + 1.2, 1), M(-hl, top + 1.2, 0));   // 横の壁
+        quad(S0, M(hr, Math.min(0, t), 0), M(hr, Math.min(0, t), 1), M(hr, top + 1.2, 1), M(hr, top + 1.2, 0));
+        quad(TD2, M(-hl + 0.3, top, 0.02), M(hr - 0.3, top, 0.02), M(hr - 0.3, top, 1), M(-hl + 0.3, top, 1));   // 中(暗い)
+        for (const o of [-hl + 0.3, hr - 0.3]) quad(TD2, M(o, t, 0.02), M(o, t, 1), M(o, top, 1), M(o, top, 0.02));
+        quad(TD2, M(-hl + 0.3, t, 1), M(hr - 0.3, t, 1), M(hr - 0.3, top, 1), M(-hl + 0.3, top, 1));
+        continue;
+      }
       const dx = p[i][0] - p[j][0], dz = p[i][2] - p[j][2], l = Math.hypot(dx, dz) || 1, fx = dx / l * 12, fz = dz / l * 12;
       const t = y + 0.25, top = Math.min(t + 5.5, -0.6),   // 天井は地面のもとの面(-0.3m)より下に(上から透けないように)
         M = (off, yy, f) => { const q = at(i, off, yy); return [q[0] + fx * f, yy, q[2] + fz * f]; };
@@ -679,6 +708,7 @@ function buildHighways(data, g, onRoad) {
   // トンネルの中: 地面のもとの面(奥へずらして描く)より、さらに奥へずらす。斜め上から見ても地面の下の箱が透けないように
   const dark = new THREE.MeshBasicMaterial({ color: 0x111214, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8 });
   for (const [o, m, nm, ro] of [[S0, mat, 'shutoko', 0], [R0, road, 'shutoko-road', 0], [W0, white, 'shutoko-line', 0],
+    [TD2, new THREE.MeshBasicMaterial({ color: 0x111214, side: THREE.DoubleSide }), 'shutoko-cover', 0],
     [TS, mat, 'shutoko-trench', -1.8], [TR, road, 'shutoko-trench-road', -1.8], [TW, white, 'shutoko-trench-line', -1.8], [TD, dark, 'shutoko-tunnel', -1.8]]) {
     if (!o.p.length) continue; const ms = solidMesh(o, m); ms.name = nm; ms.renderOrder = ro; ms.userData.noLift = true; g.add(ms);
   }

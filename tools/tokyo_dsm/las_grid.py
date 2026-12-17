@@ -1,5 +1,5 @@
 # 図郭 1枚の LAS(東京都の点群 DSM/DEM)から、高架・掘割の線のまわりだけを 0.5m 格子の高さにする
-# 使い方: python3 -I las_grid.py <図郭.las> <tokyo-elevated.osm.gz> <出力.npz>
+# 使い方: python3 -I las_grid.py <図郭.las> <tokyo-elevated.osm.gz> <出力.npz> [--full]
 # 出力: top = 上面の高さ(マスの中のいちばん高い点, m), ground = 地面の高さ(分類2, 抜けは近くの値で埋める, m),
 #       low = 地面から 1.5m 以上の点のうちいちばん低い点(屋根の下の高架の上面など, m),
 #       near = 線から 15m 以内のマス, e0/n0 = 格子の左上(EPSG:6677, x=東, y=北), cell = 0.5
@@ -13,6 +13,7 @@ from shapely import contains_xy
 from shapely.ops import unary_union
 
 las_path, osm_path, out_path = sys.argv[1:4]
+FULL = '--full' in sys.argv   # 図郭全体を残す(線から 15m の外も。点群で路面の続きをたどるため)
 CELL, BUF = 0.5, 15.0
 
 f = laspy.read(las_path)
@@ -46,6 +47,7 @@ zone = unary_union([L.buffer(BUF) for L in lines]) if lines else None
 ce = e0 + (np.arange(W) + 0.5) * CELL; cn = n0 - (np.arange(H) + 0.5) * CELL
 EE, NN = np.meshgrid(ce, cn)
 near = contains_xy(zone, EE, NN) if zone is not None else np.zeros((H, W), bool)
+if FULL: near = np.ones((H, W), bool)
 
 x, y, z = np.asarray(f.x), np.asarray(f.y), np.asarray(f.z, dtype=np.float32)
 cls = np.asarray(f.classification)
