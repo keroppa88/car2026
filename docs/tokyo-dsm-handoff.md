@@ -187,3 +187,4 @@
 - 段差のある歩道(2026-12-19、ユーザー「乗り上げられる」): `plateau_walks.py roads_game.json` → map の pwalk(東京都の道路データの歩道部をまとめた面、2,409 面)。osm-city.js の buildPWalk が 上面 0.15m(青みの灰色 PWALK_TOP)・縁石の立ち上がりと、見えない支えの面(上面 + 縁から外へ 0.5m の坂)を作り、支えを走る面に足す(onTerrain)。車は坂で 0.15m 上がり、降りるときも坂で下がる(curbtest で確かめた)。今までの道ぞいの歩道の帯は、歩道でない敷地の色(PWALK_LOT)にした(ユーザー「歩道とビルの敷地は色を区別」)。縁石の帯は pwalk があるときは描かない。
 - 上下線が分かれた道の横断歩道は、平らな分離帯をはさんで 1 本にまとめる(crosswalks25.py の最後、92 か所)。
 - ゼブラゾーンのかかる道は車線を引き直す(osm-city.js の zebraLanes)。
+- 停止線(決まり)・ひし形(点群で形を確かめた所だけ)・交差点の中の線なし(2026-12-19): `road_marks25.py /home/claude/pc/grid25 /home/claude/plat/roads_game.json` → stoplines 1,750・diamonds 392・pjunc(道路データの車道交差部 4,079)。osm-city.js は pjunc とゼブラの中に車線の線を引かない(noLine)。

@@ -94,13 +94,13 @@ for ri, r in enumerate(D['roads']):
                     if o1 - o0 >= max(3.0, 0.6 * cw_w):   # 車道の幅の 6 割以上(矢印・文字などの路面の印は狭い)
                         kc = (k + j) // 2; p = Aa[kc]; t = Tg[kc]; n = Nn[kc]
                         # 車道の端から端まで(道の線 = 車道のまん中。plateau_widths.py で寄せてある)
-                        found.append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(np.arctan2(t[0], t[1])), 4), round(float(cw_w), 2), round(float(min(max(Dlen, 3.0), 5.0)), 2), cw_w, round(float(o1 - o0), 2)])
+                        found.append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(np.arctan2(t[0], t[1])), 4), round(float(cw_w), 2), round(float(min(max(Dlen, 3.0), 5.0)), 2), cw_w, round(float(o1 - o0), 2), 1 if r['oneway'] else 0])
         k = j + 1
 # 交差点から遠い所(道の途中)は、矢印・ひし形などの路面の印とまぎれやすいので、車道の幅の 85% 以上を横切るものだけ
 from scipy.spatial import cKDTree
 JP = cKDTree(np.array([r['pts'][i] for r in D['roads'] for i in r['junctions']] or [[1e9, 1e9]]))
 found = [f for f in found if JP.query(f[:2])[0] <= 30 or f[6] >= 0.85 * f[5]]
-found = [f[:5] for f in found]
+found = [f[:5] + [0, f[7]] for f in found]   # [cx, cz, 向き, 横の長さ, 白線の長さ, まとめた印(0), 一方通行(1)]
 found.sort(key=lambda f: -f[3]); keep = []
 for f in found:
     dup = False
@@ -136,9 +136,9 @@ for i, f in enumerate(keep):
         if not any(k > 0 and m.intersects(mid) for m, k in MED):
             tx, tz = np.sin(f[2]), np.cos(f[2]); nx, nz = tz, -tx
             lo = min(-f[3] / 2, dn - g[3] / 2); hi = max(f[3] / 2, dn + g[3] / 2); c = (lo + hi) / 2
-            merged.append([round(f[0] + nx * c, 2), round(f[1] + nz * c, 2), f[2], round(hi - lo, 2), max(f[4], g[4]), 1]); used |= {i, j}; continue
+            merged.append([round(f[0] + nx * c, 2), round(f[1] + nz * c, 2), f[2], round(hi - lo, 2), max(f[4], g[4]), 1, 0]); used |= {i, j}; continue
     merged.append(f)
-print('上下線をまとめた横断歩道', sum(1 for m in merged if len(m) > 5))
+print('上下線をまとめた横断歩道', sum(1 for m in merged if m[5]))
 keep = merged
 D['crosswalks'] = keep
 json.dump(D, open(CITY, 'w'), ensure_ascii=False, separators=(',', ':'))

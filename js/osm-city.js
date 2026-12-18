@@ -390,11 +390,25 @@ function buildRoads(data, g, surfaceSink = null) {
     for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i][1] > z) !== (o[j][1] > z) && x < (o[j][0] - o[i][0]) * (z - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) c = !c;
     return c;
   });
+  // TOKYO: 交差点の中(道路データの車道交差部 pjunc)には車線の線を引かない。25m の升目で探す
+  const PJ = new Map(), PJK = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
+  (data.pjunc || []).forEach((o) => {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, y] of o) { x0 = Math.min(x0, x); z0 = Math.min(z0, y); x1 = Math.max(x1, x); z1 = Math.max(z1, y); }
+    const q = { o, x0, z0, x1, z1 };
+    for (let gx = Math.floor(x0 / 25); gx <= Math.floor(x1 / 25); gx++) for (let gz = Math.floor(z0 / 25); gz <= Math.floor(z1 / 25); gz++) { const k = gx * 100003 + gz; if (!PJ.has(k)) PJ.set(k, []); PJ.get(k).push(q); }
+  });
+  const inJunc = (x, z) => (PJ.get(PJK(x, z)) || []).some((q) => {
+    if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) return false;
+    let c = false; const o = q.o;
+    for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i][1] > z) !== (o[j][1] > z) && x < (o[j][0] - o[i][0]) * (z - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) c = !c;
+    return c;
+  });
+  const noLine = (x, z) => inZebra(x, z) || inJunc(x, z);
   const lineZ = (pts, wd, y, out, dash) => {
-    if (!ZB.length) return ribbon(pts, wd, y, out, dash);
+    if (!ZB.length && !PJ.size) return ribbon(pts, wd, y, out, dash);
     const s = cumLen(pts), L = s.at(-1); let st = null;
     for (let d = 0; d <= L + 0.01; d += 0.5) {
-      const q = cut(pts, s, Math.max(0, d - 0.01), Math.min(L, d + 0.01))[0] || pts[0], ok = !inZebra(q[0], q[1]);
+      const q = cut(pts, s, Math.max(0, d - 0.01), Math.min(L, d + 0.01))[0] || pts[0], ok = !noLine(q[0], q[1]);
       if (ok && st === null) st = d;
       if ((!ok || d + 0.5 > L + 0.01) && st !== null) { const e = ok ? L : d - 0.5; if (e - st >= 0.5) ribbon(cut(pts, s, st, e), wd, y, out, dash); st = null; }
     }
@@ -454,7 +468,7 @@ function buildRoads(data, g, surfaceSink = null) {
           const [u0, t] = A[k], u1 = B[k][0];
           if (t === 0 && Math.floor(q.d / 5) % 2) continue;   // 破線(5m 引いて 5m あける)
           const P0 = [q.cx + q.nx * u0, q.cz + q.nz * u0], P1 = [q2.cx + q2.nx * u1, q2.cz + q2.nz * u1];
-          if (inZebra((P0[0] + P1[0]) / 2, (P0[1] + P1[1]) / 2)) continue;
+          if (noLine((P0[0] + P1[0]) / 2, (P0[1] + P1[1]) / 2)) continue;
           ribbon([P0, P1], t === 0 ? 0.12 : 0.15, 0.08, t === 2 ? yellow : white);
         }
       }
@@ -575,6 +589,12 @@ function buildRoads(data, g, surfaceSink = null) {
       return { cx, cz, ang, tx, tz, nx, nz, W };
     });
   } else placeCrosswalks(data, shared, J, white);
+  for (const [cx, cz, ang, len] of data.stoplines || []) rect(cx, cz, ang, 0.45, len, 0.085, white);   // TOKYO: 停止線(tools/tokyo_dsm/road_marks25.py)
+  for (const [cx, cz, ang] of data.diamonds || []) {   // TOKYO: 横断歩道の手前のひし形(点群で見つけた所)
+    const tx = Math.sin(ang), tz = Math.cos(ang), nx = tz, nz = -tx;
+    const v = [[cx + tx * 2.5, cz + tz * 2.5], [cx + nx * 0.75, cz + nz * 0.75], [cx - tx * 2.5, cz - tz * 2.5], [cx - nx * 0.75, cz - nz * 0.75]];
+    ribbon([...v, v[0]], 0.2, 0.085, white);
+  }
   for (const zb of data.zebras || []) {   // TOKYO: ゼブラゾーン(導流帯)。点群で見つけた形・縞の向き・間隔(tools/tokyo_dsm/zebras25.py)
     const o = zb.o, n = o.length; if (n < 3) continue;
     ribbon([...o, o[0]], 0.15, 0.085, white);                                   // 外枠
