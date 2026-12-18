@@ -2148,8 +2148,22 @@ function buildTrees(data, g, big = 1, nativeSurfaces = false) {
   if (!nativeSurfaces && gs.length) g.add(flatMesh(gs, GRASS));
   // 車道に挟まれた緑地帯(木なし・黄緑)
   const md = [];
-  for (const [x, z, ang, len, wid] of data.medians || []) rect(x, z, ang, len, wid, 0.035, md);
-  if (!nativeSurfaces && md.length) g.add(flatMesh(md, 0x6f8f3a));
+  if (data.medianH) {   // TOKYO: 点群で決めた中央分離帯の種類と高さ(tools/tokyo_dsm/medians.py)。0 平ら(舗装)、1 一段高い(コンクリート)、2 植え込み(縁石 + 刈り込み)
+    const flat = [], conc = { p: [], n: [] }, hedge = { p: [], n: [] };
+    (data.medians || []).forEach(([x, z, ang, len, wid], i) => {
+      const [k, h] = data.medianH[i] || [0, 0];
+      if (k === 0) { rect(x, z, ang, len, wid, 0.035, flat); return; }
+      const W = Math.max(0.6, wid - 0.2), L = Math.max(0.5, len - 0.6), cb = k === 2 ? 0.2 : h;
+      boxInto(conc, x, cb / 2, z, W, cb, L, ang);
+      if (k === 2) boxInto(hedge, x, cb + (h - cb) / 2, z, Math.max(0.4, W - 0.6), Math.max(0.2, h - cb), Math.max(0.3, L - 0.6), ang);
+    });
+    if (flat.length) g.add(flatMesh(flat, 0x6e6e6c));
+    if (conc.p.length) g.add(solidMesh(conc, new THREE.MeshLambertMaterial({ color: 0xb8b5ac })));
+    if (hedge.p.length) g.add(solidMesh(hedge, new THREE.MeshLambertMaterial({ color: 0x3a5e2c })));
+  } else {
+    for (const [x, z, ang, len, wid] of data.medians || []) rect(x, z, ang, len, wid, 0.035, md);
+    if (!nativeSurfaces && md.length) g.add(flatMesh(md, 0x6f8f3a));
+  }
   if (big === 1) document.body.dataset.osmTrees = String(T.length);
 }
 
