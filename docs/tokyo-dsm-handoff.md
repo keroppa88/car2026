@@ -103,3 +103,9 @@
 3. OSM の中心線の上で DSM を読み、路面の高さ・幅(高さが落ちるふち)を出す。掘割は DSM が地面より低い所。重なった所(上の高架の下)は DSM では見えないので、見える所の間をつなぐ。
 4. 前回の形を作る処理(上の commit)を TOKYO に組み込み、PLATEAU の首都高の箱(`map/nihonbashi-bridges.json` の moto)と古い板・れんがの塊を置き換える。
 5. 首都高 → 線路の順に、斜めからの絵をユーザーに見せて確かめてから次へ。
+
+## 歩道と車道の区分け(2026-12-18)
+- tools/tokyo_dsm/sidewalks.py: 幹線(trunk/primary/secondary/tertiary と _link)だけ、5m ごとに車道の端から外へ 0.5m ずつ調べ、建物か別の道に当たるまでを歩道の幅とする。左右ごとの中央値。上限 trunk/primary 6.0、secondary 4.5、tertiary 3.5。1.5m 未満は歩道なし。
+- 結果は roads[].sw=[左,右]、sidewalksByRoad、sidewalkColor(#b4b0a6)、curbColor(#dcdcd7)。
+- js/osm-city.js: sw がある道は左右別に歩道を描き、縁石は歩道がある側だけ。細い道(sw なし)は歩道なし。
+- 建物の高さ(building_heights.py)をやり直したときは、そのあと sidewalks.py も実行し直す。

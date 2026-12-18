@@ -376,7 +376,16 @@ function buildRoads(data, g, surfaceSink = null) {
         }
         if (n && hit >= n * 0.6) inner = sd;
       }
-      if (inner) {
+      if (r.sw) {   // TOKYO: 左右ごとの歩道の幅(tools/tokyo_dsm/sidewalks.py。0 = 歩道なし)
+        for (const [k, sd] of [[0, 1], [1, -1]]) {
+          const ws = r.sw[k]; if (!(ws > 0)) continue;
+          const q = offset(p, sd * (half + ws / 2));
+          ribbon(q, ws, 0.012, walk);
+          for (let i = 1; i + 1 < q.length; i++) disc(q[i][0], q[i][1], ws / 2, 0.012, walk);   // 折れ目のすき間
+        }
+      } else if (data.sidewalksByRoad) {
+        // TOKYO: 歩道の幅が決まっていない道(細い道)は歩道なし
+      } else if (inner) {
         const q = offset(p, -inner * sw / 2);
         ribbon(q, w + sw, 0.012, walk);
         for (let i = 1; i + 1 < q.length; i++) disc(q[i][0], q[i][1], half + sw / 2, 0.012, walk);
@@ -413,7 +422,7 @@ function buildRoads(data, g, surfaceSink = null) {
       if (b - a < 3) continue;
       const body = cut(p, s, a, b);
       if (body.length < 2) continue;
-      if (!r.bridge) for (const sd of [-1, 1]) ribbon(offset(body, sd * (half + 0.12)), 0.24, 0.03, curb);   // 縁石
+      if (!r.bridge) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
       if (r.oneway) {
         for (let k = 1; k < r.lanes; k++) ribbon(offset(body, half - k * LANE), 0.12, 0.08, white, [5, 5]);
         if (!shonanLines) {
@@ -433,7 +442,7 @@ function buildRoads(data, g, surfaceSink = null) {
   if (shonanLines) edgeLines(data, white);
   placeCrosswalks(data, shared, J, white);
   const surface = (p, color, kind) => surfaceSink ? surfaceSink(p, color, kind) : g.add(flatMesh(p, color));
-  surface(walk, SIDEWALK_COLOR, 'sidewalk'); surface(curb, 0x9d9e9b, 'curb');
+  surface(walk, data.sidewalkColor ? new THREE.Color(data.sidewalkColor).getHex() : SIDEWALK_COLOR, 'sidewalk'); surface(curb, data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, 'curb');
   if (parapet.p.length) g.add(solidMesh(parapet, new THREE.MeshLambertMaterial({ color: 0xb3ada1 })));
   if (median.p.length) g.add(solidMesh(median, new THREE.MeshLambertMaterial({ color: 0x8e9196 })));   // 橋の真ん中の壁(グレー)
   surface(deck, SIDEWALK_COLOR, 'deck'); surface(asphalt, ASPHALT, 'road');
