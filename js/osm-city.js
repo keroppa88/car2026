@@ -444,7 +444,17 @@ function buildRoads(data, g, surfaceSink = null) {
     }
   });
   if (shonanLines) edgeLines(data, white);
-  placeCrosswalks(data, shared, J, white);
+  if (data.crosswalks) {   // TOKYO: 点群の反射の強さで見つけた横断歩道(tools/tokyo_dsm/crosswalks.py)。[cx, cz, 道の向き, 横の長さ, 白線の長さ]
+    data._crosswalks = data.crosswalks.map(([cx, cz, ang, W, D]) => {
+      const tx = Math.sin(ang), tz = Math.cos(ang), nx = tz, nz = -tx;
+      const n = Math.max(2, Math.round((W - 0.45) / 0.9) + 1), pitch = (W - 0.45) / (n - 1);
+      for (let k = 0; k < n; k++) {   // 白線はゲームの車道の上だけ(OSM の道の線は実物から数 m ずれていることがある)
+        const o = -W / 2 + 0.225 + pitch * k, x = cx + nx * o, z = cz + nz * o;
+        if (shared(x, z, -1)) rect(x, z, ang, D, 0.45, 0.085, white);
+      }
+      return { cx, cz, ang, tx, tz, nx, nz, W };
+    });
+  } else placeCrosswalks(data, shared, J, white);
   const surface = (p, color, kind) => surfaceSink ? surfaceSink(p, color, kind) : g.add(flatMesh(p, color));
   surface(walk, data.sidewalkColor ? new THREE.Color(data.sidewalkColor).getHex() : SIDEWALK_COLOR, 'sidewalk'); surface(curb, data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, 'curb');
   if (parapet.p.length) g.add(solidMesh(parapet, new THREE.MeshLambertMaterial({ color: 0xb3ada1 })));

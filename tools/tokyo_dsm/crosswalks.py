@@ -1,0 +1,80 @@
+# TOKYO(nihonbashi): 横断歩道を東京都の点群の「反射の強さ」から見つける(白いペンキは強く返る)
+#  反射の強さの格子(int_raster.py。ゲームの座標、0.5m)を、道路ごとに道にそって読む:
+#   道にそって 0.5m おきに、道を横切る 1列(車道の幅 + 両側 3m。OSM の道の線は実物から数 m ずれることがあるので広めに)を読む
+#   しま模様の列: となりどうしの差の中央値 / 列の中央値 ≥ 0.3(白と黒がかわるがわる。白線 1本・一様な面は小さい)
+#                かつ 列の中央値 ≥ 前後 ±12m の列の 25% の値(車道のアスファルト)の 1.6 倍
+#   その列が 2.5〜7m 続き、前後(2〜5m 先)の列が暗い(中央値の 0.6 倍以下。歩道・広場はずっと明るい)所を 1つの横断歩道とする
+#   横の範囲: その列の中で明るいマス(アスファルトの 1.8 倍)がある所。3m 以上
+#  同じ横断歩道を 2本の道が見つけたら、横に長いほうを残す
+#  結果: map/nihonbashi-city.json の crosswalks = [[cx, cz, ang, W, D], ...]
+#        ang = 白線の向き(道の向き。atan2(tx, tz))、W = 道を横切る長さ、D = 白線の長さ
+# 使い方: python3 -I crosswalks.py <int_raster.py の出力>
+# 東京都 区部点群データ(CC BY 4.0)
+import json, os, sys
+import numpy as np
+from shapely.geometry import LineString
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dsm_sample import ROOT
+CITY = os.path.join(ROOT, 'map', 'nihonbashi-city.json')
+D = json.load(open(CITY)); R = np.load(sys.argv[1]); A = R['inten']; x0, z0, c = float(R['x0']), float(R['z0']), float(R['cell'])
+def sample(x, z):
+    ix = np.floor((x - x0) / c).astype(int); iz = np.floor((z - z0) / c).astype(int)
+    ok = (ix >= 0) & (iz >= 0) & (ix < A.shape[1]) & (iz < A.shape[0]); out = np.zeros(len(x), np.float32); out[ok] = A[iz[ok], ix[ok]]; return out
+LANE = 3.25
+KINDS = {'trunk', 'primary', 'secondary', 'tertiary', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link', 'residential', 'unclassified', 'living_street'}
+found = []
+for ri, r in enumerate(D['roads']):
+    if r['kind'] not in KINDS or len(r['pts']) < 2: continue
+    L = LineString(r['pts'])
+    if L.length < 6: continue
+    half = (4.5 if r['lanes'] == 1 and not r['oneway'] else r['lanes'] * LANE) / 2 + 3.0
+    S = np.arange(0.25, L.length, 0.5); off = np.arange(-half + 0.25, half, 0.5)
+    Aa = np.array([L.interpolate(s).coords[0] for s in S]); Bb = np.array([L.interpolate(min(L.length, s + 0.3)).coords[0] for s in S])
+    Tg = Bb - Aa; bad = np.linalg.norm(Tg, axis=1) < 1e-6; Tg[bad] = Tg[np.argmax(~bad)] if (~bad).any() else [1, 0]
+    Tg /= np.linalg.norm(Tg, axis=1, keepdims=True); Nn = np.c_[Tg[:, 1], -Tg[:, 0]]
+    Q = Aa[:, None, :] + Nn[:, None, :] * off[None, :, None]
+    V = sample(Q[..., 0].ravel(), Q[..., 1].ravel()).reshape(len(S), len(off)).astype(float)
+    med = np.full(len(S), np.nan); tex = np.zeros(len(S))
+    for k in range(len(S)):
+        v = V[k][V[k] > 0]
+        if len(v) < 6: continue
+        med[k] = np.median(v); tex[k] = np.median(np.abs(np.diff(v))) / med[k]
+    ok = ~np.isnan(med)
+    if ok.sum() < 10: continue
+    bg = np.array([np.nanpercentile(med[max(0, k - 24):k + 25], 25) if np.any(ok[max(0, k - 24):k + 25]) else np.nan for k in range(len(S))])
+    hit = ok & (tex >= 0.3) & (med >= 1.6 * bg)
+    h2 = hit.copy(); h2[1:-1] |= hit[:-2] & hit[2:]   # 1列ぬけてもつながり
+    k = 0
+    while k < len(S):
+        if not h2[k]: k += 1; continue
+        j = k
+        while j + 1 < len(S) and h2[j + 1]: j += 1
+        Dlen = (j - k + 1) * 0.5
+        if 2.5 <= Dlen <= 7.0 and k >= 4 and j + 10 < len(S):
+            mc = np.nanmedian(med[k:j + 1]); fr = np.nanmedian(med[max(0, k - 10):k - 3]); bk = np.nanmedian(med[j + 4:j + 11])
+            if fr <= 0.6 * mc and bk <= 0.6 * mc:
+                b = np.nanmedian(bg[k:j + 1]); bright = ((V[k:j + 1] > 1.8 * b).mean(axis=0) > 0.3)
+                if bright.sum() >= 3:
+                    idx = np.nonzero(bright)[0]
+                    # いちばん長く続く明るい所(すき間 1.5m まで)
+                    runs = []; a0 = idx[0]; pv = idx[0]
+                    for q in idx[1:]:
+                        if q - pv > 3: runs.append((a0, pv)); a0 = q
+                        pv = q
+                    runs.append((a0, pv)); a0, a1 = max(runs, key=lambda u: u[1] - u[0])
+                    o0, o1 = off[a0] - 0.25, off[a1] + 0.25
+                    if o1 - o0 >= 3.0:
+                        kc = (k + j) // 2; p = Aa[kc]; t = Tg[kc]; n = Nn[kc]; q = p + n * (o0 + o1) / 2
+                        found.append([round(float(q[0]), 2), round(float(q[1]), 2), round(float(np.arctan2(t[0], t[1])), 4), round(float(o1 - o0), 2), round(float(min(max(Dlen, 3.0), 5.0)), 2)])
+        k = j + 1
+found.sort(key=lambda f: -f[3]); keep = []
+for f in found:
+    dup = False
+    for g in keep:
+        if abs(np.sin(f[2] - g[2])) > 0.35: continue
+        tx, tz = np.sin(g[2]), np.cos(g[2]); dx, dz = f[0] - g[0], f[1] - g[1]
+        if abs(dx * tx + dz * tz) < 4 and abs(dx * tz - dz * tx) < (f[3] + g[3]) / 2 + 1: dup = True; break
+    if not dup: keep.append(f)
+D['crosswalks'] = keep
+json.dump(D, open(CITY, 'w'), ensure_ascii=False, separators=(',', ':'))
+print(f'横断歩道: 見つけた {len(found)}、まとめて {len(keep)}。横の長さ 中央値 {np.median([f[3] for f in keep]):.1f}m')
