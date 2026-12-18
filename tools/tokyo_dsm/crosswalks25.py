@@ -109,6 +109,37 @@ for f in found:
         tx, tz = np.sin(g[2]), np.cos(g[2]); dx, dz = f[0] - g[0], f[1] - g[1]
         if abs(dx * tx + dz * tz) < 4 and abs(dx * tz - dz * tx) < (f[3] + g[3]) / 2 + 1: dup = True; break
     if not dup: keep.append(f)
+# 上下線が分かれた道: となりあう 2 本の横断歩道(同じ向き・同じ位置)は、間の分離帯が平ら(medianH の種類 0)なら 1 本にまとめる
+#   まとめたものは 6 番目に 1(ゲームの車道でない所 = 分離帯の上にも白線を描く)
+from shapely.geometry import Polygon as _Poly
+def _rect(x, z, ang, L, Wd):
+    tx, tz = np.sin(ang), np.cos(ang); nx, nz = tz, -tx
+    return _Poly([(x + tx * a * L / 2 + nx * b * Wd / 2, z + tz * a * L / 2 + nz * b * Wd / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+MED = [(_rect(x, z, (np.pi / 2 - a) if False else a, l, w), D['medianH'][i][0]) for i, (x, z, a, l, w) in enumerate(D.get('medians', []))]
+used = set(); merged = []
+for i, f in enumerate(keep):
+    if i in used: continue
+    best = None
+    for j in range(i + 1, len(keep)):
+        if j in used: continue
+        g = keep[j]
+        if abs(np.sin(f[2] - g[2])) > 0.17: continue
+        tx, tz = np.sin(f[2]), np.cos(f[2]); nx, nz = tz, -tx
+        dx, dz = g[0] - f[0], g[1] - f[1]
+        if abs(dx * tx + dz * tz) > 2.5: continue
+        dn = dx * nx + dz * nz; gap = abs(dn) - (f[3] + g[3]) / 2
+        if not (-0.5 < gap <= 12): continue
+        if best is None or gap < best[1]: best = (j, gap, dn)
+    if best:
+        j, gap, dn = best; g = keep[j]
+        mid = _rect((f[0] + g[0]) / 2, (f[1] + g[1]) / 2, f[2], min(f[4], g[4]), max(0.1, gap))
+        if not any(k > 0 and m.intersects(mid) for m, k in MED):
+            tx, tz = np.sin(f[2]), np.cos(f[2]); nx, nz = tz, -tx
+            lo = min(-f[3] / 2, dn - g[3] / 2); hi = max(f[3] / 2, dn + g[3] / 2); c = (lo + hi) / 2
+            merged.append([round(f[0] + nx * c, 2), round(f[1] + nz * c, 2), f[2], round(hi - lo, 2), max(f[4], g[4]), 1]); used |= {i, j}; continue
+    merged.append(f)
+print('上下線をまとめた横断歩道', sum(1 for m in merged if len(m) > 5))
+keep = merged
 D['crosswalks'] = keep
 json.dump(D, open(CITY, 'w'), ensure_ascii=False, separators=(',', ':'))
 print(f'横断歩道: 見つけた {len(found)}、まとめて {len(keep)}。横の長さ 中央値 {np.median([f[3] for f in keep]):.1f}m')

@@ -526,12 +526,12 @@ function buildRoads(data, g, surfaceSink = null) {
   });
   if (shonanLines) edgeLines(data, white);
   if (data.crosswalks) {   // TOKYO: 点群の反射の強さで見つけた横断歩道(tools/tokyo_dsm/crosswalks.py)。[cx, cz, 道の向き, 横の長さ, 白線の長さ]
-    data._crosswalks = data.crosswalks.map(([cx, cz, ang, W, D]) => {
+    data._crosswalks = data.crosswalks.map(([cx, cz, ang, W, D, all]) => {
       const tx = Math.sin(ang), tz = Math.cos(ang), nx = tz, nz = -tx;
       const n = Math.max(2, Math.round((W - 0.45) / 0.9) + 1), pitch = (W - 0.45) / (n - 1);
       for (let k = 0; k < n; k++) {   // 白線はゲームの車道の上だけ(OSM の道の線は実物から数 m ずれていることがある)
         const o = -W / 2 + 0.225 + pitch * k, x = cx + nx * o, z = cz + nz * o;
-        if (shared(x, z, -1)) rect(x, z, ang, D, 0.45, 0.085, white);
+        if (all || shared(x, z, -1)) rect(x, z, ang, D, 0.45, 0.085, white);   // all = 上下線をまとめたもの(平らな分離帯の上にも)
       }
       return { cx, cz, ang, tx, tz, nx, nz, W };
     });
