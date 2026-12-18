@@ -456,6 +456,26 @@ function buildRoads(data, g, surfaceSink = null) {
       return { cx, cz, ang, tx, tz, nx, nz, W };
     });
   } else placeCrosswalks(data, shared, J, white);
+  for (const zb of data.zebras || []) {   // TOKYO: ゼブラゾーン(導流帯)。点群で見つけた形・縞の向き・間隔(tools/tokyo_dsm/zebras25.py)
+    const o = zb.o, n = o.length; if (n < 3) continue;
+    ribbon([...o, o[0]], 0.15, 0.085, white);                                   // 外枠
+    const tx = Math.cos(zb.a), tz = Math.sin(zb.a), nx = -tz, nz = tx;
+    let lo = Infinity, hi = -Infinity;
+    for (const [x, z] of o) { const d = x * nx + z * nz; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    for (let d = lo + zb.s / 2; d < hi; d += zb.s) {
+      const ts = [];   // 縞の線と外枠の交わり
+      for (let i = 0; i < n; i++) {
+        const [ax, az] = o[i], [bx, bz] = o[(i + 1) % n], da = ax * nx + az * nz - d, db = bx * nx + bz * nz - d;
+        if ((da < 0) === (db < 0)) continue;
+        const t = da / (da - db), px = ax + (bx - ax) * t, pz = az + (bz - az) * t; ts.push(px * tx + pz * tz);
+      }
+      ts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < ts.length; k += 2) {
+        const u0 = ts[k] + 0.2, u1 = ts[k + 1] - 0.2; if (u1 - u0 < 0.3) continue;
+        ribbon([[nx * d + tx * u0, nz * d + tz * u0], [nx * d + tx * u1, nz * d + tz * u1]], 0.45, 0.085, white);
+      }
+    }
+  }
   const surface = (p, color, kind) => surfaceSink ? surfaceSink(p, color, kind) : g.add(flatMesh(p, color));
   surface(walk, data.sidewalkColor ? new THREE.Color(data.sidewalkColor).getHex() : SIDEWALK_COLOR, 'sidewalk'); surface(curb, data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, 'curb');
   if (parapet.p.length) g.add(solidMesh(parapet, new THREE.MeshLambertMaterial({ color: 0xb3ada1 })));
