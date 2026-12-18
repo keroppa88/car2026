@@ -1,10 +1,13 @@
 # TOKYO(nihonbashi): 横断歩道を東京都の点群の「反射の強さ」から見つける(白いペンキは強く返る)
 #  反射の強さの格子(int_raster.py。ゲームの座標、0.5m)を、道路ごとに道にそって読む:
 #   道にそって 0.5m おきに、道を横切る 1列(車道の幅 + 両側 3m。OSM の道の線は実物から数 m ずれることがあるので広めに)を読む
-#   しま模様の列: となりどうしの差の中央値 / 列の中央値 ≥ 0.3(白と黒がかわるがわる。白線 1本・一様な面は小さい)
-#                かつ 列の中央値 ≥ 前後 ±12m の列の 25% の値(車道のアスファルト)の 1.6 倍
-#   その列が 2.5〜7m 続き、前後(2〜5m 先)の列が暗い(中央値の 0.6 倍以下。歩道・広場はずっと明るい)所を 1つの横断歩道とする
-#   横の範囲: その列の中で明るいマス(アスファルトの 1.8 倍)がある所。3m 以上
+#   しま模様の列: となりどうしの差の中央値 / 列の中央値 ≥ 0.3(白と地がかわるがわる。白線 1本・一様な面は小さい)
+#                かつ 列の明るい所(90%)≥ その道の前後 ±12m の列の中央値(道そのものの明るさ)の 1.5 倍
+#                (中央通りのような明るい舗装でも、白線はさらに明るい)
+#                または 列の中央値 ≥ 前後 ±12m の列の 25% の値(暗いアスファルト)の 1.6 倍
+#   その列が 2.5〜7m 続き、前後(2〜5m 先)の列にしま模様がない(ちらつき 0.25 未満)か暗い所を 1つの横断歩道とする
+#   横の範囲: その列の中で明るいマス(道の明るさの 1.3 倍)がある所。3m 以上で、車道の幅の 6 割以上(矢印・文字は狭い)
+#  交差点(道どうしがつながる点)から 30m より遠い所は、車道の幅の 85% 以上を横切るものだけ(矢印・ひし形などの路面の印を外す)
 #  同じ横断歩道を 2本の道が見つけたら、横に長いほうを残す
 #  結果: map/nihonbashi-city.json の crosswalks = [[cx, cz, ang, W, D], ...]
 #        ang = 白線の向き(道の向き。atan2(tx, tz))、W = 道を横切る長さ、D = 白線の長さ
@@ -34,15 +37,16 @@ for ri, r in enumerate(D['roads']):
     Tg /= np.linalg.norm(Tg, axis=1, keepdims=True); Nn = np.c_[Tg[:, 1], -Tg[:, 0]]
     Q = Aa[:, None, :] + Nn[:, None, :] * off[None, :, None]
     V = sample(Q[..., 0].ravel(), Q[..., 1].ravel()).reshape(len(S), len(off)).astype(float)
-    med = np.full(len(S), np.nan); tex = np.zeros(len(S))
+    med = np.full(len(S), np.nan); tex = np.zeros(len(S)); p90 = np.zeros(len(S))
     for k in range(len(S)):
         v = V[k][V[k] > 0]
         if len(v) < 6: continue
-        med[k] = np.median(v); tex[k] = np.median(np.abs(np.diff(v))) / med[k]
+        med[k] = np.median(v); tex[k] = np.median(np.abs(np.diff(v))) / med[k]; p90[k] = np.percentile(v, 90)
     ok = ~np.isnan(med)
     if ok.sum() < 10: continue
-    bg = np.array([np.nanpercentile(med[max(0, k - 24):k + 25], 25) if np.any(ok[max(0, k - 24):k + 25]) else np.nan for k in range(len(S))])
-    hit = ok & (tex >= 0.3) & (med >= 1.6 * bg)
+    bg = np.array([np.nanpercentile(med[max(0, k - 24):k + 25], 50) if np.any(ok[max(0, k - 24):k + 25]) else np.nan for k in range(len(S))])
+    bg25 = np.array([np.nanpercentile(med[max(0, k - 24):k + 25], 25) if np.any(ok[max(0, k - 24):k + 25]) else np.nan for k in range(len(S))])
+    hit = ok & (tex >= 0.3) & ((p90 >= 1.5 * bg) | (med >= 1.6 * bg25))   # 明るい舗装でも、暗いアスファルトでも
     h2 = hit.copy(); h2[1:-1] |= hit[:-2] & hit[2:]   # 1列ぬけてもつながり
     k = 0
     while k < len(S):
@@ -51,9 +55,10 @@ for ri, r in enumerate(D['roads']):
         while j + 1 < len(S) and h2[j + 1]: j += 1
         Dlen = (j - k + 1) * 0.5
         if 2.5 <= Dlen <= 7.0 and k >= 4 and j + 10 < len(S):
-            mc = np.nanmedian(med[k:j + 1]); fr = np.nanmedian(med[max(0, k - 10):k - 3]); bk = np.nanmedian(med[j + 4:j + 11])
-            if fr <= 0.6 * mc and bk <= 0.6 * mc:
-                b = np.nanmedian(bg[k:j + 1]); bright = ((V[k:j + 1] > 1.8 * b).mean(axis=0) > 0.3)
+            mc = np.nanmedian(med[k:j + 1]); fr_t = np.median(tex[max(0, k - 10):k - 3]); bk_t = np.median(tex[j + 4:j + 11])
+            fr_d = np.nanmedian(med[max(0, k - 10):k - 3]) <= 0.6 * mc; bk_d = np.nanmedian(med[j + 4:j + 11]) <= 0.6 * mc
+            if (fr_t < 0.25 or fr_d) and (bk_t < 0.25 or bk_d):
+                b = np.nanmedian(bg[k:j + 1]); bright = ((V[k:j + 1] > 1.3 * b).mean(axis=0) > 0.3)
                 if bright.sum() >= 3:
                     idx = np.nonzero(bright)[0]
                     # いちばん長く続く明るい所(すき間 1.5m まで)
@@ -63,10 +68,16 @@ for ri, r in enumerate(D['roads']):
                         pv = q
                     runs.append((a0, pv)); a0, a1 = max(runs, key=lambda u: u[1] - u[0])
                     o0, o1 = off[a0] - 0.25, off[a1] + 0.25
-                    if o1 - o0 >= 3.0:
+                    cw_w = 4.5 if r['lanes'] == 1 and not r['oneway'] else r['lanes'] * LANE
+                    if o1 - o0 >= max(3.0, 0.6 * cw_w):   # 車道の幅の 6 割以上(矢印・文字などの路面の印は狭い)
                         kc = (k + j) // 2; p = Aa[kc]; t = Tg[kc]; n = Nn[kc]; q = p + n * (o0 + o1) / 2
-                        found.append([round(float(q[0]), 2), round(float(q[1]), 2), round(float(np.arctan2(t[0], t[1])), 4), round(float(o1 - o0), 2), round(float(min(max(Dlen, 3.0), 5.0)), 2)])
+                        found.append([round(float(q[0]), 2), round(float(q[1]), 2), round(float(np.arctan2(t[0], t[1])), 4), round(float(o1 - o0), 2), round(float(min(max(Dlen, 3.0), 5.0)), 2), cw_w])
         k = j + 1
+# 交差点から遠い所(道の途中)は、矢印・ひし形などの路面の印とまぎれやすいので、車道の幅の 85% 以上を横切るものだけ
+from scipy.spatial import cKDTree
+JP = cKDTree(np.array([r['pts'][i] for r in D['roads'] for i in r['junctions']] or [[1e9, 1e9]]))
+found = [f for f in found if JP.query(f[:2])[0] <= 30 or f[3] >= 0.85 * f[5]]
+found = [f[:5] for f in found]
 found.sort(key=lambda f: -f[3]); keep = []
 for f in found:
     dup = False
