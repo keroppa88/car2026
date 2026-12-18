@@ -343,6 +343,23 @@ function buildRoads(data, g, surfaceSink = null) {
       }
     }
   };
+  // TOKYO: ゼブラゾーンの中には車線の線・中央線・外側線を引かない(外枠が車線の境目になる)
+  const ZB = (data.zebras || []).map((z) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, y] of z.o) { x0 = Math.min(x0, x); z0 = Math.min(z0, y); x1 = Math.max(x1, x); z1 = Math.max(z1, y); } return { o: z.o, x0: x0 - 0.3, z0: z0 - 0.3, x1: x1 + 0.3, z1: z1 + 0.3 }; });
+  const inZebra = (x, z) => ZB.some((q) => {
+    if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) return false;
+    let c = false; const o = q.o;
+    for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i][1] > z) !== (o[j][1] > z) && x < (o[j][0] - o[i][0]) * (z - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) c = !c;
+    return c;
+  });
+  const lineZ = (pts, wd, y, out, dash) => {
+    if (!ZB.length) return ribbon(pts, wd, y, out, dash);
+    const s = cumLen(pts), L = s.at(-1); let st = null;
+    for (let d = 0; d <= L + 0.01; d += 0.5) {
+      const q = cut(pts, s, Math.max(0, d - 0.01), Math.min(L, d + 0.01))[0] || pts[0], ok = !inZebra(q[0], q[1]);
+      if (ok && st === null) st = d;
+      if ((!ok || d + 0.5 > L + 0.01) && st !== null) { const e = ok ? L : d - 0.5; if (e - st >= 0.5) ribbon(cut(pts, s, st, e), wd, y, out, dash); st = null; }
+    }
+  };
   data.roads.forEach((r, rid) => {
     const w = roadWidth(r), half = w / 2, p = r.pts;
     if (r.bridge && r.pair) {
@@ -429,18 +446,18 @@ function buildRoads(data, g, surfaceSink = null) {
       if (body.length < 2) continue;
       if (!r.bridge) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
       if (r.oneway) {
-        for (let k = 1; k < r.lanes; k++) ribbon(offset(body, half - k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
+        for (let k = 1; k < r.lanes; k++) lineZ(offset(body, half - k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
         if (!shonanLines) {
-          ribbon(offset(body, half - 0.25), 0.15, 0.08, white);              // 左の外側線
-          ribbon(offset(body, -(half - 0.25)), 0.15, 0.08, r.lanes >= 2 ? yellow : white);   // 右(中央分離側)
+          lineZ(offset(body, half - 0.25), 0.15, 0.08, white);              // 左の外側線
+          lineZ(offset(body, -(half - 0.25)), 0.15, 0.08, r.lanes >= 2 ? yellow : white);   // 右(中央分離側)
         }
       } else if (r.lanes >= 2) {
         const per = Math.floor(r.lanes / 2);
-        ribbon(body, 0.15, 0.08, per >= 2 ? yellow : white, per >= 2 ? null : [5, 5]);
-        for (let k = 1; k < per; k++) for (const sd of [-1, 1]) ribbon(offset(body, sd * k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
-        if (!shonanLines) for (const sd of [-1, 1]) ribbon(offset(body, sd * (half - 0.25)), 0.15, 0.08, white);
+        lineZ(body, 0.15, 0.08, per >= 2 ? yellow : white, per >= 2 ? null : [5, 5]);
+        for (let k = 1; k < per; k++) for (const sd of [-1, 1]) lineZ(offset(body, sd * k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
+        if (!shonanLines) for (const sd of [-1, 1]) lineZ(offset(body, sd * (half - 0.25)), 0.15, 0.08, white);
       } else {
-        if (!shonanLines) for (const sd of [-1, 1]) ribbon(offset(body, sd * (half - 0.4)), 0.12, 0.08, white);   // 路側帯
+        if (!shonanLines) for (const sd of [-1, 1]) lineZ(offset(body, sd * (half - 0.4)), 0.12, 0.08, white);   // 路側帯
       }
     }
   });
