@@ -6,6 +6,7 @@
 #    別の建物(part: 1)として重ねる。足元の建物は低い段の高さ
 #  - 高さ = 屋根 − 地面(2m 未満は 2m)。中の格子が 4 マスより少ない・点群がない建物は今の高さのまま
 #  - 点群の測量(2023年)より後に完成した建物は DONE_AFTER の高さ(上の段は外す)
+#  - 道路の上にかかる建物(足元 200m² 以上・4割以上が車道の上)は下の端 y0 = 6m(下をくぐれる)
 #  - map/nihonbashi-city.json の buildings[].h を書きかえる(PLATEAU の詳しい形の建物 = landmarks はさわらない)
 # 地図データ © OpenStreetMap contributors (ODbL) / 東京都 区部点群データ(CC BY 4.0)
 import glob, json, os, sys
@@ -137,6 +138,20 @@ for la, lo, hh_, nm in DONE_AFTER:
             extra = [e for e in extra if Polygon(e['p']).buffer(0).intersection(P_).area < 0.5 * Polygon(e['p']).buffer(0).area]
             print('完成後の高さ:', nm); break
 D['buildings'] += extra
+# 道路の上にかかる建物(駅舎・通路など): 足元 200m² 以上で、その 4割以上が車道の上(橋を除く)。地面から立てると道路をふさぐので、
+#   下の端 y0 = 6m(車がくぐれる高さ。点群は真上からしか測れず、下の面は見えないので決めた値)から上だけにする。当たり判定もなし
+from shapely.geometry import LineString as _LS
+_rw = lambda r: 4.5 if r['lanes'] == 1 and not r['oneway'] else r['lanes'] * 3.25
+RP = [_LS(r['pts']).buffer(_rw(r) / 2) for r in D['roads'] if len(r['pts']) > 1 and not r.get('bridge')]
+rtr = STRtree(RP); n_over = 0
+for b in D['buildings']:
+    b.pop('y0', None)
+    P_ = Polygon(b['p']).buffer(0)
+    if P_.area < 200: continue
+    near = [RP[k] for k in rtr.query(P_)]
+    if near and P_.intersection(unary_union(near)).area > 0.4 * P_.area and (b.get('h') or 0) > 8:
+        b['y0'] = 6.0; n_over += 1
+print('道路の上にかかる建物(下を 6m あけた)', n_over)
 print('段に分けた上の段', len(extra))
 new = np.array(new)
 print(f'建物 {len(D["buildings"])} 棟のうち、点群で高さを入れた {len(new)} 棟、今の高さのまま {kept} 棟')

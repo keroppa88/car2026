@@ -1265,6 +1265,7 @@ function buildBuildings(data, g, wallMats, roofMat, opts = {}) {
     const bands = lk
       ? [[0, lk.base ? lk.baseH : 0, new THREE.Color(lk.base ?? 0), 0], [lk.base ? lk.baseH : 0, lk.top ? h - lk.topH : h, col, 0], [lk.top ? h - lk.topH : h, h, new THREE.Color(lk.top ?? 0), 0]].filter((x) => x[1] > x[0])
       : [[0, h, col, 1]];
+    if (b.y0) { bands.length = 0; bands.push([b.y0, h, col, 0]); }   // 道路の上にかかる建物(駅舎・通路など): 下の端 y0 から上だけ
     // コンビニ(ファミリーマート風): 白い壁、上に緑・白・青の帯。1階はガラスの出入口
     if (b.conbini) { const W0 = new THREE.Color(0xf4f4f2); bands.length = 0; bands.push([0, h - 1.0, W0, 1], [h - 1.0, h - 0.55, new THREE.Color(0x0a9a4a), 0], [h - 0.55, h - 0.45, W0, 0], [h - 0.45, h - 0.2, new THREE.Color(0x1d63c4), 0], [h - 0.2, h, W0, 0]); }
     const litR = 1 + Math.floor(R() * 900) + 0.1 + R() * 0.1;   // 夜の窓: 整数部は種、小数部は点いている割合(1〜2割)
@@ -1293,6 +1294,7 @@ function buildBuildings(data, g, wallMats, roofMat, opts = {}) {
     };
     wall(pts); (b.holes || []).forEach(wall);
     roofShapes.push({ o: pts, h: b.holes || [], y: h + gy, col: col.clone().multiplyScalar(0.72) });
+    if (b.y0) roofShapes.push({ o: pts, h: b.holes || [], y: b.y0 + gy, col: col.clone().multiplyScalar(0.5) });   // 下の面
   });
   const mk = (o, mat) => {
     const geo = new THREE.BufferGeometry();
@@ -2202,7 +2204,7 @@ function makeBlocker(data, native = null) {
       const k = gx + ',' + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(it);
     }
   };
-  data.buildings.forEach((b) => add(b.p, b.holes, 'b'));
+  data.buildings.forEach((b) => { if (!b.y0) add(b.p, b.holes, 'b'); });   // 道路の上にかかる建物(y0)は下をくぐれる
   if (!native) data.water.forEach((w) => add(w.o, w.h, 'w'));
   // 線で描かれた川: 線分ごとに幅つきで登録
   for (const rv of native ? [] : data.rivers || []) for (let i = 0; i + 1 < rv.pts.length; i++) {
