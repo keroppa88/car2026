@@ -732,7 +732,7 @@ function buildHighways(data, g, onRoad) {
 //  れんが(embankment): 地面まで続くれんがの壁。道路・川の上は桁だけ
 //  コンクリート(viaduct / bridge): 板・桁・低い壁と、12m おきの柱(道路・川・下の線路の上は避ける)
 function buildRailDecks(data, g, onRoad, overWater) {
-  const top = { p: [], n: [] }, bottom = { p: [], n: [] }, brick = { p: [], n: [] }, conc = { p: [], n: [] };
+  const top = { p: [], n: [] }, bottom = { p: [], n: [] }, brick = { p: [], n: [] }, conc = { p: [], n: [] }, agtTop = { p: [], n: [] };   // agtTop: ゆりかもめのコンクリートの走る面
   const HW = 2.3, GIRDER = 1.4, PARA = 0.9;
   const occ = new Map(), K = (x, z) => Math.round(x) * 100003 + Math.round(z);   // 1m 升目ごとの高架の板の高さ
   const quad = (o, a, b, c, d, nx, ny, nz) => { o.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let q = 0; q < 6; q++) o.n.push(nx, ny, nz); };
@@ -766,7 +766,7 @@ function buildRailDecks(data, g, onRoad, overWater) {
   const lower = (x, z, y) => (occ.get(K(x, z)) || []).some((w) => w < y - 3);
   for (const { rl, i, N, y0, y1 } of segs) {
     const p = rl.pts, at = (j, off, y) => [p[j][0] + N[j][0] * off, y, p[j][1] + N[j][1] * off];
-    quad(top, at(i, -HW, y0), at(i + 1, -HW, y1), at(i + 1, HW, y1), at(i, HW, y0), 0, 1, 0);
+    quad(rl.kind === 'agt' ? agtTop : top, at(i, -HW, y0), at(i + 1, -HW, y1), at(i + 1, HW, y1), at(i, HW, y0), 0, 1, 0);
     quad(bottom, at(i, -HW, y0 - GIRDER), at(i + 1, -HW, y1 - GIRDER), at(i + 1, HW, y1 - GIRDER), at(i, HW, y0 - GIRDER), 0, -1, 0);
     const isBrick = rl.kind === 'brick';
     for (const sd of [-1, 1]) {
@@ -804,6 +804,7 @@ function buildRailDecks(data, g, onRoad, overWater) {
   const uv = []; for (let k = 0; k < top.p.length; k += 3) uv.push(top.p[k] / 6, top.p[k + 2] / 6);
   gravel.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gravel.name = 'rail-deck-top'; g.add(gravel);
   const mb = solidMesh(bottom, new THREE.MeshBasicMaterial({ color: 0x55524d, side: THREE.DoubleSide })); mb.name = 'rail-deck-bottom'; g.add(mb);
+  if (agtTop.p.length) { upward(agtTop.p); const ma = solidMesh(agtTop, new THREE.MeshLambertMaterial({ color: 0x9c9b96, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); ma.name = 'rail-deck-agt'; g.add(ma); }
   addWallUV(brick, 4, 2);
   const mk = solidMesh(brick, new THREE.MeshLambertMaterial({ map: makeBrickTexture(), side: THREE.DoubleSide })); mk.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(brick.u, 2)); mk.name = 'rail-deck-brick'; g.add(mk);
   const mc = solidMesh(conc, new THREE.MeshLambertMaterial({ color: CONCRETE, side: THREE.DoubleSide })); mc.name = 'rail-deck-concrete'; g.add(mc);
@@ -1022,6 +1023,7 @@ function buildRailways(data, g, onRoad) {
   }
   // レール
   for (const rl of data.rails || []) {
+    if (rl.kind === 'agt') continue;   // ゆりかもめ: 砂利・レールはなし(コンクリートの走る面だけ)
     const p = rl.pts;
     for (let i = 0; i + 1 < p.length; i++) {
       const [x0, z0] = p[i], [x1, z1] = p[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.2) continue;

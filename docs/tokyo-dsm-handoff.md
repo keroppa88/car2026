@@ -117,4 +117,4 @@
 
 ## 日比谷公会堂(2026-12-18)
 - `tools/tokyo_dsm/hibiya_hall.py /home/claude/dsm_full`: OSM の建物(足元 3,331m²)を buildings から外し、点群の高さで段を積んだランドマーク(nihonbashi-landmarks.json、label 日比谷公会堂)にする。本体 25.2m → 中央 30.5m → 時計塔 37.4 / 42.9 / 44.4m。れんが色 #8d5b45、窓は classic。2回目は「もう入っている」で止まる。
-- ゆりかもめ: rail_profile.py は light_rail も読むので、線路の高架と一緒に入っている(新橋〜汐留、高さ 13〜17m)。
+- ゆりかもめ: `tools/tokyo_dsm/yurikamome.py /home/claude/dsm_full`(make_rails.py の後)。線ごとに横 ±15m の点群で高架の板(地面から 8m 以上・幅 5〜16m)を探し、線を板の中心 ±2m に置き直す(動いたのは 0〜3m)。高さは板の実測 14〜17m(汐留駅などの屋根は坂 5% で外す)。kind = 'agt' で、砂利・レールなしのコンクリートの面(js の rail-deck-agt)。ユーザーの水色の線(南は東へ約 10m ずれ)ではなく点群の位置にした(ユーザー「点群でやってみて」)。
