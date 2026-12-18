@@ -240,11 +240,12 @@ function offset(p, d) {
 }
 
 // 2つ以上の道路が重なる所(合流・並走・短い取り付け道路)を調べる升目(2m)。そこには線を引かない
-function makeCoverage(data) {
+function makeCoverage(data, extra = 0, only = null) {   // extra: 半幅に足す幅、only: 対象の道を選ぶ(なければ全部)
   const [X0, Z0, X1, Z1] = data.bounds, C = 2, W = Math.ceil((X1 - X0) / C), H = Math.ceil((Z1 - Z0) / C);
   const m = new Uint16Array(W * H);   // 0=なし / 1..=道路番号+1 / 65535=重なり
   data.roads.forEach((r, id) => {
-    const half = roadWidth(r) / 2, p = r.pts, me = id + 1;
+    if (only && !only(r)) return;
+    const half = roadWidth(r) / 2 + extra, p = r.pts, me = id + 1;
     for (let i = 0; i + 1 < p.length; i++) {
       const [x0, z0] = p[i], [x1, z1] = p[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 1.5);
       for (let k = 0; k <= n; k++) {
@@ -320,12 +321,27 @@ function buildRoads(data, g, surfaceSink = null) {
   const shonanLines = (data.water || []).some((w) => w.sea);   // 湘南: 中央分離帯に接する線は白
   const ENDS = new Map(); for (const r of data.roads) for (const q of r.pts) { const k = q.join(','); ENDS.set(k, (ENDS.get(k) || 0) + 1); }
   const shared = makeCoverage(data);
+  const decks = makeCoverage(data, 2.9, (r) => r.bridge);   // 橋の床(車道 + 両側 3m)
   const asphalt = [], white = [], yellow = [], placedCw = [], deck = [], walk = [], curb = [], parapet = { p: [], n: [] }, median = { p: [], n: [] };
   // 交差点の点と、その半径(集まる道の半幅の最大)
   const J = new Map();
   for (const r of data.roads) for (const i of r.junctions) {
     const k = r.pts[i].join(','); J.set(k, Math.max(J.get(k) || 0, roadWidth(r) / 2));
   }
+  // 橋の欄干: 線を 1.5m ごとに切り、ほかの道路の車道にかかる所(交差点・三叉の橋など)は作らない
+  const parapetLine = (e, rid, far) => {
+    for (let i = 0; i + 1 < e.length; i++) {
+      const [x0, z0] = e[i], [x1, z1] = e[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.1) continue;
+      const n = Math.max(1, Math.ceil(L / 1.5)), ang = Math.atan2(x1 - x0, z1 - z0);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, cx = x0 + (x1 - x0) * t, cz = z0 + (z1 - z0) * t;
+        if (shared(cx, cz, rid) || decks(cx, cz, rid)) continue;   // ほかの道の車道・ほかの橋の床の上
+        if (far) { const fx = far[i][0] + (far[i + 1][0] - far[i][0]) * t, fz = far[i][1] + (far[i + 1][1] - far[i][1]) * t; if (shared(fx, fz, rid)) continue; }
+        boxInto(parapet, cx, 0.6, cz, 0.55, 1.2, L / n + 0.3, ang);
+        boxInto(parapet, cx, 1.27, cz, 0.7, 0.14, L / n + 0.3, ang);   // 笠石
+      }
+    }
+  };
   data.roads.forEach((r, rid) => {
     const w = roadWidth(r), half = w / 2, p = r.pts;
     if (r.bridge && r.pair) {
@@ -334,12 +350,7 @@ function buildRoads(data, g, surfaceSink = null) {
       ribbon(offset(p, s * (inner - outer) / 2), inner + outer, 0.05, deck);
       ribbon(offset(p, s * (inner - outer) / 2), inner + outer - 0.6, 0.055, asphalt);
       const e = offset(p, -s * outer);
-      if (!r.flat) for (let i = 0; i + 1 < e.length; i++) {
-        const [x0, z0] = e[i], [x1, z1] = e[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.1) continue;
-        const ang = Math.atan2(x1 - x0, z1 - z0);
-        boxInto(parapet, (x0 + x1) / 2, 0.6, (z0 + z1) / 2, 0.55, 1.2, L + 0.3, ang);
-        boxInto(parapet, (x0 + x1) / 2, 1.27, (z0 + z1) / 2, 0.7, 0.14, L + 0.3, ang);
-      }
+      if (!r.flat) parapetLine(e, rid, null);
       if (r.pair.wall && !r.flat) {
         const mline = offset(p, s * r.pair.gap / 2);
         for (let i = 0; i + 1 < mline.length; i++) {
@@ -352,14 +363,7 @@ function buildRoads(data, g, surfaceSink = null) {
       if (!r.flat) for (const sd of [-1, 1]) {      // 両側に石の欄干(厚めの低い壁)
         const e = offset(p, sd * (half + 3.2));
         const far = offset(p, sd * (half + 6));   // 欄干の外側: ここが別の車道(上下線が並んだ橋)なら欄干は作らない
-        for (let i = 0; i + 1 < e.length; i++) {
-          const [x0, z0] = e[i], [x1, z1] = e[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.1) continue;
-          const fm = [(far[i][0] + far[i + 1][0]) / 2, (far[i][1] + far[i + 1][1]) / 2];
-          if (shared(fm[0], fm[1], rid) || shared((x0 + x1) / 2, (z0 + z1) / 2, rid)) continue;
-          const ang = Math.atan2(x1 - x0, z1 - z0);
-          boxInto(parapet, (x0 + x1) / 2, 0.6, (z0 + z1) / 2, 0.55, 1.2, L + 0.3, ang);
-          boxInto(parapet, (x0 + x1) / 2, 1.27, (z0 + z1) / 2, 0.7, 0.14, L + 0.3, ang);   // 笠石
-        }
+        parapetLine(e, rid, far);
       }
     }
     else {
@@ -658,13 +662,17 @@ function buildHighways(data, g, onRoad) {
       quad(R, at(i, -hw2, t0), at(i + 1, -hw2, t1), at(i + 1, hw2, t1), at(i, hw2, t0));
       quad(S, at(i, hw2, b0), at(i + 1, hw2, b1), at(i + 1, -hw2, b1), at(i, -hw2, b0));    // 裏
       for (const sd of [-1, 1]) {
-        if (open(i, sd) && open(i + 1, sd)) continue;   // 合流・分岐で別の帯の路面とつながっている側
+        const op0 = open(i, sd), op1 = open(i + 1, sd);
+        if (op0 && op1) continue;   // 合流・分岐で別の帯の路面とつながっている側
         const o = sd * hw2, oi = sd * (hw2 - WT);
+        // 片方のはしだけ開いている区間は、閉じている側の半分だけ壁を作る(開いた側の路面に壁がはみ出さない)
+        const cut = (P, Q, atStart) => (atStart ? [P.map((v, k) => (v + Q[k]) / 2), Q] : [P, P.map((v, k) => (v + Q[k]) / 2)]);
+        const pair = (P, Q) => (op0 ? cut(P, Q, true) : op1 ? cut(P, Q, false) : [P, Q]);
         // 外側の面(桁 + 壁高欄)
-        const A = at(i, o, b0), B = at(i + 1, o, b1), C = at(i + 1, o, u1), D = at(i, o, u0);
+        const [A, B] = pair(at(i, o, b0), at(i + 1, o, b1)), [D, C] = pair(at(i, o, u0), at(i + 1, o, u1));
         sd > 0 ? quad(S, A, B, C, D) : quad(S, B, A, D, C);
         // 壁高欄の内側と上面
-        const E = at(i, oi, t0), F = at(i + 1, oi, t1), G = at(i + 1, oi, u1), H = at(i, oi, u0);
+        const [E, F] = pair(at(i, oi, t0), at(i + 1, oi, t1)), [H, G] = pair(at(i, oi, u0), at(i + 1, oi, u1));
         sd > 0 ? quad(S, F, E, H, G) : quad(S, E, F, G, H);
         sd > 0 ? quad(S, H, D, C, G) : quad(S, D, H, G, C);
         // 白線(端から 0.6m 内側、幅 0.15m)

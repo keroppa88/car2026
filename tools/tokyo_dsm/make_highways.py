@@ -543,7 +543,7 @@ for k, o_ in enumerate(out):
         for bit, sd, hh in ((1, -1, o_['wl'][j]), (2, 1, o_['wr'][j])):
             ex_ = xz_[j] + nv_[j] * sd * hh
             for q in gtree.query_ball_point(ex_, 12.0):
-                if GO[q] == k or abs(GH[q] - p_[j, 1]) > 1.0 or np.dot(GT[q], tg_[j]) < 0.3: continue
+                if GO[q] == k or abs(GH[q] - p_[j, 1]) > 1.5 or np.dot(GT[q], tg_[j]) < 0.3: continue   # 合流の坂で高さが少しずれていても開ける
                 v = ex_ - GP[q]; lat_ = np.dot(v, GN[q])
                 if abs(np.dot(v, GT[q])) < 2.0 and -GL[q] + 0.3 < lat_ < GR[q] - 0.3: bits |= bit; break
         wm_.append(bits)
