@@ -493,6 +493,37 @@ for st in strips:
                 else: o_['p'] += add_; o_['wl'] += nl; o_['wr'] += nr; o_['wm'] += nw
             out.append(o_)
         run = []
+# ユーザーの指定(赤い線): 線の上は高さをそろえて水平に(一般道から見える所が傾かないように)。
+#  高さは線のはじめ(1点目)の所の高さ。線のおわりを過ぎてから 6.5% で下り、元の高さに合わせる
+USER_FLAT = [((636.25, -605.5), (612.25, -556.5)),   # 永代通りの上の連絡路(西へ下りる)
+             ((625.0, -611.75), (601.5, -562.5))]    # 同(西から上る)
+if USER_FLAT:
+    AP = [(k, j) for k, o_ in enumerate(out) for j in range(len(o_['p']))]
+    XZA = np.array([[out[k]['p'][j][0], out[k]['p'][j][2]] for k, j in AP]); YA = np.array([out[k]['p'][j][1] for k, j in AP])
+    base = np.cumsum([0] + [len(o_['p']) for o_ in out])
+    gi, gj, gw = [], [], []
+    for k, o_ in enumerate(out):
+        n_ = len(o_['p']); ii = np.arange(base[k], base[k] + n_ - 1)
+        gi += list(ii); gj += list(ii + 1); gw += list(np.hypot(*(XZA[ii + 1] - XZA[ii]).T) + 1e-6)
+    for i_, j_ in cKDTree(XZA).query_pairs(0.05): gi.append(i_); gj.append(j_); gw.append(1e-6)
+    from scipy.sparse import coo_matrix as _coo
+    from scipy.sparse.csgraph import dijkstra as _dij
+    GA = _coo((np.r_[gw, gw], (np.r_[gi, gj], np.r_[gj, gi])), shape=(len(AP), len(AP))).tocsr()
+    for (ax, az), (bx, bz) in USER_FLAT:
+        A_, B_ = np.array([ax, az]), np.array([bx, bz]); dv = B_ - A_; L_ = np.linalg.norm(dv); dv /= L_
+        rel = XZA - A_; tt = rel @ dv; dd = np.abs(rel[:, 0] * dv[1] - rel[:, 1] * dv[0])
+        on = (dd < 3.0) & (tt >= -1) & (tt <= L_ + 1)
+        ia = np.argmin(np.where(on, np.abs(tt), np.inf)); ib = np.argmin(np.where(on, np.abs(tt - L_), np.inf))
+        H_ = YA[ia]
+        da = _dij(GA, indices=ia); db = _dij(GA, indices=ib)
+        sec = on & np.isfinite(da)
+        after = np.isfinite(db) & (da > db + 1e-3) & ~sec   # B を過ぎた側
+        newy = YA.copy(); newy[sec] = H_
+        newy[after] = np.maximum(YA[after], H_ - MAXG * db[after])
+        for q in np.nonzero(sec | after)[0]:
+            k, j = AP[q]; out[k]['p'][j][1] = round(float(newy[q]), 2)
+        raised = after & (newy > YA + 0.01); YA = newy
+        print(f'  ユーザー指定で水平に: {ax},{az} → {bx},{bz} 高さ {H_:.2f}m ({sec.sum()} 点)、過ぎてから下る {raised.sum()} 点')
 # 壁を開けるふちを、でき上がった帯(延ばした所も含む)からまとめてやり直す: 同じ向きの別の帯(高さ ±1m)の路面の上に来るふち
 GP, GH, GT, GL, GR, GO = [], [], [], [], [], []
 for k, o_ in enumerate(out):
