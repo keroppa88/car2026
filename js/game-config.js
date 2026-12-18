@@ -841,7 +841,7 @@ export const MAP_CONFIGS = {
     demoRouteData: 'map/nihonbashi-demo-route.json?v=20261118-1',   // デモで周回する道すじ
     autoDriveMode: 'cityLoop',   // 道すじを周回(カーブの手前で減速)
     // 主な建物は PLATEAU(国土交通省 3D都市モデル)の本物の形に置き換える
-    landmarkData: 'map/nihonbashi-landmarks.json?v=20261026-5',
+    landmarkData: 'map/nihonbashi-landmarks.json?v=20261218-hb1',
     // 首都高・東京高速道路(KK線)は PLATEAU の橋梁モデルの形
     bridgeData: 'map/nihonbashi-bridges.json?v=20261217-dsm1',
     scale: 1,
