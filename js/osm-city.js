@@ -360,6 +360,67 @@ function buildRoads(data, g, surfaceSink = null) {
       if ((!ok || d + 0.5 > L + 0.01) && st !== null) { const e = ok ? L : d - 0.5; if (e - st >= 0.5) ribbon(cut(pts, s, st, e), wd, y, out, dash); st = null; }
     }
   };
+  // ゼブラゾーンのかかる道の車線: 1m ごとに、ゼブラが車道のどこを占めるかを見て、残りの幅に車線を並べ直す。
+  //  ゼブラの先(進む向き、次の交差点まで 80m 以内)は、ゼブラの幅の所が 1 車線ふえる(右折車線など)。
+  //  一方通行: ゼブラのない側に n 車線、先は n+1 車線。両方向: ゼブラの左右に分け、先は中央線をゼブラの端へずらして、その向きの車線を 1 本ふやす
+  const zebraLanes = (r, p, s, L, half) => {
+    const near = ZB.filter((q) => p.some(([x, z]) => x > q.x0 - half - 2 && x < q.x1 + half + 2 && z > q.z0 - half - 2 && z < q.z1 + half + 2));
+    if (!near.length) return null;
+    const st = [];
+    for (let d = 0.5; d < L; d += 1) {
+      const q0 = cut(p, s, Math.max(0, d - 0.5), Math.min(L, d + 0.5)); if (q0.length < 2) { st.push(null); continue; }
+      const [ax, az] = q0[0], [bx, bz] = q0.at(-1), l = Math.hypot(bx - ax, bz - az) || 1, tx = (bx - ax) / l, tz = (bz - az) / l, nx = tz, nz = -tx, cx = (ax + bx) / 2, cz = (az + bz) / 2;
+      let lo = Infinity, hi = -Infinity;
+      for (const q of near) {
+        const o = q.o;
+        for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+          // 横断の線(cx,cz)+n*u と辺の交わり
+          const ex = o[i][0] - o[j][0], ez = o[i][1] - o[j][1], den = nx * ez - nz * ex; if (Math.abs(den) < 1e-9) continue;
+          const wx = o[j][0] - cx, wz = o[j][1] - cz, u = (wx * ez - wz * ex) / den, t = (wx * nz - wz * nx) / den;
+          if (t < 0 || t > 1 || Math.abs(u) > half + 1) continue;
+          lo = Math.min(lo, u); hi = Math.max(hi, u);
+        }
+      }
+      st.push({ d, cx, cz, nx, nz, z: lo < hi && hi - lo > 0.3 ? [Math.max(-half, lo), Math.min(half, hi)] : null });
+    }
+    const zs = st.filter((q) => q && q.z); if (!zs.length) return null;
+    // 交差点の位置(道にそった長さ)
+    const jd = [0, L, ...r.junctions.map((i) => s[i])].sort((u, v) => u - v);
+    const z0 = zs[0].d, z1 = zs.at(-1).d, zEnd = zs.at(-1).z, zBeg = zs[0].z;
+    const nextJ = jd.find((u) => u > z1 + 0.5) ?? L, prevJ = [...jd].reverse().find((u) => u < z0 - 0.5) ?? 0;
+    const fwd = nextJ - z1 <= 80, bwd = z0 - prevJ <= 80;
+    const n = r.lanes, per = Math.floor(n / 2);
+    // 1m ごとの線: [横の位置, 種類(0=破線白 1=実線白 2=黄)]
+    const linesAt = (q) => {
+      const out = [[half - 0.25, 1], [-(half - 0.25), r.oneway ? (n >= 2 ? 2 : 1) : 1]];
+      const spread = (a, b, k, typ) => { for (let i = 1; i < k; i++) out.push([a + (b - a) * i / k, typ]); };
+      if (r.oneway) {
+        if (q.z) { const [a, b] = q.z; if ((a + b) / 2 < 0) spread(b, half, n, 0); else spread(-half, a, n, 0); out[1][1] = q.z[0] <= -half + 0.5 ? -1 : out[1][1]; }
+        else if (fwd && q.d > z1 && q.d < nextJ) spread(-half, half, n + 1, 0);
+        else spread(-half, half, n, 0);
+      } else {
+        if (q.z) { const [a, b] = q.z; spread(b, half, per, 0); spread(-half, a, per, 0); }
+        else if (fwd && q.d > z1 && q.d < nextJ) { const c = zEnd[0]; out.push([c, 2]); spread(c, half, per + 1, 0); spread(-half, c, per, 0); }
+        else if (bwd && q.d < z0 && q.d > prevJ) { const c = zBeg[1]; out.push([c, 2]); spread(-half, c, per + 1, 0); spread(c, half, per, 0); }
+        else { out.push([0, per >= 2 ? 2 : 0]); spread(0, half, per, 0); spread(-half, 0, per, 0); }
+      }
+      return out.filter(([u, t]) => t >= 0);
+    };
+    return (a, b) => {
+      for (let i = 0; i + 1 < st.length; i++) {
+        const q = st[i], q2 = st[i + 1]; if (!q || !q2 || q.d < a || q2.d > b) continue;
+        const A = linesAt(q), B = linesAt(q2); if (A.length !== B.length) continue;   // 線の数が変わる所は 1m あける
+        A.sort((u, v) => u[0] - v[0]); B.sort((u, v) => u[0] - v[0]);
+        for (let k = 0; k < A.length; k++) {
+          const [u0, t] = A[k], u1 = B[k][0];
+          if (t === 0 && Math.floor(q.d / 5) % 2) continue;   // 破線(5m 引いて 5m あける)
+          const P0 = [q.cx + q.nx * u0, q.cz + q.nz * u0], P1 = [q2.cx + q2.nx * u1, q2.cz + q2.nz * u1];
+          if (inZebra((P0[0] + P1[0]) / 2, (P0[1] + P1[1]) / 2)) continue;
+          ribbon([P0, P1], t === 0 ? 0.12 : 0.15, 0.08, t === 2 ? yellow : white);
+        }
+      }
+    };
+  };
   data.roads.forEach((r, rid) => {
     const w = roadWidth(r), half = w / 2, p = r.pts;
     if (r.bridge && r.pair) {
@@ -440,11 +501,13 @@ function buildRoads(data, g, surfaceSink = null) {
     const spans = []; let x = 0;
     for (const [a, b] of holes) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
     if (L > x) spans.push([x, L]);
+    const zl = !r.bridge && r.lanes >= 2 && !shonanLines ? zebraLanes(r, p, s, L, half) : null;   // TOKYO: ゼブラゾーンのかかる道は車線を引き直す
     for (const [a, b] of spans) {
       if (b - a < 3) continue;
       const body = cut(p, s, a, b);
       if (body.length < 2) continue;
       if (!r.bridge) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
+      if (zl) { zl(a, b); continue; }
       if (r.oneway) {
         for (let k = 1; k < r.lanes; k++) lineZ(offset(body, half - k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
         if (!shonanLines) {
