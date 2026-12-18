@@ -172,3 +172,9 @@
 - 反射の強さ: `tools/tokyo_dsm/run_int.sh $(cat tools/tokyo_dsm/sheets.txt)`(dsm_full が先に要る)→ /home/claude/dsm_int → `python3 -I tools/tokyo_dsm/int_raster.py /home/claude/dsm_int /home/claude/dsm_out/int_game.npz`
 - どちらも 2 本に分けて並べて動かすと 20〜40 分。スクリプトの中のパス(/home/claude/...)はこの作業場所のもの。
 - 首都高の作り直しに要る /home/claude/dsm_out(線のまわりの格子と deck_moto_clean.json)も消えている。作り方はこのメモの前のほう(deck_profile.py → deck_clean.py)。
+
+## 0.25m の点群の格子と東京都の道路データ(2026-12-18 深夜)
+- 点群の格子を 0.25m で作り直した: `tools/tokyo_dsm/run_grid25.sh $(cat tools/tokyo_dsm/sheets_all.txt)` → /home/claude/pc/grid25(155 枚、約 1GB。09LD2894 は点なし)。中身は dsm(上面)・dem(地面)・inten(地面の点の反射の強さ)・rgb。横断歩道のしま・車線の線・停止線・ゼブラが見える(`grid25_view.py` で切り出し)。
+- 東京都の 3D 都市モデル 2025年版(東京都オープンデータカタログ → G空間情報センター plateau-13101-chiyoda-ku-2025 / plateau-13102-chuo-ku-2025 → assets.cms.plateau.reearth.io の CityGML zip)の tran に、TrafficArea の function で 車道部(1000)・車道交差部(1020)・歩道部(2000)、AuxiliaryTrafficArea で 島(3000)が分かれて入っている。LOD3 には高さもある。
+- zip 全体(2〜2.5GB)は落とさず、remotezip で tran の gml だけ取った(/home/claude/plat/tran/chiyoda, chuo)。`plateau_roads.py` でゲームの座標の面にする(/home/claude/plat/roads_game.json、約 3万面)。
+- 今の TOKYO の上からの絵に重ねると、大きな通りの縁はよく合う。ゲームにない細い道・敷地内の通路・首都高の路面も入っているので、分けて使う。
