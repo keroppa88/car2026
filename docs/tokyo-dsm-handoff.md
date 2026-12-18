@@ -188,3 +188,4 @@
 - 上下線が分かれた道の横断歩道は、平らな分離帯をはさんで 1 本にまとめる(crosswalks25.py の最後、92 か所)。
 - ゼブラゾーンのかかる道は車線を引き直す(osm-city.js の zebraLanes)。
 - 停止線(決まり)・ひし形(点群で形を確かめた所だけ)・交差点の中の線なし(2026-12-19): `road_marks25.py /home/claude/pc/grid25 /home/claude/plat/roads_game.json` → stoplines 1,750・diamonds 392・pjunc(道路データの車道交差部 4,079)。osm-city.js は pjunc とゼブラの中に車線の線を引かない(noLine)。
+- 車線の数を点群の白線と比べて直す(2026-12-19): `lanes25.py /home/claude/pc/grid25 --apply` → 34 本(元の数は lanes0)。
