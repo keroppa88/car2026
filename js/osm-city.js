@@ -2119,7 +2119,7 @@ function buildBushes(data, g, native, railCheck = null) {
   }
 }
 function buildTrees(data, g, big = 1, nativeSurfaces = false) {
-  const T = (data.trees || []).concat(data.paintTrees || []); if (!T.length) return;   // paintTrees: 指定で塗った草地の松(TOKYO)
+  const T = data.trees || []; if (!T.length) return;
   const mat = billboard(new THREE.MeshLambertMaterial({ map: makeTreeAtlas(), alphaTest: 0.5, side: THREE.DoubleSide }));
   const groups = TREE_KINDS.map(() => []);
   T.forEach(([x, z]) => { const R = seeded(Math.round(x * 31 + z * 17)); R(); groups[Math.floor(R() * TREE_KINDS.length)].push([x, z, R]); });

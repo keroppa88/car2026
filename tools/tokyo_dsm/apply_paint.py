@@ -32,14 +32,19 @@ for j in JOBS:
             ok = ~np.isnan(L)
             L = gaussian_filter1d(median_filter(np.interp(S, S[ok], L[ok]), 31, mode='nearest'), 4, mode='nearest')
             R = gaussian_filter1d(median_filter(np.interp(S, S[ok], R[ok]), 31, mode='nearest'), 4, mode='nearest')
-            ring = [list(map(lambda v: round(float(v), 2), q)) for q in list(Q + Nn * R[:, None]) + list((Q + Nn * L[:, None])[::-1])]
+            # 曲がりの内側でふちが折り返して自分と交わらないよう、区間ごとの四角をつないで 1つの面にする(ギザギザ・ねじれなし)
+            A_, B_ = Q + Nn * R[:, None], Q + Nn * L[:, None]
+            from shapely.ops import unary_union as _uu
+            band = _uu([Polygon([A_[k], A_[k + 1], B_[k + 1], B_[k]]).buffer(0.05, join_style=2) for k in range(len(S) - 1)]).buffer(0)
+            if band.geom_type != 'Polygon': band = max(band.geoms, key=lambda g: g.area)
+            band = Polygon(band.exterior).simplify(0.15)
+            ring = [[round(float(x), 2), round(float(z), 2)] for x, z in list(band.exterior.coords)[:-1]]
             print(f"  {j['i']}: 駐車場 {P.area:.0f}m²(角 {len(pk['o'])})を なめらかな帯 {Polygon(ring).area:.0f}m² に")
             pk['o'] = ring; pk['h'] = []
-# 写真(航空写真)に合わせる: 皇居前広場のように、塗った草地のまわりの広場は砂利(明るいグレー)、草地には松を散らす
+# 写真(航空写真)に合わせる: 皇居前広場のように、塗った草地のまわりの広場は砂利(明るいグレー)
 #  砂利: 塗った草地をまとめた外形(凸包)の中で、公園(皇居外苑)の中・草地の外の所。いちばん下に敷く
-#  松: 草地の中に 9m おき(少しずらす)。paintTrees(街路樹と同じ木の絵)
 lawns = [Polygon(p['o']).buffer(0) for p in D['paintPolys'] if p.get('src') == tag and p['k'] == 'grass']
-D['paintTrees'] = [q for q in D.get('paintTrees', []) if len(q) < 3 or q[2] != tag]
+D.pop('paintTrees', None)   # 草地の木はなし(重いので)
 if lawns:
     from shapely.ops import unary_union
     LW = unary_union(lawns); hull = LW.convex_hull
@@ -67,11 +72,5 @@ if lawns:
         if g.geom_type != 'Polygon' or g.area < 200: continue
         D['paintPolys'].insert(0, {'k': 'gravel', 'o': [[round(x, 2), round(z, 2)] for x, z in list(g.exterior.coords)[:-1]],
                                    'h': [[[round(x, 2), round(z, 2)] for x, z in list(r.coords)[:-1]] for r in g.interiors], 'src': tag}); n += 1
-    rng = np.random.default_rng(7); x0, z0, x1, z1 = LW.bounds; tr = []
-    for x in np.arange(x0, x1, 9.0):
-        for z in np.arange(z0, z1, 9.0):
-            q = (x + rng.uniform(-3, 3), z + rng.uniform(-3, 3))
-            if LW.buffer(-2).contains(Point(q)): tr.append([round(q[0], 1), round(q[1], 1), tag])
-    D['paintTrees'] += tr
-    print(f'  写真に合わせて: 砂利の広場 {n} 面 {gravel.area:.0f}m²、草地の松 {len(tr)} 本')
+    print(f'  写真に合わせて: 砂利の広場 {n} 面 {gravel.area:.0f}m²')
 json.dump(D, open(CITY, 'w'), ensure_ascii=False, separators=(',', ':'))
