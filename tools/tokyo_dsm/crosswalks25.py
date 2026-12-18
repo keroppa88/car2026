@@ -3,7 +3,7 @@
 #  しまが道の向きにまっすぐ続くもの(となりの列の、点のある所どうしの形の相関の中央値 0.2 以上)だけ。導流帯の斜めのしまを外す
 #  しまのくり返しの間隔が 0.8〜1.5m(横断歩道の白 45cm・すき間 45〜90cm)の強さが、0.5〜5m の中で 35% 以上あるものだけ(車線の線などを外す)
 #  見つけた横断歩道は、その道の車道の端から端まで(roads[].w = 東京都の道路データで測った車道の幅)にする(途中で切れないように)
-# 使い方: python3 -I crosswalks25.py <0.25m の格子のフォルダ>
+# 使い方: python3 -I crosswalks25.py <0.25m の格子のフォルダ> <roads_game.json(plateau_roads.py)>
 #  反射の強さの格子(int_raster.py。ゲームの座標、0.5m)を、道路ごとに道にそって読む:
 #   道にそって 0.5m おきに、道を横切る 1列(車道の幅 + 両側 3m。OSM の道の線は実物から数 m ずれることがあるので広めに)を読む
 #   しま模様の列: となりどうしの差の中央値 / 列の中央値 ≥ 0.3(白と地がかわるがわる。白線 1本・一様な面は小さい)
@@ -109,37 +109,83 @@ for f in found:
         tx, tz = np.sin(g[2]), np.cos(g[2]); dx, dz = f[0] - g[0], f[1] - g[1]
         if abs(dx * tx + dz * tz) < 4 and abs(dx * tz - dz * tx) < (f[3] + g[3]) / 2 + 1: dup = True; break
     if not dup: keep.append(f)
-# 上下線が分かれた道: となりあう 2 本の横断歩道(同じ向き・同じ位置)は、間の分離帯が平ら(medianH の種類 0)なら 1 本にまとめる
-#   まとめたものは 6 番目に 1(ゲームの車道でない所 = 分離帯の上にも白線を描く)
-from shapely.geometry import Polygon as _Poly
+# 歩道から歩道まで: 横断歩道の線を、東京都の道路データの車道(車道部・交差部)の面の中で、歩道に当たるまでのばす
+#   分離帯・島で切れたら、その先 8m 以内に車道があれば、そこも横断歩道にする(平らな分離帯(medianH 0)なら 1 本につなぐ)
+#   のばしたものは 6 番目に 1(ゲームの車道でない所にも白線を描く)。同じ線の上で重なったものは 1 本にする
+from shapely.geometry import Polygon as _Poly, LineString as _LS
+from shapely.ops import unary_union as _uu
+from shapely.strtree import STRtree as _ST
 def _rect(x, z, ang, L, Wd):
     tx, tz = np.sin(ang), np.cos(ang); nx, nz = tz, -tx
     return _Poly([(x + tx * a * L / 2 + nx * b * Wd / 2, z + tz * a * L / 2 + nz * b * Wd / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-MED = [(_rect(x, z, (np.pi / 2 - a) if False else a, l, w), D['medianH'][i][0]) for i, (x, z, a, l, w) in enumerate(D.get('medians', []))]
-used = set(); merged = []
-for i, f in enumerate(keep):
-    if i in used: continue
-    best = None
-    for j in range(i + 1, len(keep)):
-        if j in used: continue
-        g = keep[j]
+MED = [(_rect(x, z, a, l, w), D['medianH'][i][0]) for i, (x, z, a, l, w) in enumerate(D.get('medians', []))]
+MT = _ST([m for m, _ in MED]) if MED else None
+RJ = json.load(open(sys.argv[2]))
+_zs = np.array([np.mean([q[1] for q in o['p']]) for o in RJ])
+_pp = [_Poly([(q[0], q[2]) for q in o['p']]).buffer(0) for o in RJ]
+_walk = [k for k, o in enumerate(RJ) if o['k'] == 'T2000']; _wt = _ST([_pp[k] for k in _walk])
+def _ground(k):
+    nb = [_walk[q] for q in _wt.query(_pp[k].buffer(15))]
+    return not nb or _zs[k] - np.median(_zs[nb]) <= 3
+CU = [_pp[k] for k, o in enumerate(RJ) if o['k'] in ('T1000', 'T1020') and _ground(k) and _pp[k].is_valid]
+CT = _ST(CU)
+def intervals(cx, cz, ang, reach=40):
+    tx, tz = np.sin(ang), np.cos(ang); nx, nz = tz, -tx
+    ln = _LS([(cx - nx * reach, cz - nz * reach), (cx + nx * reach, cz + nz * reach)])
+    g = _uu([CU[k] for k in CT.query(ln)]).intersection(ln) if len(CT.query(ln)) else None
+    out = []
+    for q in getattr(g, 'geoms', [g]) if g is not None else []:
+        if q.is_empty or q.geom_type != 'LineString': continue
+        us = [(c[0] - cx) * nx + (c[1] - cz) * nz for c in q.coords]; out.append((min(us), max(us)))
+    out.sort(); mg = []
+    for a, b in out:
+        if mg and a - mg[-1][1] < 0.3: mg[-1] = (mg[-1][0], max(mg[-1][1], b))
+        else: mg.append((a, b))
+    return mg
+def flat_gap(cx, cz, ang, a, b, Dl):
+    nx, nz = np.cos(ang), -np.sin(ang); m = (a + b) / 2
+    r = _rect(cx + nx * m, cz + nz * m, ang, Dl, max(0.1, b - a))
+    return not (MT is not None and any(MED[k][1] > 0 and MED[k][0].intersects(r) for k in MT.query(r)))
+ext = []
+for f in keep:
+    cx, cz, ang, W, Dl = f[:5]
+    iv = intervals(cx, cz, ang)
+    cur = [k for k, (a, b) in enumerate(iv) if a - 1 <= 0 <= b + 1]
+    if not cur: ext.append(f[:5] + [0, f[6] if len(f) > 6 else 0]); continue
+    k = cur[0]; segs = [iv[k]]
+    for dirn in (-1, 1):   # 分離帯の向こう 8m 以内の車道
+        j = k + dirn
+        if 0 <= j < len(iv):
+            a, b = (iv[j][1], iv[k][0]) if dirn < 0 else (iv[k][1], iv[j][0])
+            if b - a <= 8: segs.append(iv[j])
+    segs.sort()
+    # 平らな分離帯をはさむものはつなぐ
+    groups = [list(segs[0]) + [1]]
+    for a, b in segs[1:]:
+        if flat_gap(cx, cz, ang, groups[-1][1], a, Dl): groups[-1][1] = b; groups[-1][2] += 1
+        else: groups.append([a, b, 1])
+    nx, nz = np.cos(ang), -np.sin(ang)
+    ok_any = False
+    for a, b, nseg in groups:
+        # 道にそってのびてしまったもの(のばす届く限り 40m で止まった・元の横の長さの 1.8 倍 + 10m より長い)は使わない
+        if b - a < 2 or a <= -39.5 or b >= 39.5 or b - a > W * 1.8 + 10: continue
+        ok_any = True
+        m = (a + b) / 2
+        # 一方通行の印は、その道の車道だけのときに残す(分離帯をはさんで上下線をつないだものは両方向として停止線を引く)
+        ow = (f[6] if len(f) > 6 else 0) if nseg == 1 and a - 1 <= 0 <= b + 1 else 0
+        ext.append([round(cx + nx * m, 2), round(cz + nz * m, 2), ang, round(b - a, 2), Dl, 1, ow])
+    if not ok_any: ext.append(f[:5] + [0, f[6] if len(f) > 6 else 0])
+# 同じ線の上で重なったものは、長いほうを残す
+ext.sort(key=lambda f: -f[3]); keep2 = []
+for f in ext:
+    tx, tz = np.sin(f[2]), np.cos(f[2]); nx, nz = tz, -tx; dup = False
+    for g in keep2:
         if abs(np.sin(f[2] - g[2])) > 0.17: continue
-        tx, tz = np.sin(f[2]), np.cos(f[2]); nx, nz = tz, -tx
-        dx, dz = g[0] - f[0], g[1] - f[1]
-        if abs(dx * tx + dz * tz) > 2.5: continue
-        dn = dx * nx + dz * nz; gap = abs(dn) - (f[3] + g[3]) / 2
-        if not (-0.5 < gap <= 12): continue
-        if best is None or gap < best[1]: best = (j, gap, dn)
-    if best:
-        j, gap, dn = best; g = keep[j]
-        mid = _rect((f[0] + g[0]) / 2, (f[1] + g[1]) / 2, f[2], min(f[4], g[4]), max(0.1, gap))
-        if not any(k > 0 and m.intersects(mid) for m, k in MED):
-            tx, tz = np.sin(f[2]), np.cos(f[2]); nx, nz = tz, -tx
-            lo = min(-f[3] / 2, dn - g[3] / 2); hi = max(f[3] / 2, dn + g[3] / 2); c = (lo + hi) / 2
-            merged.append([round(f[0] + nx * c, 2), round(f[1] + nz * c, 2), f[2], round(hi - lo, 2), max(f[4], g[4]), 1, 0]); used |= {i, j}; continue
-    merged.append(f)
-print('上下線をまとめた横断歩道', sum(1 for m in merged if m[5]))
-keep = merged
+        dx, dz = f[0] - g[0], f[1] - g[1]
+        if abs(dx * tx + dz * tz) < 2.5 and abs(dx * nx + dz * nz) < (g[3] / 2): dup = True; break
+    if not dup: keep2.append(f)
+print('歩道から歩道までのばした横断歩道', len(keep2), '(のばす前', len(keep), ')  幅の中央値', np.median([f[3] for f in keep2]).round(1))
+keep = keep2
 D['crosswalks'] = keep
 json.dump(D, open(CITY, 'w'), ensure_ascii=False, separators=(',', ':'))
 print(f'横断歩道: 見つけた {len(found)}、まとめて {len(keep)}。横の長さ 中央値 {np.median([f[3] for f in keep]):.1f}m')

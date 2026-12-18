@@ -27,8 +27,8 @@ stop, dia = [], []
 for c in D['crosswalks']:
     cx, cz, ang, W, Dl = c[:5]; merged = c[5] if len(c) > 5 else 0; oneway = c[6] if len(c) > 6 else 0
     t = np.array([math.sin(ang), math.cos(ang)]); n = np.array([t[1], -t[0]])
-    sides = [(-1, 0.0, W / 2, True)] if oneway and not merged else [(-1, 0.0, W / 2, False), (1, -W / 2, 0.0, False)]
-    if oneway and not merged: sides = [(-1, -W / 2, W / 2, True)]
+    # 一方通行(その道の車道だけの横断歩道)は全幅、それ以外(両方向・上下線をつないだもの)は半分ずつ
+    sides = [(-1, -W / 2, W / 2, True)] if oneway else [(-1, 0.0, W / 2, False), (1, -W / 2, 0.0, False)]
     for sgn, lo, hi, _ in sides:
         u0 = Dl / 2 + 2.0 + 0.225
         p = np.array([cx, cz]) + t * sgn * u0 + n * (lo + hi) / 2
