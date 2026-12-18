@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261219-mk1';
+import { decorateOsmCity } from './osm-city.js?v=20261219-st1';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261216-interior-watch-3';
@@ -20,10 +20,10 @@ import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.
 import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-1';
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
-import { buildFujiMap } from './fuji-map.js?v=20261219-mk1';
+import { buildFujiMap } from './fuji-map.js?v=20261219-st1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=20261219-105';
+import { buildAkagiMap } from './akagi-map.js?v=20261219-106';
 import { buildNeoMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-map.js?v=20261018-eki-1';
 import { createNeoCity } from './neo-city.js?v=20261018-eki-1';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';

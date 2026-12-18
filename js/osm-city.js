@@ -1760,27 +1760,35 @@ function buildSites(data, g) {
     // 建設中のビル: 敷地の中に入る格子状の柱、3.8m ごとの床。上の方ほど柱だけ
     const side = Math.min(Math.sqrt(area) * 0.55, 60), floors = 4 + Math.floor(R() * Math.min(20, area / 600)), done = Math.floor(floors * (0.5 + R() * 0.3));
     const step = 7.2, n = Math.max(2, Math.round(side / step));
-    const bx0 = cx - (n * step) / 2, bz0 = cz - (n * step) / 2;
+    // 骨組みの向き: いちばん近い道と平行(斜めに置かない)
+    let best = Infinity, ra = 0;
+    for (const r of data.roads || []) for (let k = 0; k + 1 < r.pts.length; k++) {
+      const [ax, az] = r.pts[k], [qx, qz] = r.pts[k + 1], dx = qx - ax, dz = qz - az, L2 = dx * dx + dz * dz; if (L2 < 1) continue;
+      const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / L2)), d = Math.hypot(ax + dx * t - cx, az + dz * t - cz);
+      if (d < best) { best = d; ra = Math.atan2(dx, dz); }
+    }
+    const ezx = Math.sin(ra), ezz = Math.cos(ra), exx = Math.cos(ra), exz = -Math.sin(ra);
+    const P = (u, v) => [cx + exx * (u - (n * step) / 2) + ezx * (v - (n * step) / 2), cz + exz * (u - (n * step) / 2) + ezz * (v - (n * step) / 2)];
     const inside = (x, z) => pointIn(o, x, z);
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
-      const x = bx0 + i * step, z = bz0 + j * step; if (!inside(x, z)) continue;
-      boxInto(steel, x, floors * 3.8 / 2, z, 0.6, floors * 3.8, 0.6);
+      const [x, z] = P(i * step, j * step); if (!inside(x, z)) continue;
+      boxInto(steel, x, floors * 3.8 / 2, z, 0.6, floors * 3.8, 0.6, ra);
     }
     for (let f = 1; f <= floors; f++) {
       const y = f * 3.8;
       for (let i = 0; i <= n; i++) for (let j = 0; j < n; j++) {
-        const x = bx0 + i * step, za = bz0 + j * step;
-        if (inside(x, za) && inside(x, za + step)) boxInto(steel, x, y, za + step / 2, 0.4, 0.5, step, 0);
-        const zb = bz0 + i * step, xa = bx0 + j * step;
-        if (inside(xa, zb) && inside(xa + step, zb)) boxInto(steel, xa + step / 2, y, zb, step, 0.5, 0.4, 0);
+        const A1 = P(i * step, j * step), A2 = P(i * step, (j + 1) * step);
+        if (inside(...A1) && inside(...A2)) { const [x, z] = P(i * step, (j + 0.5) * step); boxInto(steel, x, y, z, 0.4, 0.5, step, ra); }
+        const B1 = P(j * step, i * step), B2 = P((j + 1) * step, i * step);
+        if (inside(...B1) && inside(...B2)) { const [x, z] = P((j + 0.5) * step, i * step); boxInto(steel, x, y, z, step, 0.5, 0.4, ra); }
       }
       if (f <= done) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const x = bx0 + (i + 0.5) * step, z = bz0 + (j + 0.5) * step;
-        if (inside(x, z)) boxInto(slab, x, y, z, step, 0.3, step);
+        const [x, z] = P((i + 0.5) * step, (j + 0.5) * step);
+        if (inside(x, z)) boxInto(slab, x, y, z, step, 0.3, step, ra);
       }
     }
     // タワークレーン: マスト、運転室、長いジブとカウンタージブ
-    const top = floors * 3.8 + 22, mx = bx0 + n * step * (0.3 + R() * 0.4), mz = bz0 + n * step * (0.3 + R() * 0.4), ang = R() * Math.PI * 2;
+    const cu = n * step * (0.3 + R() * 0.4), cv = n * step * (0.3 + R() * 0.4), [mx, mz] = P(cu, cv), top = floors * 3.8 + 22, ang = R() * Math.PI * 2;
     const ux = Math.sin(ang), uz = Math.cos(ang), jl = Math.min(55, side + 15);
     boxInto(crane, mx, top / 2, mz, 2, top, 2);
     boxInto(crane, mx, top + 1.5, mz, 3, 3, 3);
