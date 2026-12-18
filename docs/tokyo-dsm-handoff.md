@@ -87,10 +87,12 @@
 1. 建物: 高さは済み(上)。残り: 日比谷公会堂(足元 (−1304, 496)、3,331m²)を PLATEAU の詳しい形で足す(tools/plateau)。
 2. 歩道と車道の区分け: 今も歩道(幅 4.5m 一定)と縁石はあるが、色が車道とほぼ同じ(0x45474a と 0x3d3f42)で見分けられない。
 
-## 線路(作業中、ゲームには入れていない)
-- `rail_profile.py`(線路の中心線で点群の「低い方」を読む。架線・電車の屋根を拾わない。駅の屋根の下・上の線路や首都高の下は見えないとしてつなぐ)→ `make_rails.py`(rails・railFill・railBlocks を作り、古い高架 viaducts を外す)。れんがの高架は 4.5〜5.5m、コンクリートの layer 1 は約 6m、神田の layer 3 は 14〜19m。
-- 前回の buildRailDecks(commit be5f96e)を戻して描いてみた(東京駅・神田・有楽町・新橋の絵は確認)。東京駅の南のすき間は、すき間の板を幅 40m まで・点群で高さがそろう所だけに変えた(絵の確認はまだ)。
-- 首都高のつじつま合わせを先にしたので、描く処理と地図のデータはいったん元に戻した。続きは: 戻す(buildRailDecks・makeWaterMask・makeBlocker の railBlocks・buildRailways の呼び出し)→ make_rails.py → 絵で確認。れんがの高架のアーチは未対応。
+## 線路(2026-12-18 ゲームに入れた)
+- `rail_profile.py`(線路の中心線で点群の「低い方」を読む)→ `make_rails.py /home/claude/dsm_out/rail.json /home/claude/dsm_full`(rails・railFill・railBlocks を作り、古い高架 viaducts を外す)。
+- 駅の屋根を線路の面と取りちがえる所(東京駅・新橋など): 線路の坂は 3.5% までとして、網全体で低い点から 3.5% より急に上がる点(約 2,800 点)は見えない所とし、線路の網の上で見えている点の間をなめらかにつなぐ。12m 以内の別の線路と 1.5m 以内なら高さを合わせる(上下 2段の所で段をまたがない)。
+- 描く: js/osm-city.js の buildRailDecks(commit be5f96e から戻した)、makeWaterMask の線路の範囲、makeBlocker の railBlocks。
+- 高さ 4〜19m。神田は上の段 約18m・下の段 約6m。新橋は 約5.5m と 約8.3m の 2段になった(実物と合うかは未確認。ユーザーは「とりあえずそれで」)。
+- 未対応: れんがの高架のアーチ、東京駅の南・有楽町で高架の横に灰色の地面が見える所。
 
 ## OSM(道すじ・どれが高架か)
 - `tools/tokyo_dsm/tokyo-elevated.osm.gz`: ユーザーが overpass-turbo で書き出した OpenStreetMap(首都高・線路などを含む、lat 35.6535–35.7432 / lon 139.7029–139.8421)。地図データ © OpenStreetMap contributors (ODbL)。外から来たデータなので `python3 -I` で読む。

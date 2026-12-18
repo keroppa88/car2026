@@ -728,6 +728,87 @@ function buildHighways(data, g, onRoad) {
 }
 
 
+// 東京: 線路の高架(OpenStreetMap の線路から。tools/tokyo/make_rails.py)。阪神高速と同じ考え方で 1 本ずつ板を作り、並んだ線路は 1 つの高架になる
+//  れんが(embankment): 地面まで続くれんがの壁。道路・川の上は桁だけ
+//  コンクリート(viaduct / bridge): 板・桁・低い壁と、12m おきの柱(道路・川・下の線路の上は避ける)
+function buildRailDecks(data, g, onRoad, overWater) {
+  const top = { p: [], n: [] }, bottom = { p: [], n: [] }, brick = { p: [], n: [] }, conc = { p: [], n: [] };
+  const HW = 2.3, GIRDER = 1.4, PARA = 0.9;
+  const occ = new Map(), K = (x, z) => Math.round(x) * 100003 + Math.round(z);   // 1m 升目ごとの高架の板の高さ
+  const quad = (o, a, b, c, d, nx, ny, nz) => { o.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let q = 0; q < 6; q++) o.n.push(nx, ny, nz); };
+  const segs = [];
+  for (const rl of data.rails) {
+    const p = rl.pts, n = p.length;
+    const N = p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; });
+    for (let i = 0; i + 1 < n; i++) {
+      const y0 = rl.hs[i], y1 = rl.hs[i + 1]; if (y0 < 0.5 && y1 < 0.5) continue;
+      segs.push({ rl, i, N, y0, y1 });
+      const [x0, z0] = p[i], [x1, z1] = p[i + 1], L = Math.hypot(x1 - x0, z1 - z0), m = Math.max(1, Math.ceil(L));
+      for (let k = 0; k <= m; k++) for (let o = -HW; o <= HW; o += 0.7) {
+        const t = k / m, x = x0 + (x1 - x0) * t + N[i][0] * o, z = z0 + (z1 - z0) * t + N[i][1] * o, y = y0 + (y1 - y0) * t, q = K(x, z), v = occ.get(q);
+        if (v === undefined) occ.set(q, [y]); else if (!v.some((w) => Math.abs(w - y) < 1.5)) v.push(y);
+      }
+    }
+  }
+  for (const t of data.railFill || []) {   // 並んだ線路のすき間の板(上と下)。升目にも入れる(ここに面した縁には壁を作らない)
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = t;
+    top.p.push(ax, ay, az, bx, by, bz, cx, cy, cz); for (let q = 0; q < 3; q++) top.n.push(0, 1, 0);
+    bottom.p.push(ax, ay - GIRDER, az, bx, by - GIRDER, bz, cx, cy - GIRDER, cz); for (let q = 0; q < 3; q++) bottom.n.push(0, -1, 0);
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-6) continue;
+    for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx) + 1; x++) for (let z = Math.floor(Math.min(az, bz, cz)); z <= Math.max(az, bz, cz) + 1; z++) {
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+      if (l1 < -0.1 || l2 < -0.1 || l3 < -0.1) continue;
+      const y = l1 * ay + l2 * by + l3 * cy, q = K(x, z), v = occ.get(q);
+      if (v === undefined) occ.set(q, [y]); else if (!v.some((w) => Math.abs(w - y) < 1.5)) v.push(y);
+    }
+  }
+  const covered = (x, z, y) => (occ.get(K(x, z)) || []).some((w) => Math.abs(w - y) < 1.5);
+  const lower = (x, z, y) => (occ.get(K(x, z)) || []).some((w) => w < y - 3);
+  for (const { rl, i, N, y0, y1 } of segs) {
+    const p = rl.pts, at = (j, off, y) => [p[j][0] + N[j][0] * off, y, p[j][1] + N[j][1] * off];
+    quad(top, at(i, -HW, y0), at(i + 1, -HW, y1), at(i + 1, HW, y1), at(i, HW, y0), 0, 1, 0);
+    quad(bottom, at(i, -HW, y0 - GIRDER), at(i + 1, -HW, y1 - GIRDER), at(i + 1, HW, y1 - GIRDER), at(i, HW, y0 - GIRDER), 0, -1, 0);
+    const isBrick = rl.kind === 'brick';
+    for (const sd of [-1, 1]) {
+      // 外側の縁だけ(となりに同じ高さの板がある所は内側なので作らない)。1m ずつ見る
+      const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), m = Math.max(1, Math.round(L));
+      for (let k = 0; k < m; k++) {
+        const t0 = k / m, t1 = (k + 1) / m, lerp = (a, b, t) => a + (b - a) * t;
+        const A0 = at(i, sd * HW, 0), B0 = at(i + 1, sd * HW, 0);
+        const LL = Math.hypot(B0[0] - A0[0], B0[2] - A0[2]) || 1, ex = (B0[0] - A0[0]) / LL * 0.6, ez = (B0[2] - A0[2]) / LL * 0.6;   // 少し長めにして、つなぎ目のすき間をなくす
+        const x0 = lerp(A0[0], B0[0], t0) - ex, z0 = lerp(A0[2], B0[2], t0) - ez, x1 = lerp(A0[0], B0[0], t1) + ex, z1 = lerp(A0[2], B0[2], t1) + ez;
+        const ya = lerp(y0, y1, t0), yb = lerp(y0, y1, t1), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, nx = N[i][0] * sd, nz = N[i][1] * sd;
+        if (covered(mx + nx * 0.9, mz + nz * 0.9, (ya + yb) / 2)) continue;
+        // 壁の下: れんがは地面まで。道路・川・下の線路の上は桁だけ
+        const open = !isBrick || (onRoad(mx + nx * 1.5, mz + nz * 1.5) && onRoad(mx - nx * 2, mz - nz * 2)) || overWater(mx, mz) || lower(mx - nx * 1.5, mz - nz * 1.5, (ya + yb) / 2);
+        const ba = open ? ya - GIRDER : 0, bb = open ? yb - GIRDER : 0;
+        const o = isBrick && !open ? brick : conc;
+        quad(o, [x0, ba, z0], [x1, bb, z1], [x1, yb, z1], [x0, ya, z0], nx, 0, nz);
+        quad(conc, [x0, ya, z0], [x1, yb, z1], [x1, yb + PARA, z1], [x0, ya + PARA, z0], nx, 0, nz);   // 低い壁
+      }
+    }
+  }
+  // 柱(コンクリートの高架): 線路ごとに 12m おき。道路・川・下の線路の上は避ける
+  for (const rl of data.rails) {
+    if (rl.kind === 'brick') continue;
+    const p = rl.pts; let acc = 6;
+    for (let i = 0; i + 1 < p.length; i++) {
+      acc += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (acc < 12) continue;
+      const y = rl.hs[i], [x, z] = p[i]; if (y < GIRDER + 2) continue;
+      if (onRoad(x, z) || overWater(x, z) || lower(x, z, y)) continue;
+      acc = 0; boxInto(conc, x, (y - GIRDER) / 2, z, 1.2, y - GIRDER, 1.2, 0);
+    }
+  }
+  upward(top.p);
+  const gravel = solidMesh(top, new THREE.MeshLambertMaterial({ map: makeGravelTexture(), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  const uv = []; for (let k = 0; k < top.p.length; k += 3) uv.push(top.p[k] / 6, top.p[k + 2] / 6);
+  gravel.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gravel.name = 'rail-deck-top'; g.add(gravel);
+  const mb = solidMesh(bottom, new THREE.MeshBasicMaterial({ color: 0x55524d, side: THREE.DoubleSide })); mb.name = 'rail-deck-bottom'; g.add(mb);
+  addWallUV(brick, 4, 2);
+  const mk = solidMesh(brick, new THREE.MeshLambertMaterial({ map: makeBrickTexture(), side: THREE.DoubleSide })); mk.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(brick.u, 2)); mk.name = 'rail-deck-brick'; g.add(mk);
+  const mc = solidMesh(conc, new THREE.MeshLambertMaterial({ color: CONCRETE, side: THREE.DoubleSide })); mc.name = 'rail-deck-concrete'; g.add(mc);
+}
+
 // ---- 線路の高架・ホーム・ホームの屋根(OSM の railway / building=roof から) ----
 function slab(rings, y0, depth, out) {
   // 多角形を厚み depth の板にして y0 の高さに置く
@@ -777,9 +858,10 @@ function addWallUV(o, tileW, tileH) {
   o.u = u;
 }
 function makeWaterMask(data, margin) {
-  const vs = data.viaducts || []; if (!vs.length) return () => false;
+  const vs = data.viaducts || [], rk = (data.rails || []).filter((r) => r.kind); if (!vs.length && !rk.length) return () => false;   // 東京: 線路の線から
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const v of vs) for (const r of v.rings) for (const [x, z] of r) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+  for (const r of rk) for (const [x, z] of r.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
   const C = 2, pad = margin + 4; x0 -= pad; z0 -= pad; x1 += pad; z1 += pad;
   const W = Math.ceil((x1 - x0) / C), H = Math.ceil((z1 - z0) / C), m = new Uint8Array(W * H);
   const paint = (ax, az, bx, bz, test) => {
@@ -829,6 +911,7 @@ function makeWaterMask(data, margin) {
 function buildRailways(data, g, onRoad) {
   // 川・濠の上とそのまわり 8m には柱・壁を立てない。高架のまわりだけ 2m 角の升目に水を塗っておく(速さのため)
   const overWater = makeWaterMask(data, 8);
+  if (data.rails?.[0]?.kind) buildRailDecks(data, g, onRoad, overWater);   // 東京: 線路の高架を OSM の線路から
   const deck = { p: [], n: [] }, rail = [], ballast = [], conc = { p: [], n: [] };
   const grey = { p: [], n: [] }, yr = data.yaesu, lid = { p: [], n: [] }, lidTop = { p: [], n: [] };   // lid: 下面(茶)、lidTop: 上面(グレー)。模様なしの一枚板
   const onYaesu = (x, z) => {
@@ -2221,6 +2304,7 @@ function makeBlocker(data, native = null) {
     add([[Math.min(ax, bx) - h, Math.min(az, bz) - h], [Math.max(ax, bx) + h, Math.max(az, bz) + h]], [ax, az, bx, bz, h], 'r');
   }
   // 線路の高架・ホーム: 道路の上(高架下をくぐる所)以外は通れない
+  for (const v of data.railBlocks || []) add(v.o, v.h, 'w');   // 東京: れんがの高架の足元(道路の所だけ通れる)
   for (const v of data.viaducts || []) if (!v.concrete && !v.ceil) add(v.rings[0].map(([x, z]) => [x, z]), v.rings.slice(1).map((r) => r.map(([x, z]) => [x, z])), 'w');   // 高架: 道路の所だけ通れる
   (data.platforms || []).forEach((pf) => { if (pf.y > 0) add(pf.o, pf.h, 'w'); });
   for (const s of data.sites || []) add(s.o, [], 'b');   // 工事中の敷地には入れない(街路樹・林は当たり判定なし)

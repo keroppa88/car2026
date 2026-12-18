@@ -25,6 +25,51 @@ for r in RW:
     P = np.array([[np.nan if v is None else v for v in p] for p in r['pts']], float)
     r['xz'], r['h'] = P[:, :2], P[:, 2]
 
+# 駅の屋根を線路の面と取りちがえた所を外す: 線路の坂は急でも 3.5% なので、網全体で「低い点から 3.5% より急には上がれない」として上から押さえる
+#  (新橋などホームの屋根が続く所で、点群の低い方が屋根(約16m)になっていた)
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import dijkstra
+GRADE = 0.035
+off = np.cumsum([0] + [len(r['h']) for r in RW]); N = off[-1]
+ei, ej, ew = [], [], []
+for k, r in enumerate(RW):
+    seg = np.hypot(*np.diff(r['xz'], axis=0).T)
+    ii = np.arange(off[k], off[k + 1] - 1); ei += list(ii); ej += list(ii + 1); ew += list(seg * GRADE + 1e-6)
+ends = {}
+for k, r in enumerate(RW):
+    for e, nid in enumerate(r['ends']): ends.setdefault(nid, []).append(off[k] if e == 0 else off[k + 1] - 1)
+for v in ends.values():
+    for a_ in v[1:]: ei.append(v[0]); ej.append(a_); ew.append(1e-6)
+H0 = np.concatenate([r['h'] for r in RW]); ok = ~np.isnan(H0)
+src_i = np.full(ok.sum(), N); src_j = np.nonzero(ok)[0]; src_w = H0[ok] + 1e-6
+G = coo_matrix((np.r_[ew, ew, src_w], (np.r_[ei, ej, src_i], np.r_[ej, ei, src_j])), shape=(N + 1, N + 1)).tocsr()
+env = dijkstra(G, directed=True, indices=N)[:N]
+bad = ok & (H0 - env > 1.0)
+print(f'屋根などで高すぎた点 {bad.sum()} / {ok.sum()} を見えない所として、となりの線路か前後からつなぐ')
+newH = np.where(ok & ~bad, np.minimum(H0, env), np.nan)
+# 見えない所: 12m 以内に別の線路の見えている点があり、高さが 1.5m 以内なら合わせる(上下 2段の所で段をまたがない)
+XZ = np.concatenate([r['xz'] for r in RW]); OWN = np.concatenate([np.full(len(r['h']), k) for k, r in enumerate(RW)])
+seen = newH.copy(); good = np.nonzero(~np.isnan(seen))[0]; tg = cKDTree(XZ[good])
+# 線路の網の上で、見えている点の間をなめらかにつなぐ(線 1本なら直線。駅で線が切れていても、つながる先の線から決まる)
+from scipy.sparse.linalg import spsolve
+from scipy.sparse.csgraph import connected_components
+W = coo_matrix((np.r_[ew, ew] * 0 + 1.0, (np.r_[ei, ej], np.r_[ej, ei])), shape=(N, N)).tocsr()
+_, comp = connected_components(W, directed=False)
+has = np.zeros(comp.max() + 1, bool); has[comp[~np.isnan(newH)]] = True
+U_ = np.nonzero(bad & has[comp])[0]
+if len(U_):
+    deg = np.asarray(W.sum(1)).ravel(); idx = -np.ones(N, int); idx[U_] = np.arange(len(U_))
+    Wu = W[U_]; A = -Wu[:, U_]; A.setdiag(deg[U_]); kn = np.nonzero(idx < 0)[0]
+    rhs = Wu[:, kn] @ np.nan_to_num(newH[kn])
+    newH[U_] = spsolve(A.tocsc(), rhs)
+for q in np.nonzero(bad)[0]:
+    v = np.array([seen[good[j]] for j in tg.query_ball_point(XZ[q], 12.0) if OWN[good[j]] != OWN[q]])
+    if len(v) and not np.isnan(newH[q]):
+        w = v[np.argmin(np.abs(v - newH[q]))]
+        if abs(w - newH[q]) < 1.5: newH[q] = float(w)   # 別の段の線路には合わせない
+    elif len(v): newH[q] = float(np.median(v))
+for k, r in enumerate(RW): r['h'] = newH[off[k]:off[k + 1]]
+
 # つなぎ目: 同じ OSM の点でつながる線どうしは高さを平均
 FADE = 15
 node_h = {}
