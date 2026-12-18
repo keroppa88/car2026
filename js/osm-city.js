@@ -11,6 +11,7 @@ import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, update
 // 地図データ © OpenStreetMap contributors (ODbL)
 
 const LANE = 3.25;
+const PWALK_TOP = 0xaab0b5, PWALK_LOT = 0x8f8b84;   // TOKYO: 段差のある歩道の上面 / 歩道でない道ぞいの敷地
 const ASPHALT = 0x3d3f42, SIDEWALK_COLOR = 0x45474a, WALK = 0x8d8c88, GRASS = 0x6f9a4f, WATER = 0x3d6b66, CONCRETE = 0x8e9196;
 const WALL_COLORS = [
   0xe8e4da, 0xd9d3c4, 0xcfc8b8, 0xbfc5c9, 0xb4b8bb, 0xa9a49a, 0xd6cfbe,
@@ -154,6 +155,44 @@ function rect(x, z, ang, len, wid, y, out) {
   const p = (a, b) => [x + hx * a + nx * b, y, z + hz * a + nz * b];
   out.push(...p(-1, 1), ...p(-1, -1), ...p(1, 1), ...p(1, 1), ...p(-1, -1), ...p(1, -1));
 }
+// TOKYO: 段差のある歩道(東京都の道路データの歩道部、tools/tokyo_dsm/plateau_walks.py)。上面 0.15m・縁石の立ち上がり。
+//  車が乗り上げられるように、見えない支えの面(上面 + 縁から外へ 0.5m の坂)を返す
+function buildPWalk(data, g) {
+  const H = 0.15, BEV = 0.5;
+  const top = [], curb = { p: [], n: [] }, sup = [];
+  const signed = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x0, z0] = r[i], [x1, z1] = r[(i + 1) % r.length]; a += x0 * z1 - x1 * z0; } return a / 2; };
+  for (const w of data.pwalk) {
+    const contour = w.o.map(([x, z]) => new THREE.Vector2(x, z)), holes = w.h.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z)));
+    let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, holes); } catch (e) { continue; }
+    const V = [...w.o, ...w.h.flat()];
+    for (const [a, b, c] of tris) for (const k of [a, b, c]) { top.push(V[k][0], H, V[k][1]); sup.push(V[k][0], H, V[k][1]); }
+    // 縁: 立ち上がり(見える)と、外へ下がる坂(見えない支え)
+    const outerSign = signed(w.o) > 0 ? 1 : -1;
+    for (const [ri, r] of [w.o, ...w.h].entries()) {
+      const sgn = ri === 0 ? outerSign : -outerSign, n = r.length;   // 外へ向く側
+      const off = r.map((q, i) => {
+        const p0 = r[(i - 1 + n) % n], p1 = r[(i + 1) % n];
+        let dx = p1[0] - p0[0], dz = p1[1] - p0[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+        return [q[0] + dz * sgn * BEV, q[1] - dx * sgn * BEV];   // 左右どちらが外かは輪の向きで決まる
+      });
+      for (let i = 0; i < n; i++) {
+        const a = r[i], b = r[(i + 1) % n], a2 = off[i], b2 = off[(i + 1) % n];
+        const ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez) || 1, nx = ez / l * sgn, nz = -ex / l * sgn;
+        curb.p.push(a[0], 0, a[1], b[0], 0, b[1], b[0], H, b[1], a[0], 0, a[1], b[0], H, b[1], a[0], H, a[1]);
+        for (let k = 0; k < 6; k++) curb.n.push(nx, 0, nz);
+        sup.push(a[0], H, a[1], b[0], H, b[1], b2[0], 0.001, b2[1], a[0], H, a[1], b2[0], 0.001, b2[1], a2[0], 0.001, a2[1]);
+      }
+    }
+  }
+  // 歩道: ビルの敷地(LOT_COLORS・PWALK_LOT)より明るい灰色で分ける
+  const mt = flatMesh(top, PWALK_TOP); mt.name = 'pwalk-top'; g.add(mt);
+  const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(curb.p, 3)); gc.setAttribute('normal', new THREE.Float32BufferAttribute(curb.n, 3));
+  const mc = new THREE.Mesh(gc, new THREE.MeshLambertMaterial({ color: data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, side: THREE.DoubleSide })); mc.name = 'pwalk-curb'; g.add(mc);
+  const gs = new THREE.BufferGeometry(); gs.setAttribute('position', new THREE.Float32BufferAttribute(sup, 3)); gs.computeVertexNormals();
+  const ms = new THREE.Mesh(gs, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide, name: 'M06_Steel_Smoke' })); ms.name = 'pwalk-support'; ms.userData.noLift = true; g.add(ms);
+  return ms;
+}
+
 function flatMesh(positions, color) {
   // 三角形の向きを上向きにそろえる(裏向きだと両面表示で暗く塗られる)
   for (let i = 0; i + 8 < positions.length; i += 9) {
@@ -506,7 +545,7 @@ function buildRoads(data, g, surfaceSink = null) {
       if (b - a < 3) continue;
       const body = cut(p, s, a, b);
       if (body.length < 2) continue;
-      if (!r.bridge) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
+      if (!r.bridge && !data.pwalk) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
       if (zl) { zl(a, b); continue; }
       if (r.oneway) {
         for (let k = 1; k < r.lanes; k++) lineZ(offset(body, half - k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
@@ -557,7 +596,8 @@ function buildRoads(data, g, surfaceSink = null) {
     }
   }
   const surface = (p, color, kind) => surfaceSink ? surfaceSink(p, color, kind) : g.add(flatMesh(p, color));
-  surface(walk, data.sidewalkColor ? new THREE.Color(data.sidewalkColor).getHex() : SIDEWALK_COLOR, 'sidewalk'); surface(curb, data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, 'curb');
+  // TOKYO: 段差のある歩道(pwalk)があるときは、道路にそった帯は歩道ではなく、ビルの敷地の色(歩道と分ける)
+  surface(walk, data.pwalk ? PWALK_LOT : data.sidewalkColor ? new THREE.Color(data.sidewalkColor).getHex() : SIDEWALK_COLOR, 'sidewalk'); surface(curb, data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, 'curb');
   if (parapet.p.length) g.add(solidMesh(parapet, new THREE.MeshLambertMaterial({ color: 0xb3ada1 })));
   if (median.p.length) g.add(solidMesh(median, new THREE.MeshLambertMaterial({ color: 0x8e9196 })));   // 橋の真ん中の壁(グレー)
   surface(deck, SIDEWALK_COLOR, 'deck'); surface(asphalt, ASPHALT, 'road');
@@ -2642,6 +2682,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     // 湘南: 街路樹はなし(中央分離帯の緑地は低い植え込み。道路の後で作る)。TOKYO は街路樹
     if (!native) T('buildTrees', () => buildTrees(data, city, 1, false));
     T('buildRoads', () => buildRoads(data, city, native ? () => {} : null));
+    if (data.pwalk && !native) T('buildPWalk', () => { terrainMesh = [buildPWalk(data, city)]; });   // TOKYO: 段差のある歩道(車が乗り上げられる支えの面を走る面に足す)
     if (native) T('buildHedges', () => buildHedges(data, city, native, enoden?.onRail));
     if (native && data.bushes) T('buildBushes', () => buildBushes(data, city, native, enoden?.onRail));
     if (native && data.railCrossings) T('buildRailCrossings', () => buildRailCrossings(data, city, native));

@@ -837,7 +837,7 @@ export const MAP_CONFIGS = {
     label: 'TOKYO',
     file: 'map/map_tokyoeki.glb',
     preview: 'picture/nihonbashi.png',
-    cityData: 'map/nihonbashi-city.json?v=20261219-cw7',
+    cityData: 'map/nihonbashi-city.json?v=20261219-pw2',
     demoRouteData: 'map/nihonbashi-demo-route.json?v=20261118-1',   // デモで周回する道すじ
     autoDriveMode: 'cityLoop',   // 道すじを周回(カーブの手前で減速)
     // 主な建物は PLATEAU(国土交通省 3D都市モデル)の本物の形に置き換える
