@@ -2119,7 +2119,7 @@ function buildBushes(data, g, native, railCheck = null) {
   }
 }
 function buildTrees(data, g, big = 1, nativeSurfaces = false) {
-  const T = data.trees || []; if (!T.length) return;
+  const T = (data.trees || []).concat(data.paintTrees || []); if (!T.length) return;   // paintTrees: 指定で塗った草地の松(TOKYO)
   const mat = billboard(new THREE.MeshLambertMaterial({ map: makeTreeAtlas(), alphaTest: 0.5, side: THREE.DoubleSide }));
   const groups = TREE_KINDS.map(() => []);
   T.forEach(([x, z]) => { const R = seeded(Math.round(x * 31 + z * 17)); R(); groups[Math.floor(R() * TREE_KINDS.length)].push([x, z, R]); });
@@ -2495,6 +2495,10 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       if (data.rocks && data.rocks.length) city.add(polyFill(data.rocks, 0.027, 0x9a9b98));   // 岩場(黒っぽいグレー)
       if (data.piers && data.piers.length) city.add(polyFill(data.piers, 0.028, data.woods && data.woods.length ? 0x9a9b98 : WALK));   // TOKYO は地面と同じグレー   // 堤防・突堤(グレー)
       if (data.parking && data.parking.length) city.add(polyFill(data.parking, 0.03, ASPHALT));   // 駐車場(アスファルトの面)
+      (data.paintPolys || []).forEach((q, i) => {   // TOKYO: 指定で塗った所(アスファルト・濃い草地・砂利の広場。tools/tokyo_dsm/apply_paint.py)。あとのものほど上
+        const m = polyFill([{ o: q.o, h: q.h || [] }], 0.04, { grass: 0x5d6e38, gravel: 0xa4a49c }[q.k] ?? ASPHALT);
+        m.material.polygonOffset = true; m.material.polygonOffsetFactor = -1; m.material.polygonOffsetUnits = -4 - 2 * i; city.add(m);
+      });
     } else {
       terrainMesh = native.support;
       // 水辺の壁(立体の岸)は作らない: 地表は1枚の平らな面だけ
