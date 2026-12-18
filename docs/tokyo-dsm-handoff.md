@@ -178,3 +178,4 @@
 - 東京都の 3D 都市モデル 2025年版(東京都オープンデータカタログ → G空間情報センター plateau-13101-chiyoda-ku-2025 / plateau-13102-chuo-ku-2025 → assets.cms.plateau.reearth.io の CityGML zip)の tran に、TrafficArea の function で 車道部(1000)・車道交差部(1020)・歩道部(2000)、AuxiliaryTrafficArea で 島(3000)が分かれて入っている。LOD3 には高さもある。
 - zip 全体(2〜2.5GB)は落とさず、remotezip で tran の gml だけ取った(/home/claude/plat/tran/chiyoda, chuo)。`plateau_roads.py` でゲームの座標の面にする(/home/claude/plat/roads_game.json、約 3万面)。
 - 今の TOKYO の上からの絵に重ねると、大きな通りの縁はよく合う。ゲームにない細い道・敷地内の通路・首都高の路面も入っているので、分けて使う。
+- 道路の幅を道路データに合わせた(2026-12-19、ユーザー「道路データに道幅をあわせたほうがいいならそうして」): `plateau_widths.py /home/claude/plat/roads_game.json`。2,486 本の道で roads[].w(車道の幅)と sw(左右の歩道の幅)を測った値に。道の線は車道のまん中へ寄せた(元は pts0)。osm-city.js は roadWidth が r.w を使い、車線の線は w / 車線数 の間隔。細い道(住宅街)は実物どおり 3.2m → 6m 前後に広がった。

@@ -221,7 +221,8 @@ function disc(x, z, r, y, out) {
     out.push(x, y, z, x + Math.sin(b) * r, y, z + Math.cos(b) * r, x + Math.sin(a) * r, y, z + Math.cos(a) * r);
   }
 }
-const roadWidth = (r) => (r.lanes === 1 && !r.oneway ? 4.5 : r.lanes * LANE);
+const roadWidth = (r) => r.w || (r.lanes === 1 && !r.oneway ? 4.5 : r.lanes * LANE);   // TOKYO: r.w = 東京都の道路データで測った車道の幅
+const laneWidth = (r) => (r.w ? r.w / Math.max(1, r.lanes) : LANE);
 function cumLen(p) { const s = [0]; for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return s; }
 function cut(p, s, a, b) {
   const out = [];
@@ -428,7 +429,7 @@ function buildRoads(data, g, surfaceSink = null) {
       if (body.length < 2) continue;
       if (!r.bridge) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
       if (r.oneway) {
-        for (let k = 1; k < r.lanes; k++) ribbon(offset(body, half - k * LANE), 0.12, 0.08, white, [5, 5]);
+        for (let k = 1; k < r.lanes; k++) ribbon(offset(body, half - k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
         if (!shonanLines) {
           ribbon(offset(body, half - 0.25), 0.15, 0.08, white);              // 左の外側線
           ribbon(offset(body, -(half - 0.25)), 0.15, 0.08, r.lanes >= 2 ? yellow : white);   // 右(中央分離側)
@@ -436,7 +437,7 @@ function buildRoads(data, g, surfaceSink = null) {
       } else if (r.lanes >= 2) {
         const per = Math.floor(r.lanes / 2);
         ribbon(body, 0.15, 0.08, per >= 2 ? yellow : white, per >= 2 ? null : [5, 5]);
-        for (let k = 1; k < per; k++) for (const sd of [-1, 1]) ribbon(offset(body, sd * k * LANE), 0.12, 0.08, white, [5, 5]);
+        for (let k = 1; k < per; k++) for (const sd of [-1, 1]) ribbon(offset(body, sd * k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
         if (!shonanLines) for (const sd of [-1, 1]) ribbon(offset(body, sd * (half - 0.25)), 0.15, 0.08, white);
       } else {
         if (!shonanLines) for (const sd of [-1, 1]) ribbon(offset(body, sd * (half - 0.4)), 0.12, 0.08, white);   // 路側帯
