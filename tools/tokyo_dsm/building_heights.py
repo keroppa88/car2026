@@ -5,6 +5,7 @@
 #  - 足元 800m² 以上で中の高さが大きくばらつく建物(低層部の上に塔など)は、1m 格子の高さを 2〜3 段に分け、上の段の形を点群から切り出して
 #    別の建物(part: 1)として重ねる。足元の建物は低い段の高さ
 #  - 高さ = 屋根 − 地面(2m 未満は 2m)。中の格子が 4 マスより少ない・点群がない建物は今の高さのまま
+#  - 点群の測量(2023年)より後に完成した建物は DONE_AFTER の高さ(上の段は外す)
 #  - map/nihonbashi-city.json の buildings[].h を書きかえる(PLATEAU の詳しい形の建物 = landmarks はさわらない)
 # 地図データ © OpenStreetMap contributors (ODbL) / 東京都 区部点群データ(CC BY 4.0)
 import glob, json, os, sys
@@ -120,6 +121,21 @@ for b in D['buildings']:
                 ex_, ez_ = plane_to_game(*np.array(g_.exterior.coords).T)
                 extra.append({'p': [[round(float(a), 2), round(float(c), 2)] for a, c in zip(ex_, ez_)][:-1], 'h': max(hh + 1, h_), 'holes': [], 'part': 1})
     old.append(b.get('h')); new.append(hh); b['h'] = hh
+# 点群の測量(2023年)より後に完成した建物: 完成後の高さにして、そこに点群から作った上の段(工事中のクレーンなど)は外す
+#   (緯度, 経度, 高さ m, 名前と出どころ)。足元の中心から 15m 以内の建物
+DONE_AFTER = [
+    (35.680888, 139.770536, 250.0, 'TOFROM YAESU TOWER(2026年2月竣工、高さ約250m)'),
+    (35.680412, 139.769833, 45.0, 'TOFROM YAESU THE FRONT(2026年7月竣工、高さ約45m)'),
+    (35.678274, 139.771693, 165.0, 'TODA BUILDING(2024年9月竣工、OSM の高さ 165m)'),
+]
+for la, lo, hh_, nm in DONE_AFTER:
+    cx, cz = (lo - LON0) * KX, -(la - LAT0) * KZ
+    for b in D['buildings']:
+        P_ = Polygon(b['p']).buffer(0)
+        if P_.centroid.distance(Polygon([(cx - 15, cz - 15), (cx + 15, cz - 15), (cx + 15, cz + 15), (cx - 15, cz + 15)]).centroid) < 15:
+            b['h'] = hh_
+            extra = [e for e in extra if Polygon(e['p']).buffer(0).intersection(P_).area < 0.5 * Polygon(e['p']).buffer(0).area]
+            print('完成後の高さ:', nm); break
 D['buildings'] += extra
 print('段に分けた上の段', len(extra))
 new = np.array(new)
