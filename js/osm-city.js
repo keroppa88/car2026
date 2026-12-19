@@ -159,13 +159,13 @@ function rect(x, z, ang, len, wid, y, out) {
 //  車が乗り上げられるように、見えない支えの面(上面 + 縁から外へ 0.5m の坂)を返す
 function buildPWalk(data, g) {
   const H = 0.15, BEV = 0.5;
-  const top = [], curb = { p: [], n: [] }, sup = [];
+  let top = [], curb = { p: [], n: [] }, sup = [];
   const signed = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x0, z0] = r[i], [x1, z1] = r[(i + 1) % r.length]; a += x0 * z1 - x1 * z0; } return a / 2; };
   for (const w of data.pwalk) {
     const contour = w.o.map(([x, z]) => new THREE.Vector2(x, z)), holes = w.h.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z)));
     let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, holes); } catch (e) { continue; }
     const V = [...w.o, ...w.h.flat()];
-    for (const [a, b, c] of tris) for (const k of [a, b, c]) { top.push(V[k][0], H, V[k][1]); sup.push(V[k][0], H, V[k][1]); }
+    for (const [a, b, c] of tris) for (const k of [a, b, c]) { top.push(V[k][0], H, V[k][1]); if (!data._tokyo) sup.push(V[k][0], H, V[k][1]); }
     // 縁: 立ち上がり(見える)と、外へ下がる坂(見えない支え)
     const outerSign = signed(w.o) > 0 ? 1 : -1;
     for (const [ri, r] of [w.o, ...w.h].entries()) {
@@ -185,12 +185,32 @@ function buildPWalk(data, g) {
     }
   }
   // 歩道: ビルの敷地(LOT_COLORS・PWALK_LOT)より明るい灰色で分ける
+  if (data._tokyo) {
+    top = data._tokyo.ramp(top).p;
+    curb = data._tokyo.ramp(curb.p, curb.n);
+    sup = data._tokyo.ramp(sup).p.concat(top);
+  }
   const mt = flatMesh(top, PWALK_TOP); mt.name = 'pwalk-top'; g.add(mt);
   const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(curb.p, 3)); gc.setAttribute('normal', new THREE.Float32BufferAttribute(curb.n, 3));
   const mc = new THREE.Mesh(gc, new THREE.MeshLambertMaterial({ color: data.curbColor ? new THREE.Color(data.curbColor).getHex() : 0x9d9e9b, side: THREE.DoubleSide })); mc.name = 'pwalk-curb'; g.add(mc);
-  const gs = new THREE.BufferGeometry(); gs.setAttribute('position', new THREE.Float32BufferAttribute(sup, 3)); gs.computeVertexNormals();
-  const ms = new THREE.Mesh(gs, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide, name: 'M06_Steel_Smoke' })); ms.name = 'pwalk-support'; ms.userData.noLift = true; g.add(ms);
-  return ms;
+  // Keep downward wheel rays local even after subdividing ramps. Each triangle
+  // belongs to one mesh, whose bounds include the full triangle across tile seams.
+  const tiles = new Map();
+  for (let i = 0; i < sup.length; i += 9) {
+    const k = Math.floor(sup[i] / 180) * 100003 + Math.floor(sup[i+2] / 180);
+    if (!tiles.has(k)) tiles.set(k, []);
+    const p = tiles.get(k);
+    for (let j = 0; j < 9; j++) p.push(sup[i+j]);
+  }
+  const mat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide, name: 'M06_Steel_Smoke' });
+  return [...tiles.values()].map(p => {
+    const gs = new THREE.BufferGeometry();
+    gs.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    gs.computeBoundingBox(); gs.computeBoundingSphere();
+    const ms = new THREE.Mesh(gs, mat);
+    ms.name = 'pwalk-support'; ms.userData.noLift = true; g.add(ms);
+    return ms;
+  });
 }
 
 function flatMesh(positions, color) {
@@ -384,8 +404,9 @@ function buildRoads(data, g, surfaceSink = null) {
   };
   // TOKYO: ゼブラゾーンの中には車線の線・中央線・外側線を引かない(外枠が車線の境目になる)
   const ZB = (data.zebras || []).map((z) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, y] of z.o) { x0 = Math.min(x0, x); z0 = Math.min(z0, y); x1 = Math.max(x1, x); z1 = Math.max(z1, y); } return { o: z.o, x0: x0 - 0.3, z0: z0 - 0.3, x1: x1 + 0.3, z1: z1 + 0.3 }; });
-  const inZebra = (x, z) => ZB.some((q) => {
-    if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) return false;
+  const tokyo = data._tokyo;
+  const inZebra = (x, z) => (tokyo ? tokyo.zones.at(x, z) : ZB).some((q) => {
+    if (!tokyo && (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1)) return false;
     let c = false; const o = q.o;
     for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i][1] > z) !== (o[j][1] > z) && x < (o[j][0] - o[i][0]) * (z - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) c = !c;
     return c;
@@ -403,7 +424,7 @@ function buildRoads(data, g, surfaceSink = null) {
     for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i][1] > z) !== (o[j][1] > z) && x < (o[j][0] - o[i][0]) * (z - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) c = !c;
     return c;
   });
-  const noLine = (x, z) => inZebra(x, z) || inJunc(x, z);
+  const noLine = (x, z) => (tokyo?.blocked(x, z) || inJunc(x, z) || inZebra(x, z));
   const lineZ = (pts, wd, y, out, dash) => {
     if (!ZB.length && !PJ.size) return ribbon(pts, wd, y, out, dash);
     const s = cumLen(pts), L = s.at(-1); let st = null;
@@ -554,12 +575,20 @@ function buildRoads(data, g, surfaceSink = null) {
     const spans = []; let x = 0;
     for (const [a, b] of holes) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
     if (L > x) spans.push([x, L]);
-    const zl = !r.bridge && r.lanes >= 2 && !shonanLines ? zebraLanes(r, p, s, L, half) : null;   // TOKYO: ゼブラゾーンのかかる道は車線を引き直す
+    const zl = !tokyo && !r.bridge && r.lanes >= 2 && !shonanLines ? zebraLanes(r, p, s, L, half) : null;   // TOKYO: ゼブラゾーンのかかる道は車線を引き直す
     for (const [a, b] of spans) {
       if (b - a < 3) continue;
       const body = cut(p, s, a, b);
       if (body.length < 2) continue;
       if (!r.bridge && !data.pwalk) for (const [k, sd] of [[1, -1], [0, 1]]) if (!r.sw || r.sw[k] > 0) ribbon(offset(body, sd * (half + 0.15)), 0.3, 0.03, curb);   // 縁石(歩道のある側だけ)
+      if (tokyo && !r.bridge) {
+        tokyo.drawTokyoSpan(tokyo, r, body, half,
+          (a, b, type) => ribbon([a, b], type ? 0.15 : 0.12, 0.08, type === 2 ? yellow : white),
+          (a, b, c, d) => {
+            for (const [x, z] of [a, b, c, c, b, d]) asphalt.push(x, 0.04, z);
+          }, noLine);
+        continue;
+      }
       if (zl) { zl(a, b); continue; }
       if (r.oneway) {
         for (let k = 1; k < r.lanes; k++) lineZ(offset(body, half - k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
@@ -578,7 +607,18 @@ function buildRoads(data, g, surfaceSink = null) {
     }
   });
   if (shonanLines) edgeLines(data, white);
-  if (data.crosswalks) {   // TOKYO: 点群の反射の強さで見つけた横断歩道(tools/tokyo_dsm/crosswalks.py)。[cx, cz, 道の向き, 横の長さ, 白線の長さ]
+  if (tokyo) {
+    // Keep one continuous asphalt bed across OSM seams. The paint is spaced
+    // once over the entire crossing, independent of the 2 m coverage grid.
+    for (const { cx, cz, ang, W, D, nx, nz } of data._crosswalks) {
+      rect(cx, cz, ang, D + 0.25, W + 0.16, 0.043, asphalt);
+      const n = Math.max(2, Math.round((W - 0.45) / 0.9) + 1);
+      for (let i = 0; i < n; i++) {
+        const u = (W - 0.45) * (i / (n - 1) - 0.5);
+        rect(cx + nx * u, cz + nz * u, ang, D, 0.45, 0.085, white);
+      }
+    }
+  } else if (data.crosswalks) {   // TOKYO: 点群の反射の強さで見つけた横断歩道(tools/tokyo_dsm/crosswalks.py)。[cx, cz, 道の向き, 横の長さ, 白線の長さ]
     data._crosswalks = data.crosswalks.map(([cx, cz, ang, W, D, all]) => {
       const tx = Math.sin(ang), tz = Math.cos(ang), nx = tz, nz = -tx;
       const n = Math.max(2, Math.round((W - 0.45) / 0.9) + 1), pitch = (W - 0.45) / (n - 1);
@@ -597,6 +637,11 @@ function buildRoads(data, g, surfaceSink = null) {
   }
   for (const zb of data.zebras || []) {   // TOKYO: ゼブラゾーン(導流帯)。点群で見つけた形・縞の向き・間隔(tools/tokyo_dsm/zebras25.py)
     const o = zb.o, n = o.length; if (n < 3) continue;
+    if (tokyo) {
+      // Fill small gaps where the two OSM carriageways do not quite meet.
+      const faces = THREE.ShapeUtils.triangulateShape(o.map(([x,z]) => new THREE.Vector2(x,z)), []);
+      for (const face of faces) for (const i of face) asphalt.push(o[i][0], 0.042, o[i][1]);
+    }
     ribbon([...o, o[0]], 0.15, 0.085, white);                                   // 外枠
     const tx = Math.cos(zb.a), tz = Math.sin(zb.a), nx = -tz, nz = tx;
     let lo = Infinity, hi = -Infinity;
@@ -1894,6 +1939,15 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null) {   // 
           const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
           if ((yo && r.oneway ? [1.6, 3, 5, 8, 11, 14, 18, 22, 26, 30, 35, 40] : [1.6, 3, 5, 8, 11, 14]).some((d) => onRoad(mx + nx * d, mz + nz * d))) { acc += len; continue; }   // 中央分離帯(向こうも車道)には柵なし
           if (opts_onRail && (opts_onRail(mx, mz) || opts_onRail(x0, z0) || opts_onRail(x1, z1))) { acc += len; continue; }   // 線路の上には柵を置かない
+          if (data._tokyo) {
+            for (const [x, z, , length] of data._tokyo.pieces(mx, mz, ang, len, 0.1)) {
+              boxInto(bar, x, 0.95, z, 0.06, 0.08, length, ang);
+              boxInto(bar, x, 0.45, z, 0.04, 0.05, length, ang);
+              for (let d = -length / 2; d < length / 2; d += 3)
+                boxInto(post, x + tx*d, 0.5, z + tz*d, 0.07, 1, 0.07, ang);
+            }
+            continue;
+          }
           boxInto(bar, mx, yo + 0.95 * k, mz, 0.06, 0.08, len, ang);
           boxInto(bar, mx, yo + 0.45 * k, mz, 0.04, 0.05, len, ang);
           for (let d = (3 - acc % 3) % 3; d < len; d += 3) boxInto(post, x0 + tx * d, yo + 0.5 * k, z0 + tz * d, 0.07, 1.0 * k, 0.07, ang);
@@ -2669,6 +2723,10 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const t0 = performance.now(), times = {};
   const T = (name, fn) => { const a = performance.now(); fn(); times[name] = Math.round(performance.now() - a); };
   const ready = Promise.all([fetch(url).then((r) => r.json()), lmFetch, brFetch, trFetch]).then(async ([data, lm, br, tr]) => {
+    if (url.split('?')[0].endsWith('/nihonbashi-city.json') && data.pwalk && data.crosswalks) {
+      const { prepareTokyo, drawTokyoSpan } = await import('./tokyo-markings.js?v=20261219-1');
+      T('tokyoMarkings', () => { data._tokyo = { ...prepareTokyo(data, makeCarriageTest(data)), drawTokyoSpan }; });
+    }
     TERRAIN = tr ? makeTerrain(tr) : null;
     times.fetch = Math.round(performance.now() - t0);
     step('街を組み立て中…');
@@ -2710,7 +2768,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     // 湘南: 街路樹はなし(中央分離帯の緑地は低い植え込み。道路の後で作る)。TOKYO は街路樹
     if (!native) T('buildTrees', () => buildTrees(data, city, 1, false));
     T('buildRoads', () => buildRoads(data, city, native ? () => {} : null));
-    if (data.pwalk && !native) T('buildPWalk', () => { terrainMesh = [buildPWalk(data, city)]; });   // TOKYO: 段差のある歩道(車が乗り上げられる支えの面を走る面に足す)
+    if (data.pwalk && !native) T('buildPWalk', () => { terrainMesh = buildPWalk(data, city); });   // TOKYO: 段差のある歩道(車が乗り上げられる支えの面を走る面に足す)
     if (native) T('buildHedges', () => buildHedges(data, city, native, enoden?.onRail));
     if (native && data.bushes) T('buildBushes', () => buildBushes(data, city, native, enoden?.onRail));
     if (native && data.railCrossings) T('buildRailCrossings', () => buildRailCrossings(data, city, native));
