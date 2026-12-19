@@ -32,14 +32,14 @@ export async function buildWakkanai(root, config) {
   const start = performance.now();
   const [raw, [roads, houses], island, quay, tracks, water, cover] = await Promise.all([
     unpack(config.surfaceData),
-    unpack(config.cityData),
+    unpack(config.cityData + '?v=2'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
       console.warn('Rishiri terrain unavailable', err);
       return null;
     }),
     unpack('map/wakkanai-quay.bin?v=2'),
     fetch('map/wakkanai-rail.json').then(res => res.json()),
-    unpack('map/wakkanai-water.bin?v=2'),
+    unpack('map/wakkanai-water.bin?v=3'),
     unpack('map/wakkanai-cover.bin'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
