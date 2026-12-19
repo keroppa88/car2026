@@ -26,7 +26,15 @@ function inside(x, z) {
 }
 export async function buildWakkanai(root, config) {
   const start = performance.now();
-  const [raw, [roads, houses]] = await Promise.all([unpack(config.surfaceData), unpack(config.cityData)]);
+  const [raw, [roads, houses], island] = await Promise.all([
+    unpack(config.surfaceData),
+    unpack(config.cityData),
+    unpack('map/wakkanai-rishiri.bin').catch((err) => {
+      console.warn('Rishiri terrain unavailable', err);
+      return null;
+    }),
+  ]);
+  const rishiri = island && distantIsland(root, ...island);
   const h = Float32Array.from(raw, (x) => x / 10);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
@@ -101,10 +109,11 @@ export async function buildWakkanai(root, config) {
       geo.computeVertexNormals();
       mesh(geo, ground);
     }
-  mesh(
-    new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2),
-    new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
-  );
+  if (!rishiri)
+    mesh(
+      new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2),
+      new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
+    );
   plantSlopes(root, roads, urban, h, rand);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
@@ -121,8 +130,16 @@ export async function buildWakkanai(root, config) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) => !inside(x, z) || heightAt(x, z) < 0.35 || blocked(x, z, r),
-    update() {},
-    setNight() {},
+    update(dt, camera) {
+      if (!rishiri) return;
+      rishiri.visible = camera.position.y < 1200;
+      const ocean = rishiri.children[0];
+      ocean.position.set(camera.position.x, 0, camera.position.z);
+    },
+    setNight(on) {
+      if (!rishiri) return;
+      for (const obj of [rishiri, rishiri.children[0]]) obj.material.uniforms.shade.value = on ? 0.035 : 1;
+    },
   };
 }
 
@@ -376,4 +393,61 @@ function plantSlopes(root, roads, urban, h, rand) {
       });
       root.add(batch);
     }
+}
+
+// Keep the true bearing, elevation and parallax. Only remap depth into the
+// last part of the camera range. Local scenery still occludes the island.
+function distantIsland(root, positions, indices) {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  function backdrop(geometry, sea, local = false) {
+    const mat = new T.ShaderMaterial({
+      side: T.DoubleSide,
+      uniforms: { shade: { value: 1 }, nearTint: { value: new T.Color(0x338da5) } },
+      vertexShader: `
+        varying float altitude, sunlight, dist;
+        varying vec2 locationXZ;
+        void main(){
+          vec3 p = (modelMatrix * vec4(position,1.)).xyz;
+          dist = length(p.xz - cameraPosition.xz);
+          locationXZ = p.xz;
+          altitude = p.y;
+          if (${!local}) p.y -= dist * dist / 12742000.;
+          sunlight = dot(normal,normalize(vec3(-0.7,0.65,0.28)));
+          vec4 clip = projectionMatrix * viewMatrix * vec4(p,1.);
+          if (${!local}) clip.z = clip.w * (0.99976 + min(dist,70000.) * 0.000000003);
+          gl_Position = clip;
+        }`,
+      fragmentShader: `
+        uniform float shade;
+        uniform vec3 nearTint;
+        varying float altitude, sunlight, dist;
+        varying vec2 locationXZ;
+        void main(){
+          vec3 land = mix(vec3(.29,.44,.58),vec3(.08,.15,.27),smoothstep(0.,1600.,altitude));
+          land *= .8 + .42 * sunlight;
+          vec3 ocean = mix(nearTint,vec3(.20,.37,.51),smoothstep(0.,26000.,length(cameraPosition.xz - locationXZ))) * shade;
+          gl_FragColor = vec4(${sea ? 'ocean' : 'land * shade'},1.);
+          #include <tonemapping_fragment>
+          #include <encodings_fragment>
+        }`,
+    });
+    const obj = new T.Mesh(geometry, mat);
+    obj.renderOrder = -1;
+    obj.frustumCulled = false;
+    obj.raycast = () => {};
+    return obj;
+  }
+  const island = backdrop(geo, false);
+  island.name = 'Rishiri';
+  // Continue the sea beyond the local 3.2km clip plane up to the curved horizon.
+  const sea = backdrop(new T.RingGeometry(3000, 69000, 96, 42).rotateX(-Math.PI / 2), true);
+  const water = backdrop(new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2), true, true);
+  water.material.uniforms = sea.material.uniforms;
+  root.add(water);
+  island.add(sea);
+  root.add(island);
+  return island;
 }
