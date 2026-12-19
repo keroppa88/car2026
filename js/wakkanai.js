@@ -1,3 +1,4 @@
+import { prepareStation, addStation } from './wakkanai-station.js';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -42,6 +43,7 @@ export async function buildWakkanai(root, config) {
   quay.edits.forEach((k, i) => {
     h[k] = quay.levels[i] / 10;
   });
+  prepareStation(roads, h);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
   // Same diagonal as the terrain index buffer. Vertical suspension rays are O(1).
@@ -128,6 +130,7 @@ export async function buildWakkanai(root, config) {
   plantSlopes(root, roads, urban, h, rand);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
+  const atStation = addStation(root, inside);
   landmarks(mesh, heightAt);
   const credit = document.createElement('div');
   credit.style.cssText =
@@ -141,7 +144,7 @@ export async function buildWakkanai(root, config) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      !inside(x, z) || heightAt(x, z) < 0.35 || inHarbour(x, z, r) || blocked(x, z, r),
+      !inside(x, z) || heightAt(x, z) < 0.35 || inHarbour(x, z, r) || atStation(x, z, r) || blocked(x, z, r),
     update(dt, camera) {
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
@@ -194,6 +197,34 @@ function buildRoads(mesh, roads, height) {
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
   }
+  drape(
+    [
+      [-4190, -1901],
+      [-4141, -1927],
+      [-4141, -1845],
+      [-4190, -1845],
+    ],
+    shoulders,
+  );
+  drape(
+    [
+      [-4141, -1960],
+      [-4107, -1960],
+      [-4107, -1845],
+      [-4141, -1845],
+    ],
+    shoulders,
+  );
+  drape(
+    [
+      [-4141, -1960],
+      [-4141, -1927],
+      [-4190, -1901],
+      [-4190, -1911],
+      [-4150, -1930],
+    ],
+    shoulders,
+  );
   for (const [width, kind, ref, ...flat] of roads) {
     // Stop the short service road at the inside edge of the quay.
     if (flat.length === 4 && flat[2] === -36207 && flat[3] === -15879) flat[3] = -15912;
@@ -263,7 +294,6 @@ const featured = new Map([
   ['-42383,-22749', [3.15, 0x909598]], // HOTEL TRUNK WAKKANAI
   ['-44298,-14656', [3.95, 0xdadfdc]], // 市立稚内病院
   ['-44541,-17402', [3.65, 0xd2cbbb]], // 市役所
-  ['-41500,-18892', [5.1, 0xbfc5c7]], // キタカラ
 ]);
 
 function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
@@ -316,6 +346,12 @@ function buildTown(root, houses, height, rand) {
     roof = new T.MeshLambertMaterial({ color: 0x96999b });
   const dummy = new T.Object3D();
   for (const [X, Z, L, D, A, levels] of houses) {
+    // Remove both crossed footprints before registering their collision boxes.
+    if (X === -41500 && Z === -18892) continue;
+    if (X === -40947 && Z === -18694) {
+      rand(); // Preserve the sequence used for the other buildings' heights.
+      continue;
+    }
     // The rectangular footprint at the dome corner slightly overhangs the seawall.
     const inset = X === -42575 && Z === -23391 ? 1.5 : 0;
     const x = X / 10 - inset,

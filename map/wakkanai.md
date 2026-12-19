@@ -17,3 +17,7 @@ wakkanai-rishiri.bin は国土地理院の標高タイル（dem、ズーム13）
 tools/wakkanai-quay.json は指定された折れ線の94点。tools/wakkanai-breakwaters.json は © OpenStreetMap contributors (ODbL) の防波堤・桟橋と、参考画像をもとに補った区間。[幅, 座標列] の幅が 0 のものは面、正のものは中心線。高さと一部の幅・位置は推定。堤防は走行範囲外。護岸天端は海面上1.8 m に設定。
 
 リポジトリ直下で numpy と Shapely 2.1 以上を使い python tools/build-wakkanai-quay.py を実行すると、地形の差分と護岸・防波堤の形状を map/wakkanai-quay.bin に書き出す。OSM 由来の加工データは ODbL 1.0 で提供。
+
+## 稚内駅
+
+指定された輪郭を js/wakkanai-station.js に収録。従来のキタカラと東隣の矩形建物を除き、駅舎・ホームに個別の衝突判定を使用。駅舎の高さ、窓割り、庇、駅前の展示線路とホーム脇の線路は参考写真と配置図に基づく近似。線路の描画は駅構内に限定。
