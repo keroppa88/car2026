@@ -172,6 +172,126 @@ export async function buildWakkanai(root, config) {
   };
 }
 
+// Index the actual pavement, including unmarked side streets. Work in map metres
+// before draping so the two ends of a cut stay together on sloping ground.
+function markingMask() {
+  const cells = new Map();
+  const marked = [];
+  const nodes = new Map();
+  function endpoint(x, z, kind) {
+    const id = x + ',' + z;
+    if (!nodes.has(id)) nodes.set(id, {degree:0, unmarked:0});
+    const node = nodes.get(id);
+    node.degree++;
+    if (!kind) node.unmarked++;
+    return node;
+  }
+  function visit(quad, fn) {
+    const xs = quad.map(p => p[0]), zs = quad.map(p => p[1]);
+    const i1 = Math.floor((Math.max(...xs) + 0.3) / 32);
+    const j1 = Math.floor((Math.max(...zs) + 0.3) / 32);
+    for (let i = Math.floor((Math.min(...xs) - 0.3) / 32); i <= i1; i++)
+      for (let j = Math.floor((Math.min(...zs) - 0.3) / 32); j <= j1; j++)
+        fn(i * 2048 + j);
+  }
+  function add(a, b, w, kind) {
+    const quad = [a(-w), a(w), b(w), b(-w)];
+    const [x,z] = a(0), [u,v] = b(0);
+    const length = Math.hypot(u-x,v-z);
+    if (length < 0.01) return;
+    const road = {a,b,w,kind,quad,x,z,u,v,dx:(u-x)/length,dz:(v-z)/length};
+    road.start = endpoint(x, z, kind);
+    road.end = endpoint(u, v, kind);
+    visit(quad, key => {
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(road);
+    });
+    if (kind) marked.push(road);
+  }
+  // Clip the marking axis against each pavement triangle. A small margin
+  // covers the width of the stripe and handles coincident T-junction ends.
+  function clip(p, dx, dz, a, b, c, cuts) {
+    const area = (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
+    if (Math.abs(area) < 1e-6) return;
+    const sign = Math.sign(area);
+    let lo = 0, hi = 1;
+    for (const end of [b,c,a]) {
+      const ex = (end[0]-a[0])*sign, ez = (end[1]-a[1])*sign;
+      const d = ex*(p[1]-a[1])-ez*(p[0]-a[0]) + 0.1*Math.hypot(ex,ez);
+      const rate = ex*dz-ez*dx;
+      if (rate > 1e-8) lo = Math.max(lo,-d/rate);
+      else if (rate < -1e-8) hi = Math.min(hi,-d/rate);
+      else if (d < 0) return;
+      if (lo >= hi) return;
+      a = end;
+    }
+    cuts.push([lo,hi]);
+  }
+  function draw(drape, paint) {
+    // Keep short pieces on curves if they connect to the next stripe.
+    const ends = new Map(), pieces = [];
+    const keyOf = ([x,z]) => Math.round(x*100) + ',' + Math.round(z*100);
+    for (const r of marked) {
+      const others = new Set();
+      visit(r.quad, key => {
+        for (const q of cells.get(key)) {
+          if (r === q || r.a === q.b || r.b === q.a) continue;
+          // Adjacent OSM ways can be split or reversed at a bend.
+          const dot = r.dx*q.dx + r.dz*q.dz;
+          if (dot > 0.9 && ((r.x === q.u && r.z === q.v) || (r.u === q.x && r.v === q.z))) continue;
+          if (dot < -0.9 && ((r.x === q.x && r.z === q.z) || (r.u === q.u && r.v === q.v))) continue;
+          others.add(q);
+        }
+      });
+      function stripe(offset) {
+        const p = r.a(offset), end = r.b(offset);
+        const dx = end[0]-p[0], dz = end[1]-p[1];
+        const length = Math.hypot(dx,dz);
+        if (dx*r.dx + dz*r.dz <= 0) return;
+        const cuts = [];
+        for (const q of others) {
+          // An unmarked side street ending on the centreline opens only
+          // the near edge. Keep the main road centreline through that T.
+          if (!offset && !q.kind && Math.abs(r.dx*q.dx+r.dz*q.dz) < 0.8) {
+            const junction = r.start === q.start || r.start === q.end ? r.start :
+              r.end === q.start || r.end === q.end ? r.end : null;
+            if (junction?.degree === 3 && junction.unmarked === 1) continue;
+          }
+          const [a,b,c,d] = q.quad;
+          clip(p,dx,dz,a,b,c,cuts);
+          clip(p,dx,dz,a,c,d,cuts);
+        }
+        const left = r.a(offset-0.075), right = r.a(offset+0.075);
+        const farLeft = r.b(offset-0.075), farRight = r.b(offset+0.075);
+        const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+        function emit(lo,hi) {
+          if (hi <= lo) return;
+          const from = keyOf(mix(p,end,lo)), to = keyOf(mix(p,end,hi));
+          ends.set(from, (ends.get(from) || 0) + 1);
+          ends.set(to, (ends.get(to) || 0) + 1);
+          pieces.push({from,to,length:(hi-lo)*length,quad:[
+            mix(left,farLeft,lo),mix(right,farRight,lo),
+            mix(right,farRight,hi),mix(left,farLeft,hi)]});
+        }
+        let cursor = 0;
+        for (const [lo,hi] of cuts.sort((a,b) => a[0]-b[0])) {
+          emit(cursor,lo);
+          cursor = Math.max(cursor,hi);
+        }
+        emit(cursor,1);
+      }
+      stripe(0.395-r.w);
+      stripe(r.w-0.395);
+      if (r.kind === 2) stripe(0);
+    }
+    for (const {from,to,length,quad} of pieces) {
+      if (length < 3 && ends.get(from) === 1 && ends.get(to) === 1) continue;
+      drape(quad,paint);
+    }
+  }
+  return {add,draw};
+}
+
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
 function buildRoads(mesh, roads, height) {
   const asphalt = [],
@@ -281,6 +401,7 @@ function buildRoads(mesh, roads, height) {
         paint,
       );
     }
+  const markings = markingMask();
   for (const [width, kind, ref, ...flat] of roads) {
     // Stop the short service road at the inside edge of the quay.
     if (flat.length === 4 && flat[2] === -36207 && flat[3] === -15879) flat[3] = -15912;
@@ -304,13 +425,12 @@ function buildRoads(mesh, roads, height) {
         b = cross[i];
       const strip = (l, r, out) => drape([a(l), a(r), b(r), b(l)], out);
       strip(-w, w, asphalt);
+      markings.add(a, b, w, kind);
       if (!kind) continue;
       strip(-w - 0.65, w + 0.65, shoulders);
-      strip(-w + 0.32, -w + 0.47, paint);
-      strip(w - 0.47, w - 0.32, paint);
-      if (kind === 2) strip(-0.075, 0.075, paint);
     }
   }
+  markings.draw(drape, paint);
   for (const [arr, tint, n] of [
     [shoulders, 0x9b9990, 1],
     [asphalt, 0x515559, 2],
