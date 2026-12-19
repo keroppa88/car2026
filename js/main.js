@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261219-classic';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261219-s202';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261219-s203';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -52,7 +52,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ぐんまーと嵐が丘は同じ仕組み(自動生成の2車線道路・終わりのないループ)で走る。
   // 街並み(neo)も同じ無限の輪の生成道路。一直線の二車線で、沿道は日本の街。
   const NEO_COURSE = COURSE_KEY === 'neo';
-  const OSM_COURSE = COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
+  const WAKKANAI_COURSE = COURSE_KEY === 'wakkanai';
+  const OSM_COURSE = WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
   const TOKYOEKI_COURSE = COURSE_KEY === 'tokyoeki' || OSM_COURSE;   // 地図を使わず three.js で組み立てる街
   const WANGAN_COURSE = COURSE_KEY === 'wangan';   // 首都高速湾岸線(阪神高速と同じ作り。上り・下りの 2 本、はじめと終わりがあり、終わりで暗転してはじめに戻る)
   const OSAKA_COURSE = COURSE_KEY === 'osaka' || WANGAN_COURSE;
@@ -6453,7 +6454,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         document.body.dataset.mapConnectionAxis = 'procedural-closed-loop';
       } else if (MAP_CONFIG.surfaceData) {
         // 湘南: 元地図の GLB は読み込まず、現在の形状から作った地表で街を構築する。
-        map = new THREE.Group(); map.name = 'shonan-native-root';
+        map = new THREE.Group(); map.name = COURSE_KEY + "-native-root";
         originalBox = new THREE.Box3();
         document.body.dataset.mapSource = 'native-surfaces';
       } else if (sourceUrls.length === 1) {
@@ -6814,7 +6815,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const collisionVerticalFaceCount = countVerticalFaces(collisionMeshes);
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
-      tokyoEkiCity = OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
+      tokyoEkiCity = WAKKANAI_COURSE
+        ? await (await import('./wakkanai.js')).buildWakkanai(wrap, MAP_CONFIG)
+        : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
       for (const list of [mapSurfaceMeshes, nonWallMeshes, car2DrivableMeshes, roadMeshes, wallMeshes, sandMeshes, blockedSurfaceMeshes, treeSurfaceMeshes]) list.length = 0;
@@ -7384,6 +7387,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         applyWeatherSky();
         neoCity = createNeoCity(scene, gunmaCourse, MAP_CONFIG.spawnReferenceX ?? 0);
         document.body.dataset.mapFog = 'town-haze';
+      } else if (WAKKANAI_COURSE) {
+        scene.fog = new THREE.Fog(0xb4d7e6, 700, 3100);
       } else if (!ROUTE66_COURSE) {
         scene.fog = null;
         document.body.dataset.mapFog = 'none';
@@ -10248,6 +10253,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const accelMultiplier = gear.vmax > 0 ? PLAYER_ACCEL_MULTIPLIER : 1;
       vF += Math.sign(gear.vmax) * gear.acc * accelMultiplier * factor * dt;
     }
+    if (WAKKANAI_COURSE && tokyoEkiCity && Math.abs(vF) > 0.2) {
+      const { x, z } = player.pos;
+      const height = tokyoEkiCity.heightAt;
+      const rise = height(x + fx * 3, z + fz * 3) - height(x - fx * 3, z - fz * 3);
+      vF -= 9.81 * rise / Math.hypot(6, rise) * dt;
+    }
     if (brake) {
       const dec = 11 * dt;
       vF -= clamp(vF, -dec, dec);
@@ -12256,6 +12267,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       target.z + Math.cos(a) * cp * cam.dist
     );
     camera.lookAt(target);
+    if (WAKKANAI_COURSE) {
+      const far = Math.max(3200, cam.dist * 3 + 800);
+      if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); }
+    }
     if (COURSE_KEY === 'tokyo' || COURSE_KEY === 'gunma') {   // 首都高速・ぐんまー: 引いたぶんだけ遠くまで描き、霞も遠ざける(全体が見えるように)
       const far = Math.max(COURSE_KEY === 'gunma' ? 2200 : 1200, cam.dist * 3 + 800);
       if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); }

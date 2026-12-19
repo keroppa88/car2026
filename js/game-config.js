@@ -864,6 +864,38 @@ export const MAP_CONFIGS = {
     roadNightEmissive: false,
   },
   // 湘南(稲村ヶ崎〜大磯): 国道134号に沿った細長いステージ。OpenStreetMap から組み立てる
+  wakkanai: {
+    ...commonMap,
+    label: '稚内',
+    ignoreMapWallCollisions: true,
+    file: null,
+    surfaceData: 'map/wakkanai-land.bin',
+    cityData: 'map/wakkanai-town.bin',
+    preview: 'picture/wakkanai.jpg',
+    scale: 1,
+    spawnSearchRadius: 40,
+    roadMaterial: 'M06_Steel_Smoke',
+    roadMaterialAliases: ['M06_Steel_Smoke'],
+    supportSurfaceMode: 'drivable',
+    loopMode: 'none',
+    spawnSurfaceMode: 'mapSurface',
+    spawnReference: 'fixed',
+    starts: [
+      { key: 'station', label: '稚内駅前', x: -4231, z: -1912.1, heading: -1.558 },
+      { key: 'cape', label: 'ノシャップ岬', x: -6517.7, z: -5164.1, heading: 2.274 },
+      { key: 'pass', label: '道道106号 西海岸へ', x: -4858, z: 1792, heading: -1.433 },
+      { key: 'park', label: '稚内公園', x: -4717.7, z: -2225, heading: -0.311 },
+      { key: 'airport', label: '稚内空港付近', x: 5228.8, z: -621.5, heading: -1.26 },
+    ],
+    spawnReferenceX: -4231,
+    spawnReferenceZ: -1912.1,
+    spawnExactReference: true,
+    spawnDirectionMode: 'configured',
+    spawnHeading: -1.558,
+    treePlacement: { ...commonTrees, enabled: false, seed: 20261219 },
+    mapWhiteGlow: false,
+    roadNightEmissive: false,
+  },
   shonan: {
     ...commonMap,
     label: '湘南',
@@ -913,7 +945,7 @@ export const MENU_GROUPS = [
     ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中'], ['osaka', '地理データ、大阪の環状線'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
+    ['nihonbashi', '地理データ、東京駅エリア'], ['shonan', '地理データ、海沿いの道'], ['wakkanai', '稚内の港町と丘陵、ノシャップ岬を巡る海岸線'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
   ] },
 ];
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている

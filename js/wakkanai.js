@@ -1,0 +1,379 @@
+import * as T from '../lib/three.module.js';
+
+// Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
+async function unpack(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw Error(url + ' ' + res.status);
+  return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
+}
+const boundary = [
+  [-9500, -6000],
+  [6680, -6000],
+  [6960, -2360],
+  [8420, 620],
+  [8050, 1570],
+  [-350, 5230],
+  [-9500, 4180],
+];
+function inside(x, z) {
+  let ok = false;
+  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
+    const [a, b] = boundary[i],
+      [c, d] = boundary[j];
+    if (b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b)) ok = !ok;
+  }
+  return ok;
+}
+export async function buildWakkanai(root, config) {
+  const start = performance.now();
+  const [raw, [roads, houses]] = await Promise.all([unpack(config.surfaceData), unpack(config.cityData)]);
+  const h = Float32Array.from(raw, (x) => x / 10);
+  let seed = 23452;
+  const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
+  // Same diagonal as the terrain index buffer. Vertical suspension rays are O(1).
+  function heightAt(x, z, normal) {
+    const u = Math.min(1199.999, Math.max(0, x / 16 + 600)),
+      v = Math.min(799.999, Math.max(0, z / 16 + 400));
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j,
+      k = i + j * 1201;
+    const upper = a + b > 1,
+      y = upper ? h[k + 1202] : h[k];
+    const dx = upper ? y - h[k + 1201] : h[k + 1] - y,
+      dz = upper ? y - h[k + 1] : h[k + 1201] - y;
+    if (normal) normal.set(-dx, 16, -dz).normalize();
+    return upper ? y + (a - 1) * dx + (b - 1) * dz : y + a * dx + b * dz;
+  }
+  const floor = new T.Mesh(
+    new T.BoxGeometry(19200, 220, 12800).translate(0, 106, 0),
+    new T.MeshBasicMaterial({ visible: false, name: 'M06_Steel_Smoke' }),
+  );
+  floor.raycast = ({ ray, near, far }, hits) => {
+    if (ray.direction.y > -0.99999) return;
+    const { x, y, z } = ray.origin,
+      normal = new T.Vector3(),
+      level = heightAt(x, z, normal) + 0.025;
+    if (y - level >= near && y - level <= far)
+      hits.push({ distance: y - level, point: new T.Vector3(x, level, z), face: { normal }, object: floor });
+  };
+  root.add(floor);
+  function mesh(geo, mat, x = 0, y = 0, z = 0) {
+    const obj = new T.Mesh(geo, mat);
+    obj.position.set(x, y, z);
+    root.add(obj);
+    return obj;
+  }
+  const ground = new T.MeshLambertMaterial({ vertexColors: true });
+  const urban = new Uint8Array(h.length);
+  for (const [x, z] of houses) {
+    const k = Math.round(x / 160 + 600) + 1201 * Math.round(z / 160 + 400);
+    for (let j = -1; j <= 1; j++) urban.fill(1, k + j * 1201 - 1, k + j * 1201 + 2);
+  }
+  const color = new T.Color();
+  for (let row = 0; row < 800; row += 100)
+    for (let col = 0; col < 1200; col += 100) {
+      const pos = [],
+        rgb = [],
+        idx = [];
+      let dry = false;
+      for (let j = 0; j <= 100; j++)
+        for (let i = 0; i <= 100; i++) {
+          const k = col + i + (row + j) * 1201,
+            y = h[k],
+            x = (col + i - 600) * 16,
+            z = (row + j - 400) * 16;
+          dry ||= y > 0;
+          pos.push(x, y, z);
+          color
+            .set(urban[k] ? 0x99988f : y < 1.7 ? 0xb6ae90 : y > 55 ? 0x587742 : 0x819850)
+            .multiplyScalar(0.91 + 0.12 * Math.sin(x * 0.017) * Math.cos(z * 0.02) + rand() * 0.12);
+          rgb.push(color.r, color.g, color.b);
+          const a = i + j * 101;
+          if (i < 100 && j < 100) idx.push(a, a + 101, a + 1, a + 1, a + 101, a + 102);
+        }
+      if (!dry) continue;
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      mesh(geo, ground);
+    }
+  mesh(
+    new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2),
+    new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
+  );
+  plantSlopes(root, roads, urban, h, rand);
+  buildRoads(mesh, roads, heightAt);
+  const blocked = buildTown(root, houses, heightAt, rand);
+  landmarks(mesh, heightAt);
+  const credit = document.createElement('div');
+  credit.style.cssText =
+    'position:fixed;right:5px;bottom:3px;font:10px sans-serif;color:white;text-shadow:0 1px 3px black;z-index:3';
+  credit.innerHTML =
+    '<a style="color:inherit" target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · 国土地理院 標高タイルを加工';
+  document.body.append(credit);
+  document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
+  return {
+    heightAt,
+    bounds: () => [-9500, -6000, 8420, 5230],
+    onTerrain: (fn) => fn([floor]),
+    isBlocked: (x, z, r = 0) => !inside(x, z) || heightAt(x, z) < 0.35 || blocked(x, z, r),
+    update() {},
+    setNight() {},
+  };
+}
+
+// Split every strip at grid edges and diagonals so paint follows the exact surface.
+function buildRoads(mesh, roads, height) {
+  const asphalt = [],
+    paint = [],
+    shoulders = [];
+  const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
+  function drape(poly, out, axis = 0) {
+    for (; axis < 3; axis++) {
+      const coord = axes[axis],
+        vals = poly.map(coord);
+      const cut = 16 * Math.round((Math.min(...vals) + Math.max(...vals)) / 32);
+      const low = 16 * Math.ceil((Math.min(...vals) + 0.00001) / 16);
+      const edge = Math.max(low, cut);
+      if (edge >= Math.max(...vals) - 0.00001) continue;
+      const left = [],
+        right = [];
+      let a = poly.at(-1),
+        u = coord(a) - edge;
+      for (const b of poly) {
+        const v = coord(b) - edge;
+        if (u * v < 0) {
+          const t = u / (u - v),
+            p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+          left.push(p);
+          right.push(p);
+        }
+        if (v <= 0) left.push(b);
+        if (v >= 0) right.push(b);
+        a = b;
+        u = v;
+      }
+      drape(left, out, axis);
+      drape(right, out, axis);
+      return;
+    }
+    const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : 0.012;
+    for (let i = 2; i < poly.length; i++)
+      for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
+  }
+  for (const [width, kind, ref, ...flat] of roads) {
+    const w = width / 20,
+      pts = [];
+    for (let i = 0; i < flat.length; i += 2) pts.push([flat[i] / 10, flat[i + 1] / 10]);
+    const dirs = pts.slice(1).map(([x, z], i) => {
+      const dx = x - pts[i][0],
+        dz = z - pts[i][1],
+        len = Math.hypot(dx, dz) || 1;
+      return [dz / len, -dx / len];
+    });
+    const cross = pts.map(([x, z], i) => {
+      const a = dirs[i - 1] || dirs[0],
+        b = dirs[i] || a,
+        d = Math.max(0.65, 1 + a[0] * b[0] + a[1] * b[1]);
+      return (v) => [x + (v * (a[0] + b[0])) / d, z + (v * (a[1] + b[1])) / d];
+    });
+    for (let i = 1; i < pts.length; i++) {
+      const a = cross[i - 1],
+        b = cross[i];
+      const strip = (l, r, out) => drape([a(l), a(r), b(r), b(l)], out);
+      strip(-w, w, asphalt);
+      if (!kind) continue;
+      strip(-w - 0.65, w + 0.65, shoulders);
+      strip(-w + 0.32, -w + 0.47, paint);
+      strip(w - 0.47, w - 0.32, paint);
+      if (kind === 2) strip(-0.075, 0.075, paint);
+    }
+  }
+  for (const [arr, tint, n] of [
+    [shoulders, 0x9b9990, 1],
+    [asphalt, 0x515559, 2],
+    [paint, 0xeeeadd, 3],
+  ]) {
+    const cells = new Map();
+    for (let i = 0; i < arr.length; i += 9) {
+      const id = Math.floor(arr[i] / 1600) * 128 + Math.floor(arr[i + 2] / 1600);
+      if (!cells.has(id)) cells.set(id, []);
+      const cell = cells.get(id);
+      for (let j = 0; j < 9; j++) cell.push(arr[i + j]);
+    }
+    arr.length = 0;
+    for (const cell of cells.values()) {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(cell, 3));
+      geo.computeVertexNormals();
+      mesh(
+        geo,
+        new T.MeshLambertMaterial({
+          color: tint,
+          side: T.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -n,
+          polygonOffsetUnits: -n,
+        }),
+      ).renderOrder = n;
+    }
+  }
+}
+
+function buildTown(root, houses, height, rand) {
+  const blocks = new Map(),
+    clusters = new Map();
+  const key = (i, j) => i * 4096 + j;
+  const box = new T.BoxGeometry(),
+    wall = new T.MeshLambertMaterial(),
+    roof = new T.MeshLambertMaterial();
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 256, 128);
+  for (let y = 12; y < 128; y += 64)
+    for (let x = 14; x < 256; x += 64) {
+      ctx.fillStyle = '#797c83';
+      ctx.fillRect(x, y, 36, 32);
+      ctx.fillStyle = '#405468';
+      ctx.fillRect(x + 2, y + 2, 32, 27);
+      ctx.fillStyle = '#9fb8c6';
+      ctx.fillRect(x + 2, y + 2, 32, 10);
+      ctx.fillStyle = '#d9dedf';
+      ctx.fillRect(x + 17, y, 2, 32);
+      ctx.fillRect(x - 2, y + 31, 40, 3);
+    }
+  wall.map = new T.CanvasTexture(canvas);
+  wall.map.colorSpace = T.SRGBColorSpace;
+  const dummy = new T.Object3D(),
+    color = new T.Color();
+  const walls = [0xd2c6b6, 0xc5c8c8, 0xdccfb3, 0xa29283, 0xdddcd4, 0x929ca3];
+  const roofs = [0x733b34, 0x365568, 0x57616a, 0x48504c, 0x627c81];
+  for (const [X, Z, L, D, A, levels] of houses) {
+    const x = X / 10,
+      z = Z / 10,
+      w = L / 10,
+      d = D / 10,
+      a = A / 100,
+      y = height(x, z);
+    if (y < 0.5) continue;
+    const r = Math.hypot(w, d) / 2 + 1,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    const rect = [x, z, w / 2, d / 2, c, s];
+    for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++)
+      for (let j = Math.floor((z - r) / 40); j <= Math.floor((z + r) / 40); j++) {
+        const id = key(i, j);
+        if (!blocks.has(id)) blocks.set(id, []);
+        blocks.get(id).push(rect);
+      }
+    const id = key(Math.floor(x / 800), Math.floor(z / 800));
+    if (!clusters.has(id)) clusters.set(id, []);
+    const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
+    clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45]);
+  }
+  for (const group of clusters.values()) {
+    for (const top of [false, true]) {
+      const batch = new T.InstancedMesh(box, top ? roof : wall, group.length);
+      const palette = top ? roofs : walls;
+      group.forEach(([x, y, z, w, d, a, h], i) => {
+        dummy.rotation.y = -a;
+        dummy.position.set(x, top ? y + h + 0.18 : y + (h - 2) / 2, z);
+        dummy.scale.set(top ? w + 0.45 : w, top ? 0.42 : h + 2, top ? d + 0.45 : d);
+        dummy.updateMatrix();
+        batch.setMatrixAt(i, dummy.matrix);
+        batch.setColorAt(i, color.set(palette[Math.floor(rand() * palette.length)]));
+      });
+      root.add(batch);
+    }
+  }
+  return (x, z, r) =>
+    blocks
+      .get(key(Math.floor(x / 40), Math.floor(z / 40)))
+      ?.some(
+        ([u, v, w, d, c, s]) =>
+          Math.abs((x - u) * c + (z - v) * s) < w + r && Math.abs((z - v) * c - (x - u) * s) < d + r,
+      ) ?? false;
+}
+
+function landmarks(mesh, height) {
+  function tower(x, z, parts) {
+    let y = height(x, z);
+    for (const [bottom, top, len, tint] of parts) {
+      mesh(
+        new T.CylinderGeometry(top, bottom, len, 20),
+        new T.MeshLambertMaterial({ color: tint }),
+        x,
+        y + len / 2,
+        z,
+      );
+      y += len;
+    }
+  }
+  const red = 0xc9332e,
+    white = 0xf2eee0;
+  tower(-6637.4, -5501.2, [
+    [4, 3.5, 9, white],
+    [3.5, 3, 9, red],
+    [3, 2.5, 9, white],
+    [2.5, 2, 9, red],
+    [3, 3, 1, white],
+    [1.7, 1.7, 3, 0x365664],
+    [2, 0, 2, red],
+  ]);
+  tower(-5218, -1847, [
+    [6, 4, 43, 0xc9c5bb],
+    [8, 8, 5, 0x536372],
+    [8, 6, 2, 0xbcb8aa],
+    [1, 0.4, 29, white],
+  ]);
+}
+
+// Keep the open coastal plain clear. Leave a buffer on both sides of each road.
+function plantSlopes(root, roads, urban, h, rand) {
+  const clear = urban.slice();
+  for (const road of roads)
+    for (let k = 5; k < road.length; k += 2) {
+      const x = road[k - 2] / 160 + 600,
+        z = road[k - 1] / 160 + 400;
+      const dx = road[k] / 160 + 600 - x,
+        dz = road[k + 1] / 160 + 400 - z;
+      const count = Math.ceil(Math.hypot(dx, dz) * 2);
+      for (let i = 0; i <= count && count; i++) {
+        const c = Math.round(x + (dx * i) / count) + 1201 * Math.round(z + (dz * i) / count);
+        for (let j = -1; j <= 1; j++) clear.fill(1, c + j * 1201 - 1, c + j * 1201 + 2);
+      }
+    }
+  const tree = new T.ConeGeometry(1, 1, 7);
+  const mat = new T.MeshLambertMaterial({ flatShading: true });
+  const obj = new T.Object3D(),
+    col = new T.Color();
+  for (let j = 0; j < 800; j += 100)
+    for (let i = 0; i < 1200; i += 100) {
+      const pts = [];
+      for (let s = 0; s < 1400; s++) {
+        const u = i + Math.floor(rand() * 100),
+          v = j + Math.floor(rand() * 100),
+          k = u + 1201 * v;
+        if (clear[k] || h[k] < 18 || Math.sin(u * 0.13) + Math.sin(v * 0.14) < -0.65) continue;
+        pts.push([(u - 600) * 16, h[k], (v - 400) * 16]);
+      }
+      if (!pts.length) continue;
+      const batch = new T.InstancedMesh(tree, mat, pts.length);
+      pts.forEach(([x, y, z], n) => {
+        const len = 6 + rand() * 9;
+        obj.position.set(x, y + len * 0.32, z);
+        obj.scale.set(len * 0.35, len, len * 0.35);
+        obj.updateMatrix();
+        batch.setMatrixAt(n, obj.matrix);
+        batch.setColorAt(n, col.set(0x426439).multiplyScalar(0.6 + rand() * 0.75));
+      });
+      root.add(batch);
+    }
+}
