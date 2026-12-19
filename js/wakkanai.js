@@ -241,37 +241,66 @@ function buildRoads(mesh, roads, height) {
   }
 }
 
+// Keys are the building centres in wakkanai-town.bin (decimetres).
+// Floor counts come from the town data. Floor spacing and colours are illustrative.
+const featured = new Map([
+  ['-40173,-21354', [3.45, 0xe0d6c8]], // サフィールホテル稚内
+  ['-43148,-20412', [3.15, 0xb1aaa0]], // ドーミーイン稚内
+  ['-42383,-22749', [3.15, 0x909598]], // HOTEL TRUNK WAKKANAI
+  ['-44298,-14656', [3.95, 0xdadfdc]], // 市立稚内病院
+  ['-44541,-17402', [3.65, 0xd2cbbb]], // 市役所
+  ['-41500,-18892', [5.1, 0xbfc5c7]], // キタカラ
+]);
+
+function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
+  const [pitch, tint] = style;
+  const h = floors * pitch + 0.45;
+  const group = new T.Group();
+  group.position.set(x, y, z);
+  group.rotation.y = -angle;
+  const wall = new T.MeshLambertMaterial({ color: tint });
+  const glass = new T.MeshLambertMaterial({ color: 0x405b6e });
+  function part(mat, width, height, depth, elevation) {
+    const obj = new T.Mesh(box, mat);
+    obj.scale.set(width, height, depth);
+    obj.position.y = elevation;
+    group.add(obj);
+  }
+  part(wall, w, h + 2, d, (h - 2) / 2);
+  part(roof, w + 0.45, 0.42, d + 0.45, h + 0.18);
+  const windows = [];
+  for (const side of [-1, 1]) {
+    for (const across of [true, false]) {
+      const length = across ? w : d;
+      const count = Math.max(1, Math.floor(length / 3.6));
+      const step = length / count;
+      for (let j = 0; j < floors; j++)
+        for (let k = 0; k < count; k++) {
+          const u = (k + 0.5) * step - length / 2;
+          const transform = new T.Matrix4().makeScale(
+            across ? step * 0.7 : 0.12,
+            pitch * 0.46,
+            across ? 0.12 : step * 0.7,
+          );
+          transform.setPosition(across ? u : (side * w) / 2, (j + 0.55) * pitch, across ? (side * d) / 2 : u);
+          windows.push(transform);
+        }
+    }
+  }
+  const panes = new T.InstancedMesh(box, glass, windows.length);
+  windows.forEach((matrix, i) => panes.setMatrixAt(i, matrix));
+  group.add(panes);
+  root.add(group);
+}
+
 function buildTown(root, houses, height, rand) {
   const blocks = new Map(),
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
   const box = new T.BoxGeometry(),
-    wall = new T.MeshLambertMaterial(),
-    roof = new T.MeshLambertMaterial();
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, 256, 128);
-  for (let y = 12; y < 128; y += 64)
-    for (let x = 14; x < 256; x += 64) {
-      ctx.fillStyle = '#797c83';
-      ctx.fillRect(x, y, 36, 32);
-      ctx.fillStyle = '#405468';
-      ctx.fillRect(x + 2, y + 2, 32, 27);
-      ctx.fillStyle = '#9fb8c6';
-      ctx.fillRect(x + 2, y + 2, 32, 10);
-      ctx.fillStyle = '#d9dedf';
-      ctx.fillRect(x + 17, y, 2, 32);
-      ctx.fillRect(x - 2, y + 31, 40, 3);
-    }
-  wall.map = new T.CanvasTexture(canvas);
-  wall.map.colorSpace = T.SRGBColorSpace;
-  const dummy = new T.Object3D(),
-    color = new T.Color();
-  const walls = [0xd2c6b6, 0xc5c8c8, 0xdccfb3, 0xa29283, 0xdddcd4, 0x929ca3];
-  const roofs = [0x733b34, 0x365568, 0x57616a, 0x48504c, 0x627c81];
+    wall = new T.MeshLambertMaterial({ color: 0xbfc1c2 }),
+    roof = new T.MeshLambertMaterial({ color: 0x96999b });
+  const dummy = new T.Object3D();
   for (const [X, Z, L, D, A, levels] of houses) {
     const x = X / 10,
       z = Z / 10,
@@ -290,6 +319,11 @@ function buildTown(root, houses, height, rand) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
+    const style = featured.get(X + ',' + Z);
+    if (style && levels) {
+      featuredBuilding(root, box, roof, style, levels, x, y, z, w, d, a);
+      continue;
+    }
     const id = key(Math.floor(x / 800), Math.floor(z / 800));
     if (!clusters.has(id)) clusters.set(id, []);
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
@@ -298,14 +332,12 @@ function buildTown(root, houses, height, rand) {
   for (const group of clusters.values()) {
     for (const top of [false, true]) {
       const batch = new T.InstancedMesh(box, top ? roof : wall, group.length);
-      const palette = top ? roofs : walls;
       group.forEach(([x, y, z, w, d, a, h], i) => {
         dummy.rotation.y = -a;
         dummy.position.set(x, top ? y + h + 0.18 : y + (h - 2) / 2, z);
         dummy.scale.set(top ? w + 0.45 : w, top ? 0.42 : h + 2, top ? d + 0.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i, dummy.matrix);
-        batch.setColorAt(i, color.set(palette[Math.floor(rand() * palette.length)]));
       });
       root.add(batch);
     }
