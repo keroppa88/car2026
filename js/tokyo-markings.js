@@ -69,7 +69,14 @@ const reviewedZones = new Set([
   '-920.41,1380.38', '600.55,-820', '1397.66,-918.11',
 ]);
 
-export function prepareTokyo(data, onRoad) {
+export function prepareTokyo(data, onRoad, markings) {
+  // Apply the same reviewed crossings as the signal generator before
+  // cutting curbs, medians and fences. No diamond warnings in Tokyo.
+  data.diamonds = [];
+  if (markings) {
+    data.crosswalks = markings.crosswalks;
+    data.stoplines = markings.stoplines;
+  }
   const curbs = grid(), crossings = grid(), zones = grid();
   for (const w of data.pwalk) for (const ring of [w.o, ...w.h]) {
     for (let i = 0; i < ring.length; i++) {
@@ -90,11 +97,12 @@ export function prepareTokyo(data, onRoad) {
     }
     return best;
   }
-  data._crosswalks = data.crosswalks.map(([x, z, ang, width, D]) => {
+  data._crosswalks = data.crosswalks.map(([x, z, ang, width, D], index) => {
     const tx = Math.sin(ang), tz = Math.cos(ang), nx = tz, nz = -tx;
     // Require agreement across the crossing, so a corner cannot pull one end far away.
     function end(side) {
       const u = side * width / 2, hits = [];
+      if (index < (markings?.manual ?? 0)) return u; // exact surveyed endpoints
       for (const v of [-0.35 * D, 0, 0.35 * D]) {
         const d = curb(x + nx * u + tx * v, z + nz * u + tz * v, nx, nz, Math.min(4, width * 0.4));
         if (d !== null) hits.push(d);

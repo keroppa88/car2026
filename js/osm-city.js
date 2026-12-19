@@ -2868,11 +2868,11 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const ready = Promise.all([fetch(url).then((r) => r.json()), lmFetch, brFetch, trFetch]).then(async ([data, lm, br, tr]) => {
     if (url.split('?')[0].endsWith('/nihonbashi-city.json') && data.pwalk && data.crosswalks) {
       const [{ prepareTokyo, drawTokyoSpan }, walls, street] = await Promise.all([
-        import('./tokyo-markings.js?v=20261219-2'),
+        import('./tokyo-markings.js?v=20261219-3'),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-rail-walls.json?v=1'))
           .then(r => r.ok ? r.json() : null).catch(() => null),
         Promise.all([import('./tokyo-street.js?v=1'),
-          fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=1')).then(r => r.json())])
+          fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; })
       ]);
       if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city); });
@@ -2880,7 +2880,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         data.railBlocks = walls.blocks;
         data._railSolid = new Set(walls.solid.map(i => data.rails[i]));
       }
-      T('tokyoMarkings', () => { data._tokyo = { ...prepareTokyo(data, makeCarriageTest(data)), drawTokyoSpan }; });
+      T('tokyoMarkings', () => { data._tokyo = { ...prepareTokyo(data, makeCarriageTest(data), street?.[1].markings), drawTokyoSpan }; });
     }
     TERRAIN = tr ? makeTerrain(tr) : null;
     times.fetch = Math.round(performance.now() - t0);

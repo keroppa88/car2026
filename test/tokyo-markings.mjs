@@ -55,3 +55,27 @@ draw(ctx,2.25);
 assert.equal(lines.length,2);
 assert(lines.every(([a])=> Math.abs(a[0])<=1.5));
 console.log('Tokyo marking checks passed');
+
+// Check the final curb-adjusted paint, including fragments from longer crossings.
+const {markings} = JSON.parse(readFileSync(new URL('../map/nihonbashi-street.json',import.meta.url)));
+const edits = JSON.parse(readFileSync(new URL('../tools/tokyo_dsm/crossing_edits.json',import.meta.url)));
+prepareTokyo(map,()=>true,markings);
+assert.equal(map.diamonds.length,0);
+assert.equal(map._crosswalks.length,markings.crosswalks.length);
+assert.equal(markings.manual,edits.filter(([op])=>op==='add').length);
+for (const [op,x,z,X,Z] of edits) {
+  const line = map._crosswalks.find(c =>
+    Math.hypot(c.cx-c.nx*c.W/2-x,c.cz-c.nz*c.W/2-z)<.001 &&
+    Math.hypot(c.cx+c.nx*c.W/2-X,c.cz+c.nz*c.W/2-Z)<.001);
+  if (op==='add') {
+    assert(line,`Missing crossing at ${x},${z}`);
+    continue;
+  }
+  for (let j=0;j<=100;j++) {
+    const px=x+(X-x)*j/100, pz=z+(Z-z)*j/100;
+    assert(!map._crosswalks.some(c=>
+      Math.abs((px-c.cx)*c.nx+(pz-c.cz)*c.nz)<c.W/2 &&
+      Math.abs((px-c.cx)*c.tx+(pz-c.cz)*c.tz)<c.D/2),`Unexpected paint at ${px},${pz}`);
+  }
+}
+console.log('Tokyo crossing edits passed');

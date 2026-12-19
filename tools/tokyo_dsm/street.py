@@ -4,9 +4,12 @@ from math import atan2, cos, hypot, sin
 from pathlib import Path
 import json
 import shapely as s
+from review_crossings import review
 
 root = Path(__file__).resolve().parents[2] / 'map'
 data = json.loads((root / 'nihonbashi-city.json').read_text())
+markings = review(data)
+data.update(markings)
 roads = data['roads']
 lines = [s.LineString(r['pts']) for r in roads]
 half = [r.get('w') or (4.5 if r['lanes']==1 and not r['oneway'] else r['lanes']*3.25) for r in roads]
@@ -180,4 +183,4 @@ for i in sorted(range(len(roads)),key=lambda k:-half[k]):
 def pack(rows):
     return [[round(x,2),round(z,2),round(a,4),*[round(v,2) for v in rest]] for x,z,a,*rest in rows]
 print(len(lamps),len(ped),len(car),targets)
-(root/'nihonbashi-street.json').write_text(json.dumps(dict(lamps=pack(lamps),ped=pack(ped),car=pack(car)),separators=(',',':'))+'\n')
+(root/'nihonbashi-street.json').write_text(json.dumps(dict(markings=markings,lamps=pack(lamps),ped=pack(ped),car=pack(car)),separators=(',',':'))+'\n')
