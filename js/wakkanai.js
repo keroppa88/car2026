@@ -15,27 +15,33 @@ const boundary = [
   [-350, 5230],
   [-9500, 4180],
 ];
-function inside(x, z) {
+function inside(x, z, polygon = boundary) {
   let ok = false;
-  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
-    const [a, b] = boundary[i],
-      [c, d] = boundary[j];
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [a, b] = polygon[i],
+      [c, d] = polygon[j];
     if (b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b)) ok = !ok;
   }
   return ok;
 }
 export async function buildWakkanai(root, config) {
   const start = performance.now();
-  const [raw, [roads, houses], island] = await Promise.all([
+  const [raw, [roads, houses], island, quay] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
       console.warn('Rishiri terrain unavailable', err);
       return null;
     }),
+    unpack('map/wakkanai-quay.bin'),
   ]);
   const rishiri = island && distantIsland(root, ...island);
   const h = Float32Array.from(raw, (x) => x / 10);
+  const cut = new Uint8Array(h.length);
+  for (const k of quay.cells) cut[k] = 1;
+  quay.edits.forEach((k, i) => {
+    h[k] = quay.levels[i] / 10;
+  });
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
   // Same diagonal as the terrain index buffer. Vertical suspension rays are O(1).
@@ -79,6 +85,8 @@ export async function buildWakkanai(root, config) {
     const k = Math.round(x / 160 + 600) + 1201 * Math.round(z / 160 + 400);
     for (let j = -1; j <= 1; j++) urban.fill(1, k + j * 1201 - 1, k + j * 1201 + 2);
   }
+  const paved = new Uint8Array(h.length);
+  for (const k of quay.paved) paved[k] = 1;
   const color = new T.Color();
   for (let row = 0; row < 800; row += 100)
     for (let col = 0; col < 1200; col += 100) {
@@ -95,11 +103,13 @@ export async function buildWakkanai(root, config) {
           dry ||= y > 0;
           pos.push(x, y, z);
           color
-            .set(urban[k] ? 0x99988f : y < 1.7 ? 0xb6ae90 : y > 55 ? 0x587742 : 0x819850)
+            .set(
+              paved[k] ? 0xa8a69d : urban[k] ? 0x99988f : y < 1.7 ? 0xb6ae90 : y > 55 ? 0x587742 : 0x819850,
+            )
             .multiplyScalar(0.91 + 0.12 * Math.sin(x * 0.017) * Math.cos(z * 0.02) + rand() * 0.12);
           rgb.push(color.r, color.g, color.b);
           const a = i + j * 101;
-          if (i < 100 && j < 100) idx.push(a, a + 101, a + 1, a + 1, a + 101, a + 102);
+          if (i < 100 && j < 100 && !cut[k]) idx.push(a, a + 101, a + 1, a + 1, a + 101, a + 102);
         }
       if (!dry) continue;
       const geo = new T.BufferGeometry();
@@ -114,6 +124,7 @@ export async function buildWakkanai(root, config) {
       new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2),
       new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
     );
+  const inHarbour = buildQuay(mesh, quay, heightAt);
   plantSlopes(root, roads, urban, h, rand);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
@@ -129,7 +140,8 @@ export async function buildWakkanai(root, config) {
     heightAt,
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
-    isBlocked: (x, z, r = 0) => !inside(x, z) || heightAt(x, z) < 0.35 || blocked(x, z, r),
+    isBlocked: (x, z, r = 0) =>
+      !inside(x, z) || heightAt(x, z) < 0.35 || inHarbour(x, z, r) || blocked(x, z, r),
     update(dt, camera) {
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
@@ -183,6 +195,8 @@ function buildRoads(mesh, roads, height) {
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
   }
   for (const [width, kind, ref, ...flat] of roads) {
+    // Stop the short service road at the inside edge of the quay.
+    if (flat.length === 4 && flat[2] === -36207 && flat[3] === -15879) flat[3] = -15912;
     const w = width / 20,
       pts = [];
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i] / 10, flat[i + 1] / 10]);
@@ -302,8 +316,10 @@ function buildTown(root, houses, height, rand) {
     roof = new T.MeshLambertMaterial({ color: 0x96999b });
   const dummy = new T.Object3D();
   for (const [X, Z, L, D, A, levels] of houses) {
-    const x = X / 10,
-      z = Z / 10,
+    // The rectangular footprint at the dome corner slightly overhangs the seawall.
+    const inset = X === -42575 && Z === -23391 ? 1.5 : 0;
+    const x = X / 10 - inset,
+      z = Z / 10 + inset,
       w = L / 10,
       d = D / 10,
       a = A / 100,
@@ -482,4 +498,82 @@ function distantIsland(root, positions, indices) {
   island.add(sea);
   root.add(island);
   return island;
+}
+
+// Cells touched by the shoreline are pre-clipped on the original DEM diagonals.
+// Keep the top, coping and vertical faces in separate batches for the whole port.
+function buildQuay(mesh, data, height) {
+  const faces = [],
+    tops = [],
+    concrete = [],
+    lip = [],
+    wet = [];
+  function surface(out, coordinates, fixed, offset = 0) {
+    for (let i = 0; i < coordinates.length; i += 2) {
+      const x = coordinates[i],
+        z = coordinates[i + 1];
+      out.push(x, (fixed ?? height(x, z)) + offset, z);
+    }
+  }
+  function sides(path, fixed) {
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        [u, v] = path[i];
+      const a = fixed ?? height(x, z),
+        b = fixed ?? height(u, v);
+      const band = (out, topA, topB, bottom) => {
+        out.push(x, topA, z, u, topB, v, x, bottom, z, x, bottom, z, u, topB, v, u, bottom, v);
+      };
+      band(faces, a, b, 0.32);
+      band(wet, 0.32, 0.32, -2);
+    }
+  }
+  surface(concrete, data.land);
+  surface(lip, data.coping, null, 0.018);
+  sides(data.points);
+  sides(data.edge.slice(93));
+  for (const [level, ring, deck] of data.structures) {
+    sides(ring, level);
+    surface(tops, deck, level);
+  }
+  for (const [vertices, tint, name] of [
+    [concrete, 0xa8a69d, 'Quay apron'],
+    [lip, 0xc9c8c0, 'Quay edge'],
+    [faces, 0x777a78, 'Concrete walls'],
+    [wet, 0x485558, 'Tide line'],
+    [tops, 0x999c99, 'Breakwaters'],
+  ]) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    geo.computeVertexNormals();
+    const mat = new T.MeshLambertMaterial({ color: tint, side: T.DoubleSide });
+    if (vertices === lip) {
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -1;
+      mat.polygonOffsetUnits = -1;
+    }
+    mesh(geo, mat).name = name;
+  }
+  const water = data.water;
+  return (x, z, r) => {
+    if (x < -7101 || x > -1349 || z < -5821 || z > 379) return false;
+    if (inside(x, z, water)) return true;
+    if (!r) return false;
+    for (let i = 1; i < data.edge.length; i++) {
+      const [a, b] = data.edge[i - 1],
+        [u, v] = data.edge[i];
+      if (
+        x < Math.min(a, u) - r ||
+        x > Math.max(a, u) + r ||
+        z < Math.min(b, v) - r ||
+        z > Math.max(b, v) + r
+      )
+        continue;
+      const dx = u - a,
+        dz = v - b;
+      const t = Math.min(1, Math.max(0, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+      if ((x - a - dx * t) ** 2 + (z - b - dz * t) ** 2 <= r * r) return true;
+    }
+    return false;
+  };
 }
