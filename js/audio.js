@@ -1,62 +1,18 @@
 /*
- * Procedural car audio built on the Web Audio API — no sound files.
- *
- * Engine: two detuned oscillators using a custom combustion-pulse waveform
- * (rich harmonics) + a sub-octave square, run through a throttle/rev-driven
- * lowpass and two FIXED formant resonances that give the engine a constant
- * "voice" (they don't slide with pitch). RPM-dependent lumpiness makes idle
- * chuggy and high revs smooth, plus band-limited combustion noise. Each gear
- * has its own frequency band; the pitch climbs through the band as the revs
- * rise. A quiet exhaust pulse layer follows the sub-octave. In steady fifth
- * the resonances and detuned voice ease back without changing the pitch.
- *
- * Tyre screech: looped white noise through two parallel bandpass filters
- * with an LFO wobble — used both for drifting and for hard braking.
+ * Player engine: a continuous four-stroke firing cycle drives the exhaust,
+ * block and induction paths. Only the tyre effects use white noise.
  */
 function audioModule() {
-  // [min Hz, max Hz] per gear index: R, N, 1, 2, 3, 4, 5.
-  // 回転数を上げると音階が上がり、ギアを上げると音域ごと上がる。
-  // 隣接ギアは「前のギアの真ん中の回転域の音階 = 次のギアの低い回転域の音階」
-  // となるよう連鎖させる (fLow[n+1] = fMid[n])。
-  //   1: 40-95  (かなり低く)   mid 67.5
-  //   2: 67.5-147.5            mid 107.5
-  //   3: 107.5-217.5           mid 162.5
-  //   4: 162.5-312.5
-  //   5: 162.5-312.5 (4速と同じ音域)
-  const FREQS = (() => {
-    const widths = [55, 80, 110, 150];        // 1速〜4速の音域幅
-    let lo = 40;
-    const bands = [];
-    for (const w of widths) {
-      bands.push([lo, lo + w]);
-      lo += w / 2;                            // 次のギアは真ん中の音から始まる
-    }
-    const driveBands = [...bands, [...bands[3]]]; // 5速は4速の音をそのまま使う
-    return [bands[0], bands[0], ...driveBands];   // R と N は1速と同じ低い音域
-  })();
-
+  // 着火周波数 = 4気筒・4ストロークの回転数 / 30。R,N,1〜5速。
+  const FREQS = [135, 188, 191, 202, 215, 208, 193].map(hz => [29, hz]);
+  const BODY = [0.9,0.8,1,0.82,0.66,0.5,0.34];
   let ctx = null;
-  let master, engGain, filt, osc1, osc2, oscSub;
-  let engNoiseGain, engNoiseFilter, screechGain, bp1, bp2;
-  let muted = false;
-  let volume = 0.9;          // マスター音量(音楽モードのスライダーから調節)
-  let engineMuted = false;   // エンジン系のみ消す(ドリフト音は残す)
-  let formant1, formant2, mainVoice, subGain, secondVoice, exhaust, exhaustRate, exhaustGain;
-  // 前進時の低域は低いギアほど太く、高いギアほど軽くする。
-  const GEAR_BODY = [1, 1, 1, 0.91, 0.81, 0.70, 0.60];
-  let intakeGain, shiftAge = 1;
-  let header, headerGain, highLoad = 0;
-  let lastGear = -1, lastRpm = 0, acceleration = 0, cruise = 0;
-  let rpmSmooth = 0;
-  let roughPhase = 0;
-  let revN = 0;              // free-rev state for neutral
-  // ギアごとの重ね音(別トラック)。既存のエンジン音へ重ねて鳴らす。
-  // 音量はエンジン音とは別建てで、setGearToneVolume から変えられる。
-  // 変調は周波数変調。depth が振れ幅(Hz)、rate が揺れる速さ(Hz)。
-  // アクセルON/OFFで波形とローパスが変わる。踏むと三角波を8000Hzで開いて
-  // 鋭く、離すと鋸波を220Hzで切って籠もった音にする。
-  // 周波数と変調量はギアごと、波形・ローパス・変調速度は全ギア共通。
-  // 添字は player.gear と同じ (0=R 1=N 2=1速 3=2速 4=3速 5=4速 6=5速)。
+  let master, engGain, motor, sourceHz, exhaustLP, blockGain, intakeGain;
+  let screechGain, bp1, bp2;
+  let muted = false, volume = 0.9, engineMuted = false;
+  let firing = 29, revN = 0, lastGear = -1, lastRpm = 0;
+  let shiftAge = 1, load = 0, rise = 0;
+  // アクセルを離したときだけ従来の低い「ババッ」という余韻を重ねる。
   const GEAR_TONES = {
     0: { freq: 60, depth: 55 },    // R
     1: { freq: 40, depth: 50 },    // N
@@ -66,9 +22,7 @@ function audioModule() {
     5: { freq: 105, depth: 81 },   // 4速
     6: { freq: 120, depth: 95 },   // 5速
   };
-  const GEAR_TONE_ON_WAVE = 'triangle';
   const GEAR_TONE_OFF_WAVE = 'sawtooth';
-  const GEAR_TONE_ON_LPF = 8000;
   const GEAR_TONE_OFF_LPF = 220;
   const GEAR_TONE_MOD_RATE = 20;
   // これより遅ければ「止まっている」とみなす(m/s)。約1.8km/h。
@@ -88,7 +42,7 @@ function audioModule() {
   const GEAR_TONE_OFF_ATTACK = 0.02;     // 鳴り始めの立ち上がり(クリック防止)
   let toneOsc, toneModOsc, toneModGain, toneFilt, toneGain;
   let toneAmGain, tonePulseGain, tonePulseOsc = null;
-  let gearToneVolume = 0.125;  // 重ね音の音量(アクセルON/OFF共通)
+  let gearToneVolume = 0.125;  // 減速時の重ね音の音量
   let gearToneNow = null;      // 今あてているギア(切り替え時だけ設定し直す)
   let gearToneThrottle = null; // 直前のアクセル状態(離した瞬間を見るため)
 
@@ -98,141 +52,70 @@ function audioModule() {
     master.gain.value = 0.9;
     master.connect(ctx.destination);
 
-    // ----- engine -----
+    // 全段を1本のクランク軸で駆動。切り替えやデチューンのない連続音。
+    // 各気筒の圧力と排気の到達時間を固定し、燃焼ごとの強弱は緩やかに変える。
+    const step = 192, count = 4096;
+    const buffer = ctx.createBuffer(1, count * step, ctx.sampleRate);
+    sourceHz = ctx.sampleRate / step;
+    const wave = buffer.getChannelData(0);
+    const strength = [1, 0.76, 0.93, 0.81];
+    const offset = [0, 0.092, -0.024, 0.076];
+    const impulse = new Float32Array(2 * step);
+    for (let i = 0; i < impulse.length; i++) {
+      const u = i / step;
+      impulse[i] = (1 - Math.exp(-36*u)) * Math.exp(-5.4*u)
+        + 0.34 * Math.sin(2*Math.PI*2.15*u) * Math.exp(-4.5*u);
+    }
+    // 有色の緩い回転変動。周期的なLFOやランダムな着火の飛びは使わない。
+    let seed = 2341, inertia = 0, pressure = 0, total = 0;
+    const vary = () => (seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296 - 0.5;
+    const intervals = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      inertia = 0.97 * inertia + 0.006 * vary();
+      intervals[i] = 1 + inertia;
+      total += intervals[i];
+    }
+    let pos = 0;
+    for (let i = 0; i < count; i++) {
+      pressure = 0.86 * pressure + 0.12 * vary();
+      const amp = strength[i%4] * (1 + pressure + 0.13 * vary());
+      const start = Math.round(pos + step * offset[i%4]);
+      for (let j = 0; j < impulse.length; j++) {
+        wave[(start+j) % wave.length] += amp * impulse[j];
+      }
+      pos += intervals[i] * wave.length / total;
+    }
+    motor = ctx.createBufferSource();
+    motor.buffer = buffer;
+    motor.loop = true;
+    motor.playbackRate.value = firing/sourceHz;
     engGain = ctx.createGain();
     engGain.gain.value = 0;
-
-    // 燃焼パルス列に近いリッチな倍音の波形(単純なのこぎりより自然な唸り)。
-    const N = 30, wr = new Float32Array(N), wi = new Float32Array(N);
-    for (let n = 1; n < N; n++) {
-      let a = 1 / n;
-      if (n > 6) a *= Math.pow(0.82, n - 6);   // 高次倍音はさらに減衰
-      if (n % 2 === 1) a *= 1.12;               // 奇数倍音をやや強調(荒々しさ)
-      wi[n] = a;
-    }
-    const engWave = ctx.createPeriodicWave(wr, wi);
-
-    filt = ctx.createBiquadFilter();            // スロットル/回転で開く明るさ制御
-    filt.type = 'lowpass';
-    filt.frequency.value = 500;
-    filt.Q.value = 0.8;
-
-    // 固定フォルマント(回転で動かない共鳴)= エンジン固有の「声色」。
-    formant1 = ctx.createBiquadFilter();
-    formant1.type = 'peaking';
-    formant1.frequency.value = 480; formant1.Q.value = 1.4; formant1.gain.value = 6;
-    formant2 = ctx.createBiquadFilter();
-    formant2.type = 'peaking';
-    formant2.frequency.value = 1300; formant2.Q.value = 1.1; formant2.gain.value = 4.5;
-
-    osc1 = ctx.createOscillator();
-    osc1.setPeriodicWave(engWave);
-    osc2 = ctx.createOscillator();
-    osc2.setPeriodicWave(engWave);
-    osc2.detune.value = 11;              // slight detune = engine roughness
-    oscSub = ctx.createOscillator();
-    oscSub.type = 'square';
-    subGain = ctx.createGain();
-    subGain.gain.value = 0.4;
-
-    mainVoice = ctx.createGain();
-    osc1.connect(mainVoice).connect(filt);
-    secondVoice = ctx.createGain();
-    osc2.connect(secondVoice).connect(filt);
-    oscSub.connect(subGain);
-    subGain.connect(filt);
-    filt.connect(formant1);
-    formant1.connect(formant2);
-    formant2.connect(engGain);
     engGain.connect(master);
-    osc1.start(); osc2.start(); oscSub.start();
-
-    // 2回転で4回着火。気筒ごとの圧力差と燃焼ごとのばらつきを分ける。
-    // ループ末尾の減衰分は先頭に加算し、継ぎ目のクリックを防ぐ。
-    const step = Math.round(ctx.sampleRate / 150);
-    const bufPulse = ctx.createBuffer(1, 512 * step, ctx.sampleRate);
-    exhaustRate = ctx.sampleRate / step;
-    const wave = bufPulse.getChannelData(0);
-    const strength = [1, 0.72, 0.92, 0.8], delay = [0, 0.025, -0.009, 0.014];
-    // 既存の燃焼・タイヤノイズと乱数列を共有しない。
-    let seed = 512;
-    const vary = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-    for (let n = 0; n < 512; n++) {
-      const amp = strength[n % 4] * (0.74 + vary() * 0.52);
-      const pos = Math.round(step * (n + delay[n % 4] + (vary()-0.5)*0.038));
-      const decay = 4.3 + vary()*1.3;
-      for (let k = 0; k < step*2; k++) {
-        const u = k/step;
-        const pressure = (1-Math.exp(-48*u))*Math.exp(-decay*u);
-        const reflection = Math.sin(2*Math.PI*u*1.35)*Math.exp(-3*u);
-        wave[(pos+k+wave.length)%wave.length] += amp*(pressure+0.36*reflection);
-      }
-    }
-    exhaust = ctx.createBufferSource();
-    exhaust.buffer = bufPulse;
-    exhaust.loop = true;
-    exhaust.playbackRate.value = 20/exhaustRate;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 36; hp.Q.value = -3;
-    // 元の音を主役にし、排気の低域だけを同じ音量・ミュート系統に重ねる。
-    const exhaustLP = ctx.createBiquadFilter();
-    exhaustLP.type = 'lowpass'; exhaustLP.frequency.value = 440; exhaustLP.Q.value = -3;
-    exhaustGain = ctx.createGain();
-    exhaustGain.gain.value = 0;
-    exhaust.connect(hp).connect(exhaustLP).connect(exhaustGain).connect(engGain);
-    // 排気と同じ着火タイミングで吸気管の共鳴を励起する。
-    // 連続したホワイトノイズは足さず、加速したときだけ開く。
-    const intake = ctx.createBiquadFilter();
-    intake.type = 'bandpass';
-    intake.frequency.value = 510;
-    intake.Q.value = 1.35;
+    const filter = (type, hz, q) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = hz;
+      f.Q.value = q;
+      return f;
+    };
+    // 排気管の反射は時間固定。回転数に応じて共鳴する倍音が入れ替わる。
+    const pipe = filter('highpass', 125, -3);
+    const echo = ctx.createDelay(0.01);
+    echo.delayTime.value = 0.0038;
+    const reflected = ctx.createGain();
+    reflected.gain.value = -0.21;
+    motor.connect(pipe);
+    motor.connect(echo).connect(reflected).connect(pipe);
+    exhaustLP = filter('lowpass', 480, -4);
+    pipe.connect(exhaustLP).connect(engGain);
+    blockGain = ctx.createGain();
+    blockGain.gain.value = 0;
+    motor.connect(filter('bandpass', 112, 0.82)).connect(blockGain).connect(engGain);
     intakeGain = ctx.createGain();
     intakeGain.gain.value = 0;
-    exhaust.connect(intake).connect(intakeGain).connect(engGain);
-    exhaust.start();
-
-    // 5速高負荷用。気筒ごとに集合管までの距離が異なる排気パルス。
-    // 着火の間隔の小さな変化を積み上げ、同じ位相の笛音が続くのを避ける。
-    // ループの長さは最高回転でも26秒以上。末尾は先頭へ折り返す。
-    const events = 4096;
-    const pipeBuffer = ctx.createBuffer(1, events * step, ctx.sampleRate);
-    const pipe = pipeBuffer.getChannelData(0);
-    const gaps = new Float32Array(events);
-    let total = 0, drift = 0;
-    for (let i = 0; i < events; i++) {
-      drift = 0.94 * drift + 0.009 * (vary() - 0.5);
-      gaps[i] = 1 + drift + 0.05 * (vary() - 0.5);
-      total += gaps[i];
-    }
-    const arrival = [0, 0.105, -0.028, 0.075];
-    // 圧力波と管内の反射を一度だけ計算。走行中は再生速度を回転に同期。
-    const impulse = new Float32Array(step * 2);
-    for (let k = 0; k < impulse.length; k++) {
-      const u = k / step;
-      impulse[k] = (1 - Math.exp(-64*u)) * Math.exp(-6*u);
-    }
-    let position = 0;
-    for (let i = 0; i < events; i++) {
-      const start = Math.round(position + step * (arrival[i%4] + 0.035 * (vary()-0.5)));
-      const pressure = strength[i%4] * (0.68 + 0.64 * vary());
-      const echo = Math.round(step * (0.48 + 0.08 * vary()));
-      for (let k = 0; k < impulse.length; k++) {
-        const j = start + k + pipe.length;
-        pipe[j % pipe.length] += pressure * impulse[k];
-        pipe[(j+echo) % pipe.length] -= pressure * 0.63 * impulse[k];
-      }
-      position += gaps[i] * pipe.length / total;
-    }
-    header = ctx.createBufferSource();
-    header.buffer = pipeBuffer;
-    header.loop = true;
-    header.playbackRate.value = 20 / exhaustRate;
-    const pipeHP = ctx.createBiquadFilter(), pipeLP = ctx.createBiquadFilter();
-    pipeHP.type = 'highpass'; pipeHP.frequency.value = 265; pipeHP.Q.value = -3;
-    pipeLP.type = 'lowpass'; pipeLP.frequency.value = 1280; pipeLP.Q.value = -4;
-    headerGain = ctx.createGain(); headerGain.gain.value = 0;
-    header.connect(pipeHP).connect(pipeLP).connect(headerGain).connect(engGain);
-    header.start();
+    motor.connect(filter('bandpass', 485, 1.15)).connect(intakeGain).connect(engGain);
+    motor.start();
 
     // ----- tyre screech -----
     const len = ctx.sampleRate * 2;
@@ -242,17 +125,6 @@ function audioModule() {
     const noise = ctx.createBufferSource();
     noise.buffer = buf;
     noise.loop = true;
-
-    // 4速・5速では燃焼のザラつきとして、この帯域ノイズを強める。
-    engNoiseFilter = ctx.createBiquadFilter();
-    engNoiseFilter.type = 'bandpass';
-    engNoiseFilter.frequency.value = 260;
-    engNoiseFilter.Q.value = 0.7;
-    engNoiseGain = ctx.createGain();
-    engNoiseGain.gain.value = 0;
-    noise.connect(engNoiseFilter);
-    engNoiseFilter.connect(engNoiseGain);
-    engNoiseGain.connect(master);
 
     bp1 = ctx.createBiquadFilter();
     bp1.type = 'bandpass';
@@ -274,14 +146,17 @@ function audioModule() {
 
     // ----- ギアごとの重ね音(別トラック) -----
     toneOsc = ctx.createOscillator();
-    toneOsc.type = 'sine';
+    toneOsc.type = GEAR_TONE_OFF_WAVE;
+    toneOsc.frequency.value = 60;
     toneModOsc = ctx.createOscillator();
     toneModOsc.type = 'sine';
     toneModGain = ctx.createGain();
+    toneModGain.gain.value = 0;
     toneModOsc.connect(toneModGain);
     toneModGain.connect(toneOsc.frequency);      // 周波数変調
     toneFilt = ctx.createBiquadFilter();
     toneFilt.type = 'lowpass';
+    toneFilt.frequency.value = GEAR_TONE_OFF_LPF;
     // 振幅変調の段。踏んでいる間は 1 で素通し、アクセルオフの余韻のときだけ
     // 脈と減衰をここに書き込む。トラック全体の音量(toneGain)とは別段にして、
     // setGearToneVolume と余韻のエンベロープが干渉しないようにする。
@@ -563,7 +438,7 @@ function audioModule() {
     if (ctx && !muted) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.03);
   }
 
-  // エンジン音・燃焼ノイズだけを消す。タイヤスクリーチ(ドリフト音)は
+  // エンジン音だけを消す。タイヤスクリーチ(ドリフト音)は
   // master 直結のまま残るので、車内音モード・無音モードでも鳴る。
   function setEngineMuted(v) {
     engineMuted = !!v;
@@ -613,15 +488,15 @@ function audioModule() {
     stopInteriorNow();
     const t = ctx.currentTime;
     for (const v of rivalVoices) { v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(0, t); }
-    for (const g of [engGain, engNoiseGain, screechGain, toneGain]) {
+    for (const g of [engGain, screechGain, toneGain]) {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(0, t);
     }
     holdGearTone(t);
-    rpmSmooth = 0;
+    firing = 29;
     lastGear = -1;
     shiftAge = 1;
-    lastRpm = acceleration = cruise = highLoad = 0;
+    lastRpm = load = rise = 0;
     revN = 0;
     gearToneNow = null;
     gearToneThrottle = null;
@@ -654,132 +529,49 @@ function audioModule() {
     // 止まっていてアクセルも踏んでいないときは、何速に入っていてもエンジンは
     // アイドリングしているだけなので、ギア位置に関わらず N の音として鳴らす。
     const gear = (!s.throttle && s.speed < IDLE_SPEED) ? 1 : s.gear;
-    const f = FREQS[gear] || FREQS[2];
-
-    let rpm;
-    if (gear === 1) {
-      // neutral: nothing drives the wheels, so rev with the pedal
-      revN += ((s.throttle ? 1 : 0) - revN) * Math.min(1, dt * (s.throttle ? 1.8 : 2.6));
-      rpm = revN;
-    } else {
-      rpm = Math.min(1, s.rpm + (s.throttle ? 0.06 : 0));
-    }
-    rpmSmooth += (rpm - rpmSmooth) * Math.min(1, dt * 4);
-
-    // 生の回転上昇率で判定。変速段差やペダル分の +0.06 は加速に含めない。
-    const rising = s.throttle && gear >= 2 && gear === lastGear && dt > 0
-      ? Math.max(0, Math.min(1, ((s.rpm - lastRpm) / dt - 0.003) / 0.032)) : 0;
+    const pedal = !!s.throttle;
+    const ease = seconds => 1 - Math.exp(-dt / seconds);
     const shifted = gear !== lastGear;
-    shiftAge = shifted && lastGear >= 2 && gear >= 2 && s.throttle
-      ? 0 : Math.min(1, shiftAge + dt);
+    shiftAge = shifted && gear >= 2 && lastGear >= 2 ? 0 : shiftAge + dt;
+    const clutch = Math.max(0, Math.min(1, (shiftAge - 0.045) / 0.16));
+    const rpm = Math.min(1, Math.max(0, s.rpm));
+    const slope = shifted || dt <= 0 ? 0 : (rpm-lastRpm)/dt;
+    const accelerating = pedal && gear >= 2 && slope > 0.003;
+    rise += ((accelerating ? Math.min(1, slope/0.08) : 0) - rise) * ease(0.12);
+    if (gear === 1) revN += ((pedal ? 1 : 0)-revN) * ease(pedal ? 0.32 : 0.24);
+    else revN = 0;
+    const [idle,limit] = FREQS[gear] || FREQS[2];
+    const target = gear === 1 ? idle+(limit-idle)*revN :
+      Math.max(idle, limit*rpm, pedal ? 50 : idle);
+    firing += (target-firing)*ease(shiftAge < 0.22 ? 0.075 : 0.098);
+    motor.playbackRate.setTargetAtTime(firing/sourceHz,t,0.015);
+    const rev = (firing-idle)/190;
+    const demand = pedal ? (0.88+0.12*rise)*clutch : 0;
+    load += (demand-load)*ease(pedal ? 0.068 : 0.035);
+    // 踏んでいる間は回転が頭打ちになっても駆動音を保つ。
+    // 低域は段を上げるごとに軽くし、吸気の共鳴は回転上昇中だけ加える。
+    const bass = BODY[gear] ?? 0.6;
+    blockGain.gain.setTargetAtTime(bass * (0.26+0.21*load),t,0.09);
+    exhaustLP.frequency.setTargetAtTime(320+340*rev+load*(460+230*rev),t,0.055);
+    const intake = accelerating && !s.autoDrive ? rise*clutch*Math.sin(Math.PI*rpm) : 0;
+    intakeGain.gain.setTargetAtTime(0.65*intake,t, intake > 0 ? 0.04 : 0.015);
+    // アイドルの低い着火音を補い、巡航中は負荷の音量を保つ。
+    const idleBody = 0.34 * Math.max(0, 1 - (firing-idle)/42) * (1-load);
+    const level = (0.34+0.22*rev+0.30*load+idleBody)*(0.83+0.17*clutch);
+    engGain.gain.setTargetAtTime(engineMuted ? 0 : level,t,0.025);
+
+    const tone = !pedal && !s.autoDrive && gear >= 2 ? GEAR_TONES[gear] : null;
+    if (tone && (shifted || gearToneThrottle || gearToneNow === null)) {
+      toneOsc.frequency.setTargetAtTime(tone.freq,t,0.05);
+      toneModOsc.frequency.setTargetAtTime(GEAR_TONE_MOD_RATE,t,0.05);
+      toneModGain.gain.setTargetAtTime(tone.depth,t,0.05);
+      if (gearToneThrottle) burbleGearTone(t);
+    } else if (!tone && gearToneNow !== null) holdGearTone(t);
+    gearToneNow = tone ? gear + '/off' : null;
+    toneGain.gain.setTargetAtTime(tone && !engineMuted ? gearToneVolume : 0,t,0.032);
+    gearToneThrottle = pedal;
     lastGear = gear;
-    lastRpm = s.rpm;
-    acceleration += (rising - acceleration) * (1 - Math.exp(-dt / 0.18));
-    const steady = gear === 6 && !shifted && s.throttle ? 1 - acceleration : 0;
-    // 補正はアクセルON限定。OFFは従来の時定数で元の音に戻す。
-    if (!s.throttle || gear !== 6) cruise = 0;
-    else cruise += (steady - cruise) * (1 - Math.exp(-dt / (steady > cruise ? 0.72 : 0.12)));
-
-    const freq = f[0] + (f[1] - f[0]) * rpmSmooth;
-
-    // 燃焼のムラ(ドコドコ感)は全ギア共通。アイドル(低回転)ほど脈動が強く、
-    // 高回転ほど滑らかな唸りになる。エンジンらしさの肝。
-    const rough = 0.3 + 0.55 * (1 - rpmSmooth);
-    roughPhase += dt * (16 + rpmSmooth * 42);   // 約2.5Hz(アイドル)〜9Hz(高回転)
-    const wobble = rough * (
-      Math.sin(roughPhase) * 0.012 +
-      Math.sin(roughPhase * 0.37 + 0.9) * 0.006
-    );
-    const roughFreq = freq * (1 + wobble);
-    osc1.frequency.setTargetAtTime(roughFreq, t, 0.02);
-    osc2.frequency.setTargetAtTime(roughFreq * (1 - wobble * 0.4), t, 0.02);
-    oscSub.frequency.setTargetAtTime(roughFreq / 2, t, 0.02);
-
-    // 巡航中の規則的なうなりと高域の共鳴だけを引く。基本音の音程は維持。
-    const blendTime = s.throttle ? 0.055 : 0.006;
-    const driving = s.throttle && gear >= 2;
-    const bass = driving ? (GEAR_BODY[gear] ?? 1) : 1;
-    // シフト直後の負荷抜け。ペダルを戻したときは従来の減速音だけにする。
-    const clutch = driving ? Math.min(1, Math.max(0, (shiftAge - 0.055) / 0.15)) : 1;
-    // 加速音を全段で抑え、5速は副音のうなりを主音に置き換える。
-    // 巡航に移っても低音を増やさず、中域の厚さを保つ。
-    const level = driving ? (0.81 + 0.105 * cruise) * (0.8 + 0.2 * clutch) : 1;
-    // 5速の回転上昇に合わせて合成音から排気主体へ連続的に移行。
-    // 高速域ではデチューンのうなり・固定周期の変調を残さない。
-    const ramp = Math.max(0, Math.min(1, (s.rpm - 0.54) / 0.28));
-    const target = gear === 6 && driving ? ramp * ramp * (3 - 2 * ramp) : 0;
-    highLoad += (target - highLoad) * (1 - Math.exp(-dt / (target > highLoad ? 0.18 : 0.05)));
-    const mix = driving && gear === 6 ? highLoad : 0;
-    const original = Math.cos(mix * Math.PI / 2);
-    const pipes = Math.sin(mix * Math.PI / 2);
-    header.playbackRate.setTargetAtTime(freq * 0.5 / exhaustRate, t, 0.02);
-    headerGain.gain.setTargetAtTime(9.5 * pipes * clutch, t, blendTime);
-    mainVoice.gain.setTargetAtTime(level * (1 + 0.64 * cruise) * original, t, blendTime);
-    subGain.gain.setTargetAtTime(driving ? 0.44 * bass * original : 0.4, t, blendTime);
-    secondVoice.gain.setTargetAtTime(level * (1 - 0.72 * cruise) * original, t, blendTime);
-    formant1.gain.setTargetAtTime(6 - 1.8 * cruise, t, blendTime);
-    formant2.gain.setTargetAtTime(4.5 - 5.5 * cruise, t, blendTime);
-    const breath = Math.sin(t * 1.83) * 0.045 + Math.sin(t * 3.17) * 0.028;
-    exhaust.playbackRate.setTargetAtTime(roughFreq * 0.5 * (1 + breath * 0.03) / exhaustRate, t, 0.02);
-    const body = driving ? bass * (0.93 + 0.39 * acceleration) * clutch : 0;
-    const intakeLoad = driving && rising > 0 && !s.autoDrive
-      ? clutch * acceleration * Math.sin(Math.PI * Math.min(1, s.rpm)) : 0;
-    intakeGain.gain.setTargetAtTime(1.35 * intakeLoad * original, t, intakeLoad > 0 ? 0.045 : 0.012);
-    exhaustGain.gain.setTargetAtTime(body * (1 + breath) * original, t, blendTime);
-
-    // 明るさ(倍音)はスロットルと回転で開く: 踏むと硬く鋭く、離すと丸く。
-    const bright = 320 + roughFreq * 4 + rpmSmooth * 900 + (s.throttle ? 1500 : 0);
-    filt.frequency.setTargetAtTime(bright + (Math.min(bright, 560 + roughFreq * 1.4) - bright) * cruise, t, 0.04);
-
-    // 音量に脈動(ドコドコ)を乗せる。全体を0.8倍(既定がうるさいため20%減)。
-    const vol = (0.05 + 0.10 * rpmSmooth + (s.throttle ? 0.05 : 0)) * 0.8;
-    const pulse = 1 + rough * (Math.sin(roughPhase) * 0.13 + Math.sin(roughPhase * 0.5) * 0.06);
-    engGain.gain.setTargetAtTime(engineMuted ? 0 : Math.max(0, vol * (1 + (pulse - 1) * original)), t, 0.03);
-
-    // 燃焼ノイズ(全ギア。踏むと増え、回転で明るくなる)。エンジン音と同じく20%減。
-    // 自動運転中は鳴らさない。エンジン音は上のオシレータ(最初の層)だけにする。
-    const engineNoise = (0.006 + rpmSmooth * 0.02 + (s.throttle ? 0.018 : 0.004)) * 0.8;
-    engNoiseGain.gain.setTargetAtTime(
-      engineMuted || s.autoDrive ? 0 : engineNoise * level * (1 - 0.85 * cruise), t, 0.035
-    );
-    engNoiseFilter.frequency.setTargetAtTime(200 + roughFreq * 2, t, 0.05);
-
-    // ギアごとの重ね音。設定のあるギアでだけ鳴らし、音量は別建てで持つ。
-    // 波形とローパスはアクセルの踏み具合で切り替える。
-    // 踏んでいる間は鳴らしっぱなし、離した瞬間に脈打つ余韻へ切り替える。
-    // 余韻を叩き直すのはアクセルを離した瞬間だけ。止まって N の音に変わる
-    // ときにも音程は切り替わるが、そこで余韻を鳴らし直すと不自然になる。
-    // 自動運転中は重ね音を鳴らさない。自分で操作していないのに音だけ賑やかに
-    // なってうるさいため。エンジン音そのものは従来どおり鳴らす。
-    const wasThrottle = gearToneThrottle;
-    gearToneThrottle = !!s.throttle;
-    const tone = s.autoDrive ? undefined : GEAR_TONES[gear];
-    const toneKey = tone ? `${gear}/${s.throttle ? 'on' : 'off'}` : null;
-    if (tone && gearToneNow !== toneKey) {
-      gearToneNow = toneKey;
-      toneOsc.type = s.throttle ? GEAR_TONE_ON_WAVE : GEAR_TONE_OFF_WAVE;
-      toneOsc.frequency.setTargetAtTime(tone.freq, t, 0.05);
-      toneModOsc.frequency.setTargetAtTime(GEAR_TONE_MOD_RATE, t, 0.05);
-      toneModGain.gain.setTargetAtTime(tone.depth, t, 0.05);
-      if (s.throttle) {
-        toneFilt.frequency.setTargetAtTime(GEAR_TONE_ON_LPF, t, 0.06);
-        holdGearTone(t);
-      } else {
-        // 離すときは即座に閉じる。なめらかに落とすと、閉じきる前の開いた
-        // フィルタを鋸波が通り抜けて、頭の一発だけ明るく大きくなる。
-        toneFilt.frequency.cancelScheduledValues(t);
-        toneFilt.frequency.setValueAtTime(GEAR_TONE_OFF_LPF, t);
-        if (wasThrottle) burbleGearTone(t);
-      }
-    }
-    if (!tone) {
-      if (gearToneNow !== null) holdGearTone(t);
-      gearToneNow = null;
-    }
-    if (gear === 6 && tone && s.throttle) {
-      toneFilt.frequency.setTargetAtTime(GEAR_TONE_ON_LPF * (1 - 0.94 * cruise), t, 0.06);
-    }
-    toneGain.gain.setTargetAtTime(tone && !engineMuted ? gearToneVolume * bass * original : 0, t, 0.08);
+    lastRpm = rpm;
 
     // screech: whichever is stronger — drifting or locked-up braking
     const drift = s.drifting ? Math.min(1, Math.max(0, s.slip - 1.5) / 5) : 0;
@@ -836,9 +628,9 @@ function audioModule() {
     _debug() {
       return ctx ? {
         state: ctx.state,
-        freq: osc1.frequency.value,
+        freq: firing,
         engVol: engGain.gain.value,
-        engNoiseVol: engNoiseGain.gain.value,
+        engNoiseVol: 0,
         screech: screechGain.gain.value,
         interior: interiorPlaying(),
         interiorFixes,
