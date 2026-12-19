@@ -1,3 +1,4 @@
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js';
 import { hospital } from './wakkanai-hospital.js';
 import { prepareStation, addStation } from './wakkanai-station.js';
 import * as T from '../lib/three.module.js';
@@ -131,6 +132,7 @@ export async function buildWakkanai(root, config) {
   plantSlopes(root, roads, urban, h, rand);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
+  const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
   landmarks(mesh, heightAt);
@@ -149,6 +151,7 @@ export async function buildWakkanai(root, config) {
       !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       inHarbour(x, z, r) ||
+      atStore(x, z, r) ||
       atHospital(x, z, r) ||
       atStation(x, z, r) ||
       blocked(x, z, r),
@@ -232,6 +235,7 @@ function buildRoads(mesh, roads, height) {
     ],
     shoulders,
   );
+  shopPaving(drape, asphalt, paint);
   // Hospital forecourt and parking on the north side. Follow the DEM.
   drape(
     [
@@ -394,6 +398,10 @@ function buildTown(root, houses, height, rand) {
   const dummy = new T.Object3D();
   for (const [X, Z, L, D, A, levels] of houses) {
     // Remove both crossed footprints before registering their collision boxes.
+    if (isShop(X, Z)) {
+      if (!levels) rand();
+      continue;
+    }
     if (X === -41500 && Z === -18892) continue;
     if (X === -44298 && Z === -14656) continue;
     if (X === -44496 && Z === -15014) {

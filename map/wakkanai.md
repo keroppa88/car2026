@@ -25,3 +25,7 @@ tools/wakkanai-quay.json は指定された折れ線の94点。tools/wakkanai-br
 ## 市立稚内病院
 
 js/wakkanai-hospital.js の建物輪郭は © OpenStreetMap contributors (ODbL)、way 255202719 と 314993283。主棟の登録階数は7階。各棟の階の割り振り・高さ、屋上設備、入口、駐車区画は写真と地図からの推定。
+
+## 国道40号沿いの店舗
+
+js/wakkanai-shops.js で東京靴流通センター、ダイソー、洋服の青山、マクドナルドの既存建物を置換。位置は © OpenStreetMap contributors (ODbL) の建物データに基づく。ENEOS は写真から東京靴流通センター西側の給油所と推定。外観・看板の寸法、駐車区画、給油機の配置は概略。
