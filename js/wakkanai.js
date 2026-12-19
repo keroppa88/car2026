@@ -127,7 +127,12 @@ export async function buildWakkanai(root, config) {
           surfaceColor(k, x, z);
           rgb.push(color.r, color.g, color.b);
           const a = i + j * 101;
-          if (i < 100 && j < 100 && !cut[k]) idx.push(a, a + 101, a + 1, a + 1, a + 101, a + 102);
+          if (i < 100 && j < 100 && !cut[k]) {
+            // Omit submerged triangles while retaining the original shoreline diagonal.
+            const edgeAbove = h[k + 1] > 0 || h[k + 1201] > 0;
+            if (edgeAbove || y > 0) idx.push(a, a + 101, a + 1);
+            if (edgeAbove || h[k + 1202] > 0) idx.push(a + 1, a + 101, a + 102);
+          }
         }
       if (!dry) continue;
       const geo = new T.BufferGeometry();
@@ -176,6 +181,13 @@ export async function buildWakkanai(root, config) {
       atStation(x, z, r) ||
       blocked(x, z, r),
     update(dt, camera) {
+      // Above the local peaks, move the near plane out to resolve quays and
+      // shallow slopes at kilometre distances. Restore 0.5 m for driving.
+      const near = Math.max(0.5, Math.min(128, (camera.position.y - 300) * 0.2));
+      if (camera.near !== near) {
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
