@@ -41,7 +41,10 @@ function audioModule() {
   let muted = false;
   let volume = 0.9;          // マスター音量(音楽モードのスライダーから調節)
   let engineMuted = false;   // エンジン系のみ消す(ドリフト音は残す)
-  let formant1, formant2, secondVoice, exhaust, exhaustRate, exhaustGain;
+  let formant1, formant2, mainVoice, subGain, secondVoice, exhaust, exhaustRate, exhaustGain;
+  // 前進時の低域は低いギアほど太く、高いギアほど軽くする。
+  const GEAR_BODY = [1, 1, 1, 0.91, 0.81, 0.70, 0.60];
+  let intakeGain, shiftAge = 1;
   let lastGear = -1, lastRpm = 0, acceleration = 0, cruise = 0;
   let rpmSmooth = 0;
   let roughPhase = 0;
@@ -128,10 +131,11 @@ function audioModule() {
     osc2.detune.value = 11;              // slight detune = engine roughness
     oscSub = ctx.createOscillator();
     oscSub.type = 'square';
-    const subGain = ctx.createGain();
+    subGain = ctx.createGain();
     subGain.gain.value = 0.4;
 
-    osc1.connect(filt);
+    mainVoice = ctx.createGain();
+    osc1.connect(mainVoice).connect(filt);
     secondVoice = ctx.createGain();
     osc2.connect(secondVoice).connect(filt);
     oscSub.connect(subGain);
@@ -175,6 +179,15 @@ function audioModule() {
     exhaustGain = ctx.createGain();
     exhaustGain.gain.value = 0;
     exhaust.connect(hp).connect(exhaustLP).connect(exhaustGain).connect(engGain);
+    // 排気と同じ着火タイミングで吸気管の共鳴を励起する。
+    // 連続したホワイトノイズは足さず、加速したときだけ開く。
+    const intake = ctx.createBiquadFilter();
+    intake.type = 'bandpass';
+    intake.frequency.value = 510;
+    intake.Q.value = 1.35;
+    intakeGain = ctx.createGain();
+    intakeGain.gain.value = 0;
+    exhaust.connect(intake).connect(intakeGain).connect(engGain);
     exhaust.start();
 
     // ----- tyre screech -----
@@ -563,6 +576,7 @@ function audioModule() {
     holdGearTone(t);
     rpmSmooth = 0;
     lastGear = -1;
+    shiftAge = 1;
     lastRpm = acceleration = cruise = 0;
     revN = 0;
     gearToneNow = null;
@@ -612,6 +626,8 @@ function audioModule() {
     const rising = s.throttle && gear >= 2 && gear === lastGear && dt > 0
       ? Math.max(0, Math.min(1, ((s.rpm - lastRpm) / dt - 0.003) / 0.032)) : 0;
     const shifted = gear !== lastGear;
+    shiftAge = shifted && lastGear >= 2 && gear >= 2 && s.throttle
+      ? 0 : Math.min(1, shiftAge + dt);
     lastGear = gear;
     lastRpm = s.rpm;
     acceleration += (rising - acceleration) * (1 - Math.exp(-dt / 0.18));
@@ -637,17 +653,29 @@ function audioModule() {
 
     // 巡航中の規則的なうなりと高域の共鳴だけを引く。基本音の音程は維持。
     const blendTime = s.throttle ? 0.055 : 0.006;
-    secondVoice.gain.setTargetAtTime(1 - 0.72 * cruise, t, blendTime);
-    formant1.gain.setTargetAtTime(6 - 4.5 * cruise, t, blendTime);
+    const driving = s.throttle && gear >= 2;
+    const bass = driving ? (GEAR_BODY[gear] ?? 1) : 1;
+    // シフト直後の負荷抜け。ペダルを戻したときは従来の減速音だけにする。
+    const clutch = driving ? Math.min(1, Math.max(0, (shiftAge - 0.055) / 0.15)) : 1;
+    // 加速音を全段で抑え、5速は副音のうなりを主音に置き換える。
+    // 巡航に移っても低音を増やさず、中域の厚さを保つ。
+    const level = driving ? (0.81 + 0.105 * cruise) * (0.8 + 0.2 * clutch) : 1;
+    mainVoice.gain.setTargetAtTime(level * (1 + 0.64 * cruise), t, blendTime);
+    subGain.gain.setTargetAtTime(driving ? 0.44 * bass : 0.4, t, blendTime);
+    secondVoice.gain.setTargetAtTime(level * (1 - 0.72 * cruise), t, blendTime);
+    formant1.gain.setTargetAtTime(6 - 1.8 * cruise, t, blendTime);
     formant2.gain.setTargetAtTime(4.5 - 5.5 * cruise, t, blendTime);
     const breath = Math.sin(t * 1.83) * 0.045 + Math.sin(t * 3.17) * 0.028;
     exhaust.playbackRate.setTargetAtTime(roughFreq * 0.5 * (1 + breath * 0.03) / exhaustRate, t, 0.02);
-    const body = s.throttle && gear >= 2 ? 0.42 + 0.25 * acceleration + 0.75 * cruise : 0;
+    const body = driving ? bass * (0.93 + 0.39 * acceleration) * clutch : 0;
+    const intakeLoad = driving && rising > 0 && !s.autoDrive
+      ? clutch * acceleration * Math.sin(Math.PI * Math.min(1, s.rpm)) : 0;
+    intakeGain.gain.setTargetAtTime(1.35 * intakeLoad, t, intakeLoad > 0 ? 0.045 : 0.012);
     exhaustGain.gain.setTargetAtTime(body * (1 + breath), t, blendTime);
 
     // 明るさ(倍音)はスロットルと回転で開く: 踏むと硬く鋭く、離すと丸く。
     const bright = 320 + roughFreq * 4 + rpmSmooth * 900 + (s.throttle ? 1500 : 0);
-    filt.frequency.setTargetAtTime(bright + (Math.min(bright, 480 + roughFreq * 1.25) - bright) * cruise, t, 0.04);
+    filt.frequency.setTargetAtTime(bright + (Math.min(bright, 560 + roughFreq * 1.4) - bright) * cruise, t, 0.04);
 
     // 音量に脈動(ドコドコ)を乗せる。全体を0.8倍(既定がうるさいため20%減)。
     const vol = (0.05 + 0.10 * rpmSmooth + (s.throttle ? 0.05 : 0)) * 0.8;
@@ -658,7 +686,7 @@ function audioModule() {
     // 自動運転中は鳴らさない。エンジン音は上のオシレータ(最初の層)だけにする。
     const engineNoise = (0.006 + rpmSmooth * 0.02 + (s.throttle ? 0.018 : 0.004)) * 0.8;
     engNoiseGain.gain.setTargetAtTime(
-      engineMuted || s.autoDrive ? 0 : engineNoise * (1 - 0.85 * cruise), t, 0.035
+      engineMuted || s.autoDrive ? 0 : engineNoise * level * (1 - 0.85 * cruise), t, 0.035
     );
     engNoiseFilter.frequency.setTargetAtTime(200 + roughFreq * 2, t, 0.05);
 
@@ -697,7 +725,7 @@ function audioModule() {
     if (gear === 6 && tone && s.throttle) {
       toneFilt.frequency.setTargetAtTime(GEAR_TONE_ON_LPF * (1 - 0.94 * cruise), t, 0.06);
     }
-    toneGain.gain.setTargetAtTime(tone && !engineMuted ? gearToneVolume : 0, t, 0.08);
+    toneGain.gain.setTargetAtTime(tone && !engineMuted ? gearToneVolume * bass : 0, t, 0.08);
 
     // screech: whichever is stronger — drifting or locked-up braking
     const drift = s.drifting ? Math.min(1, Math.max(0, s.slip - 1.5) / 5) : 0;
