@@ -56,6 +56,19 @@ export function roadZone({o}, onRoad) {
   return hits > 0 && hits >= total*0.45;
 }
 
+// Manually reviewed against Tokyo carriageways, crossings and raised medians.
+// Key by footprint, independent of detection order. Unreviewed detections
+// must not cut lane lines or change the usable road width.
+const reviewedZones = new Set([
+  // 対向車線の分離・右折帯の手前
+  '-1728.88,1109.88', '-1612.66,1156.63', '-1408.91,1248.38', '-1005.82,-1800.61',
+  '-622.47,-2587.53', '-668.72,-2477.28', '-536.26,-430.57', '-562.66,-342.12',
+  '-609.51,-160.82', '-630.24,-87.05', '313.59,-1259.87', '375.59,-1085.62',
+  '393.34,-1033.87', '1093.03,-1132.03', '1027.81,-1093.69',
+  // 片側の車線を絞る区間（環二通り、昭和通り、新大橋通り）
+  '-920.41,1380.38', '600.55,-820', '1397.66,-918.11',
+]);
+
 export function prepareTokyo(data, onRoad) {
   const curbs = grid(), crossings = grid(), zones = grid();
   for (const w of data.pwalk) for (const ring of [w.o, ...w.h]) {
@@ -95,7 +108,7 @@ export function prepareTokyo(data, onRoad) {
     crossings.add(c, cx, cz, cx, cz, (W + D) / 2 + 3);
     return c;
   });
-  data.zebras = data.zebras.filter(q => roadZone(q, onRoad));
+  data.zebras = data.zebras.filter(q => reviewedZones.has(q.o[0]?.join(',')) && roadZone(q, onRoad));
   for (const q of data.zebras) {
     const xs = q.o.map(p => p[0]), zs = q.o.map(p => p[1]);
     zones.add(q, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 24);

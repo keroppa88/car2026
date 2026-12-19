@@ -1358,7 +1358,92 @@ function buildRailways(data, g, onRoad) {
 }
 
 // ---- 首都高・KK線(PLATEAU の橋梁モデルの形)。見た目だけで、下はくぐれる ----
+// Tokyo PLATEAU footbridges. Key by the first footprint vertex so reordering
+// the bridge file cannot turn a motorway into a footbridge.
+// [deck height, width, ends]. Each end gives a landing centre, the direction
+// along its sidewalk and the two available approach lengths in metres.
+const TOKYO_FOOTBRIDGES = new Map([
+  ['-17.6,341.2', [5.8, 2.1, [-17.95,339.6,0.59,-0.81,14,15], [12.7,361.5,0.59,-0.81,18,14]]], // 銀座一
+  ['226.4,-92.6', [6.1, 2.25, [227.8,-94.6,0.46,-0.89,0,16], [261.3,-77,0.46,-0.89,0,16]]], // 宝町
+  ['436.9,-1638.2', [5.55, 1.8, [445.8,-1630,0.326,0.945,10.4,10.6], [483.1,-1645.7,0.326,0.945,9.45,8.0]]], // 本町
+  ['589.7,-806', [6.35, 2.05, [594.1,-817,0.45,-0.89,15,14], [637,-816,0.45,-0.89,16,14]]], // 江戸橋南詰
+  ['476.2,-2283.6', [5.75, 1.9, [474.4,-2297,-0.05,1,0,14.3], [513.1,-2295,0.20,0.98,0,15.8]]] // 和泉橋南
+]);
+
+function footbridgeGeometry([height, width, a, b], deck, trim, posts) {
+  const half = width / 2, foot = 0.15; // buildPWalk top
+  const up = ([x,y,z], h) => [x,y+h,z];
+  const face = (out,p,q,r,s) => out.push(...p,...q,...r,...p,...r,...s);
+  // A closed prism connecting two transverse edges. The foot is tapered
+  // into the sidewalk and has no raised sill or rail across the opening.
+  function slab([p,q], [r,s], thickness, end = thickness, surface = deck) {
+    const P = up(p,-thickness), Q = up(q,-thickness), R = up(r,-end), S = up(s,-end);
+    face(surface,p,q,s,r); face(surface,P,R,S,Q);
+    face(trim,p,r,R,P); face(trim,q,Q,S,s);
+    face(trim,p,P,Q,q); face(trim,r,s,S,R);
+  }
+  function rail(p,q) {
+    const dx = q[0]-p[0], dz = q[2]-p[2], length = Math.hypot(dx,dz);
+    const n = Math.ceil(length/1.6);
+    const at = (t,side,h) => [p[0]+dx*t+dz*side/length, p[1]+(q[1]-p[1])*t+h, p[2]+dz*t-dx*side/length];
+    for (const h of [0.16,0.48,0.77,1.08]) {
+      const w = h === 0.16 ? 0.065 : 0.032;
+      const edge = t => [at(t,-w,h),at(t,w,h)];
+      const depth = h === 0.16 ? 0.16 : 0.06;
+      slab(edge(0),edge(1),depth,depth,trim);
+    }
+    for (let j = 0; j <= n; j++) {
+      const t = j/n, u = 0.04/length;
+      const edge = f => [at(f,-0.04,1.08),at(f,0.04,1.08)];
+      slab(edge(t-u),edge(t+u),1.1,1.1,trim);
+    }
+  }
+  function landing([x,z,dx,dz,back,forward], other) {
+    const len = Math.hypot(dx,dz), ux = dx/len, uz = dz/len;
+    const side = Math.sign((other[0]-x)*uz-(other[1]-z)*ux);
+    const edge = (t,h) => [-half,half].map(v => [x+t*ux+v*uz*side,h,z+t*uz-v*ux*side]);
+    const low = edge(-half,height), high = edge(half,height);
+    slab(low,high,0.44);
+    rail(low[0],high[0]);
+    boxInto(posts,x,(height-0.4)/2,z,width*0.68,height-0.4,0.85,Math.atan2(ux,uz));
+    for (const [start,dist] of [[low,-back],[high,forward]]) {
+      if (!dist) { rail(...start); continue; }
+      const end = edge(dist,foot);
+      slab(start,end,0.32,0.1);
+      for (let j = 0; j < 2; j++) rail(start[j],end[j]);
+    }
+    return [low[1],high[1]];
+  }
+  const first = landing(a,b), last = landing(b,a);
+  slab(first,last,0.44);
+  rail(first[0],last[0]); rail(first[1],last[1]);
+}
+
+// Complex plazas retain their surveyed outlines. Correct only approach
+// elevations, keeping the upper deck and the buildings it meets in place.
+function footbridgePlaza(key, arr) {
+  const out = arr.slice();
+  for (let i = 0; i < out.length; i += 3) {
+    const x = out[i], y = out[i+1], z = out[i+2];
+    let base, ground = 0.15;
+    if (key === '-882.5,1363') { // 汐留駅前
+      if (x < -915 || (x > -782 && z > 1390)) base = 0.4;
+      else if (x > -740) { base = -1.2; ground = 0; }
+    } else if (key === '-560.4,974.7') { // 銀座東八丁目
+      base = z < 960 ? 2 : (z > 999 && x < -523 ? 1.4 : 0.2);
+    } else if (key === '-139.3,-1247.7') { // 竜閑さくら橋
+      ground = 0;
+      base = z < -1344 ? 2.5 : x < -130 ? 0.6 : 1.7;
+    }
+    if (base === undefined || y >= 5) continue;
+    out[i+1] = y <= base ? ground + Math.min(0,y-base+0.45) :
+      ground + (y-base)*(5-ground)/(5-base);
+  }
+  return out;
+}
+
 function buildBridges(br, g, area) {
+  const walking = {p:[],n:[]}, metal = {p:[],n:[]};
   const top = { p: [], n: [] }, side = { p: [], n: [] };
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3();
   const put = (arr, o) => {
@@ -1386,7 +1471,24 @@ function buildBridges(br, g, area) {
   const inArea = (b) => !area || b.fp.some((r) => r.some(([x, z]) => pointIn(area, x, z)));
   for (const b of br.bridges) {
     if (b.kind === 'pier') { put(b.top, side); continue; }   // 水の上のコンクリートの面
-    if (!inArea(b)) continue; put(clipArea(noPier(b.top)), top); put(clipArea(noPier(b.side)), side);
+    if (!inArea(b)) continue;
+    const key = b.fp[0][0].join(',');
+    const layout = TOKYO_FOOTBRIDGES.get(key);
+    if (layout) {
+      const deck = [], trim = [];
+      footbridgeGeometry(layout,deck,trim,metal);
+      put(deck,walking); put(trim,metal);
+    } else if (['-882.5,1363','-560.4,974.7','-139.3,-1247.7'].includes(key)) {
+      put(footbridgePlaza(key,clipArea(noPier(b.top))),walking);
+      put(footbridgePlaza(key,clipArea(noPier(b.side))),metal);
+    } else {
+      put(clipArea(noPier(b.top)),top); put(clipArea(noPier(b.side)),side);
+    }
+  }
+  for (const [o,color,name] of [[walking,0xc7cdd1,'footbridge-deck'],[metal,0xdce1e4,'footbridge-rails']]) {
+    if (!o.p.length) continue;
+    const mesh = solidMesh(o,new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));
+    mesh.name = name; g.add(mesh);
   }
   const m1 = solidMesh(top, new THREE.MeshLambertMaterial({ color: 0x5d6064, side: THREE.DoubleSide })); m1.name = 'shutoko-deck'; g.add(m1);
   const m2 = solidMesh(side, new THREE.MeshLambertMaterial({ color: CONCRETE, side: THREE.DoubleSide })); m2.name = 'shutoko'; g.add(m2);
@@ -2765,11 +2867,15 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const T = (name, fn) => { const a = performance.now(); fn(); times[name] = Math.round(performance.now() - a); };
   const ready = Promise.all([fetch(url).then((r) => r.json()), lmFetch, brFetch, trFetch]).then(async ([data, lm, br, tr]) => {
     if (url.split('?')[0].endsWith('/nihonbashi-city.json') && data.pwalk && data.crosswalks) {
-      const [{ prepareTokyo, drawTokyoSpan }, walls] = await Promise.all([
-        import('./tokyo-markings.js?v=20261219-1'),
+      const [{ prepareTokyo, drawTokyoSpan }, walls, street] = await Promise.all([
+        import('./tokyo-markings.js?v=20261219-2'),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-rail-walls.json?v=1'))
-          .then(r => r.ok ? r.json() : null).catch(() => null)
+          .then(r => r.ok ? r.json() : null).catch(() => null),
+        Promise.all([import('./tokyo-street.js?v=1'),
+          fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=1')).then(r => r.json())])
+          .catch(e => { console.warn('Tokyo street lights',e); return null; })
       ]);
+      if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city); });
       if (walls && walls.tracks === data.rails.length) {
         data.railBlocks = walls.blocks;
         data._railSolid = new Set(walls.solid.map(i => data.rails[i]));
@@ -2873,7 +2979,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
-    update(dt, camera) { updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
+    update(dt, camera) { lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
       panorama.position.set(camera.position.x, 0, camera.position.z); panorama.updateMatrixWorld(); } },
     setNight(on) { if (on === night) return; night = on; glow.forEach((m) => { m.emissiveIntensity = on ? 0.85 : 0; }); lampCtl?.setNight(on); panorama?.userData.setNight(on); foamMesh?.userData.setNight(on); setSeaNight(on); },   // 湘南: 街灯も夜だけ点ける
   };
