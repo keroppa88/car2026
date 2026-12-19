@@ -30,18 +30,19 @@ function inside(x, z, polygon = boundary) {
 }
 export async function buildWakkanai(root, config) {
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
       console.warn('Rishiri terrain unavailable', err);
       return null;
     }),
-    unpack('map/wakkanai-quay.bin'),
+    unpack('map/wakkanai-quay.bin?v=2'),
     fetch('map/wakkanai-rail.json').then(res => res.json()),
-    unpack('map/wakkanai-water.bin'),
+    unpack('map/wakkanai-water.bin?v=2'),
+    unpack('map/wakkanai-cover.bin'),
   ]);
-  const rishiri = island && distantIsland(root, ...island);
+  const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
   water.cells.forEach((k, i) => { h[k] = water.levels[i] / 10; });
   const cut = new Uint8Array(h.length);
@@ -88,6 +89,7 @@ export async function buildWakkanai(root, config) {
     return obj;
   }
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
+  const lots = new Map(cover.surfaces.map(([i,j,runs]) => [i + j*12, runs]));
   const urban = new Uint8Array(h.length);
   for (const [x, z] of houses) {
     const k = Math.round(x / 160 + 600) + 1201 * Math.round(z / 160 + 400);
@@ -95,7 +97,19 @@ export async function buildWakkanai(root, config) {
   }
   const paved = new Uint8Array(h.length);
   for (const k of quay.paved) paved[k] = 1;
+  // Low four bits encode canopy density. Flags mark river margins and natural beaches.
+  const forest = new T.Color(0x254e39), canopy = new T.Color(0x123726);
   const color = new T.Color();
+  function surfaceColor(k, x, z) {
+    const mask = cover.ground[k], density = (mask & 15) / 15;
+    if (paved[k]) return color.set(0x75797b);
+    if (urban[k] && density < 0.48 && !(mask & 16)) return color.set(0x858880);
+    const bank = mask & 16;
+    color.set(bank ? 0x62844c : mask & 32 ? 0xb7ad8d : 0x799357);
+    color.lerp(forest, Math.min(1, density * 1.6));
+    color.lerp(canopy, Math.max(0, (density - 0.58) / 0.42));
+    return color.multiplyScalar(0.94 + 0.042 * Math.sin(x*0.027 + z*0.021) + 0.08*rand());
+  }
   for (let row = 0; row < 800; row += 100)
     for (let col = 0; col < 1200; col += 100) {
       const pos = [],
@@ -110,11 +124,7 @@ export async function buildWakkanai(root, config) {
             z = (row + j - 400) * 16;
           dry ||= y > 0;
           pos.push(x, y, z);
-          color
-            .set(
-              paved[k] ? 0xa8a69d : urban[k] ? 0x99988f : y < 1.7 ? 0xb6ae90 : y > 55 ? 0x587742 : 0x819850,
-            )
-            .multiplyScalar(0.91 + 0.12 * Math.sin(x * 0.017) * Math.cos(z * 0.02) + rand() * 0.12);
+          surfaceColor(k, x, z);
           rgb.push(color.r, color.g, color.b);
           const a = i + j * 101;
           if (i < 100 && j < 100 && !cut[k]) idx.push(a, a + 101, a + 1, a + 1, a + 101, a + 102);
@@ -125,7 +135,8 @@ export async function buildWakkanai(root, config) {
       geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
       geo.setIndex(idx);
       geo.computeVertexNormals();
-      mesh(geo, ground);
+      const runs = lots.get(col / 100 + row / 100 * 12);
+      mesh(geo, runs ? yardMaterial(runs, col, row) : ground);
     }
   if (!rishiri)
     mesh(
@@ -135,9 +146,10 @@ export async function buildWakkanai(root, config) {
   const inHarbour = buildQuay(mesh, quay, heightAt);
   const wet = inlandWater(mesh, water, heightAt);
   const railway = soyaLine(root, tracks, heightAt);
-  plantSlopes(root, roads, urban, h, rand, railway.clear, wet);
-  buildRoads(mesh, roads, heightAt);
-  const blocked = buildTown(root, houses, heightAt, rand);
+  // Preserve the existing generated building heights after removing the tree meshes.
+  seed = 2369580060;
+  buildRoads(mesh, roads, heightAt, cover.parking);
+  const blocked = buildTown(root, houses, heightAt, rand, cover.roofs);
   const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
@@ -176,6 +188,31 @@ export async function buildWakkanai(root, config) {
   };
 }
 
+// Inferred paved yards. Share one shader across occupied 1.6 km terrain tiles.
+// The 4 m coverage mask is only a colour layer, never a drivable road or collider.
+function yardMaterial(runs, col, row) {
+  const pixels = new Uint8Array(400 * 400 * 4);
+  for (let i = 0; i < runs.length; i += 2) pixels.fill(255, runs[i]*4, runs[i+1]*4);
+  const mask = new T.DataTexture(pixels, 400, 400);
+  mask.minFilter = mask.magFilter = T.LinearFilter;
+  mask.needsUpdate = true;
+  const mat = new T.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.yardMask = {value: mask};
+    shader.uniforms.yardOrigin = {value: new T.Vector2((col-600)*16, (row-400)*16)};
+    shader.vertexShader = 'varying vec2 yardUv; uniform vec2 yardOrigin;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n yardUv = (position.xz-yardOrigin)/1600.0;');
+    shader.fragmentShader = 'varying vec2 yardUv; uniform sampler2D yardMask;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.141,.156,.168), texture2D(yardMask,yardUv).r);
+      `);
+  };
+  mat.addEventListener('dispose', () => mask.dispose());
+  return mat;
+}
+
 // Water triangles are clipped to the same 16 m terrain grid and diagonal as heightAt.
 // Coordinates in each tile are centimetres relative to its north-west corner.
 function inlandWater(mesh, data, height) {
@@ -204,7 +241,7 @@ function inlandWater(mesh, data, height) {
     }
   }
   const material = new T.MeshLambertMaterial({
-    color: 0x307e94, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    color: 0x375e6b, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   for (const {vertices,faces} of chunks.values()) {
     const geo = new T.BufferGeometry();
@@ -350,7 +387,8 @@ function markingMask() {
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
-function buildRoads(mesh, roads, height) {
+function buildRoads(mesh, roads, height, parking) {
+  const yards = [];
   const asphalt = [],
     paint = [],
     shoulders = [];
@@ -384,9 +422,15 @@ function buildRoads(mesh, roads, height) {
       drape(right, out, axis);
       return;
     }
-    const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : 0.012;
+    const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.012;
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
+  }
+  // Triangulate concave parking outlines before clipping them to the terrain.
+  for (const lot of parking) {
+    const outline = lot.map(([x,z]) => new T.Vector2(x,z));
+    for (const tri of T.ShapeUtils.triangulateShape(outline, []))
+      drape(tri.map(i => lot[i]), yards);
   }
   drape(
     [
@@ -395,7 +439,7 @@ function buildRoads(mesh, roads, height) {
       [-4141, -1845],
       [-4190, -1845],
     ],
-    shoulders,
+    yards,
   );
   drape(
     [
@@ -404,7 +448,7 @@ function buildRoads(mesh, roads, height) {
       [-4107, -1845],
       [-4141, -1845],
     ],
-    shoulders,
+    yards,
   );
   drape(
     [
@@ -414,9 +458,9 @@ function buildRoads(mesh, roads, height) {
       [-4190, -1911],
       [-4150, -1930],
     ],
-    shoulders,
+    yards,
   );
-  shopPaving(drape, asphalt, paint);
+  shopPaving(drape, yards, paint);
   // Hospital forecourt and parking on the north side. Follow the DEM.
   drape(
     [
@@ -425,7 +469,7 @@ function buildRoads(mesh, roads, height) {
       [-4378, -1495],
       [-4381, -1495],
     ],
-    asphalt,
+    yards,
   );
   drape(
     [
@@ -434,7 +478,7 @@ function buildRoads(mesh, roads, height) {
       [-4380, -1471],
       [-4430, -1471],
     ],
-    asphalt,
+    yards,
   );
   drape(
     [
@@ -443,7 +487,7 @@ function buildRoads(mesh, roads, height) {
       [-4378, -1452],
       [-4387, -1452],
     ],
-    shoulders,
+    yards,
   );
   for (const z of [-1509, -1493, -1487])
     for (let i = 0; i <= 13; i++) {
@@ -490,6 +534,7 @@ function buildRoads(mesh, roads, height) {
   markings.draw(drape, paint);
   for (const [arr, tint, n] of [
     [shoulders, 0x9b9990, 1],
+    [yards, 0x696e72, 1.5],
     [asphalt, 0x515559, 2],
     [paint, 0xeeeadd, 3],
   ]) {
@@ -569,7 +614,7 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
   root.add(group);
 }
 
-function buildTown(root, houses, height, rand) {
+function buildTown(root, houses, height, rand, roofColors) {
   const blocks = new Map(),
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
@@ -620,12 +665,15 @@ function buildTown(root, houses, height, rand) {
     const id = key(Math.floor(x / 800), Math.floor(z / 800));
     if (!clusters.has(id)) clusters.set(id, []);
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
-    clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45]);
+    clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45, roofColors[X + ',' + Z]]);
   }
+  // Per-instance colours multiply the material, so use white for the roof batches.
+  const roofBatch = new T.MeshLambertMaterial(), tint = new T.Color();
   for (const group of clusters.values()) {
     for (const top of [false, true]) {
-      const batch = new T.InstancedMesh(box, top ? roof : wall, group.length);
-      group.forEach(([x, y, z, w, d, a, h], i) => {
+      const batch = new T.InstancedMesh(box, top ? roofBatch : wall, group.length);
+      group.forEach(([x, y, z, w, d, a, h, roofTint], i) => {
+        if (top) batch.setColorAt(i, tint.set(roofTint ?? 0x96999b));
         dummy.rotation.y = -a;
         dummy.position.set(x, top ? y + h + 0.18 : y + (h - 2) / 2, z);
         dummy.scale.set(top ? w + 0.45 : w, top ? 0.42 : h + 2, top ? d + 0.45 : d);
@@ -677,53 +725,15 @@ function landmarks(mesh, height) {
   ]);
 }
 
-// Keep the open coastal plain clear. Leave a buffer on both sides of each road.
-function plantSlopes(root, roads, urban, h, rand, trackCells, wet) {
-  const clear = urban.slice();
-  for (const road of roads)
-    for (let k = 5; k < road.length; k += 2) {
-      const x = road[k - 2] / 160 + 600,
-        z = road[k - 1] / 160 + 400;
-      const dx = road[k] / 160 + 600 - x,
-        dz = road[k + 1] / 160 + 400 - z;
-      const count = Math.ceil(Math.hypot(dx, dz) * 2);
-      for (let i = 0; i <= count && count; i++) {
-        const c = Math.round(x + (dx * i) / count) + 1201 * Math.round(z + (dz * i) / count);
-        for (let j = -1; j <= 1; j++) clear.fill(1, c + j * 1201 - 1, c + j * 1201 + 2);
-      }
-    }
-  const tree = new T.ConeGeometry(1, 1, 7);
-  const mat = new T.MeshLambertMaterial({ flatShading: true });
-  const obj = new T.Object3D(),
-    col = new T.Color();
-  for (let j = 0; j < 800; j += 100)
-    for (let i = 0; i < 1200; i += 100) {
-      const pts = [];
-      for (let s = 0; s < 1400; s++) {
-        const u = i + Math.floor(rand() * 100),
-          v = j + Math.floor(rand() * 100),
-          k = u + 1201 * v;
-        if (clear[k] || trackCells.has(k) || h[k] < 18 || Math.sin(u * 0.13) + Math.sin(v * 0.14) < -0.65) continue;
-        pts.push([(u - 600) * 16, h[k], (v - 400) * 16]);
-      }
-      if (!pts.length) continue;
-      const batch = new T.InstancedMesh(tree, mat, pts.length);
-      pts.forEach(([x, y, z], n) => {
-        const len = 6 + rand() * 9;
-        obj.position.set(x, y + len * 0.32, z);
-        if (wet(x, z)) obj.scale.setScalar(0);
-        else obj.scale.set(len * 0.35, len, len * 0.35);
-        obj.updateMatrix();
-        batch.setMatrixAt(n, obj.matrix);
-        batch.setColorAt(n, col.set(0x426439).multiplyScalar(0.6 + rand() * 0.75));
-      });
-      root.add(batch);
-    }
-}
-
 // Keep the true bearing, elevation and parallax. Only remap depth into the
 // last part of the camera range. Local scenery still occludes the island.
-function distantIsland(root, positions, indices) {
+function distantIsland(root, positions, indices, depth) {
+  // Fixed map coordinates even though the ocean plane follows the camera.
+  const pixels = new Uint8Array(depth.length * 4);
+  depth.forEach((v, i) => { pixels[4*i] = v; });
+  const shore = new T.DataTexture(pixels, 1201, 801);
+  shore.minFilter = shore.magFilter = T.LinearFilter;
+  shore.needsUpdate = true;
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
@@ -731,7 +741,7 @@ function distantIsland(root, positions, indices) {
   function backdrop(geometry, sea, local = false) {
     const mat = new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: { shade: { value: 1 }, nearTint: { value: new T.Color(0x338da5) } },
+      uniforms: { shade: { value: 1 }, shore: { value: shore } },
       vertexShader: `
         varying float altitude, sunlight, dist;
         varying vec2 locationXZ;
@@ -748,13 +758,17 @@ function distantIsland(root, positions, indices) {
         }`,
       fragmentShader: `
         uniform float shade;
-        uniform vec3 nearTint;
+        uniform sampler2D shore;
         varying float altitude, sunlight, dist;
         varying vec2 locationXZ;
         void main(){
           vec3 land = mix(vec3(.29,.44,.58),vec3(.08,.15,.27),smoothstep(0.,1600.,altitude));
           land *= .8 + .42 * sunlight;
-          vec3 ocean = mix(nearTint,vec3(.20,.37,.51),smoothstep(0.,26000.,length(cameraPosition.xz - locationXZ))) * shade;
+          vec2 uvSea = (locationXZ / 16.0 + vec2(600.5,400.5)) / vec2(1201.,801.);
+          float depthCode = texture2D(shore,clamp(uvSea,0.,1.)).r;
+          vec3 ocean = mix(vec3(.029,.079,.104),vec3(.022,.122,.191),smoothstep(.04,.25,depthCode));
+          ocean = mix(ocean,vec3(.075,.312,.307),smoothstep(.25,.88,depthCode));
+          ocean = mix(ocean,vec3(.055,.121,.20),smoothstep(4500.,35000.,length(cameraPosition.xz-locationXZ))) * shade;
           gl_FragColor = vec4(${sea ? 'ocean' : 'land * shade'},1.);
           #include <tonemapping_fragment>
           #include <encodings_fragment>
@@ -809,13 +823,14 @@ function buildQuay(mesh, data, height) {
   surface(concrete, data.land);
   surface(lip, data.coping, null, 0.018);
   sides(data.points);
+  for (const [edge] of data.ports ?? []) sides(edge);
   sides(data.edge.slice(93));
   for (const [level, ring, deck] of data.structures) {
     sides(ring, level);
     surface(tops, deck, level);
   }
   for (const [vertices, tint, name] of [
-    [concrete, 0xa8a69d, 'Quay apron'],
+    [concrete, 0x75797b, 'Quay apron'],
     [lip, 0xc9c8c0, 'Quay edge'],
     [faces, 0x777a78, 'Concrete walls'],
     [wet, 0x485558, 'Tide line'],
@@ -834,6 +849,7 @@ function buildQuay(mesh, data, height) {
   }
   const water = data.water;
   return (x, z, r) => {
+    for (const [,outline] of data.ports ?? []) if (inside(x,z,outline)) return true;
     if (x < -7101 || x > -1349 || z < -5821 || z > 379) return false;
     if (inside(x, z, water)) return true;
     if (!r) return false;
