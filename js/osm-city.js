@@ -806,7 +806,22 @@ function buildElevated(data, g) {
 // TOKYO: 首都高(OpenStreetMap の線の上で、東京都の点群データ(DSM)から実測した高さ・幅。tools/tokyo_dsm/make_highways.py)
 // 路面・白線・壁高欄(1.1m)・桁・橋脚・掘割(地面の穴)・トンネルの口。出入り口は地面まで下りる。
 // hw.wl / hw.wr = 点ごとの左右の幅、hw.wm = 壁を開けるふち(1 = 左, 2 = 右。合流・分岐で別の帯の路面とつながる所)
+// Inspect every 1 m road cell touched by the pier including a clearance margin.
+// The circumscribed circle also covers oblique piers on bends.
+function pierFits(x, z, width, depth, forbidden) {
+  const radius = Math.hypot(width, depth) / 2 + 0.45;
+  for (let ix = Math.floor(x-radius); ix <= x+radius; ix++) {
+    for (let iz = Math.floor(z-radius); iz <= z+radius; iz++) {
+      const dx = Math.max(0, Math.abs(ix+0.5-x)-0.5);
+      const dz = Math.max(0, Math.abs(iz+0.5-z)-0.5);
+      if (dx*dx+dz*dz <= radius*radius && forbidden(ix+0.5, iz+0.5)) return false;
+    }
+  }
+  return true;
+}
+
 function buildHighways(data, g, onRoad) {
+  const piers = { p: [], n: [] };
   const S0 = { p: [], n: [] }, R0 = { p: [], n: [] }, W0 = { p: [], n: [] };
   // 掘割(地面より下): 別の入れ物にして先に描き、そのあと地面の高さに見えない板(奥行きだけ)を置く = 地面に穴(川と同じやり方)
   const TS = { p: [], n: [] }, TR = { p: [], n: [] }, TW = { p: [], n: [] }, TD = { p: [], n: [] }, TD2 = { p: [], n: [] }, MASK = [];   // TD2: 地面より上の口の中
@@ -928,11 +943,25 @@ function buildHighways(data, g, onRoad) {
     for (let i = 0; i + 1 < n; i++) {
       const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][2] - p[i][2]); acc += L; if (acc < 30) continue;
       const y = p[i][1]; if (y < GIRDER + 2.5) continue;
-      if (onRoad && onRoad(p[i][0], p[i][2])) continue;           // 道の上なら次の点へ
-      if (lowAt.get(K(p[i][0], p[i][2])) < y - 3) continue;        // 下に別の高架・連絡路があるなら次の点へ
-      acc = 0;
-      const pw = Math.min(w * 0.55, 6), pd = 1.8, ang = Math.atan2(N[i][1], N[i][0]);
-      boxInto(S0, p[i][0], (y - GIRDER) / 2, p[i][2], pw, y - GIRDER, pd, -ang);
+      const [x, , z] = p[i], [nx, nz] = N[i];
+      const left = half(i,-1), right = half(i,1);
+      const pd = 1.8, ang = -Math.atan2(nz,nx);
+      const forbidden = (u,v) => (onRoad && onRoad(u,v)) || lowAt.get(K(u,v)) < y-3;
+      // Try the middle, then move across the deck before advancing along it.
+      const pw = Math.min(6, (left+right)*0.55);
+      const room = Math.max(0,(left+right-pw)/2-0.35);
+      for (const shift of [0,room,-room]) {
+        const off = (right-left)/2+shift;
+        const cx = x+nx*off, cz = z+nz*off;
+        if (!pierFits(cx,cz,pw,pd,forbidden)) continue;
+        // Embed foundations below the deepest water plane. Dry ground hides
+        // them elsewhere. Render after the water and before its depth mask.
+        const foot = -Math.max(RIVER_DEPTH,MOAT_DEPTH,SEA_DEPTH)-0.35;
+        const head = y-GIRDER+0.18;
+        boxInto(piers,cx,(head+foot)/2,cz,pw,head-foot,pd,ang);
+        acc = 0;
+        break;
+      }
     }
   }
   const mat = new THREE.MeshLambertMaterial({ color: CONCRETE, side: THREE.DoubleSide });
@@ -940,7 +969,7 @@ function buildHighways(data, g, onRoad) {
   const white = new THREE.MeshBasicMaterial({ color: 0xd8d8d0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   // トンネルの中: 地面のもとの面(奥へずらして描く)より、さらに奥へずらす。斜め上から見ても地面の下の箱が透けないように
   const dark = new THREE.MeshBasicMaterial({ color: 0x111214, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8 });
-  for (const [o, m, nm, ro] of [[S0, mat, 'shutoko', 0], [R0, road, 'shutoko-road', 0], [W0, white, 'shutoko-line', 0],
+  for (const [o, m, nm, ro] of [[piers, mat, 'shutoko-piers', -1.7], [S0, mat, 'shutoko', 0], [R0, road, 'shutoko-road', 0], [W0, white, 'shutoko-line', 0],
     [TD2, new THREE.MeshBasicMaterial({ color: 0x111214, side: THREE.DoubleSide }), 'shutoko-cover', 0],
     [TS, mat, 'shutoko-trench', -1.8], [TR, road, 'shutoko-trench-road', -1.8], [TW, white, 'shutoko-trench-line', -1.8], [TD, dark, 'shutoko-tunnel', -1.8]]) {
     if (!o.p.length) continue; const ms = solidMesh(o, m); ms.name = nm; ms.renderOrder = ro; ms.userData.noLift = true; g.add(ms);
@@ -992,7 +1021,7 @@ function buildRailDecks(data, g, onRoad, overWater) {
     const p = rl.pts, at = (j, off, y) => [p[j][0] + N[j][0] * off, y, p[j][1] + N[j][1] * off];
     quad(rl.kind === 'agt' ? agtTop : top, at(i, -HW, y0), at(i + 1, -HW, y1), at(i + 1, HW, y1), at(i, HW, y0), 0, 1, 0);
     quad(bottom, at(i, -HW, y0 - GIRDER), at(i + 1, -HW, y1 - GIRDER), at(i + 1, HW, y1 - GIRDER), at(i, HW, y0 - GIRDER), 0, -1, 0);
-    const isBrick = rl.kind === 'brick';
+    const isBrick = !data._railSolid && rl.kind === 'brick';
     for (const sd of [-1, 1]) {
       // 外側の縁だけ(となりに同じ高さの板がある所は内側なので作らない)。1m ずつ見る
       const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), m = Math.max(1, Math.round(L));
@@ -1012,14 +1041,26 @@ function buildRailDecks(data, g, onRoad, overWater) {
       }
     }
   }
+  // The cut faces along each road form the inside walls of the underpass.
+  // The existing measured deck and infill supply its ceiling.
+  if (data._railSolid) for (const block of data.railBlocks) {
+    for (const ring of [block.o, ...block.h]) {
+      for (let i = 0; i < ring.length; i++) {
+        const [x,z,y] = ring[i], [X,Z,Y] = ring[(i+1)%ring.length];
+        const length = Math.hypot(X-x,Z-z);
+        if (length < 0.001) continue;
+        quad(brick,[x,-0.05,z],[X,-0.05,Z],[X,Y,Z],[x,y,z],(Z-z)/length,0,(x-X)/length);
+      }
+    }
+  }
   // 柱(コンクリートの高架): 線路ごとに 12m おき。道路・川・下の線路の上は避ける
   for (const rl of data.rails) {
-    if (rl.kind === 'brick') continue;
+    if (data._railSolid ? data._railSolid.has(rl) : rl.kind === 'brick') continue;
     const p = rl.pts; let acc = 6;
     for (let i = 0; i + 1 < p.length; i++) {
       acc += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (acc < 12) continue;
       const y = rl.hs[i], [x, z] = p[i]; if (y < GIRDER + 2) continue;
-      if (onRoad(x, z) || overWater(x, z) || lower(x, z, y)) continue;
+      if (overWater(x,z) || !pierFits(x,z,1.2,1.2,(u,v) => onRoad(u,v) || lower(u,v,y))) continue;
       acc = 0; boxInto(conc, x, (y - GIRDER) / 2, z, 1.2, y - GIRDER, 1.2, 0);
     }
   }
@@ -2724,7 +2765,15 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const T = (name, fn) => { const a = performance.now(); fn(); times[name] = Math.round(performance.now() - a); };
   const ready = Promise.all([fetch(url).then((r) => r.json()), lmFetch, brFetch, trFetch]).then(async ([data, lm, br, tr]) => {
     if (url.split('?')[0].endsWith('/nihonbashi-city.json') && data.pwalk && data.crosswalks) {
-      const { prepareTokyo, drawTokyoSpan } = await import('./tokyo-markings.js?v=20261219-1');
+      const [{ prepareTokyo, drawTokyoSpan }, walls] = await Promise.all([
+        import('./tokyo-markings.js?v=20261219-1'),
+        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-rail-walls.json?v=1'))
+          .then(r => r.ok ? r.json() : null).catch(() => null)
+      ]);
+      if (walls && walls.tracks === data.rails.length) {
+        data.railBlocks = walls.blocks;
+        data._railSolid = new Set(walls.solid.map(i => data.rails[i]));
+      }
       T('tokyoMarkings', () => { data._tokyo = { ...prepareTokyo(data, makeCarriageTest(data)), drawTokyoSpan }; });
     }
     TERRAIN = tr ? makeTerrain(tr) : null;
@@ -2776,7 +2825,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (native && data.barriers) T('buildBarriers', () => buildBarriers(data, city, native));   // 横断歩道の位置がわかってから(植え込みを途切れさせる)
     T('buildElevated', () => buildElevated(data, city));
     if (br) T('buildBridges', () => buildBridges(br, city, data.area));
-    // 首都高の高架に橋脚は立てない
+    // 首都高の橋脚は下道の判定ができる buildHighways で生成する
     T('buildArches', () => buildArches(data, city));
     const shopMat = shopWindowMat(); glow.push(shopMat);
     T('buildBuildings', () => buildBuildings(data, city, wallMats, roofMat, { shopMat, smallColors: surfaceUrl ? SHONAN_SMALL_COLORS : TOKYO_SMALL_COLORS, groundAt: native ? (x, z) => Math.min(0, native.at(x, z)?.y ?? 0) : null }));
