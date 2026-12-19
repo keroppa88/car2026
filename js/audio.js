@@ -45,6 +45,7 @@ function audioModule() {
   // 前進時の低域は低いギアほど太く、高いギアほど軽くする。
   const GEAR_BODY = [1, 1, 1, 0.91, 0.81, 0.70, 0.60];
   let intakeGain, shiftAge = 1;
+  let header, headerGain, highLoad = 0;
   let lastGear = -1, lastRpm = 0, acceleration = 0, cruise = 0;
   let rpmSmooth = 0;
   let roughPhase = 0;
@@ -189,6 +190,49 @@ function audioModule() {
     intakeGain.gain.value = 0;
     exhaust.connect(intake).connect(intakeGain).connect(engGain);
     exhaust.start();
+
+    // 5速高負荷用。気筒ごとに集合管までの距離が異なる排気パルス。
+    // 着火の間隔の小さな変化を積み上げ、同じ位相の笛音が続くのを避ける。
+    // ループの長さは最高回転でも26秒以上。末尾は先頭へ折り返す。
+    const events = 4096;
+    const pipeBuffer = ctx.createBuffer(1, events * step, ctx.sampleRate);
+    const pipe = pipeBuffer.getChannelData(0);
+    const gaps = new Float32Array(events);
+    let total = 0, drift = 0;
+    for (let i = 0; i < events; i++) {
+      drift = 0.94 * drift + 0.009 * (vary() - 0.5);
+      gaps[i] = 1 + drift + 0.05 * (vary() - 0.5);
+      total += gaps[i];
+    }
+    const arrival = [0, 0.105, -0.028, 0.075];
+    // 圧力波と管内の反射を一度だけ計算。走行中は再生速度を回転に同期。
+    const impulse = new Float32Array(step * 2);
+    for (let k = 0; k < impulse.length; k++) {
+      const u = k / step;
+      impulse[k] = (1 - Math.exp(-64*u)) * Math.exp(-6*u);
+    }
+    let position = 0;
+    for (let i = 0; i < events; i++) {
+      const start = Math.round(position + step * (arrival[i%4] + 0.035 * (vary()-0.5)));
+      const pressure = strength[i%4] * (0.68 + 0.64 * vary());
+      const echo = Math.round(step * (0.48 + 0.08 * vary()));
+      for (let k = 0; k < impulse.length; k++) {
+        const j = start + k + pipe.length;
+        pipe[j % pipe.length] += pressure * impulse[k];
+        pipe[(j+echo) % pipe.length] -= pressure * 0.63 * impulse[k];
+      }
+      position += gaps[i] * pipe.length / total;
+    }
+    header = ctx.createBufferSource();
+    header.buffer = pipeBuffer;
+    header.loop = true;
+    header.playbackRate.value = 20 / exhaustRate;
+    const pipeHP = ctx.createBiquadFilter(), pipeLP = ctx.createBiquadFilter();
+    pipeHP.type = 'highpass'; pipeHP.frequency.value = 265; pipeHP.Q.value = -3;
+    pipeLP.type = 'lowpass'; pipeLP.frequency.value = 1280; pipeLP.Q.value = -4;
+    headerGain = ctx.createGain(); headerGain.gain.value = 0;
+    header.connect(pipeHP).connect(pipeLP).connect(headerGain).connect(engGain);
+    header.start();
 
     // ----- tyre screech -----
     const len = ctx.sampleRate * 2;
@@ -577,7 +621,7 @@ function audioModule() {
     rpmSmooth = 0;
     lastGear = -1;
     shiftAge = 1;
-    lastRpm = acceleration = cruise = 0;
+    lastRpm = acceleration = cruise = highLoad = 0;
     revN = 0;
     gearToneNow = null;
     gearToneThrottle = null;
@@ -660,9 +704,19 @@ function audioModule() {
     // 加速音を全段で抑え、5速は副音のうなりを主音に置き換える。
     // 巡航に移っても低音を増やさず、中域の厚さを保つ。
     const level = driving ? (0.81 + 0.105 * cruise) * (0.8 + 0.2 * clutch) : 1;
-    mainVoice.gain.setTargetAtTime(level * (1 + 0.64 * cruise), t, blendTime);
-    subGain.gain.setTargetAtTime(driving ? 0.44 * bass : 0.4, t, blendTime);
-    secondVoice.gain.setTargetAtTime(level * (1 - 0.72 * cruise), t, blendTime);
+    // 5速の回転上昇に合わせて合成音から排気主体へ連続的に移行。
+    // 高速域ではデチューンのうなり・固定周期の変調を残さない。
+    const ramp = Math.max(0, Math.min(1, (s.rpm - 0.54) / 0.28));
+    const target = gear === 6 && driving ? ramp * ramp * (3 - 2 * ramp) : 0;
+    highLoad += (target - highLoad) * (1 - Math.exp(-dt / (target > highLoad ? 0.18 : 0.05)));
+    const mix = driving && gear === 6 ? highLoad : 0;
+    const original = Math.cos(mix * Math.PI / 2);
+    const pipes = Math.sin(mix * Math.PI / 2);
+    header.playbackRate.setTargetAtTime(freq * 0.5 / exhaustRate, t, 0.02);
+    headerGain.gain.setTargetAtTime(9.5 * pipes * clutch, t, blendTime);
+    mainVoice.gain.setTargetAtTime(level * (1 + 0.64 * cruise) * original, t, blendTime);
+    subGain.gain.setTargetAtTime(driving ? 0.44 * bass * original : 0.4, t, blendTime);
+    secondVoice.gain.setTargetAtTime(level * (1 - 0.72 * cruise) * original, t, blendTime);
     formant1.gain.setTargetAtTime(6 - 1.8 * cruise, t, blendTime);
     formant2.gain.setTargetAtTime(4.5 - 5.5 * cruise, t, blendTime);
     const breath = Math.sin(t * 1.83) * 0.045 + Math.sin(t * 3.17) * 0.028;
@@ -670,8 +724,8 @@ function audioModule() {
     const body = driving ? bass * (0.93 + 0.39 * acceleration) * clutch : 0;
     const intakeLoad = driving && rising > 0 && !s.autoDrive
       ? clutch * acceleration * Math.sin(Math.PI * Math.min(1, s.rpm)) : 0;
-    intakeGain.gain.setTargetAtTime(1.35 * intakeLoad, t, intakeLoad > 0 ? 0.045 : 0.012);
-    exhaustGain.gain.setTargetAtTime(body * (1 + breath), t, blendTime);
+    intakeGain.gain.setTargetAtTime(1.35 * intakeLoad * original, t, intakeLoad > 0 ? 0.045 : 0.012);
+    exhaustGain.gain.setTargetAtTime(body * (1 + breath) * original, t, blendTime);
 
     // 明るさ(倍音)はスロットルと回転で開く: 踏むと硬く鋭く、離すと丸く。
     const bright = 320 + roughFreq * 4 + rpmSmooth * 900 + (s.throttle ? 1500 : 0);
@@ -680,7 +734,7 @@ function audioModule() {
     // 音量に脈動(ドコドコ)を乗せる。全体を0.8倍(既定がうるさいため20%減)。
     const vol = (0.05 + 0.10 * rpmSmooth + (s.throttle ? 0.05 : 0)) * 0.8;
     const pulse = 1 + rough * (Math.sin(roughPhase) * 0.13 + Math.sin(roughPhase * 0.5) * 0.06);
-    engGain.gain.setTargetAtTime(engineMuted ? 0 : Math.max(0, vol * pulse), t, 0.03);
+    engGain.gain.setTargetAtTime(engineMuted ? 0 : Math.max(0, vol * (1 + (pulse - 1) * original)), t, 0.03);
 
     // 燃焼ノイズ(全ギア。踏むと増え、回転で明るくなる)。エンジン音と同じく20%減。
     // 自動運転中は鳴らさない。エンジン音は上のオシレータ(最初の層)だけにする。
@@ -725,7 +779,7 @@ function audioModule() {
     if (gear === 6 && tone && s.throttle) {
       toneFilt.frequency.setTargetAtTime(GEAR_TONE_ON_LPF * (1 - 0.94 * cruise), t, 0.06);
     }
-    toneGain.gain.setTargetAtTime(tone && !engineMuted ? gearToneVolume * bass : 0, t, 0.08);
+    toneGain.gain.setTargetAtTime(tone && !engineMuted ? gearToneVolume * bass * original : 0, t, 0.08);
 
     // screech: whichever is stronger — drifting or locked-up braking
     const drift = s.drifting ? Math.min(1, Math.max(0, s.slip - 1.5) / 5) : 0;
