@@ -1,4 +1,4 @@
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js';
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=2';
 import { hospital } from './wakkanai-hospital.js';
 import { prepareStation, addStation } from './wakkanai-station.js';
 import * as T from '../lib/three.module.js';

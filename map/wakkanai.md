@@ -28,4 +28,4 @@ js/wakkanai-hospital.js の建物輪郭は © OpenStreetMap contributors (ODbL)�
 
 ## 国道40号沿いの店舗
 
-js/wakkanai-shops.js で東京靴流通センター、ダイソー、洋服の青山、マクドナルドの既存建物を置換。位置は © OpenStreetMap contributors (ODbL) の建物データに基づく。ENEOS は写真から東京靴流通センター西側の給油所と推定。外観・看板の寸法、駐車区画、給油機の配置は概略。
+js/wakkanai-shops.js で東京靴流通センター、ダイソー、洋服の青山、マクドナルドの既存建物を置換。位置は © OpenStreetMap contributors (ODbL) の建物データに基づく。ENEOS は指定線 (-2251.25,415)〜(-2262.75,455.5) の敷地に写真から整備棟と給油屋根を別々に配置。外観・看板の寸法、駐車区画、給油機の配置は概略。

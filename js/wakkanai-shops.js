@@ -222,25 +222,37 @@ export function retailStrip(root, height) {
       arches(px, py + 0.92, pz, 4.1, Math.PI / 2);
     }
   }
-  // ENEOS west of the shoe shop. The OSM roof polygon must not block the pumps.
-  const x = -2448.4,
-    z = 411.3,
-    y = height(x, z);
-  box(x, y + 5.51, z, 17.9, 0.48, 14.3, white);
-  box(x, y + 6.08, z, 18.08, 0.9, 14.5, orange);
-  for (const side of [-1, 1]) face(x + side * 9.05, y + 6.08, z, (side * Math.PI) / 2, 4, 0.88, 'ENEOS');
-  face(x, y + 6.08, z + 7.29, 0, 4.5, 0.88, 'ENEOS');
-  for (const a of [-4.8, 4.8]) {
+  // ENEOS at the junction. Separate service bays and open forecourt.
+  const x = -2254,
+    z = 439,
+    y = height(x, z),
+    base = height(-2257, 418);
+  box(-2257, base + 2.24, 418, 24, 5.48, 12, white, true);
+  box(-2257, base + 4.58, 424, 24, 0.84, 0.28, blue);
+  box(-2257, base + 4.08, 424, 24, 0.16, 0.28, orange);
+  for (const bay of [-2266, -2260, -2254]) {
+    box(bay, base + 1.92, 424.05, 5.1, 3.9, 0.18, black);
+    box(bay, base + 3.25, 424.16, 5, 1.16, 0.14, zinc);
+  }
+  box(-2248, base + 1.86, 424.08, 5, 3.24, 0.2, glass);
+  box(x, y + 5.51, z, 25.8, 0.48, 16.8, white);
+  box(x, y + 6.08, z, 26, 0.9, 17, orange);
+  for (const side of [-1, 1]) face(x + side * 13, y + 6.08, z, (side * Math.PI) / 2, 4, 0.88, 'ENEOS');
+  face(x, y + 6.08, z + 8.5, 0, 4.5, 0.88, 'ENEOS');
+  for (const a of [-8, 0, 8]) {
     const px = x + a;
+    const ground = height(px, z);
     for (const b of [-4.5, 4.5]) post(px, z + b, y + 5.45, 0.46, white);
-    box(px, y + 0.05, z, 1.38, 0.39, 6.65, zinc, true);
+    box(px, ground - 0.08, z, 1.38, 0.54, 6.65, zinc, true);
     for (const b of [-1.73, 1.73]) {
-      box(px, y + 1.2, z + b, 0.8, 2.02, 1.35, white);
-      box(px, y + 1.51, z + b, 0.87, 0.66, 1.36, black);
-      box(px, y + 2.11, z + b, 0.95, 0.35, 1.47, orange);
+      box(px, ground + 1.2, z + b, 0.8, 2.02, 1.35, white);
+      box(px, ground + 1.51, z + b, 0.87, 0.66, 1.36, black);
+      box(px, ground + 2.11, z + b, 0.95, 0.35, 1.47, orange);
     }
   }
-  pylon(-2434.7, 428.2, 4.9, 1.56, 9.24, 'ENEOS', orange);
+  pylon(-2240, 455, 4.9, 2.1, 11.5, 'ENEOS', orange);
+  boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
+  for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
   const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
   boxes.forEach(([m, c], i) => {
     batch.setMatrixAt(i, m);
@@ -256,16 +268,16 @@ export function retailStrip(root, height) {
 }
 
 export function isShop(x, z) {
-  return stores.has(x + ',' + z) || (x === -24484 && z === 4113);
+  return stores.has(x + ',' + z) || (x === -22553 && z === 4173) || (x === -22482 && z === 4387);
 }
 
 export function shopPaving(drape, asphalt, paint) {
   for (const quad of [
     [
-      [-2457, 401],
-      [-2430, 401],
-      [-2430, 436],
-      [-2457, 432],
+      [-2271, 411],
+      [-2238, 411],
+      [-2238, 463],
+      [-2271, 458],
     ],
     [
       [-2405, 408],
