@@ -7,8 +7,8 @@
  * "voice" (they don't slide with pitch). RPM-dependent lumpiness makes idle
  * chuggy and high revs smooth, plus band-limited combustion noise. Each gear
  * has its own frequency band; the pitch climbs through the band as the revs
- * rise. Only the last few percent of fifth under power crossfade to the
- * continuous four-cylinder exhaust used for sustained top speed.
+ * rise. The 5th gear intentionally reuses the 4th-gear band so cruising never
+ * becomes excessively high-pitched.
  *
  * Tyre screech: looped white noise through two parallel bandpass filters
  * with an LFO wobble — used both for drifting and for hard braking.
@@ -86,102 +86,11 @@ function audioModule() {
   let gearToneNow = null;      // 今あてているギア(切り替え時だけ設定し直す)
   let gearToneThrottle = null; // 直前のアクセル状態(離した瞬間を見るため)
 
-  let classic, top;
-
-  // 4気筒版の5速巡航時と同じ着火・管内反射・車体の共鳴。
-  // 吸気は巡航時に鳴らないので、ここでは生成しない。
-  function topSpeedVoice() {
-    // 各気筒の圧力と排気の到達時間を固定し、燃焼ごとの強弱は緩やかに変える。
-    const step = 192, count = 4096;
-    const buffer = ctx.createBuffer(1, count * step, ctx.sampleRate);
-    const sourceHz = ctx.sampleRate / step;
-    const wave = buffer.getChannelData(0);
-    const strength = [1, 0.76, 0.93, 0.81];
-    const offset = [0, 0.092, -0.024, 0.076];
-    const impulse = new Float32Array(2 * step);
-    for (let i = 0; i < impulse.length; i++) {
-      const u = i / step;
-      impulse[i] = (1 - Math.exp(-36*u)) * Math.exp(-5.4*u)
-        + 0.34 * Math.sin(2*Math.PI*2.15*u) * Math.exp(-4.5*u);
-    }
-    // 有色の緩い回転変動。周期的なLFOやランダムな着火の飛びは使わない。
-    let seed = 2341, inertia = 0, pressure = 0, total = 0;
-    const vary = () => (seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296 - 0.5;
-    const intervals = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      inertia = 0.97 * inertia + 0.006 * vary();
-      intervals[i] = 1 + inertia;
-      total += intervals[i];
-    }
-    let pos = 0;
-    for (let i = 0; i < count; i++) {
-      pressure = 0.86 * pressure + 0.12 * vary();
-      const amp = strength[i%4] * (1 + pressure + 0.13 * vary());
-      const start = Math.round(pos + step * offset[i%4]);
-      for (let j = 0; j < impulse.length; j++) {
-        wave[(start+j) % wave.length] += amp * impulse[j];
-      }
-      pos += intervals[i] * wave.length / total;
-    }
-    const motor = ctx.createBufferSource();
-    motor.buffer = buffer;
-    motor.loop = true;
-    motor.playbackRate.value = 29/sourceHz;
-    const topGain = ctx.createGain();
-    topGain.gain.value = 0;
-    topGain.connect(master);
-    const filter = (type, hz, q) => {
-      const f = ctx.createBiquadFilter();
-      f.type = type;
-      f.frequency.value = hz;
-      f.Q.value = q;
-      return f;
-    };
-    // 排気管の反射は時間固定。回転数に応じて共鳴する倍音が入れ替わる。
-    const pipe = filter('highpass', 125, -3);
-    const echo = ctx.createDelay(0.01);
-    echo.delayTime.value = 0.0038;
-    const reflected = ctx.createGain();
-    reflected.gain.value = -0.21;
-    motor.connect(pipe);
-    motor.connect(echo).connect(reflected).connect(pipe);
-    const exhaustLP = filter('lowpass', 480, -4);
-    pipe.connect(exhaustLP).connect(topGain);
-    const blockGain = ctx.createGain();
-    blockGain.gain.value = 0;
-    motor.connect(filter('bandpass', 112, 0.82)).connect(blockGain).connect(topGain);
-    motor.start();
-    const load = 0.88;
-    blockGain.gain.value = 0.34 * (0.26 + 0.21 * load);
-    return {
-      gain: topGain.gain,
-      update(s, t) {
-        const firing = Math.max(29, 193 * s.rpm);
-        const rev = (firing - 29) / 190;
-        motor.playbackRate.setTargetAtTime(firing / sourceHz, t, 0.1);
-        exhaustLP.frequency.setTargetAtTime(320 + 340*rev + load*(460 + 230*rev), t, 0.055);
-        // 通常コースは170〜179 km/h。最高速の違うコースも同じ割合でつなぐ。
-        const ratio = s.speed / (s.topSpeed || 50);
-        const x = s.gear === 6 && s.throttle ? Math.max(0, Math.min(1, (ratio*180 - 170)/9)) : 0;
-        const angle = x*x*(3-2*x) * Math.PI/2;
-        const fade = s.throttle && s.gear === 6 ? 0.065 : 0.012;
-        classic.gain.setTargetAtTime(Math.cos(angle), t, fade);
-        // 従来版の加速音と音量を合わせ、アクセルオフで音が大きくなるのを防ぐ。
-        const level = 1.23 * (0.34 + 0.22*rev + 0.30*load);
-        topGain.gain.setTargetAtTime(engineMuted ? 0 : level * Math.sin(angle), t, fade);
-      }
-    };
-  }
-
   function init() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
     master.gain.value = 0.9;
     master.connect(ctx.destination);
-
-    classic = ctx.createGain();
-    classic.connect(master);
-    top = topSpeedVoice();
 
     // ----- engine -----
     engGain = ctx.createGain();
@@ -227,7 +136,7 @@ function audioModule() {
     filt.connect(formant1);
     formant1.connect(formant2);
     formant2.connect(engGain);
-    engGain.connect(classic);
+    engGain.connect(master);
     osc1.start(); osc2.start(); oscSub.start();
 
     // ----- tyre screech -----
@@ -248,7 +157,7 @@ function audioModule() {
     engNoiseGain.gain.value = 0;
     noise.connect(engNoiseFilter);
     engNoiseFilter.connect(engNoiseGain);
-    engNoiseGain.connect(classic);
+    engNoiseGain.connect(master);
 
     bp1 = ctx.createBiquadFilter();
     bp1.type = 'bandpass';
@@ -291,7 +200,7 @@ function audioModule() {
     toneOsc.connect(toneFilt);
     toneFilt.connect(toneAmGain);
     toneAmGain.connect(toneGain);
-    toneGain.connect(classic);
+    toneGain.connect(master);
     toneOsc.start(); toneModOsc.start();
 
     // wobble so the screech "sings" instead of hissing statically
@@ -613,10 +522,6 @@ function audioModule() {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(0, t);
     }
-    top.gain.cancelScheduledValues(t);
-    top.gain.setValueAtTime(0, t);
-    classic.gain.cancelScheduledValues(t);
-    classic.gain.setValueAtTime(1, t);
     holdGearTone(t);
     rpmSmooth = 0;
     revN = 0;
@@ -647,7 +552,6 @@ function audioModule() {
       else if (now - stallSince > 1500 && !silenced) { stallSince = 0; audioRestarts++; ctx.suspend().then(() => ctx.resume()).catch(() => {}); }
     }
     checkInterior(t);
-    top.update(s, t);
 
     // 止まっていてアクセルも踏んでいないときは、何速に入っていてもエンジンは
     // アイドリングしているだけなので、ギア位置に関わらず N の音として鳴らす。
