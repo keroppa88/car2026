@@ -1,0 +1,159 @@
+import * as T from '../lib/three.module.js';
+
+// Distances follow the OSM polyline from the end of the station model.
+function alignment(path) {
+  const s = [0];
+  for (let i = 1; i < path.length; i++) {
+    const [x, z] = path[i - 1];
+    s.push(s[i - 1] + Math.hypot(path[i][0] - x, path[i][1] - z));
+  }
+  const length = s.at(-1);
+  let i = 1;
+  function sample(d) {
+    d = Math.max(0, Math.min(length, d));
+    while (i > 1 && d < s[i - 1]) i--;
+    while (d > s[i]) i++;
+    const f = (d - s[i - 1]) / (s[i] - s[i - 1]);
+    const [x, z] = path[i - 1];
+    return [x + (path[i][0] - x) * f, z + (path[i][1] - z) * f];
+  }
+  // Ease the corners without moving either end of a turnout.
+  function point(d) {
+    const w = Math.min(6, d, length - d);
+    const a = sample(d - w), b = sample(d), c = sample(d + w);
+    return [(a[0] + 2*b[0] + c[0])/4, (a[1] + 2*b[1] + c[1])/4];
+  }
+  return { point, length };
+}
+
+export function soyaLine(root, tracks, height) {
+  const clear = new Set(), columns = [];
+  const cube = new T.BoxGeometry(), material = new T.MeshLambertMaterial();
+  const obj = new T.Object3D(), color = new T.Color();
+  const batches = new Map();
+  const concrete = 0xa6a6a0, steel = 0x989c9d, dark = 0x29292b;
+  function box(x, y, z, w, h, d, tint, yaw = 0, slope = 0, roll = 0) {
+    const key = Math.floor(x / 400) + 100 * Math.floor(z / 400);
+    if (!batches.has(key)) batches.set(key, []);
+    obj.position.set(x,y,z);
+    obj.rotation.set(-slope,yaw,roll,'YXZ');
+    obj.scale.set(w,h,d);
+    obj.updateMatrix();
+    batches.get(key).push([obj.matrix.clone(), tint]);
+  }
+  const roadBridge = lo => (lo > 1170 && lo < 1190) || lo > 3900;
+  tracks.forEach(({path, crossings, piers}, index) => {
+    const main = index === 0;
+    const {point, length} = alignment(path);
+    function profile(s) {
+      const [x,z] = point(s);
+      const ground = height(x,z);
+      let level = ground, near = 100, under = false;
+      for (const [lo,hi] of crossings) {
+        const dist = Math.max(0, lo-s, s-hi);
+        if (dist >= near) continue;
+        near = dist;
+        under = main && roadBridge(lo);
+      }
+      // Railway viaduct over Route 40. Both approach ramps finish before the next road.
+      if (main && s > 164 && s < 1174) {
+        const deck = 9.8 + (s-331)*0.004;
+        const blend = Math.min(1,(s-164)/167,(1174-s)/66);
+        level += (deck-ground)*blend;
+      }
+      if (main && s < 16) level += (2.8-ground)*(1-s/16);
+      if (main && s > 3957 && s < 4012)
+        level += 0.9*Math.min(1,(s-3957)/20,(4012-s)/20);
+      const recess = Math.max(0,1-near/3);
+      level -= recess * (under ? 0.57 : 0.14);
+      return {x,z,level,ground,near,under};
+    }
+    const pitch = 0.75;
+    let a = profile(0);
+    for (let start = 0; start < length;) {
+      const end = Math.min(length, start + (a.near < 8 ? pitch : pitch*3));
+      const b = profile(end);
+      const dx = b.x-a.x, dz = b.z-a.z, dy = b.level-a.level;
+      const yaw = Math.atan2(dx,dz), slope = Math.atan2(dy,Math.hypot(dx,dz));
+      const x = (a.x+b.x)/2, z = (a.z+b.z)/2, y = (a.level+b.level)/2;
+      const span = Math.hypot(dx,dz,dy);
+      const s = (start+end)/2;
+      const key = Math.round(x/16+600)+1201*Math.round(z/16+400);
+      clear.add(key);
+      const beam = (offset, rise, width, h, tint) =>
+        box(x+Math.cos(yaw)*offset,y+rise,z-Math.sin(yaw)*offset,width,h,span+0.025,tint,yaw,slope);
+      const elevated = main && s >= 331 && s <= 1109;
+      if (elevated) {
+        beam(0,-0.62,4.85,1.24,concrete);
+        for (const side of [-1,1]) beam(side*2.27,0.31,0.27,1.1,0xb8b8ae);
+        if (s > 726 && s < 786)
+          for (const side of [-1,1]) beam(side*2,-1.17,0.35,1.3,0x496365);
+      } else if (main && s > 3977 && s < 3992) {
+        beam(0,-0.48,3.65,0.92,0x4d5e60);
+      } else if (y > (a.ground+b.ground)/2 + 0.05) {
+        const h = y - Math.min(a.ground,b.ground) + 0.5;
+        beam(0,-h/2,4.05,h,concrete);
+      }
+      const crossing = a.near === 0 || b.near === 0;
+      if (crossing && !a.under) {
+        // Flush dark crossing panels with two recessed flangeways.
+        beam(0,0.184,3.36,0.122,0x454444);
+        for (const side of [-1,1]) beam(side*0.534,0.244,0.26,0.022,0x191a1c);
+      } else if (!crossing) {
+        beam(0,-0.03,3.05,0.27,0x626465);
+        if (a.near < 3 || b.near < 3) beam(0,0.1,3.05,0.15,0x626465);
+        for (let t=start+pitch/2; t<end; t+=pitch) {
+          const f = (t-start)/(end-start);
+          box(a.x+dx*f,a.level+dy*f+0.125,a.z+dz*f,2.15,0.12,0.21,0x604f40,yaw,slope);
+        }
+      }
+      for (const side of [-1,1]) beam(side*0.534,0.22,0.095,0.13,crossing ? 0xd4d6d5 : steel);
+      start = end;
+      a = b;
+    }
+    if (!main) return;
+    for (const s of piers) {
+      const {x,z,level,ground} = profile(s);
+      const [u,v] = point(s+1);
+      const yaw = Math.atan2(u-x,v-z);
+      const bottom = ground-0.75, top = level-1.15;
+      box(x,(top+bottom)/2,z,1.85,top-bottom,1.55,concrete,yaw);
+      box(x,top-0.53,z,4.25,1.13,1.85,concrete,yaw);
+      columns.push([x,z]);
+    }
+    // A pair of crossbucks outside each level crossing. Keep both arms raised.
+    for (const [lo,hi] of crossings) {
+      if (roadBridge(lo)) continue;
+      for (const side of [-1,1]) {
+        const s = side < 0 ? lo-2 : hi+2;
+        const [a,b] = point(s), [u,v] = point(s+1);
+        const yaw = Math.atan2(u-a,v-b);
+        const x = a+side*4*Math.cos(yaw), z = b-side*4*Math.sin(yaw);
+        const y = height(x,z);
+        const yellow = 0xf7b828;
+        for (let i=0; i<12; i++)
+          box(x,y+0.16+0.32*i,z,0.16,0.33,0.16,i%2 ? dark : yellow,yaw);
+        const gx = x-side*Math.cos(yaw), gz = z+side*Math.sin(yaw);
+        box(gx,y+0.48,gz,0.48,1.16,0.52,0x545556,yaw);
+        for (let k=0; k<9; k++)
+          box(gx,y+1.19+k*0.43,gz,0.11,0.43,0.11,k%2 ? dark : yellow,yaw);
+        for (const dir of [-1,1]) {
+          box(x,y+3.46,z,1.43,0.17,0.18,yellow,yaw+Math.PI/2,0,dir*0.73);
+          box(x+dir*0.32*Math.sin(yaw),y+2.67,z+dir*0.32*Math.cos(yaw),0.32,0.4,0.4,dark,yaw);
+          box(x+dir*0.32*Math.sin(yaw),y+2.67,z+dir*0.32*Math.cos(yaw),0.35,0.21,0.21,0x781919,yaw);
+        }
+      }
+    }
+  });
+  for (const entries of batches.values()) {
+    const batch = new T.InstancedMesh(cube,material,entries.length);
+    batch.name = 'Soya Line';
+    entries.forEach(([matrix,tint],i) => {
+      batch.setMatrixAt(i,matrix);
+      batch.setColorAt(i,color.set(tint));
+    });
+    root.add(batch);
+  }
+  return {clear, blocked:(x,z,r) => x < -4149 && x > -4321 && z > -1460 && z < -699 &&
+    columns.some(([a,b]) => Math.hypot(x-a,z-b)<r+1)};
+}

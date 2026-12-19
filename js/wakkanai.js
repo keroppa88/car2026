@@ -1,3 +1,4 @@
+import { soyaLine } from './wakkanai-rail.js';
 import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=3';
 import { hospital } from './wakkanai-hospital.js';
 import { prepareStation, addStation } from './wakkanai-station.js';
@@ -29,7 +30,7 @@ function inside(x, z, polygon = boundary) {
 }
 export async function buildWakkanai(root, config) {
   const start = performance.now();
-  const [raw, [roads, houses], island, quay] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -37,6 +38,7 @@ export async function buildWakkanai(root, config) {
       return null;
     }),
     unpack('map/wakkanai-quay.bin'),
+    fetch('map/wakkanai-rail.json').then(res => res.json()),
   ]);
   const rishiri = island && distantIsland(root, ...island);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -129,7 +131,8 @@ export async function buildWakkanai(root, config) {
       new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
     );
   const inHarbour = buildQuay(mesh, quay, heightAt);
-  plantSlopes(root, roads, urban, h, rand);
+  const railway = soyaLine(root, tracks, heightAt);
+  plantSlopes(root, roads, urban, h, rand, railway.clear);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
   const atStore = retailStrip(root, heightAt);
@@ -152,6 +155,7 @@ export async function buildWakkanai(root, config) {
       heightAt(x, z) < 0.35 ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
+      railway.blocked(x, z, r) ||
       atHospital(x, z, r) ||
       atStation(x, z, r) ||
       blocked(x, z, r),
@@ -497,7 +501,7 @@ function landmarks(mesh, height) {
 }
 
 // Keep the open coastal plain clear. Leave a buffer on both sides of each road.
-function plantSlopes(root, roads, urban, h, rand) {
+function plantSlopes(root, roads, urban, h, rand, trackCells) {
   const clear = urban.slice();
   for (const road of roads)
     for (let k = 5; k < road.length; k += 2) {
@@ -522,7 +526,7 @@ function plantSlopes(root, roads, urban, h, rand) {
         const u = i + Math.floor(rand() * 100),
           v = j + Math.floor(rand() * 100),
           k = u + 1201 * v;
-        if (clear[k] || h[k] < 18 || Math.sin(u * 0.13) + Math.sin(v * 0.14) < -0.65) continue;
+        if (clear[k] || trackCells.has(k) || h[k] < 18 || Math.sin(u * 0.13) + Math.sin(v * 0.14) < -0.65) continue;
         pts.push([(u - 600) * 16, h[k], (v - 400) * 16]);
       }
       if (!pts.length) continue;
