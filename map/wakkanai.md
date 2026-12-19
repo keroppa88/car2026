@@ -21,3 +21,7 @@ tools/wakkanai-quay.json は指定された折れ線の94点。tools/wakkanai-br
 ## 稚内駅
 
 指定された輪郭を js/wakkanai-station.js に収録。従来のキタカラと東隣の矩形建物を除き、駅舎・ホームに個別の衝突判定を使用。駅舎の高さ、窓割り、庇、駅前の展示線路とホーム脇の線路は参考写真と配置図に基づく近似。線路の描画は駅構内に限定。
+
+## 市立稚内病院
+
+js/wakkanai-hospital.js の建物輪郭は © OpenStreetMap contributors (ODbL)、way 255202719 と 314993283。主棟の登録階数は7階。各棟の階の割り振り・高さ、屋上設備、入口、駐車区画は写真と地図からの推定。

@@ -1,3 +1,4 @@
+import { hospital } from './wakkanai-hospital.js';
 import { prepareStation, addStation } from './wakkanai-station.js';
 import * as T from '../lib/three.module.js';
 
@@ -130,6 +131,7 @@ export async function buildWakkanai(root, config) {
   plantSlopes(root, roads, urban, h, rand);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
+  const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
   landmarks(mesh, heightAt);
   const credit = document.createElement('div');
@@ -144,7 +146,12 @@ export async function buildWakkanai(root, config) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      !inside(x, z) || heightAt(x, z) < 0.35 || inHarbour(x, z, r) || atStation(x, z, r) || blocked(x, z, r),
+      !inside(x, z) ||
+      heightAt(x, z) < 0.35 ||
+      inHarbour(x, z, r) ||
+      atHospital(x, z, r) ||
+      atStation(x, z, r) ||
+      blocked(x, z, r),
     update(dt, camera) {
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
@@ -225,6 +232,47 @@ function buildRoads(mesh, roads, height) {
     ],
     shoulders,
   );
+  // Hospital forecourt and parking on the north side. Follow the DEM.
+  drape(
+    [
+      [-4381, -1503],
+      [-4378, -1503],
+      [-4378, -1495],
+      [-4381, -1495],
+    ],
+    asphalt,
+  );
+  drape(
+    [
+      [-4430, -1514],
+      [-4380, -1514],
+      [-4380, -1471],
+      [-4430, -1471],
+    ],
+    asphalt,
+  );
+  drape(
+    [
+      [-4387, -1472],
+      [-4378, -1472],
+      [-4378, -1452],
+      [-4387, -1452],
+    ],
+    shoulders,
+  );
+  for (const z of [-1509, -1493, -1487])
+    for (let i = 0; i <= 13; i++) {
+      const x = -4422 + i * 2.6;
+      drape(
+        [
+          [x, z],
+          [x + 0.1, z],
+          [x + 0.1, z + 5],
+          [x, z + 5],
+        ],
+        paint,
+      );
+    }
   for (const [width, kind, ref, ...flat] of roads) {
     // Stop the short service road at the inside edge of the quay.
     if (flat.length === 4 && flat[2] === -36207 && flat[3] === -15879) flat[3] = -15912;
@@ -292,7 +340,6 @@ const featured = new Map([
   ['-40173,-21354', [3.45, 0xe0d6c8]], // サフィールホテル稚内
   ['-43148,-20412', [3.15, 0xb1aaa0]], // ドーミーイン稚内
   ['-42383,-22749', [3.15, 0x909598]], // HOTEL TRUNK WAKKANAI
-  ['-44298,-14656', [3.95, 0xdadfdc]], // 市立稚内病院
   ['-44541,-17402', [3.65, 0xd2cbbb]], // 市役所
 ]);
 
@@ -348,6 +395,11 @@ function buildTown(root, houses, height, rand) {
   for (const [X, Z, L, D, A, levels] of houses) {
     // Remove both crossed footprints before registering their collision boxes.
     if (X === -41500 && Z === -18892) continue;
+    if (X === -44298 && Z === -14656) continue;
+    if (X === -44496 && Z === -15014) {
+      rand();
+      continue;
+    }
     if (X === -40947 && Z === -18694) {
       rand(); // Preserve the sequence used for the other buildings' heights.
       continue;
