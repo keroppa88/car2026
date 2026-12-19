@@ -6816,7 +6816,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261220-r10')).buildWakkanai(wrap, MAP_CONFIG)
+        ? await (await import('./wakkanai.js?v=20261220-r11')).buildWakkanai(wrap, MAP_CONFIG)
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
@@ -7387,8 +7387,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         applyWeatherSky();
         neoCity = createNeoCity(scene, gunmaCourse, MAP_CONFIG.spawnReferenceX ?? 0);
         document.body.dataset.mapFog = 'town-haze';
-      } else if (WAKKANAI_COURSE) {
-        scene.fog = new THREE.Fog(0xb4d7e6, 700, 3100);
       } else if (!ROUTE66_COURSE) {
         scene.fog = null;
         document.body.dataset.mapFog = 'none';
@@ -12268,7 +12266,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     );
     camera.lookAt(target);
     if (WAKKANAI_COURSE) {
-      const far = Math.max(3200, cam.dist * 3 + 800);
+      const far = Math.max(3200, cam.dist * 3 + 800, cam.dist > 80 ? 18000 : 0);
       if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); }
     }
     if (COURSE_KEY === 'tokyo' || COURSE_KEY === 'gunma') {   // 首都高速・ぐんまー: 引いたぶんだけ遠くまで描き、霞も遠ざける(全体が見えるように)

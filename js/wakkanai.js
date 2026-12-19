@@ -30,7 +30,7 @@ function inside(x, z, polygon = boundary) {
 }
 export async function buildWakkanai(root, config) {
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -39,9 +39,11 @@ export async function buildWakkanai(root, config) {
     }),
     unpack('map/wakkanai-quay.bin'),
     fetch('map/wakkanai-rail.json').then(res => res.json()),
+    unpack('map/wakkanai-water.bin'),
   ]);
   const rishiri = island && distantIsland(root, ...island);
   const h = Float32Array.from(raw, (x) => x / 10);
+  water.cells.forEach((k, i) => { h[k] = water.levels[i] / 10; });
   const cut = new Uint8Array(h.length);
   for (const k of quay.cells) cut[k] = 1;
   quay.edits.forEach((k, i) => {
@@ -131,8 +133,9 @@ export async function buildWakkanai(root, config) {
       new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
     );
   const inHarbour = buildQuay(mesh, quay, heightAt);
+  const wet = inlandWater(mesh, water, heightAt);
   const railway = soyaLine(root, tracks, heightAt);
-  plantSlopes(root, roads, urban, h, rand, railway.clear);
+  plantSlopes(root, roads, urban, h, rand, railway.clear, wet);
   buildRoads(mesh, roads, heightAt);
   const blocked = buildTown(root, houses, heightAt, rand);
   const atStore = retailStrip(root, heightAt);
@@ -153,6 +156,7 @@ export async function buildWakkanai(root, config) {
     isBlocked: (x, z, r = 0) =>
       !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
+      wet(x, z) ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
       railway.blocked(x, z, r) ||
@@ -169,6 +173,59 @@ export async function buildWakkanai(root, config) {
       if (!rishiri) return;
       for (const obj of [rishiri, rishiri.children[0]]) obj.material.uniforms.shade.value = on ? 0.035 : 1;
     },
+  };
+}
+
+// Water triangles are clipped to the same 16 m terrain grid and diagonal as heightAt.
+// Coordinates in each tile are centimetres relative to its north-west corner.
+function inlandWater(mesh, data, height) {
+  const chunks = new Map(), cells = new Map();
+  for (const [x, z, xy, indices] of data.tiles) {
+    const key = Math.floor(x / 1024) + 64 * Math.floor(z / 1024);
+    if (!chunks.has(key)) chunks.set(key, { vertices: [], faces: [] });
+    const { vertices, faces } = chunks.get(key);
+    const base = vertices.length / 3;
+    for (let i = 0; i < xy.length; i += 2) {
+      const u = x + xy[i] / 100, v = z + xy[i + 1] / 100;
+      vertices.push(u, height(u, v) + 0.055, v);
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i] + base, b = indices[i+1] + base, c = indices[i+2] + base;
+      const ax = vertices[a*3], az = vertices[a*3+2];
+      const bx = vertices[b*3], bz = vertices[b*3+2];
+      const cx = vertices[c*3], cz = vertices[c*3+2];
+      const area = (bx-ax)*(cz-az) - (bz-az)*(cx-ax);
+      if (Math.abs(area) < 0.00001) continue;
+      if (area < 0) faces.push(a,b,c);
+      else faces.push(a,c,b);
+      const id = Math.floor((ax+bx+cx)/48) + 2048 * Math.floor((az+bz+cz)/48);
+      if (!cells.has(id)) cells.set(id, []);
+      cells.get(id).push(ax,az,bx,bz,cx,cz);
+    }
+  }
+  const material = new T.MeshLambertMaterial({
+    color: 0x307e94, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  for (const {vertices,faces} of chunks.values()) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(vertices,3));
+    geo.setIndex(faces);
+    geo.computeVertexNormals();
+    const surface = mesh(geo,material);
+    surface.name = 'Wakkanai inland water';
+    surface.raycast = () => {};
+  }
+  // Use exactly the rendered footprint. Road decks and islands have already been cut out.
+  return (x,z) => {
+    const list = cells.get(Math.floor(x/16) + 2048*Math.floor(z/16));
+    if (!list) return false;
+    for (let i = 0; i < list.length; i += 6) {
+      const ax = list[i]-x, az = list[i+1]-z, bx = list[i+2]-x, bz = list[i+3]-z;
+      const cx = list[i+4]-x, cz = list[i+5]-z;
+      const a = ax*bz-az*bx, b = bx*cz-bz*cx, c = cx*az-cz*ax;
+      if (Math.min(a,b,c) >= -1e-7 || Math.max(a,b,c) <= 1e-7) return true;
+    }
+    return false;
   };
 }
 
@@ -621,7 +678,7 @@ function landmarks(mesh, height) {
 }
 
 // Keep the open coastal plain clear. Leave a buffer on both sides of each road.
-function plantSlopes(root, roads, urban, h, rand, trackCells) {
+function plantSlopes(root, roads, urban, h, rand, trackCells, wet) {
   const clear = urban.slice();
   for (const road of roads)
     for (let k = 5; k < road.length; k += 2) {
@@ -654,7 +711,8 @@ function plantSlopes(root, roads, urban, h, rand, trackCells) {
       pts.forEach(([x, y, z], n) => {
         const len = 6 + rand() * 9;
         obj.position.set(x, y + len * 0.32, z);
-        obj.scale.set(len * 0.35, len, len * 0.35);
+        if (wet(x, z)) obj.scale.setScalar(0);
+        else obj.scale.set(len * 0.35, len, len * 0.35);
         obj.updateMatrix();
         batch.setMatrixAt(n, obj.matrix);
         batch.setColorAt(n, col.set(0x426439).multiplyScalar(0.6 + rand() * 0.75));
