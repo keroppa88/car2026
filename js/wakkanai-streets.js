@@ -132,7 +132,8 @@ function residentialDetails(root,clusters,box,roads){
       const dense=(seed>>>8)%6===0;
       const spacing=dense?3.7:(multi?5.1:4.75)+((seed>>>15)%5)*.13;
       const style=(seed>>>20)%5;
-      const balcony=multi&&roadWidth>6&&clear>1.6&&style!==0;
+      // One in five buildings on wider streets, independent of the window style.
+      const balcony=multi&&roadWidth>6&&clear>1.6&&(seed>>>10)%5===0;
       for(let side=0;side<4;side++){
         const angle=-a+side*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
         const width=side%2?d:w,depth=(side%2?w:d)/2;

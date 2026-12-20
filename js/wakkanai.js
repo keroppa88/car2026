@@ -1,5 +1,5 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=9';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=10';
 import { minato } from './wakkanai-minato.js?v=1';
 import { soyaLine } from './wakkanai-rail.js?v=2';
 import { people } from './wakkanai-people.js?v=6';
