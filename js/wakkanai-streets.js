@@ -66,9 +66,9 @@ function facadeAtlas(){
     rect(0,0,256,5,wall-22);
     if(kind===7){c.restore();continue;}
     const door=ground&&kind===6,tall=kind===4||kind===5;
-    const w=door?116:[154,122,78,95,182,146,100][kind];
-    const h=door?185:tall?155:kind===2?59:104;
-    const x=(256-w)/2,y=door?52:kind===2?74:tall?57:60;
+    const w=door?116:[105,88,61,76,103,91,85][kind];
+    const h=door?185:tall?102:kind===2?48:82;
+    const x=(256-w)/2,y=door?52:kind===2?86:tall?63:72;
     rect(x-6,y-6,w+12,h+14,wall-36);
     rect(x-3,y-3,w+6,h+6,door?82:144);
     rect(x,y,w,h,73);
@@ -121,20 +121,39 @@ function residentialDetails(root,clusters,box,roads){
     for(const [[x,y,z,w,d,a,h,seed],front,clear] of cell.homes){
       const floors=Math.round((h-.45)/3.05);
       const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
-      const balcony=multi&&clear>1.6&&floors>=2;
+      // Stable for each building and independent of the town height RNG.
+      const dense=(seed>>>8)%6===0;
+      const spacing=dense?3.7:(multi?5.1:4.75)+((seed>>>15)%5)*.13;
+      const style=(seed>>>20)%5;
+      const balcony=multi&&clear>1.6&&style!==0;
+      const separate=style===1||style===2;
       for(let side=0;side<4;side++){
         const angle=-a+side*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
         const width=side%2?d:w,depth=(side%2?w:d)/2;
         const street=side===front;
-        const bays=Math.max(street?2:1,Math.round(width/(multi?3.55:3.76))),bw=width/bays;
-        const door=multi?Math.floor(bays/2):seed%bays;
+        const bays=Math.max(street?2:1,Math.round(width/spacing)),bw=width/bays;
+        const entranceRatio=[.5,.28,.68,.5,.5][(seed>>>4)%5];
+        const door=multi?Math.floor(bays*entranceRatio):seed%bays;
         const part=(u,Y,v,W,H,D,color)=>detail.push([x+c*u+s*v,y+Y,z-s*u+c*v,angle,W,H,D,color]);
         for(let k=0;k<floors;k++)for(let b=0;b<bays;b++){
-          const u=(b+.5)*bw-width/2;
-          let kind=(seed+side*3+b+k)%4;
-          if(!street&&side%2!==front%2)kind=(b+k+seed)%3===1?2:7;
-          if(multi)kind=street?(b===door?3:4+seed%2):side%2===front%2?1:(b%3===0?2:7);
-          if(street&&k===0&&b===door)kind=6;
+          // Tile 7 is a solid wall. Keep apartment entrances clear across
+          // the entire ground floor and leave a vertical break above the door.
+          let kind=7;
+          if(street){
+            if(!k&&b===door)kind=6;
+            else if(multi){
+              if(k>0&&b!==door)kind=balcony?4+(style===2?b%2:seed%2):[0,1,3][(seed+b)%3];
+            }else if(b!==door||(k>0&&(dense||seed%4===0))){
+              const column=style===1&&k>0?bays-b-1:b;
+              kind=(seed+side*3+column+(style===3?0:k))%4;
+            }
+          }else if(side%2===front%2){
+            if(dense||bays===1||(b+seed)%3!==1)kind=multi?1:(seed+side*3+b+k)%4;
+          }else if(dense?(b+seed)%2===0:b===Math.floor(bays/2)&&(seed+side)%4<2){
+            kind=2;
+          }
+          const offset=!multi&&kind<6?((seed>>>12)%3-1)*.095:0;
+          const u=(b+.5+offset)*bw-width/2;
           quad(x,y+k*3.05,z,c,s,u,depth+.022,bw,3.05,kind+(k?8:0));
         }
         if(!street)continue;
@@ -142,18 +161,26 @@ function residentialDetails(root,clusters,box,roads){
         if(clear>.7){
           part(entry,2.64,depth+.39,Math.min(3,bw*.88),.16,.94,0xa8a8a8);
           part(entry,.045,depth+.26,bw*.66,.23,.64,0xc0c0c0);
-          if(!multi&&seed%3===0)for(const f of [-1,1])
+          if((multi&&style%2===0)||(!multi&&seed%3===0))for(const f of [-1,1])
             part(entry+f*bw*.3,1.32,depth+.26,.13,2.52,.62,0xd6d6d6);
         }
-        if(balcony)for(let k=1;k<floors;k++){
-          const Y=3.05*k+.37;
-          for(const [start,end] of [[0,door],[door+1,bays]]){
-            if(start>=end)continue;
-            const m=((start+end)*bw-width)/2,len=(end-start)*bw-.24;
-            part(m,Y,depth+.44,len,.17,1.03,0xd5d5d5);
-            part(m,Y+.52,depth+.9,len,.84,.11,0xbababa);
-            part(m,Y+1,depth+.9,len,.08,.14,0x777777);
-            for(let b=start;b<=end;b++)part(b*bw-width/2,Y+.52,depth+.46,.1,1,.98,0xcccccc);
+        if(balcony){
+          const spans=separate?Array.from({length:bays},(_,i)=>[i,i+1]).filter(([i])=>i!==door)
+            :[[0,door],[door+1,bays]];
+          for(let k=1;k<floors;k++){
+            const Y=3.05*k+.23;
+            for(const [start,end] of spans){
+              if(start>=end)continue;
+              const m=((start+end)*bw-width)/2,len=separate?Math.min(3.4,bw*.74):(end-start)*bw-.24;
+              part(m,Y,depth+.44,len,.17,1.03,0xd5d5d5);
+              part(m,Y+.47,depth+.9,len,.7,.11,style===2?0x999999:0xbababa);
+              part(m,Y+.91,depth+.9,len,.08,.14,0x777777);
+              if(separate){
+                for(const f of [-1,1])part(m+f*len/2,Y+.46,depth+.46,.1,.91,.98,0xcccccc);
+              }else{
+                for(let b=start;b<=end;b++)part(b*bw-width/2,Y+.46,depth+.46,.1,.91,.98,0xcccccc);
+              }
+            }
           }
         }
         if(seed%3===1){

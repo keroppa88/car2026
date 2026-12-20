@@ -1,5 +1,5 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=5';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=6';
 import { soyaLine } from './wakkanai-rail.js';
 import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=11';
 import { hospital } from './wakkanai-hospital.js?v=4';
