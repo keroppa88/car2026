@@ -617,7 +617,7 @@ const dining=[
   ['モスバーガー',-2408.1,1544.8,3.151,15.2,20.1,30],
   ['ハビイ',1733.4,-593.6,.119,6.2,16.4,19],
 ].map(([name,x,z,yaw,w,d,edge],i)=>({name,x,z,yaw,w,d,edge,h:i%2?4.35:4.85,dining:true}));
-const roadsideLandmarks = [
+export const roadsideLandmarks = [
   ...dining,
   {name:'DAIHATSU',x:-1810.5,z:514.2,yaw:0,w:17.1,d:39.9,edge:29.7},
   ...convenience,

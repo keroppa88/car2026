@@ -68,13 +68,13 @@ const PEOPLE = [
   ["工事配送", "配送業者", 1.71, [[0.19482, 0.0166, 0.06396, 0.10742], [0.26074, 0.0166, 0.04248, 0.10742], [0.30518, 0.0166, 0.05566, 0.10742]], [0.5955, 0.3955, 0.5182]]
 ];
 
-export function people(root, marked, clear, height, blocked, seed = 7) {
+export function people(root, roads, clear, height, blocked, {urban,paved,businesses}, seed = 7) {
   let s = seed >>> 0;
   const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const tex = new T.TextureLoader().load('picture/wakkanai-people.webp?v=2');
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mat = new T.MeshLambertMaterial({map: tex, alphaTest: .5});
+  const mat = new T.MeshLambertMaterial({map: tex, alphaTest: .38});
   mat.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -100,7 +100,7 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
   const dummy = new T.Object3D(), bins = new Map(), used = new Map(), spots = [];
   const id = (x, z) => Math.floor(x / 4) * 8192 + Math.floor(z / 4);
   const free = (x, z) => {
-    if (!clear(x, z) || blocked(x, z, .4)) return false;
+    if (height(x,z)<.6 || Math.abs(height(x+.5,z)-height(x-.5,z))>.2 || Math.abs(height(x,z+.5)-height(x,z-.5))>.2 || !clear(x, z) || blocked(x, z, .4)) return false;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
       if (used.get(id(x, z) + 8192 * i + j)?.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < 2.2)) return false;
     return true;
@@ -115,60 +115,170 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
     if (!used.has(k)) used.set(k, []);
     used.get(k).push([x, z]);
   }
-  // テスト: 指定された水色の範囲の中だけに置く
-  const AREA = [[-4344.5,-2015.5],[-4327.25,-1912.25],[-4190.5,-1907],[-4192,-1896],[-4097.75,-1935.5],[-4126.5,-2070.25]];
-  const town = (x, z) => {
-    let inn = false;
-    for (let i = 0, j = AREA.length - 1; i < AREA.length; j = i++) {
-      const [xi, zi] = AREA[i], [xj, zj] = AREA[j];
-      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inn = !inn;
-    }
-    return inn;
+  // Map coordinates, in metres. Prefer the actual use of a site over the
+  // surrounding district (e.g. the public market beside the working port).
+  const zones=[
+    ['police',64,[-3667,-68],[-6188,-4961],[1680,-608]],
+    ['medical',87,[-4420,-1470],[-2625,1431],[-3219,1056]],
+    ['market',76,[-2959,264],[-4282,-1243],[-4182,-921],[-4239,-1865],[-2516,630],
+      [-3318,133],[-2134,1627],[-1027,1120],[-2312,1565],[-3569,129]],
+    ['station',125,[-4148,-1886],[-4133,-1784],[-4015,-2117]],
+    ['primary',116,[-7150,315],[-4391,102],[-3558,558],[-4818,-3010],[-1772,737],
+      [-868,1263],[6655,2988],[2135,-202]],
+    ['school',145,[-5018,-3428],[-4057,368],[-2559,1107],[-1361,1039],[-1062,1790],
+      [-1667,702],[-1484,756],[2010,21],[-866,1879]],
+    ['office',78,[-4420,-1570],[-4420,-1695],[-4415,-1934]],
+    ['dining',43,[-2134,512]],['shop',44,[-2357,490],[-2308,489],[-2395,421],[-2592,399]],
+  ];
+  const sites=[];
+  for(const [type,r,...points] of zones)for(const [x,z] of points)sites.push({type,r,x,z});
+  for(const {x,z,name,dining,branch} of businesses){
+    if(name==='稚内警察署'||name==='DAIHATSU')continue;
+    sites.push({x,z,r:branch?33:46,type:dining||name==='すき家'?'dining':name==='MARUHAN'?'pachinko':'shop'});
+  }
+  const roles={
+    port:[51,51,51,50,5,7,9,14,20,56,57,58,59],
+    market:[26,36,37,37,40,41,41,44,46,46,34,38,42,43,59],
+    shop:[6,10,18,26,32,34,37,38,41,42,43,46,59],
+    police:[53,54,53,54,8,39],medical:[52,52,24,25,27,36,39,47,55],
+    primary:[30,30,30,36,40,40,29],school:[0,0,1,2,3,28,28,29,31],
+    office:[4,8,13,19,22,33,35,39,55],station:[3,4,8,12,15,16,17,22,24,28,32,33,39,55],
+    dining:[2,6,10,11,13,17,31,32,33,36,40,34,38],
+    pachinko:[10,12,16,18,21,21,23,55],
+    home:[1,2,3,4,6,8,10,11,12,13,15,16,17,18,19,22,23,24,25,27,27,31,32,33,35,36,39,40,47,47,59],
+    country:[5,7,9,14,20,23,24,27,45,48,49,59]
   };
-  const pick = () => PEOPLE[Math.floor(rand() * PEOPLE.length)];
-  for (const r of marked) {
-    if (r.w > 12 || r.w < 2.5) continue;
-    const length = Math.hypot(r.u - r.x, r.v - r.z);
-    for (let t = rand() * 8; t < length; t += 6 + rand() * 14) {
-      const side = rand() < .5 ? 1 : -1;
-      const nx = r.dz * side, nz = -r.dx * side;
-      const off = r.w + 1.6 + rand() * 1.6;
-      const x = r.x + r.dx * t + nx * off, z = r.z + r.dz * t + nz * off;
-      if (!town(x, z)) continue;
-      if (height(x, z) < .6 || Math.abs(height(x, z) - height(r.x + r.dx * t, r.z + r.dz * t)) > .8 || !free(x, z)) continue;
-      // 向きはばらばら: 道に沿って歩く・道を向く・好きな向き
-      const along = Math.atan2(r.dx, r.dz), toRoad = Math.atan2(-nx, -nz), q = rand();
-      const heading = q < .45 ? along + (rand() < .5 ? 0 : Math.PI) : q < .7 ? toRoad : rand() * Math.PI * 2;
-      add(x, z, heading, pick());
-      // たまに二人で立ち話(向かい合う)
-      if (rand() < .18) {
-        const x2 = x + r.dx * 1.1, z2 = z + r.dz * 1.1;
-        if (free(x2, z2)) { add(x2, z2, along + Math.PI, pick()); bins.get(Math.floor(x / 512) * 4096 + Math.floor(z / 512)).list.at(-2)[3] = along; }
-      }
+  const cell=(x,z)=>Math.round(x/16)+600+1201*(Math.round(z/16)+400);
+  function district(x,z){
+    const k=cell(x,z);
+    if(paved[k] || (x> -4050 && x< -2120 && z> -1580 && z< -100) ||
+        (x> -3540 && x< -3350 && z>=-100 && z< -60))return 'port';
+    let closest=1,type;
+    for(const site of sites){
+      const dx=x-site.x,dz=z-site.z;
+      if(Math.abs(dx)>site.r||Math.abs(dz)>site.r)continue;
+      const q=(dx*dx+dz*dz)/(site.r*site.r);
+      if(q<closest){closest=q;type=site.type;}
+    }
+    if(type)return type;
+    if((x> -3300&&x< -2100&&z> -100&&z<65) || (x> -1830&&x< -900&&z>250&&z<455))return 'port';
+    return urban[k]?'home':'country';
+  }
+  // Companions can share a job or age group. Pick the whole party before
+  // reserving the space so they can stand closer than unrelated passers-by.
+  const companions={
+    school:[[0,28,29],[1,2,3,31],[28,29,31]],primary:[[30,29,40],[36,30,40]],
+    port:[[51,50,7,14],[56,57,58],[5,7,9,14,20]],
+    home:[[24,25,27,47],[2,3,31],[36,10,40],[4,8,33,39]],
+    police:[[53,54]],medical:[[52,24,25,47]],office:[[4,8,13,33,35,39]],
+    market:[[37,41,46,26],[36,40,26],[34,38,42,43]],
+    dining:[[6,10,32,33],[36,40,17]],shop:[[34,38,42],[37,41,46]],
+  };
+  function party(x,z,along,type,outward=1){
+    const social=['school','primary','dining','market','station'].includes(type);
+    const q=rand(),chance=type==='country' ? .09 : social ? .48 : .27;
+    const size=q>=chance?1:q<chance*(social ? .32 : .22)?3:2;
+    const walking=rand()<.52,dir=rand()<.5?1:-1;
+    const forward=along+(dir<0?Math.PI:0),dx=Math.sin(along),dz=Math.cos(along);
+    const members=[[x,z]];
+    const gap=1.15+rand()*.36;
+    const layout=walking?[[.18,1],[-.88,.52]]:[[1,0],[.48,.89]];
+    for(let i=1;i<size;i++){
+      const [a,b]=layout[i-1];
+      const u=x+gap*(dx*a*dir+dz*b*outward),v=z+gap*(dz*a*dir-dx*b*outward);
+      if(district(u,v)!==type||!free(u,v)||Math.abs(height(x,z)-height(u,v))>.22)break;
+      members.push([u,v]);
+    }
+    const choices=companions[type];
+    const pool=members.length>1&&choices&&rand()<.75?choices[Math.floor(rand()*choices.length)]:roles[type];
+    const ids=[],group=spots.length;
+    const cx=members.reduce((s,p)=>s+p[0],0)/members.length;
+    const cz=members.reduce((s,p)=>s+p[1],0)/members.length;
+    for(const [u,v] of members){
+      const fresh=pool.filter(id=>!ids.includes(id));
+      const list=fresh.length?fresh:roles[type];
+      const id=list[Math.floor(rand()*list.length)];
+      ids.push(id);
+      const heading=members.length===1?(rand()<.67?forward:along-outward*Math.PI/2)
+        :(walking?forward:Math.atan2(cx-u,cz-v))+(rand()-.5)*.32;
+      add(u,v,heading,PEOPLE[id]);
+      spots.at(-1).push(id,type,group);
+    }
+    return members.length;
+  }
+  // Doorways and the pedestrian aisles between the parking rows.
+  for(const [x,z,angle,id] of [
+    [-3674,-50,-.65,53],[-3684,-47,2.5,54],[-3683,-49,-.6,39],
+    [-4384,-1468,1.4,52],[-4391,-1499,-1.5,25],
+    [-2136,499,3.1,36],[-2132,498,.4,6],[-2123,504,-1.1,33],
+    [-2522,596,1.8,37],[-2512,605,3.1,26],[-2542,598,.1,41],
+    [-2910,286,1.3,41],[-2904,296,2.7,37],[-2899,271,-1.5,26],
+    [-3578,106,-.6,46],[-2374,1589,2.5,44],[-2085,1606,1.2,37]
+  ]){
+    const type=district(x,z);
+    if(roles[type].includes(id)&&free(x,z)){
+      add(x,z,angle,PEOPLE[id]);
+      spots.at(-1).push(id,type,spots.length-1);
     }
   }
+  // Seed the public approaches, including facilities set back from the street.
+  for(const site of sites){
+    let count=0;
+    const goal=site.type==="police"?1:site.r>60?5:2;
+    for(let j=0;j<60 && count<goal;j++){
+      const a=rand()*Math.PI*2,d=site.r*(.28+.7*rand());
+      const x=site.x+Math.sin(a)*d,z=site.z+Math.cos(a)*d;
+      if(district(x,z)!==site.type||!free(x,z))continue;
+      count+=party(x,z,a,site.type);
+    }
+  }
+  // Sample by road length, not vertex count. Include the small residential streets.
+  for(const r of roads){
+    if(r.w>12||r.w<1.6)continue;
+    const length=Math.hypot(r.u-r.x,r.v-r.z);
+    for(let t=rand()*13;t<length;t+=10+rand()*6){
+      const side=rand()<.5?1:-1,nx=r.dz*side,nz=-r.dx*side;
+      const off=r.w+1.45+rand()*1.45;
+      const u=r.x+r.dx*t,v=r.z+r.dz*t,x=u+nx*off,z=v+nz*off;
+      const type=district(x,z);
+      const density=type==='country' ? .016 : type==='home' ? (r.kind ? .16 : .075)
+        : type==='port' ? .26 : type==='police' ? .12 : type==='school'||type==='primary' ? .26 : .43;
+      if(rand()>density||Math.abs(height(x,z)-height(u,v))>.6||!free(x,z))continue;
+      party(x,z,Math.atan2(r.dx,r.dz),type,side);
+    }
+  }
+  const shade = new T.CircleGeometry(.32,12).rotateX(-Math.PI/2);
+  const shadowMat = new T.MeshBasicMaterial({color:0x14191d,transparent:true,opacity:.28,depthWrite:false});
+  const up=new T.Vector3(0,1,0),normal=new T.Vector3(),foot=new T.Object3D();
   const groups = [];
   for (const b of bins.values()) {
     const n = b.list.length, g = plane.clone();
     const rF = new Float32Array(n * 4), rB = new Float32Array(n * 4), rS = new Float32Array(n * 4);
     const asp = new Float32Array(n * 3), hd = new Float32Array(n * 2);
     const mesh = new T.InstancedMesh(g, mat, n);
+    const shadows=new T.InstancedMesh(shade,shadowMat,n);
     b.list.forEach(([x, y, z, heading, p], i) => {
       const [, , h, v, a] = p;
       rF.set(v[0], i * 4); rB.set(v[1], i * 4); rS.set(v[2], i * 4);
       asp.set(a, i * 3); hd.set([heading, h], i * 2);
       dummy.position.set(x, y + .01, z); dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
+      height(x,z,normal);
+      foot.position.set(x,y+.033,z);
+      foot.quaternion.setFromUnitVectors(up,normal);
+      foot.scale.set(Math.max(1,a[0]*1.7),1,.64);
+      foot.updateMatrix();
+      shadows.setMatrixAt(i,foot.matrix);
     });
     for (const [k, arr, w] of [['rF', rF, 4], ['rB', rB, 4], ['rS', rS, 4], ['asp', asp, 3], ['hd', hd, 2]])
       g.setAttribute(k, new T.InstancedBufferAttribute(arr, w));
     mesh.frustumCulled = false;
-    root.add(mesh);
-    groups.push([mesh, b.x, b.z]);
+    root.add(mesh,shadows);
+    groups.push([mesh,b.x,b.z,shadows]);
   }
   root.userData.peopleSpots = spots;
   return camera => {
     const {x, y, z} = camera.position;
-    for (const [g, u, v] of groups) g.visible = (x - u) ** 2 + (z - v) ** 2 + y * y < 700 ** 2;
+    for (const [g, u, v, shadows] of groups) shadows.visible = g.visible = (x - u) ** 2 + (z - v) ** 2 + y * y < 700 ** 2;
   };
 }

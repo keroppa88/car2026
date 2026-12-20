@@ -1,8 +1,10 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=6';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=7';
 import { minato } from './wakkanai-minato.js?v=1';
 import { soyaLine } from './wakkanai-rail.js?v=2';
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=12';
+import { people } from './wakkanai-people.js?v=6';
+import { parkedCars } from './wakkanai-parking.js?v=1';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=13';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -229,9 +231,29 @@ export async function buildWakkanai(root, config, lights) {
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
   landmarks(mesh, heightAt);
-  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, (x,z,r) =>
+  const poles=new Set();
+  const poleKey=(x,z)=>Math.round(x)*32768+Math.round(z);
+  function recordPole(x,z){
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
+  }
+  const occupied=(x,z,r) =>
     bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
-    atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r));
+    atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
+  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole);
+  function unavailable(x,z,r){
+    if(!inside(x,z)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
+    if(railway.clear.has(Math.round(x/16+600)+1201*Math.round(z/16+400))){
+      for(const {path} of tracks)for(let i=1;i<path.length;i++){
+        const [a,b]=path[i-1],[u,v]=path[i],dx=u-a,dz=v-b;
+        const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+        if((a+dx*t-x)**2+(b+dz*t-z)**2<(2+r)**2)return true;
+      }
+    }
+    return false;
+  }
+  const atCar=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z)&&!unavailable(x,z,.22));
+  const updatePeople=people(root,streets.all,streets.clear,bankHeight,
+    (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
   credit.style.cssText =
     'position:fixed;right:5px;bottom:3px;font:10px sans-serif;color:white;text-shadow:0 1px 3px black;z-index:3';
@@ -245,7 +267,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      bridge.blocked(x,z,r) || !inside(x, z) ||
+      atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -265,6 +287,7 @@ export async function buildWakkanai(root, config, lights) {
       lightSky?.();
       updateStreets(camera);
       updateHomes(camera);
+      updatePeople(camera);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
@@ -376,7 +399,7 @@ function inlandWater(mesh, data) {
 // before draping so the two ends of a cut stay together on sloping ground.
 function markingMask() {
   const cells = new Map();
-  const marked = [];
+  const marked = [], all = [];
   let chain = 0, previous;
   const nodes = new Map();
   function endpoint(x, z, kind) {
@@ -411,6 +434,7 @@ function markingMask() {
     road.chain = chain;
     chain += length;
     previous = b;
+    all.push(road);
     if (kind) marked.push(road);
   }
   // Clip the marking axis against each pavement triangle. A small margin
@@ -542,7 +566,7 @@ function markingMask() {
     });
     return ok;
   }
-  return {add,draw,clear,marked};
+  return {add,draw,clear,marked,all};
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.

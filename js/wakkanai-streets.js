@@ -256,7 +256,7 @@ export function neighbourhoods(root, clusters, box, roads) {
 }
 
 // Thin roadside details are batched separately from the building silhouettes.
-export function roadside(root, marked, clear, height, blocked) {
+export function roadside(root, marked, clear, height, blocked, recordPole) {
   const concrete = 0x898984, steel = 0x737c81, dark = 0x43494c;
   const white = 0xf2f1e4, red = 0xc93629;
   const bins = new Map(), occupied = new Map();
@@ -322,6 +322,7 @@ export function roadside(root, marked, clear, height, blocked) {
       const key=id(u,v);
       if (!occupied.has(key)) occupied.set(key,[]);
       occupied.get(key).push([u,v]);
+      recordPole(u,v);
       const k=Math.floor(u/512)*4096+Math.floor(v/512);
       if (!bins.has(k)) bins.set(k,[[],[],[]]);
       bin=bins.get(k);
