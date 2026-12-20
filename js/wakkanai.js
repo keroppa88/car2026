@@ -5,7 +5,7 @@ import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=11';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
-import { people } from './wakkanai-people.js?v=1';
+import { people } from './wakkanai-people.js?v=2';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
 async function unpack(url) {

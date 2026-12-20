@@ -1,5 +1,6 @@
 // 稚内の町に置く、人の絵のアクリルスタンド。
 // 絵は picture/wakkanai-people.webp(正面・後ろ・横を1枚にまとめたもの)。
+// 板はいつも視点の方を向く(木と同じ)。人ごとに向きがあり、見る角度で正面・後ろ・横の絵を切り替える。
 // 車はすり抜ける(当たり判定なし)。
 import * as T from '../lib/three.module.js';
 
@@ -73,15 +74,29 @@ export function people(root, marked, clear, height, blocked, seed = 7) {
   const tex = new T.TextureLoader().load('picture/wakkanai-people.webp?v=1');
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mat = new T.MeshLambertMaterial({map: tex, alphaTest: .5, side: T.FrontSide});
+  const mat = new T.MeshLambertMaterial({map: tex, alphaTest: .5});
   mat.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 rect;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = rect.xy + uv * rect.zw;');
+      .replace('#include <common>', `#include <common>
+attribute vec4 rF; attribute vec4 rB; attribute vec4 rS; attribute vec3 asp; attribute vec2 hd;
+`)
+      .replace('#include <beginnormal_vertex>', `
+vec3 ctr = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz;
+vec3 camP = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
+vec2 c = camP.xz - ctr.xz;
+c = length(c) > 1e-4 ? normalize(c) : vec2(0., 1.);
+vec2 f = vec2(sin(hd.x), cos(hd.x));
+vec2 R = vec2(c.y, -c.x);
+float d = dot(f, c);
+vec4 rc; float a;
+if (d > .7071) { rc = rF; a = asp.x; }
+else if (d < -.7071) { rc = rB; a = asp.y; }
+else { rc = rS; a = asp.z; if (dot(f, R) > 0.) { rc.x += rc.z; rc.z = -rc.z; } }
+vMapUv = rc.xy + uv * rc.zw;
+vec3 objectNormal = vec3(c.x, 0., c.y);`)
+      .replace('#include <begin_vertex>', `vec3 transformed = vec3(R.x, 0., R.y) * position.x * a * hd.y + vec3(0., position.y * hd.y, 0.);`);
   };
-  const base = new T.MeshLambertMaterial({color: 0xdfeef2, transparent: true, opacity: .45});
   const plane = new T.PlaneGeometry(1, 1).translate(0, .5, 0);
-  const foot = new T.BoxGeometry(1, .012, 1);
   const dummy = new T.Object3D(), bins = new Map(), used = new Map(), spots = [];
   const id = (x, z) => Math.floor(x / 4) * 8192 + Math.floor(z / 4);
   const free = (x, z) => {
@@ -90,30 +105,12 @@ export function people(root, marked, clear, height, blocked, seed = 7) {
       if (used.get(id(x, z) + 8192 * i + j)?.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < 2.2)) return false;
     return true;
   };
-  function add(x, z, ang, p, kind) {
+  function add(x, z, heading, p) {
     const y = height(x, z);
     const key = Math.floor(x / 512) * 4096 + Math.floor(z / 512);
-    if (!bins.has(key)) bins.set(key, {cards: [], feet: [], x: Math.floor(x / 512) * 512 + 256, z: Math.floor(z / 512) * 512 + 256});
-    const b = bins.get(key);
-    const [, , h, v, a] = p;
-    // 表と裏: 正面/後ろ、または横向き(裏は左右反転)
-    const faces = kind === 'side'
-      ? [[v[2], a[2], false], [v[2], a[2], true]]
-      : [[v[0], a[0], false], [v[1], a[1], false]];
-    faces.forEach(([r, asp, flip], k) => {
-      dummy.position.set(x - Math.sin(ang) * .004 * (k ? 1 : -1), y + .012, z - Math.cos(ang) * .004 * (k ? 1 : -1));
-      dummy.rotation.set(0, ang + (k ? Math.PI : 0), 0);
-      dummy.scale.set(h * asp, h, 1);
-      dummy.updateMatrix();
-      b.cards.push([dummy.matrix.clone(), flip ? [r[0] + r[2], r[1], -r[2], r[3]] : r]);
-    });
-    const w = Math.max(.42, h * Math.max(a[0], a[2]) * .9);
-    dummy.position.set(x, y + .006, z);
-    dummy.rotation.set(0, ang, 0);
-    dummy.scale.set(w, 1, .28);
-    dummy.updateMatrix();
-    b.feet.push(dummy.matrix.clone());
-    spots.push([x, y, z, ang]);
+    if (!bins.has(key)) bins.set(key, {list: [], x: Math.floor(x / 512) * 512 + 256, z: Math.floor(z / 512) * 512 + 256});
+    bins.get(key).list.push([x, y, z, heading, p]);
+    spots.push([x, y, z, heading]);
     const k = id(x, z);
     if (!used.has(k)) used.set(k, []);
     used.get(k).push([x, z]);
@@ -128,6 +125,7 @@ export function people(root, marked, clear, height, blocked, seed = 7) {
     }
     return inn;
   };
+  const pick = () => PEOPLE[Math.floor(rand() * PEOPLE.length)];
   for (const r of marked) {
     if (r.w > 12 || r.w < 2.5) continue;
     const length = Math.hypot(r.u - r.x, r.v - r.z);
@@ -138,30 +136,35 @@ export function people(root, marked, clear, height, blocked, seed = 7) {
       const x = r.x + r.dx * t + nx * off, z = r.z + r.dz * t + nz * off;
       if (!town(x, z)) continue;
       if (height(x, z) < .6 || Math.abs(height(x, z) - height(r.x + r.dx * t, r.z + r.dz * t)) > .8 || !free(x, z)) continue;
-      // 板は道と平行。正面を道に向けるか、横向きで道に沿って歩く
-      const face = Math.atan2(-nx, -nz);
-      const p = PEOPLE[Math.floor(rand() * PEOPLE.length)];
-      if (rand() < .6) add(x, z, face, p, 'front');
-      else add(x, z, face + (rand() < .5 ? 0 : Math.PI), p, 'side');
-      // たまに二人で立ち話
+      // 向きはばらばら: 道に沿って歩く・道を向く・好きな向き
+      const along = Math.atan2(r.dx, r.dz), toRoad = Math.atan2(-nx, -nz), q = rand();
+      const heading = q < .45 ? along + (rand() < .5 ? 0 : Math.PI) : q < .7 ? toRoad : rand() * Math.PI * 2;
+      add(x, z, heading, pick());
+      // たまに二人で立ち話(向かい合う)
       if (rand() < .18) {
         const x2 = x + r.dx * 1.1, z2 = z + r.dz * 1.1;
-        if (free(x2, z2)) add(x2, z2, face, PEOPLE[Math.floor(rand() * PEOPLE.length)], 'front');
+        if (free(x2, z2)) { add(x2, z2, along + Math.PI, pick()); bins.get(Math.floor(x / 512) * 4096 + Math.floor(z / 512)).list.at(-2)[3] = along; }
       }
     }
   }
   const groups = [];
   for (const b of bins.values()) {
-    const g = new T.Group();
-    const cards = new T.InstancedMesh(plane.clone(), mat, b.cards.length);
-    const rect = new Float32Array(b.cards.length * 4);
-    b.cards.forEach(([m, r], i) => { cards.setMatrixAt(i, m); rect.set(r, i * 4); });
-    cards.geometry.setAttribute('rect', new T.InstancedBufferAttribute(rect, 4));
-    const feet = new T.InstancedMesh(foot, base, b.feet.length);
-    b.feet.forEach((m, i) => feet.setMatrixAt(i, m));
-    g.add(cards, feet);
-    root.add(g);
-    groups.push([g, b.x, b.z]);
+    const n = b.list.length, g = plane.clone();
+    const rF = new Float32Array(n * 4), rB = new Float32Array(n * 4), rS = new Float32Array(n * 4);
+    const asp = new Float32Array(n * 3), hd = new Float32Array(n * 2);
+    const mesh = new T.InstancedMesh(g, mat, n);
+    b.list.forEach(([x, y, z, heading, p], i) => {
+      const [, , h, v, a] = p;
+      rF.set(v[0], i * 4); rB.set(v[1], i * 4); rS.set(v[2], i * 4);
+      asp.set(a, i * 3); hd.set([heading, h], i * 2);
+      dummy.position.set(x, y + .01, z); dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    for (const [k, arr, w] of [['rF', rF, 4], ['rB', rB, 4], ['rS', rS, 4], ['asp', asp, 3], ['hd', hd, 2]])
+      g.setAttribute(k, new T.InstancedBufferAttribute(arr, w));
+    mesh.frustumCulled = false;
+    root.add(mesh);
+    groups.push([mesh, b.x, b.z]);
   }
   root.userData.peopleSpots = spots;
   return camera => {
