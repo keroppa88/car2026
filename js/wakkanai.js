@@ -3,8 +3,8 @@ import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=10';
 import { minato } from './wakkanai-minato.js?v=2';
 import { soyaLine } from './wakkanai-rail.js?v=2';
-import { people } from './wakkanai-people.js?v=6';
-import { parkedCars } from './wakkanai-parking.js?v=2';
+import { people } from './wakkanai-people.js?v=7';
+import { parkedCars } from './wakkanai-parking.js?v=3';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=15';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
@@ -279,7 +279,7 @@ export async function buildWakkanai(root, config, lights) {
       atHospital(x, z, r) ||
       atStation(x, z, r) ||
       blocked(x, z, r),
-    update(dt, camera) {
+    update(dt, camera, playerPosition = camera.position) {
       // Above the local peaks, move the near plane out to resolve quays and
       // shallow slopes at kilometre distances. Restore 0.5 m for driving.
       const near = Math.max(0.5, Math.min(128, (camera.position.y - 300) * 0.2));
@@ -290,8 +290,8 @@ export async function buildWakkanai(root, config, lights) {
       lightSky?.();
       updateStreets(camera);
       updateHomes(camera);
-      updatePeople(camera);
-      updateParking(camera);
+      updatePeople(playerPosition);
+      updateParking(playerPosition);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];

@@ -6816,7 +6816,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261220-drive2')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261220-drive3')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -12424,7 +12424,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const neoLampsOn = nightMode || horizonMeter() <= NEO_LAMPS_ON_METER;
       neoCity?.update(camera, topView, neoLampsOn, dt, weatherDuskLevel());
       tokyoEkiCity?.setNight(nightMode || horizonMeter() <= NEO_LAMPS_ON_METER);
-      tokyoEkiCity?.update(dt, camera);
+      if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, player.pos);
+      else tokyoEkiCity?.update(dt, camera);
       if (NEO_COURSE) {
         // 街並み: CPU車は見える範囲(約400m)の半分、カメラから200m以内だけ描く(真上表示は全部)。
         // 80mより遠い車は車体を隠し、同じ大きさ・平均の色の箱で代わりに描く(灯火はそのまま)。

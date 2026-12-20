@@ -1,3 +1,4 @@
+import { nearbyInstances } from './wakkanai-nearby.js?v=1';
 // 稚内の町に置く、人の絵のアクリルスタンド。
 // 絵は picture/wakkanai-people.webp(正面・後ろ・横を1枚にまとめたもの)。
 // 板はいつも視点の方を向く(木と同じ)。人ごとに向きがあり、見る角度で正面・後ろ・横の絵を切り替える。
@@ -97,7 +98,7 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
       .replace('#include <begin_vertex>', `vec3 transformed = vec3(R.x, 0., R.y) * position.x * a * hd.y + vec3(0., position.y * hd.y, 0.);`);
   };
   const plane = new T.PlaneGeometry(1, 1).translate(0, .5, 0);
-  const dummy = new T.Object3D(), bins = new Map(), used = new Map(), spots = [];
+  const dummy = new T.Object3D(), list = [], used = new Map(), spots = [];
   const id = (x, z) => Math.floor(x / 4) * 8192 + Math.floor(z / 4);
   const free = (x, z) => {
     if (height(x,z)<.6 || Math.abs(height(x+.5,z)-height(x-.5,z))>.2 || Math.abs(height(x,z+.5)-height(x,z-.5))>.2 || !clear(x, z) || blocked(x, z, .4)) return false;
@@ -107,9 +108,7 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
   };
   function add(x, z, heading, p) {
     const y = height(x, z);
-    const key = Math.floor(x / 512) * 4096 + Math.floor(z / 512);
-    if (!bins.has(key)) bins.set(key, {list: [], x: Math.floor(x / 512) * 512 + 256, z: Math.floor(z / 512) * 512 + 256});
-    bins.get(key).list.push([x, y, z, heading, p]);
+    list.push([x, y, z, heading, p]);
     spots.push([x, y, z, heading]);
     const k = id(x, z);
     if (!used.has(k)) used.set(k, []);
@@ -247,38 +246,21 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
       party(x,z,Math.atan2(r.dx,r.dz),type,side);
     }
   }
-  const shade = new T.CircleGeometry(.32,12).rotateX(-Math.PI/2);
-  const shadowMat = new T.MeshBasicMaterial({color:0x14191d,transparent:true,opacity:.28,depthWrite:false});
-  const up=new T.Vector3(0,1,0),normal=new T.Vector3(),foot=new T.Object3D();
-  const groups = [];
-  for (const b of bins.values()) {
-    const n = b.list.length, g = plane.clone();
-    const rF = new Float32Array(n * 4), rB = new Float32Array(n * 4), rS = new Float32Array(n * 4);
-    const asp = new Float32Array(n * 3), hd = new Float32Array(n * 2);
-    const mesh = new T.InstancedMesh(g, mat, n);
-    const shadows=new T.InstancedMesh(shade,shadowMat,n);
-    b.list.forEach(([x, y, z, heading, p], i) => {
-      const [, , h, v, a] = p;
-      rF.set(v[0], i * 4); rB.set(v[1], i * 4); rS.set(v[2], i * 4);
-      asp.set(a, i * 3); hd.set([heading, h], i * 2);
-      dummy.position.set(x, y + .01, z); dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      height(x,z,normal);
-      foot.position.set(x,y+.033,z);
-      foot.quaternion.setFromUnitVectors(up,normal);
-      foot.scale.set(Math.max(1,a[0]*1.7),1,.64);
-      foot.updateMatrix();
-      shadows.setMatrixAt(i,foot.matrix);
-    });
-    for (const [k, arr, w] of [['rF', rF, 4], ['rB', rB, 4], ['rS', rS, 4], ['asp', asp, 3], ['hd', hd, 2]])
-      g.setAttribute(k, new T.InstancedBufferAttribute(arr, w));
-    mesh.frustumCulled = false;
-    root.add(mesh,shadows);
-    groups.push([mesh,b.x,b.z,shadows]);
-  }
+  const n = list.length, g = plane;
+  const rF = new Float32Array(n * 4), rB = new Float32Array(n * 4), rS = new Float32Array(n * 4);
+  const asp = new Float32Array(n * 3), hd = new Float32Array(n * 2);
+  const mesh = new T.InstancedMesh(g, mat, n);
+  list.forEach(([x, y, z, heading, p], i) => {
+    const [, , h, v, a] = p;
+    rF.set(v[0], i * 4); rB.set(v[1], i * 4); rS.set(v[2], i * 4);
+    asp.set(a, i * 3); hd.set([heading, h], i * 2);
+    dummy.position.set(x, y + .01, z); dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  for (const [k, arr, w] of [['rF', rF, 4], ['rB', rB, 4], ['rS', rS, 4], ['asp', asp, 3], ['hd', hd, 2]])
+    g.setAttribute(k, new T.InstancedBufferAttribute(arr, w));
+  mesh.name='Wakkanai people';
+  root.add(mesh);
   root.userData.peopleSpots = spots;
-  return camera => {
-    const {x, y, z} = camera.position;
-    for (const [g, u, v, shadows] of groups) shadows.visible = g.visible = (x - u) ** 2 + (z - v) ** 2 + y * y < 700 ** 2;
-  };
+  return nearbyInstances([mesh]);
 }

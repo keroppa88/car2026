@@ -1,3 +1,4 @@
+import { nearbyInstances } from './wakkanai-nearby.js?v=1';
 import * as T from '../lib/three.module.js';
 
 // One low-poly shell per silhouette. +Z is forward. No separate wheel,
@@ -21,7 +22,6 @@ function shell(type){
   function horizontal(y,u,v,r,tint){
     quad([-r,y,u],[-r,y,v],[r,y,v],[r,y,u],tint);
   }
-  horizontal(.04,-z,z,x,0x505052);
   horizontal(belt,front,z,x,body);
   horizontal(h,topRear,topFront,x-.09,body);
   horizontal(belt,-z,rear,x,type===2?0x73767a:body);
@@ -155,33 +155,23 @@ export function parkedCars(root,height,free,lots,inside,paved){
       }
     }
   });
-  const meshes=batches.map((list,type)=>{
+  const refresh=batches.map((list,type)=>{
     const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     const mesh=new T.InstancedMesh(shell(type),mat,list.length);
-    mesh.frustumCulled=false;mesh.count=0;
+    mesh.castShadow=false;
+    mesh.receiveShadow=false;
+    const shade=new T.Color();
+    list.forEach(([m,tint],i)=>{
+      mesh.setMatrixAt(i,m);
+      mesh.setColorAt(i,shade.setHex(tint));
+    });
     mesh.name='Wakkanai parked '+types[type][0];
     root.add(mesh);
-    return mesh;
+    return nearbyInstances([mesh]);
   });
   root.userData.parkedCars=cars;
-  let lastX=Infinity,lastZ=Infinity,lastRadius=0;
-  const shade=new T.Color();
-  function update(camera){
-    const {x,y,z}=camera.position,radius=y>150?Math.max(900,y*3):620;
-    if((x-lastX)**2+(z-lastZ)**2<40**2&&Math.abs(radius-lastRadius)<50)return;
-    lastX=x;lastZ=z;lastRadius=radius;
-    batches.forEach((list,type)=>{
-      const mesh=meshes[type];
-      let n=0;
-      for(const [m,tint] of list){
-        if((m.elements[12]-x)**2+(m.elements[14]-z)**2>radius**2)continue;
-        mesh.setMatrixAt(n,m);
-        mesh.setColorAt(n++,shade.setHex(tint));
-      }
-      mesh.count=n;
-      mesh.instanceMatrix.needsUpdate=true;
-      if(n)mesh.instanceColor.needsUpdate=true;
-    });
+  function update(playerPosition){
+    for(const draw of refresh)draw(playerPosition);
   }
   return {blocked,update};
 }
