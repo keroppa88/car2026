@@ -1,3 +1,4 @@
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js';
 import { soyaLine } from './wakkanai-rail.js';
 import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=3';
 import { hospital } from './wakkanai-hospital.js';
@@ -32,7 +33,7 @@ export async function buildWakkanai(root, config) {
   const start = performance.now();
   const [raw, [roads, houses], island, quay, tracks, water, cover] = await Promise.all([
     unpack(config.surfaceData),
-    unpack(config.cityData + '?v=2'),
+    unpack(config.cityData + '?v=3'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
       console.warn('Rishiri terrain unavailable', err);
       return null;
@@ -120,6 +121,9 @@ export async function buildWakkanai(root, config) {
     return obj;
   }
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
+  const shadeHouses = houses.filter(([x,z]) => !isShop(x,z) &&
+    !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
+    !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
   const lots = new Map(cover.surfaces.map(([i,j,runs]) => [i + j*12, runs]));
   const urban = new Uint8Array(h.length);
   for (const [x, z] of houses) {
@@ -203,7 +207,7 @@ export async function buildWakkanai(root, config) {
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const runs = lots.get(col / 100 + row / 100 * 12);
-      mesh(geo, runs ? yardMaterial(runs, col, row) : ground);
+      mesh(geo, runs ? yardMaterial(runs, col, row, shadeHouses) : ground);
     }
   if (!rishiri)
     mesh(
@@ -215,12 +219,15 @@ export async function buildWakkanai(root, config) {
   const railway = soyaLine(root, tracks, heightAt);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
-  buildRoads(mesh, roads, heightAt, cover.parking);
+  const streets = buildRoads(mesh, roads, heightAt, cover.parking);
   const blocked = buildTown(root, houses, heightAt, rand, cover.roofs);
   const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
   landmarks(mesh, heightAt);
+  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, (x,z,r) =>
+    blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
+    atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r));
   const credit = document.createElement('div');
   credit.style.cssText =
     'position:fixed;right:5px;bottom:3px;font:10px sans-serif;color:white;text-shadow:0 1px 3px black;z-index:3';
@@ -250,6 +257,7 @@ export async function buildWakkanai(root, config) {
         camera.near = near;
         camera.updateProjectionMatrix();
       }
+      updateStreets(camera);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
@@ -264,9 +272,11 @@ export async function buildWakkanai(root, config) {
 
 // Inferred paved yards. Share one shader across occupied 1.6 km terrain tiles.
 // The 4 m coverage mask is only a colour layer, never a drivable road or collider.
-function yardMaterial(runs, col, row) {
+function yardMaterial(runs, col, row, houses) {
   const pixels = new Uint8Array(400 * 400 * 4);
   for (let i = 0; i < runs.length; i += 2) pixels.fill(255, runs[i]*4, runs[i+1]*4);
+  for (let i=1;i<pixels.length;i+=4) pixels[i]=0;
+  footprintShade(houses,pixels,col,row);
   const mask = new T.DataTexture(pixels, 400, 400);
   mask.minFilter = mask.magFilter = T.LinearFilter;
   mask.needsUpdate = true;
@@ -280,7 +290,8 @@ function yardMaterial(runs, col, row) {
     shader.fragmentShader = 'varying vec2 yardUv; uniform sampler2D yardMask;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.141,.156,.168), texture2D(yardMask,yardUv).r);
+        vec2 coverage = texture2D(yardMask,yardUv).rg;
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.141,.156,.168),coverage.r)*(1.-.46*coverage.g);
       `);
   };
   mat.addEventListener('dispose', () => mask.dispose());
@@ -359,6 +370,7 @@ function inlandWater(mesh, data) {
 function markingMask() {
   const cells = new Map();
   const marked = [];
+  let chain = 0, previous;
   const nodes = new Map();
   function endpoint(x, z, kind) {
     const id = x + ',' + z;
@@ -388,6 +400,10 @@ function markingMask() {
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(road);
     });
+    if (previous !== a) chain = 0;
+    road.chain = chain;
+    chain += length;
+    previous = b;
     if (kind) marked.push(road);
   }
   // Clip the marking axis against each pavement triangle. A small margin
@@ -410,6 +426,32 @@ function markingMask() {
     cuts.push([lo,hi]);
   }
   function draw(drape, paint) {
+    // Crossing centres along the station approach and the Route 40 shopping strip.
+    const crossings = [[-4373,-1913],[-4216,-1914],[-4382,-1903],[-4384,-1923],
+      [-2686,400],[-2533,428],[-2515,431]];
+    for (const [x,z] of crossings) {
+      let best=1.3, match=null, along;
+      for (const r of marked) {
+        const t=(x-r.x)*r.dx+(z-r.z)*r.dz;
+        if (t<0 || t>Math.hypot(r.u-r.x,r.v-r.z)) continue;
+        const d=Math.abs((x-r.x)*r.dz-(z-r.z)*r.dx);
+        if (d<best) { best=d; match=r; along=t; }
+      }
+      if (!match) continue;
+      const {dx,dz,w}=match;
+      const u=match.x+dx*along,v=match.z+dz*along;
+      const at=(t,b)=>[u+t*dx+b*dz,v+t*dz-b*dx];
+      const n=Math.floor(w-.6);
+      for (let i=-n;i<=n;i++)
+        drape([at(-1.65,i-.22),at(-1.65,i+.22),at(1.65,i+.22),at(1.65,i-.22)],paint);
+      for (const r of marked) {
+        if (Math.abs(dx*r.dx+dz*r.dz)<.98 || Math.abs((u-r.x)*r.dz-(v-r.z)*r.dx)>1) continue;
+        const t=(u-r.x)*r.dx+(v-r.z)*r.dz;
+        const len=Math.hypot(r.u-r.x,r.v-r.z);
+        if (t> -2.2 && t<len+2.2)
+          (r.gaps ||= []).push([Math.max(0,(t-2.2)/len),Math.min(1,(t+2.2)/len)]);
+      }
+    }
     // Keep short pieces on curves if they connect to the next stripe.
     const ends = new Map(), pieces = [];
     const keyOf = ([x,z]) => Math.round(x*100) + ',' + Math.round(z*100);
@@ -425,12 +467,12 @@ function markingMask() {
           others.add(q);
         }
       });
-      function stripe(offset) {
+      function stripe(offset, dashed = false) {
         const p = r.a(offset), end = r.b(offset);
         const dx = end[0]-p[0], dz = end[1]-p[1];
         const length = Math.hypot(dx,dz);
         if (dx*r.dx + dz*r.dz <= 0) return;
-        const cuts = [];
+        const cuts = r.gaps ? r.gaps.slice() : [];
         for (const q of others) {
           // An unmarked side street ending on the centreline opens only
           // the near edge. Keep the main road centreline through that T.
@@ -446,7 +488,7 @@ function markingMask() {
         const left = r.a(offset-0.075), right = r.a(offset+0.075);
         const farLeft = r.b(offset-0.075), farRight = r.b(offset+0.075);
         const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-        function emit(lo,hi) {
+        function piece(lo,hi) {
           if (hi <= lo) return;
           const from = keyOf(mix(p,end,lo)), to = keyOf(mix(p,end,hi));
           ends.set(from, (ends.get(from) || 0) + 1);
@@ -454,6 +496,13 @@ function markingMask() {
           pieces.push({from,to,length:(hi-lo)*length,quad:[
             mix(left,farLeft,lo),mix(right,farRight,lo),
             mix(right,farRight,hi),mix(left,farLeft,hi)]});
+        }
+        function emit(lo,hi) {
+          if (!dashed) return piece(lo,hi);
+          // Measure on the centreline so short curved segments do not restart a dash.
+          const span = Math.hypot(r.u-r.x,r.v-r.z);
+          for (let s = Math.floor((r.chain+lo*span)/10)*10-r.chain; s<hi*span; s+=10)
+            piece(Math.max(lo,s/span),Math.min(hi,(s+5)/span));
         }
         let cursor = 0;
         for (const [lo,hi] of cuts.sort((a,b) => a[0]-b[0])) {
@@ -465,13 +514,28 @@ function markingMask() {
       stripe(0.395-r.w);
       stripe(r.w-0.395);
       if (r.kind === 2) stripe(0);
+      if (r.kind === 2 && r.w >= 6.8 && r.w < 12) {
+        stripe((r.w-.395)/2,true);
+        stripe((.395-r.w)/2,true);
+      }
     }
     for (const {from,to,length,quad} of pieces) {
       if (length < 3 && ends.get(from) === 1 && ends.get(to) === 1) continue;
       drape(quad,paint);
     }
   }
-  return {add,draw};
+  function clear(x,z) {
+    let ok = true;
+    visit([[x-3,z-3],[x+3,z+3]], key => {
+      for (const r of cells.get(key) || []) {
+        const t = Math.max(0, Math.min(Math.hypot(r.u-r.x,r.v-r.z),
+          (x-r.x)*r.dx+(z-r.z)*r.dz));
+        if (Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz) < r.w+.88) ok = false;
+      }
+    });
+    return ok;
+  }
+  return {add,draw,clear,marked};
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
@@ -620,6 +684,7 @@ function buildRoads(mesh, roads, height, parking) {
     }
   }
   markings.draw(drape, paint);
+  const grain = asphaltGrain();
   for (const [arr, tint, n] of [
     [shoulders, 0x9b9990, 1],
     [yards, 0x696e72, 1.5],
@@ -638,10 +703,19 @@ function buildRoads(mesh, roads, height, parking) {
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(cell, 3));
       geo.computeVertexNormals();
+      const map = arr === asphalt || arr === yards ? grain : null;
+      if (map) {
+        const uv = new Float32Array(cell.length/3*2);
+        for (let i=0,j=0; i<cell.length; i+=3) {
+          uv[j++] = cell[i]/7;
+          uv[j++] = cell[i+2]/7;
+        }
+        geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+      }
       mesh(
         geo,
         new T.MeshLambertMaterial({
-          color: tint,
+          map, color: tint,
           side: T.DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: -n,
@@ -650,6 +724,7 @@ function buildRoads(mesh, roads, height, parking) {
       ).renderOrder = n;
     }
   }
+  return markings;
 }
 
 // Keys are the building centres in wakkanai-town.bin (decimetres).
@@ -707,9 +782,7 @@ function buildTown(root, houses, height, rand, roofColors) {
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
   const box = new T.BoxGeometry(),
-    wall = new T.MeshLambertMaterial({ color: 0xbfc1c2 }),
     roof = new T.MeshLambertMaterial({ color: 0x96999b });
-  const dummy = new T.Object3D();
   for (const [X, Z, L, D, A, levels] of houses) {
     // Remove both crossed footprints before registering their collision boxes.
     if (isShop(X, Z)) {
@@ -755,22 +828,7 @@ function buildTown(root, houses, height, rand, roofColors) {
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
     clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45, roofColors[X + ',' + Z]]);
   }
-  // Per-instance colours multiply the material, so use white for the roof batches.
-  const roofBatch = new T.MeshLambertMaterial(), tint = new T.Color();
-  for (const group of clusters.values()) {
-    for (const top of [false, true]) {
-      const batch = new T.InstancedMesh(box, top ? roofBatch : wall, group.length);
-      group.forEach(([x, y, z, w, d, a, h, roofTint], i) => {
-        if (top) batch.setColorAt(i, tint.set(roofTint ?? 0x96999b));
-        dummy.rotation.y = -a;
-        dummy.position.set(x, top ? y + h + 0.18 : y + (h - 2) / 2, z);
-        dummy.scale.set(top ? w + 0.45 : w, top ? 0.42 : h + 2, top ? d + 0.45 : d);
-        dummy.updateMatrix();
-        batch.setMatrixAt(i, dummy.matrix);
-      });
-      root.add(batch);
-    }
-  }
+  neighbourhoods(root, clusters, box);
   return (x, z, r) =>
     blocks
       .get(key(Math.floor(x / 40), Math.floor(z / 40)))
