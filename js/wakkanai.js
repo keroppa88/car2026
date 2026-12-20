@@ -1,7 +1,8 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=6';
-import { soyaLine } from './wakkanai-rail.js';
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=11';
+import { minato } from './wakkanai-minato.js?v=1';
+import { soyaLine } from './wakkanai-rail.js?v=2';
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=12';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -112,7 +113,7 @@ export async function buildWakkanai(root, config, lights) {
     if (ray.direction.y > -0.99999) return;
     const { x, y, z } = ray.origin,
       normal = new T.Vector3(),
-      level = bankHeight(x, z, normal) + 0.025;
+      level = bridge.height(x, z, normal) + 0.025;
     if (y - level >= near && y - level <= far)
       hits.push({ distance: y - level, point: new T.Vector3(x, level, z), face: { normal }, object: floor });
   };
@@ -123,6 +124,7 @@ export async function buildWakkanai(root, config, lights) {
     root.add(obj);
     return obj;
   }
+  const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
   const shadeHouses = houses.filter(([x,z]) => !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
@@ -222,14 +224,14 @@ export async function buildWakkanai(root, config, lights) {
   const railway = soyaLine(root, tracks, heightAt);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
-  const streets = buildRoads(mesh, roads, heightAt, cover.parking);
+  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
   const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
   landmarks(mesh, heightAt);
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, (x,z,r) =>
-    blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
+    bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r));
   const updatePeople = people(root, streets.marked, streets.clear, bankHeight, (x,z,r) =>
     blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
@@ -242,11 +244,12 @@ export async function buildWakkanai(root, config, lights) {
   document.body.append(credit);
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
   return {
-    heightAt: bankHeight,
+    heightAt: bridge.height,
+    setBlockFrom: bridge.setBlockFrom,
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      !inside(x, z) ||
+      bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -739,7 +742,6 @@ function buildRoads(mesh, roads, height, parking) {
 // Keys are the building centres in wakkanai-town.bin (decimetres).
 // Floor counts come from the town data. Floor spacing and colours are illustrative.
 const featured = new Map([
-  ['-40173,-21354', [3.45, 0xdedede]], // サフィールホテル稚内
   ['-43148,-20412', [3.15, 0xd5d5d5]], // ドーミーイン稚内
   ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
 ]);

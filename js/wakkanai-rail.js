@@ -50,6 +50,7 @@ export function soyaLine(root, tracks, height) {
       const ground = height(x,z);
       let level = ground, near = 100, under = false;
       for (const [lo,hi] of crossings) {
+        if(main && lo===1178)continue; // Continuous track below the Minato deck.
         const dist = Math.max(0, lo-s, s-hi);
         if (dist >= near) continue;
         near = dist;

@@ -45,6 +45,8 @@ function signFace(style) {
       label('〒',512,73,107,864);
       for(let i=0;i<3;i++)label('郵便局'[i],512,181+i*104,86,806);
       break;
+    case '水夢館':
+    case 'SURFEEL HOTEL WAKKANAI':
     case 'NTT':
     case '稚内市役所':
     case '稚内郵便局':
@@ -1009,6 +1011,111 @@ function civicBuildings(height,box,face){
   box(-4391.57,5.38,-1923,.05,.12,.51,black);
 }
 
+// Curved facades and roofs along the harbour.
+// share a single mesh, with separate collision ellipses at ground level.
+const roundHalls=[[-4015,-2117,16,26],[-4003,-2032,22,16.5],[-3958,-2032,21,16.5]];
+function waterfront(group,box,face){
+  const xyz=[],colors=[],tint=new T.Color(),tau=Math.PI*2;
+  const wall=0xe7e7e7,glass=0x777777,rim=0x999999;
+  function tri(a,b,c,color){
+    tint.set(color);
+    for(const [x,y,z] of [a,b,c]){
+      xyz.push(x+4000,y,z+2100);
+      colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+  function quad(a,b,c,d,color){
+    tri(a,b,c,color);tri(c,d,a,color);
+  }
+  function wing(x,z,w,d,h,color){
+    box(x,h/2,z,w,h,d,color,true);
+    box(x,h+.11,z,w+.14,.24,d+.14,ROOF);
+  }
+  function doors(x,z,w,h,n){
+    box(x,1.9+h/2,z,.16,h,w,black);
+    for(let i=0;i<n;i++)box(x-.1,1.9+h/2,z+w*((i+.5)/n-.5),.09,h-.22,w/n-.11,0x606060);
+    box(x-.17,1.9+h*.74,z,.08,.09,w,zinc);
+  }
+  // Low ballroom wing, with the tower rising above a wider elliptical lobby.
+  wing(-4011,-2154,40,31,15.8,wall);
+  wing(-4028,-2150,18,19,13.5,0xdbdbdb);
+  wing(-3993,-2153,15,17,12.4,wall);
+  box(-4037.1,8.4,-2150,.26,3.2,19,0xc6c6c6);
+  for(let j=0;j<5;j++)box(-4031.08,12.38,-2168+j*1.5,.18,1.8,1.4,glass);
+  const ring=(u,y,rx,rz)=>[-4015-rx*Math.cos(u),y,-2117+rz*Math.sin(u)];
+  function band(a,b,low,high,rx,rz,col){
+    quad(ring(a,low,rx,rz),ring(b,low,rx,rz),ring(b,high,rx,rz),ring(a,high,rx,rz),col);
+  }
+  for(let i=0;i<64;i++){
+    const a=i*tau/64,b=(i+1)*tau/64;
+    band(a,b,0,12.6,16,26,wall);
+    if(i%2===0)band(a,a+.024,7.1,10.4,16.06,26.06,glass);
+    band(a,b,6.15,6.7,16.44,26.44,ROOF);
+    quad(ring(a,6.7,16.44,26.44),ring(b,6.7,16.44,26.44),ring(b,6.7,16,26),ring(a,6.7,16,26),wall);
+    tri([-4015,12.6,-2117],ring(a,12.6,16,26),ring(b,12.6,16,26),ROOF);
+    band(a,b,12.5,45,13.8,20,wall);
+    for(let j=0;j<9;j++){
+      const y=13.8+j*3.3;
+      band(a,b,y,y+1.34,13.86,20.06,i%2===0?(i%6===0?0x848484:0x747474):0xcfcfcf);
+    }
+    band(a,b,43.5,45.3,13.93,20.13,i%7===0?zinc:0x696969);
+    const crest=u=>ring(u,50.8+2.55*Math.cos(u+.4),14,20.2);
+    quad(ring(a,45.3,14,20.2),ring(b,45.3,14,20.2),crest(b),crest(a),wall);
+    tri([-4015,50.8,-2117],crest(a),crest(b),ROOF);
+  }
+  for(const angle of [-.92,-.59,-.27]){
+    const [x,,z]=ring(angle,0,14,20.2);
+    const top=51.25+2.55*Math.cos(angle+.4);
+    box(x,(top+12.56)/2,z,.91,top-12.56,.63,0xd2d2d2,false,angle);
+  }
+  box(-4030.7,4.14,-2117,1.35,4.75,12,0xcccccc,true);
+  doors(-4031.42,-2117,10.5,4,8);
+  for(const [y,w,d,col] of [[6.04,10,19,wall],[6.49,10.22,19.24,ROOF],[6.88,9.65,18.92,wall]])
+    box(-4035.1,y,-2117,w,.45,d,col);
+  for(const z of [-2124.4,-2109.6])box(-4038.5,3.74,z,.94,4.62,.94,glass,true);
+  const [sx,sy,sz]=ring(.63,11.48,16.32,26.32);
+  face(sx,sy,sz,-Math.PI/2+.42,7.1,.95,'SURFEEL HOTEL WAKKANAI');
+  // Two offset arched halls at Suimukan, with standing seams and skylights.
+  wing(-3991.5,-2059.3,64,13.3,6.55,0xd3d3d3);
+  wing(-3981,-2034,20.8,39,5.29,0xcdcdcd);
+  for(const [index,[x,z,rx,rz]] of roundHalls.slice(1).entries()){
+    const rise=index?9:12.3,base=5.86;
+    const point=(i,j,lift=0)=>{
+      const u=tau*i/48,t=Math.PI*j/32;
+      return [x+rx*Math.cos(u)*Math.cos(t),base+(rise+lift)*Math.sin(t),z+rz*Math.sin(u)*Math.cos(t)];
+    };
+    for(let i=0;i<48;i++){
+      const a=point(i,0),b=point(i+1,0);
+      quad([a[0],0,a[2]],[b[0],0,b[2]],b,a,i%3===1?0x858585:0xcfcfcf);
+      for(let j=0;j<16;j++){
+        const color=j>8&&j<13&&(i%12===2||i%12===3)?0xe2e2e2:0x888888;
+        quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
+        if(i%2===0)quad(point(i,j,.13),point(i+.08,j,.13),point(i+.08,j+1,.13),point(i,j+1,.13),ROOF);
+      }
+      if(i%2===0)box(a[0],3.67,a[2],.27,4.6,.27,zinc);
+    }
+  }
+  wing(-4027.1,-2059.3,7.6,7.1,5.43,0xcecece);
+  doors(-4030.97,-2059.3,6.5,3.46,5);
+  const arch=(i,x,r)=>[x,5.46+r*Math.sin(i*Math.PI/20),-2059.3+r*Math.cos(i*Math.PI/20)];
+  for(let i=0;i<20;i++){
+    quad(arch(i,-4033,3.85),arch(i+1,-4033,3.85),arch(i+1,-4015,3.85),arch(i,-4015,3.85),0x909090);
+    quad(arch(i,-4033,3.85),arch(i+1,-4033,3.85),arch(i+1,-4033,3.57),arch(i,-4033,3.57),wall);
+    tri([-4031,5.46,-2059.3],arch(i,-4031,3.85),arch(i+1,-4031,3.85),zinc);
+  }
+  for(const z of [-2063,-2055.6])box(-4032.6,3.58,z,.27,4.16,.27,zinc,true);
+  face(-4031.21,5,-2059.3,-Math.PI/2,2.1,.49,'水夢館');
+  box(-3978,7.56,-2015.6,1.76,15.1,1.76,0xa8a8a8,true);
+  box(-3978,15.23,-2015.6,1.92,.31,1.92,glass);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();
+  const mesh=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  mesh.position.set(-1700,0,-2550);
+  group.add(mesh);
+}
+
 export function retailStrip(root, height) {
   const group = new T.Group();
   group.name = 'Route 40 shops';
@@ -1250,6 +1357,7 @@ export function retailStrip(root, height) {
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
   for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face);
+  waterfront(group,box,face);
   civicBuildings(height,box,face);
   buildSaijo(height,box,face,group);
   for (const site of forecourts) buildForecourt(site,height,box,face);
@@ -1259,8 +1367,10 @@ export function retailStrip(root, height) {
     batch.setColorAt(i, new T.Color(c));
   });
   group.add(batch);
-  return (x, z, r) =>
-    ((x > -2760 && x < -2119 && z > 380 && z < 525) ||
+  const atHarbour=(x,z,r)=>x>-4050-r&&x<-3930+r&&z>-2180-r&&z<-2000+r;
+  return (x, z, r=0) =>
+    (atHarbour(x,z,r)&&roundHalls.some(([u,v,a,b])=>((x-u)/(a+r))**2+((z-v)/(b+r))**2<1)) ||
+    (atHarbour(x,z,r) || (x > -2760 && x < -2119 && z > 380 && z < 525) ||
       (Math.abs(x-saijo.x)<75+r && Math.abs(z-saijo.z)<66+r) ||
       (x>-4475-r && x<-4379+r && z>-1965-r && z<-1548+r) ||
       roadsideLandmarks.some(site => Math.abs(x-site.x)<65+r && Math.abs(z-site.z)<65+r) ||
@@ -1274,6 +1384,7 @@ export function retailStrip(root, height) {
 const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));
 const landmarkBuildings = new Set(roadsideLandmarks.map(({x,z})=>Math.round(x*10)+','+Math.round(z*10)));
 export function isShop(x, z) {
+  if ((x===-40173 && z===-21354)||(x===-39836 && z===-20418)) return true;
   if (civicSites.some(([u,v])=>u===x && v===z)) return true;
   if (landmarkBuildings.has(x+','+z)) return true;
   if (x===-29599 && z===2639) return true;
@@ -1286,7 +1397,9 @@ export function isShop(x, z) {
 }
 
 export function shopPaving(drape, asphalt, paint) {
-  for(const [x,z,u,v] of [[-4431,-1577,-4380,-1553],[-4390,-1595,-4381,-1577],
+  for(const [x,z,u,v] of [[-4069,-2168,-4030,-2124],[-4043,-2124,-4030,-2086],
+    [-4074,-2149,-4069,-2137],[-4074,-2097,-4043,-2086],[-4064,-2074,-4023,-2049],
+    [-4073,-2066,-4064,-2055],[-4431,-1577,-4380,-1553],[-4390,-1595,-4381,-1577],
     [-4414,-1684,-4382,-1610],[-4465,-1728,-4384,-1686],[-4397,-1951,-4391,-1918]])
     drape([[x,z],[u,z],[u,v],[x,v]],asphalt);
   for(const site of roadsideLandmarks){
