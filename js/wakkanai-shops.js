@@ -694,25 +694,6 @@ function buildRoadsideLandmark(site,height,box,face) {
       part(px,foot+y,pz,.54,H,W,white);
       for(const f of [-1,1])panel(px+f*.28,foot+y,pz,W,H,title,f*Math.PI/2);
     }
-    // Parked compact cars face out across the east apron.
-    for(let i=0;i<7;i++){
-      const u=13.18,v=16-i*2.64,Y=height(...world(site,u,v))-base;
-      const tint=[0xe6e6e6,0x858585,0x505050,0xe5e5e5,0xaaaaaa,0xe2e2e2,0x626262][i];
-      const top=i%3===1?1.47:1.71;
-      part(u,Y+.64,v,3.56,.75,1.61,tint,true);
-      part(u-.32,Y+(top+.98)/2,v,2.55,top-.98,1.5,0x414141);
-      part(u-.32,Y+top,v,2.6,.11,1.55,tint);
-      part(u+1.79,Y+.51,v,.06,.31,1.13,black);
-      part(u+1.84,Y+.49,v,.04,.18,.38,white);
-      for(const f of [-1,1]){
-        part(u+1.79,Y+.82,v+f*.54,.07,.18,.43,white);
-        part(u-.09,Y+(top+.98)/2,v+f*.765,.095,top-.98,.055,tint);
-        for(const axle of [-1.12,1.12]){
-          part(u+axle,Y+.28,v+f*.74,.52,.59,.22,black);
-          part(u+axle,Y+.28,v+f*.86,.29,.3,.04,zinc);
-        }
-      }
-    }
     return;
   }
   if(site.dining){
@@ -1237,23 +1218,6 @@ export function retailStrip(root, height) {
         local(-12, 2.1, v, 0.22, 4.4, 5.2, zinc);
         local(-12.15, 2.6, v, 0.15, 1.2, 5, glass);
       }
-      // Display cars on the east side of the showroom, parallel to the frontage.
-      [white, zinc, 0x344966, white, 0x862727, zinc, white].forEach((color, i) => {
-        const [cx, cz] = point(-15 - i * 3.2, -11);
-        const ground = height(cx, cz);
-        function part(u, h, v, width, depth, length, tint, solid = false) {
-          box(cx + u * cs + v * sn, ground + h, cz - u * sn + v * cs, width, depth, length, tint, solid, yaw);
-        }
-        part(0, 0.66, 0, 1.84, 0.74, 4.42, color, true);
-        part(0, 1.23, -0.28, 1.65, 0.52, 2.7, 0x28384a);
-        part(0, 1.52, -0.35, 1.58, 0.09, 2.48, color);
-        part(0, 0.56, 2.22, 1.12, 0.39, 0.05, black);
-        part(0, 0.55, 2.26, 0.4, 0.19, 0.05, white);
-        for (const side of [-1, 1]) {
-          part(0.67 * side, 0.84, 2.23, 0.43, 0.18, 0.06, white);
-          for (const v of [-1.41, 1.41]) part(0.83 * side, 0.29, v, 0.24, 0.6, 0.62, black);
-        }
-      });
       pylon(-2685, 411.5, 7, 2.35, 13.1, 'COROLLA', orange);
     } else if (type === 'shoes') {
       glazing(0, 14, 0.22, 3);

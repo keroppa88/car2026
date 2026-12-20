@@ -1,49 +1,107 @@
 import * as T from '../lib/three.module.js';
 
-// First stall centre, row step, occupied stalls, heading in the local lot.
-export function parkedCars(root,height,free){
-  const boxes=[],wheels=[],cars=[],dummy=new T.Object3D();
+// One low-poly shell per silhouette. +Z is forward. No separate wheel,
+// window, lamp or trim objects. Values are metres.
+const types=[
+  ['乗用車',1.69,4.31,1.39,-1.55,1.19,-1.02,.54],
+  ['ワンボックス',1.68,4.36,1.93,-2.12,2.02,-2.03,1.59],
+  ['軽トラ',1.39,3.29,1.76,.28,1.58,.33,1.34]
+];
+function shell(type){
+  const [,w,d,h,rear,front,topRear,topFront]=types[type];
+  const x=w/2,z=d/2,belt=type===2?.86:.91;
+  const pos=[],rgb=[],color=new T.Color();
+  const body=0xffffff,glass=0x59636b,rubber=0x2d2d2e;
+  function tri(a,b,c,tint){
+    pos.push(...a,...b,...c);
+    color.setHex(tint);
+    for(let i=0;i<3;i++)rgb.push(color.r,color.g,color.b);
+  }
+  function quad(a,b,c,d,tint){tri(a,b,c,tint);tri(a,c,d,tint)}
+  function horizontal(y,u,v,r,tint){
+    quad([-r,y,u],[-r,y,v],[r,y,v],[r,y,u],tint);
+  }
+  horizontal(.04,-z,z,x,0x505052);
+  horizontal(belt,front,z,x,body);
+  horizontal(h,topRear,topFront,x-.09,body);
+  horizontal(belt,-z,rear,x,type===2?0x73767a:body);
+  for(const f of [-1,1]){
+    const end=f*z,lower=f===1?front:rear,upper=f===1?topFront:topRear;
+    quad([-x,.23,end],[x,.23,end],[x,belt,end],[-x,belt,end],body);
+    quad([-x,belt,lower],[x,belt,lower],[x-.09,h,upper],[-x+.09,h,upper],glass);
+    quad([f*x,.23,-z],[f*x,.23,z],[f*x,belt,z],[f*x,belt,-z],body);
+    const edge=(y,t)=>[f*(x-.09*t),belt+(h-belt)*t,y];
+    quad(edge(rear,0),edge(front,0),edge(topFront,1),edge(topRear,1),glass);
+    if(type!==2){
+      const mid=type===0?-.15:.6;
+      quad([f*(x+.01),belt,mid],[f*(x+.01),belt,mid+.1],
+        [f*(x-.08),h,mid+.1],[f*(x-.08),h,mid],body);
+    }else{
+      // Open cargo bed, light top rails and a dark inset.
+      horizontal(belt+.01,-z,-z+.1,x,body);
+      quad([f*x,belt,-z],[f*x,belt,rear],[f*(x-.09),belt,rear],[f*(x-.09),belt,-z],body);
+    }
+    for(const side of [-1,1]){
+      const l=side*x*.93,r=side*x*.46,v=end+f*.012;
+      quad([l,.59,v],[r,.59,v],[r,.76,v],[l,.76,v],f>0?0xfff8db:0xbc4946);
+      const tire=(i)=>[side*(x+.012),.29+.29*Math.sin(Math.PI*i/3),end*.64+.31*Math.cos(Math.PI*i/3)];
+      for(let i=1;i<5;i++)tri(tire(0),tire(i),tire(i+1),rubber);
+    }
+    // Flat tread faces close the gap under the bumper in an end view.
+    for(const side of [-1,1]){
+      const a=side*(x-.03),b=side*(x-.23),v=end*.64;
+      quad([a,0,v],[b,0,v],[b,.28,v],[a,.28,v],rubber);
+    }
+    const v=end+f*.013;
+    quad([-.17,.42,v],[.17,.42,v],[.17,.58,v],[-.17,.58,v],type===2?0xf7c65e:0xdddddb);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function parkedCars(root,height,free,lots,inside,paved){
+  const cars=[],dummy=new T.Object3D(),bins=new Map();
   let seed=38;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const paints=[0xe2e2df,0xcdcfce,0x484b4e,0xf0efed,0x33363a,0xa8abad,0x65717e,0x805853];
-  function car(lot,x,z,yaw){
-    const c=Math.cos(yaw),s=Math.sin(yaw),y=height(x,z);
-    const van=rand()<.4,w=van?1.49:1.72,d=van?3.38:4.26,h=van?1.79:1.47;
-    const paint=paints[Math.floor(rand()*paints.length)];
-    const point=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
-    for(const u of [-w/2,0,w/2])for(const v of [-d/2,0,d/2]){
-      const [a,b]=point(u,v);
-      if(!free(a,b)||Math.abs(height(a,b)-y)>.18)return;
-    }
-    const tilt=new T.Vector3();
-    height(x,z,tilt);
-    const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),tilt)
-      .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw));
-    function part(u,t,v,width,high,depth,color,tire=false){
-      dummy.position.set(u,t,v).applyQuaternion(q);
-      dummy.position.x+=x;dummy.position.y+=y+.025;dummy.position.z+=z;
-      dummy.quaternion.copy(q);
-      dummy.scale.set(width,high,depth);
-      dummy.updateMatrix();
-      (tire?wheels:boxes).push([dummy.matrix.clone(),color]);
-    }
-    part(0,.055,0,w*.96,.04,d*.94,0x393b3c);
-    part(0,.6,0,w,.69,d,paint);
-    const cabin=van?d-.58:d-1.42;
-    part(0,(h+.85)/2,-.22,w-.13,h-.91,cabin,0x424d55);
-    part(0,h-.05,-.22,w-.09,.1,cabin+.03,paint);
-    for(const f of [-1,1]){
-      part(f*(w/2-.06),(h+.88)/2,-.17,.045,h-.93,.09,0x292a2a);
-      for(const end of [-1,1]){
-        part(f*(w/2-.06),(h+.88)/2,-.22+end*(cabin/2-.065),.06,h-.93,.14,paint);
-        part(f*(w/2-.05),.31,end*d*.317,.21,.61,.61,0x242426,true);
-        part(f*(w/2+.063),.31,end*d*.317,.025,.35,.35,0x9a9b9a,true);
-        part(f*w*.35,.77,end*d*.5,.38,.15,.035,end===1?0xe4e5de:0x8a4641);
-      }
-      part(0,.5,f*d*.5,.34,.17,.04,van?0xc3b672:0xe4e4e1);
-    }
-    cars.push({lot,x,z,c,s,a:w/2,b:d/2});
+  const key=(x,z)=>Math.floor(x/12)*4096+Math.floor(z/12);
+  function blocked(x,z,r=0){
+    const list=bins.get(key(x,z));
+    return list?.some(p=>{
+      const dx=x-p.x,dz=z-p.z;
+      return Math.abs(dx*p.c-dz*p.s)<p.a+r&&Math.abs(dx*p.s+dz*p.c)<p.b+r;
+    })??false;
   }
+  const colors=[0xf5f4ef,0xd0d1ce,0x636769,0xf5f6f5,0x535459,0xa8abad,0x7a8798,0x96615c];
+  function car(lot,x,z,yaw,outline){
+    if(blocked(x,z,1.4))return;
+    const c=Math.cos(yaw),s=Math.sin(yaw),y=height(x,z);
+    const work=paved[Math.round(x/16)+600+1201*(Math.round(z/16)+400)]||x>1000||x< -5000;
+    const n=rand(),type=n<(work ? .44 : .105)?2:n<(work ? .69 : .39)?1:0;
+    const [name,w,d]=types[type];
+    if(y<.5)return;
+    for(const u of [-w/2,0,w/2])for(const v of [-d/2,0,d/2]){
+      const a=x+c*u+s*v,b=z-s*u+c*v;
+      if((outline&&!inside(a,b,outline))||blocked(a,b,.23)||Math.abs(height(a,b)-y)>.18||!free(a,b))return;
+    }
+    const p={lot,x,z,c,s,a:w/2,b:d/2,type:name};
+    cars.push(p);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const id=key(x,z)+i*4096+j;
+      if(!bins.has(id))bins.set(id,[]);
+      bins.get(id).push(p);
+    }
+    const normal=new T.Vector3();
+    height(x,z,normal);
+    dummy.position.set(x,y+.025,z);
+    dummy.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),normal);
+    dummy.rotateY(yaw);dummy.updateMatrix();
+    batches[type].push([dummy.matrix.clone(),type===2?0xe7e8e6:colors[Math.floor(rand()*colors.length)]]);
+    return true;
+  }
+  const batches=types.map(()=>[]);
   function row(name,x,z,dx,dz,mask,yaw=0){
     for(let i=0;i<mask.length;i++)if(mask[i]!=='-')
       car(name,x+dx*i,z+dz*i,yaw+(mask[i]==='<'?Math.PI:0));
@@ -62,15 +120,68 @@ export function parkedCars(root,height,free){
   row('生鮮市場',-2093,1612,2.75,0,'<->>>--<<-<<');
   row('ツルハ',-3575,103,2.55,1.08,'>>-<->>--<',2.74);
   row('花いちもんめ',-1769,569,0,2.7,'<-<<-->>-',-Math.PI/2);
-  for(const [parts,geo] of [[boxes,new T.BoxGeometry()],[wheels,new T.CylinderGeometry(.5,.5,1,12).rotateZ(Math.PI/2)]]){
-    const mesh=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),parts.length);
-    parts.forEach(([m,color],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,new T.Color(color));});
-    mesh.name='Wakkanai parked cars';
-    root.add(mesh);
+  // The dealers use the same three shells as the other parking areas.
+  for(let i=0;i<7;i++){
+    car('DAIHATSU',-1810.5+13.18,514.2+16-i*2.64,Math.PI/2);
+    const u=15+i*3.2;
+    car('COROLLA',-2729.7+u*Math.cos(.28)+6*Math.sin(.28),
+      421.2+u*Math.sin(.28)-6*Math.cos(.28),-.28);
   }
-  root.userData.parkedCars=cars;
-  return (x,z,r=0)=>x> -3650&&x< -1700&&z>60&&z<1650&&cars.some(p=>{
-    const dx=x-p.x,dz=z-p.z;
-    return Math.abs(dx*p.c-dz*p.s)<p.a+r&&Math.abs(dx*p.s+dz*p.c)<p.b+r;
+  for(const z of [-1506.5,-1490.5,-1484.5])row('市立病院',-4420.7,z,2.6,0,'<->>-<>--<<->');
+  row('ホテル',-4064,-2162,2.7,0,'<<--<->>-<');
+  row('水夢館',-4058,-2069,2.7,0,'<->-->--<<');
+  // Orient rows along the longest surveyed edge. Reserve a 6 m aisle
+  // between rows and leave interrupted stretches at the entrances.
+  const fixed=cars.slice();
+  lots.forEach((lot,index)=>{
+    let yaw=0,longest=0;
+    for(let i=0;i<lot.length;i++){
+      const [x,z]=lot[i],[u,v]=lot[(i+1)%lot.length],len=Math.hypot(u-x,v-z);
+      if(len>longest){longest=len;yaw=Math.atan2(z-v,u-x)}
+    }
+    if(longest<11)return;
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const us=lot.map(([x,z])=>x*c-z*s),vs=lot.map(([x,z])=>x*s+z*c);
+    const left=Math.min(...us),right=Math.max(...us),back=Math.min(...vs),front=Math.max(...vs);
+    if(front-back<10)return;
+    let count=0;
+    const cap=Math.min(24,Math.ceil((right-left)*(front-back)/105));
+    for(let v=back+3.7;v<front-3;v+=11.5){
+      for(let u=left+2.5;u<right-2&&count<cap;u+=2.75){
+        if(rand()>.42||Math.abs(u-(left+right)/2)<3.5)continue;
+        const x=c*u+s*v,z=c*v-s*u;
+        if(fixed.some(p=>Math.abs(p.x-x)<7&&Math.abs(p.z-z)<7))continue;
+        if(car(index,x,z,yaw+(rand()<.5?Math.PI:0),lot))count++;
+      }
+    }
   });
+  const meshes=batches.map((list,type)=>{
+    const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+    const mesh=new T.InstancedMesh(shell(type),mat,list.length);
+    mesh.frustumCulled=false;mesh.count=0;
+    mesh.name='Wakkanai parked '+types[type][0];
+    root.add(mesh);
+    return mesh;
+  });
+  root.userData.parkedCars=cars;
+  let lastX=Infinity,lastZ=Infinity,lastRadius=0;
+  const shade=new T.Color();
+  function update(camera){
+    const {x,y,z}=camera.position,radius=y>150?Math.max(900,y*3):620;
+    if((x-lastX)**2+(z-lastZ)**2<40**2&&Math.abs(radius-lastRadius)<50)return;
+    lastX=x;lastZ=z;lastRadius=radius;
+    batches.forEach((list,type)=>{
+      const mesh=meshes[type];
+      let n=0;
+      for(const [m,tint] of list){
+        if((m.elements[12]-x)**2+(m.elements[14]-z)**2>radius**2)continue;
+        mesh.setMatrixAt(n,m);
+        mesh.setColorAt(n++,shade.setHex(tint));
+      }
+      mesh.count=n;
+      mesh.instanceMatrix.needsUpdate=true;
+      if(n)mesh.instanceColor.needsUpdate=true;
+    });
+  }
+  return {blocked,update};
 }

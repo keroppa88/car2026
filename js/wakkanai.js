@@ -4,8 +4,8 @@ import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkan
 import { minato } from './wakkanai-minato.js?v=2';
 import { soyaLine } from './wakkanai-rail.js?v=2';
 import { people } from './wakkanai-people.js?v=6';
-import { parkedCars } from './wakkanai-parking.js?v=1';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=14';
+import { parkedCars } from './wakkanai-parking.js?v=2';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=15';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -253,7 +253,7 @@ export async function buildWakkanai(root, config, lights) {
     }
     return false;
   }
-  const atCar=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z)&&!unavailable(x,z,.22));
+  const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z)&&!unavailable(x,z,.22),cover.parking,inside,paved);
   const updatePeople=people(root,streets.all,streets.clear,bankHeight,
     (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
@@ -291,6 +291,7 @@ export async function buildWakkanai(root, config, lights) {
       updateStreets(camera);
       updateHomes(camera);
       updatePeople(camera);
+      updateParking(camera);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
