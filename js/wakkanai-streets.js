@@ -312,7 +312,6 @@ export function roadside(root, marked, clear, height, blocked, recordPole) {
       };
       if (city) {
         beam(point(-.25),point(10.5),.27,concrete);
-        for (let i=0;i<4;i++) beam(point(.55+i*.21),point(.76+i*.21),.278,i%2 ? 0xe5ac40 : dark);
         for (const h of [9.4,10.17]) {
           block(h,0,1.55,.115,.1,dark);
           for (const side of [-.54,.54]) block(h+.13,side,.12,.21,.12,0xb7bfc1);
