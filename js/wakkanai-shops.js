@@ -125,6 +125,30 @@ function signFace(style) {
         c.stroke();
       }
       break;
+    case 'apollo':
+      fill(white);
+      fill(0x707070,36,173,952,309);
+      c.beginPath();
+      for (const [x,y] of [[260,270],[374,148],[854,62],[792,113],[593,157],[765,134],[717,179],[561,206],[697,196],[608,333],[447,359],[415,316],[344,299],[318,260]]) c.lineTo(x,y);
+      c.closePath();
+      c.fillStyle = '#414141';
+      c.fill();
+      break;
+    case 'COSMO':
+    case 'モダ':
+    case 'ホクレン':
+    case 'KYGNUS':
+    case 'SERVICE':
+    case 'apollostation':
+      fill(ROOF);
+      label(style,512,256,310,959,'#404040');
+      break;
+    case 'ドライブスルー洗車':
+    case 'オイル＆タイヤショップ':
+    case 'サン・グリーンSS':
+      fill(0x606060);
+      label(style,512,256,255,975);
+      break;
     case 'ENEOS':
       fill(orange);
       label(style, 512, 264, 304, 922);
@@ -139,6 +163,211 @@ function signFace(style) {
   const mat = new T.MeshLambertMaterial({ map: tex });
   cache.set(style, mat);
   return mat;
+}
+
+// Local u runs along the frontage, v points from the building towards the road.
+// Dimensions are approximate. Keep the drive aisles between pump islands clear.
+const forecourts = [
+  { name:'大黒4丁目', brand:'COSMO', x:-2877.1,z:370.1,yaw:2.854,left:-14,right:10,curb:16, span:16,depth:13, posts:[-6,5], replace:[[-28771,3701]] },
+  { name:'潮見', brand:'KYGNUS', x:-2446.7,z:581.9,yaw:2.356,left:-12,right:12,curb:16,span:20,depth:10,posts:[-6,5],replace:[[-24467,5819],[-24582,5940]] },
+  { name:'朝日', brand:'モダ', x:-1850.6,z:1624.1,yaw:1.31,left:-23,right:23,curb:16,span:39,depth:11,posts:[-16,-8,0,8,16],replace:[[-18506,16241],[-18695,16344]] },
+  { name:'チセキ', brand:'ENEOS', x:-1906,z:527.6,yaw:1.57,left:-23,right:15,curb:19,span:13,depth:12,posts:[-4,4],replace:[[-19060,5276],[-19166,5314]] },
+  { name:'ホクレン', brand:'ホクレン', x:-1735.5,z:1910.7,yaw:1.17,left:-15,right:15,curb:16,span:21,depth:12,posts:[-6,5],replace:[[-17341,19102],[-17424,19102]] },
+  { name:'給油所', brand:'SERVICE', x:-1868.6,z:1422.8,yaw:1.57,left:-15,right:18,curb:15,span:11,depth:19,posts:[0],replace:[[-18686,14228]] },
+  { name:'北海道エネルギー', brand:'ENEOS', x:-1817.2,z:947.2,yaw:-1.57,left:-19,right:19,curb:19,span:28,depth:9,posts:[-10,0,10],replace:[[-18172,9472]] },
+  { name:'出光', brand:'apollostation', x:-4367.9,z:-1223.2,yaw:-1.51,left:-12,right:12,curb:11,span:17,depth:10,posts:[-5,5],replace:[[-43679,-12232]] },
+  { name:'大黒', x:-3364.1, z:178.8, yaw:2.737, left:-12.5, right:12.7, curb:23.0 },
+  { name:'稚内中央SS', x:-4243.4, z:-1576.7, yaw:1.509, left:-22, right:14.5, curb:13.7 },
+  { name:'サン・グリーンSS', x:-3706.8, z:258.8, yaw:2.574, left:-18, right:18, curb:14.3 },
+];
+function world(site,u,v) {
+  const c=Math.cos(site.yaw), s=Math.sin(site.yaw);
+  return [site.x+u*c+v*s, site.z-u*s+v*c];
+}
+
+function buildForecourt(site,height,box,face) {
+  const base=height(site.x,site.z);
+  function part(u,y,v,w,h,d,color,solid=false) {
+    const [x,z]=world(site,u,v);
+    box(x,base+y,z,w,h,d,color,solid,site.yaw);
+  }
+  function column(u,v,top,width) {
+    const foot=height(...world(site,u,v))-base-.15;
+    part(u,(top+foot)/2,v,width,top-foot,width,white,true);
+    part(u,foot+.47,v,width+.04,.86,width+.04,zinc);
+  }
+  function sign(u,y,v,w,h,title,angle=0) {
+    const [x,z]=world(site,u,v);
+    face(x,base+y,z,site.yaw+angle,w,h,title);
+  }
+  function ribbon(u,y,v,w,h,count) {
+    part(u,y,v,w,h,.12,black);
+    for (let i=0;i<count;i++)
+      part(u+w*((i+.5)/count-.5),y,v+.07,w/count-.105,h-.16,.055,i%3===0 ? 0x686868 : 0x505050);
+  }
+  function blade(u,y,v,w,h,title='ENEOS') {
+    part(u,y,v,.32,h,w,0x565656);
+    for (const f of [-1,1]) sign(u+f*.16,y,v,w,h,title,f*Math.PI/2);
+  }
+  if (site.brand) {
+    const {span,depth,posts,brand}=site;
+    const corner=brand==='COSMO', wide=brand==='モダ';
+    const top=corner ? 6.7 : 5.3, front=depth/2;
+    part(0,top+.42,0,span,.84,depth,ROOF);
+    part(0,top-.06,0,span-.16,.13,depth-.16,white);
+    part(0,top+.26,front,span,.17,.05,0x777777);
+    sign(-span*.23,top+.43,front+.04,Math.min(5,span*.45),.8,brand);
+    for (const f of [-1,1]) {
+      part(f*span/2,top+.26,0,.05,.17,depth,0x777777);
+      sign(f*(span/2+.04),top+.43,0,4,.78,brand,f*Math.PI/2);
+    }
+    for (const u of posts) {
+      const foot=height(...world(site,u,0))-base;
+      column(u,2,top,corner ? .84 : .56);
+      if (depth>14) column(u,-6,top,.56);
+      part(u,foot+.04,0,1.52,.34,5.45,zinc,true);
+      part(u,foot+1.18,-.5,1,2,1.42,white);
+      part(u,foot+1.58,-.5,1.04,.72,1.46,black);
+      for (const f of [-1,1]) {
+        part(u+f*.54,foot+1.6,-.5,.06,.38,.76,zinc);
+        part(u+f*.55,foot+.94,.03,.09,1.38,.13,black);
+        part(u+f*2,top-.16,1,1.1,.09,.46,white);
+      }
+    }
+    const pole=site.left+1.6, v=site.curb-3.5;
+    column(pole,v,8,.42);
+    blade(pole,8.2,v,wide?5:3.6,2.3,brand);
+    if (wide) {
+      part(pole,8.2,v,4.9,2.34,.38,ROOF);
+      sign(pole,8.2,v+.2,4.9,2.34,brand);
+    }
+    // Existing back buildings border these three canopy footprints.
+    const frontage = {
+      '給油所':[0,-9.8,14],
+      '北海道エネルギー':[-7.8,-15.35,15],
+      '出光':[1,-5,13],
+    }[site.name];
+    if (frontage) {
+      const [u,v,w]=frontage;
+      part(u,1.8,v,w,4.4,.95,0xdadada,true);
+      ribbon(u-w*.21,1.62,v+.52,w*.5,2.55,5);
+      ribbon(u+w*.18,1.4,v+.52,2.25,2.86,2);
+      sign(u,3.43,v+.49,4.2,.8,brand);
+      return;
+    }
+    const width=wide?32:corner?15:span+1, h=corner?6.45:4.2;
+    const back=corner?-3.2:-front-.7;
+    part(0,h/2-.24,back-3.6,width,h+.48,7.2,0xdadada,true);
+    part(0,h+.09,back-3.6,width+.2,.18,7.4,ROOF);
+    part(0,3.3,back,width,.38,.25,0x858585);
+    ribbon(-width*.28,1.55,back+.09,width*.38,2.68,5);
+    ribbon(.15,1.38,back+.09,2,2.84,2);
+    ribbon(width*.29,1.56,back+.09,width*.29,3,2);
+    sign(-width*.27,3.34,back+.16,4,.72,brand);
+    if (corner) {
+      ribbon(1,5,back+.1,10,1.6,6);
+      for (let i=0;i<17;i++) part(-4+i*.27,3.45-i*.195,back+.81,.29,.21,1.22,black,true);
+    }
+    return;
+  }
+  if (site.name==='大黒') {
+    // The plot opens onto Route 40 and a side street on the right.
+    part(-3,5.29,2.4,15.1,.38,23,white);
+    part(-3,5.94,2.4,15.2,.93,23.1,ROOF);
+    part(-3,6.01,13.98,15.2,.2,.07,0x787878);
+    part(4.64,6,2.4,.07,.2,23,0x787878);
+    sign(-3,5.97,14.03,7,.9,'apollostation');
+    sign(4.69,5.97,2.4,7,.9,'apollostation',Math.PI/2);
+    column(4,12.7,10.2,.36);
+    blade(4,9.1,12.7,3.6,3.2,'apollo');
+    for (const u of [-8.7,2.65]) {
+      for (const v of [-5.8,10]) column(u,v,5.13,.66);
+      for (const v of [-3,6.8]) {
+        const y=height(...world(site,u,v))-base;
+        part(u,y+.05,v,1.54,.29,4.8,zinc,true);
+        part(u,y+1.23,v,1.1,2.11,1.35,white);
+        part(u,y+1.6,v,1.12,.76,1.38,black);
+        for(const f of [-1,1]) {
+          part(u+f*.58,y+1.63,v,.064,.43,.75,zinc);
+          part(u+f*.59,y+.97,v+.49,.085,1.29,.1,black);
+        }
+      }
+    }
+    for (const v of [-5,2,9]) for (const u of [-6,0]) part(u,5.05,v,1.1,.12,.5,white);
+    // Office and a recessed wash entrance at the back.
+    part(-4,1.92,-13,14.5,5.05,6.9,0xdedede,true);
+    part(-4,4.54,-13,14.7,.22,7.1,ROOF);
+    ribbon(-6.8,1.76,-9.51,7.8,1.42,3);
+    ribbon(.6,1.33,-9.51,3.2,2.83,2);
+    sign(-6.8,3.56,-9.52,8.2,1.32,'ドライブスルー洗車');
+    sign(.6,3.41,-9.51,3.8,.65,'apollostation');
+    for (const u of [4.25,10.5]) part(u,1.98,-13,.65,5.21,6.9,white,true);
+    part(7.38,4.15,-13,6.2,.88,6.9,0x939393);
+    part(7.38,4.68,-13,7.1,.19,7.1,ROOF);
+    part(7.38,1.7,-15.9,5.7,4.2,.47,black,true);
+    for(const u of [5.35,9.45]) part(u,1.65,-12.3,.94,3.6,1.1,0x666666,true);
+    return;
+  }
+  if (site.name==='稚内中央SS') {
+    // Central SS: the occupied second floor itself shelters the forecourt.
+    part(0,7.28,0,28.8,4.85,17.6,0xbcbcbc);
+    part(0,9.78,0,29,.18,17.8,ROOF);
+    part(0,4.79,0,28.8,.14,17.6,0x888888);
+    part(21,4.88,0,13.2,11.2,17.6,0xe9e9e9,true);
+    part(21,10.57,0,13.3,.2,17.7,ROOF);
+    ribbon(21,7.7,8.83,11.8,3.85,6);
+    ribbon(-9.5,7.94,8.83,9.3,1.8,5);
+    ribbon(5.1,7.94,8.83,16.8,1.8,10);
+    part(-3.75,7.3,8.93,.41,4.8,.22,0x444444);
+    sign(-10,6.14,8.82,8.6,1.46,'オイル＆タイヤショップ');
+    blade(-3.4,9,9.62,1.55,1.52);
+    for (const y of [10.06,10.35]) part(0,y,8.48,28.3,.05,.06,zinc);
+    for (let u=-14;u<=14;u+=2) part(u,10.1,8.48,.048,.6,.05,zinc);
+    for (const u of [-13.7,-3.45,5.95,14]) column(u,8.32,4.8,.72);
+    part(0,2,-6.25,28.8,5.6,5.1,0xdadada,true);
+    ribbon(-8,1.65,-3.65,10,3.05,6);
+    for (const u of [1.25,9.2]) {
+      part(u,1.6,-3.6,5.7,4.08,.16,0x353535);
+      for(let j=0;j<4;j++) part(u,3.5-j*.22,-3.47,5.7,.2,.14,zinc);
+      part(u,3.96,-3.57,5.95,.44,.2,0x616161);
+    }
+    part(13.92,1.76,2,.48,4.25,11.5,0xdcdcdc,true);
+    sign(13.67,1.45,2,5.5,1.2,'ENEOS',-Math.PI/2);
+    // Overhead dispensers keep the drive-through area clear.
+    for (const u of [-11.2,-6.1,-.1,4.1]) {
+      part(u,4.32,4.1,1.8,.77,1.06,white);
+      part(u,4.4,4.64,1.8,.3,.04,0x616161);
+      for(const offset of [-.49,.49]) part(u+offset,3.66,4.1,.055,.63,.055,black);
+    }
+  } else {
+    // Sun Green SS: freestanding canopy and a service room at the rear.
+    part(0,5.23,0,31.9,.38,18.7,white);
+    part(0,5.78,0,32,.76,18.8,0x969696);
+    part(0,6.19,0,32.1,.1,18.9,ROOF);
+    sign(-8,5.78,9.41,4.1,.74,'ENEOS');
+    sign(5,5.78,9.41,4.1,.74,'ENEOS');
+    sign(-16,5.78,0,4.1,.74,'ENEOS',-Math.PI/2);
+    part(7.9,2.08,-6.4,15.9,5.92,6.1,0xdedede,true);
+    ribbon(7.85,1.63,-3.3,14.7,2.86,8);
+    sign(8,3.65,-3.3,6,.79,'サン・グリーンSS');
+    part(-8,2,-8.65,16,5.8,.56,0xdadada,true);
+    part(-8,3.2,-8.32,16,.38,.18,0x787878);
+    for (const u of [-11,-3,5,13]) {
+      column(u,1.1,5.2,.55);
+      const y=height(...world(site,u,2.6))-base;
+      part(u,y+.04,2.6,1.3,.32,6,0x969696,true);
+      part(u,y+1.18,4.28,.91,2,1.17,white);
+      part(u,y+1.5,4.28,.93,.72,1.2,black);
+      part(u,y+1.5,4.9,.61,.33,.06,zinc);
+      for(const f of [-1,1]) part(u+f*.51,y+1,4.28,.07,1.34,.12,black);
+    }
+    column(-15.6,11.9,10.5,.36);
+    blade(-15.6,9.1,11.9,3.1,3.02);
+    part(-15.7,.85,4.2,.27,2.5,9.8,0x949494,true);
+    sign(-15.86,1.18,5.75,4.5,1.3,'ENEOS',-Math.PI/2);
+  }
+  for (const u of [-10,-4,2,8]) for (const v of [-1,6])
+    part(u,site.name==='稚内中央SS'?4.69:5,v,1.15,.085,.36,white);
 }
 
 export function retailStrip(root, height) {
@@ -381,6 +610,7 @@ export function retailStrip(root, height) {
   pylon(-2240, 455, 4.9, 2.1, 11.5, 'ENEOS', orange);
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
+  for (const site of forecourts) buildForecourt(site,height,box,face);
   const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
   boxes.forEach(([m, c], i) => {
     batch.setMatrixAt(i, m);
@@ -388,23 +618,31 @@ export function retailStrip(root, height) {
   });
   group.add(batch);
   return (x, z, r) =>
-    x > -2760 &&
-    x < -2119 &&
-    z > 380 &&
-    z < 525 &&
+    ((x > -2760 && x < -2119 && z > 380 && z < 525) ||
+      forecourts.some(site => Math.abs(x-site.x)<36+r && Math.abs(z-site.z)<36+r)) &&
     blocks.some(
       ([u, v, a, b, c, s]) =>
         Math.abs((x - u) * c - (z - v) * s) < a + r && Math.abs((x - u) * s + (z - v) * c) < b + r,
     );
 }
 
+const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));
 export function isShop(x, z) {
+  if (stationBuildings.has(x + ',' + z)) return true;
+  if ((x === -42484 && z === -15838) || (x === -37068 && z === 2588) ||
+      (x === -37169 && z === 2599)) return true;
   // White mark is an empty lot. The fuel canopy replaces a solid building.
   if ((x === -25928 && z === 4472) || (x === -24484 && z === 4113)) return true;
   return stores.has(x + ',' + z) || (x === -22553 && z === 4173) || (x === -22482 && z === 4387);
 }
 
 export function shopPaving(drape, asphalt, paint) {
+  for (const site of forecourts) {
+    const {left,right,curb}=site;
+    const rear = site.name==='大黒' ? -16.7 : site.name==='北海道エネルギー' ? -16 : -10;
+    drape([world(site,left,rear),world(site,right,rear),
+      world(site,right,curb),world(site,left,curb)],asphalt);
+  }
   for (const quad of [
     [
       [-2457, 401],
