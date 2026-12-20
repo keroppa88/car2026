@@ -1,82 +1,6 @@
 import * as T from '../lib/three.module.js';
 
-// Eight bays per row. The bottom course includes entrances and a concrete plinth.
-// Use mipmaps so individual frames disappear cleanly in the aerial view.
-export function siding(industrial) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
-  function rect(x,y,w,h,color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x,y,w,h);
-  }
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      ctx.setTransform(1,0,0,1,col*128,(7-row)*128);
-      rect(0,0,128,128,'#f4f3f1');
-      for (let i=0; i<128; i+=8) {
-        if (industrial) rect(i,0,2,128,'#d1d4d5');
-        else rect(0,i,128,1,'#d5d4d1');
-      }
-      if (row === 0) {
-        rect(0,113,128,15,'#9b9a96');
-        rect(0,112,128,3,'#737370');
-      }
-      if (row === 0 && col % 4 === 0) {
-        if (industrial) {
-          rect(8,10,112,118,'#575e61');
-          rect(12,14,104,114,'#b6bcc0');
-          for (let j=16;j<126;j+=5) rect(12,j,104,1,'#79858c');
-        } else {
-          rect(35,32,58,96,'#444648');
-          rect(39,36,50,89,'#735f53');
-          rect(45,42,19,70,'#465763');
-          rect(80,78,3,18,'#d1d5d2');
-          rect(24,26,80,6,'#565c61');
-          rect(24,32,80,5,'#0002');
-          rect(99,72,12,16,'#686966');
-        }
-        continue;
-      }
-      if (industrial && (col+row)%3 !== 1) continue;
-      const seed = (col*13+row*7)%5;
-      const w = industrial ? 84 : [54,80,74,83,62][seed];
-      const h = industrial ? 27 : seed === 0 ? 40 : 55;
-      const x = (128-w)/2, y = industrial ? 26 : 31;
-      rect(x+2,y+4,w+4,h+4,'#0003');
-      rect(x-2,y-2,w+4,h+4,'#818a90');
-      rect(x,y,w,h,'#303a43');
-      rect(x+3,y+3,w-6,h-6,['#677c8b','#425565','#607283','#536a77','#6d818b'][seed]);
-      rect(x+3,y+h*.53,w-6,h*.47-3,'#14233155');
-      if (!industrial && seed%2) {
-        rect(x+3,y+3,9,h-6,'#c6c8be99');
-        rect(x+w-12,y+3,9,h-6,'#c6c8be99');
-      }
-      rect(62,y,4,h,'#394147');
-      rect(x-3,y+h+1,w+6,3,'#bdc3c2');
-    }
-  }
-  const map = new T.CanvasTexture(canvas);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
-  const mat = new T.MeshLambertMaterial({map});
-  mat.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
-      #include <uv_vertex>
-      vec3 span = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-      float width = abs(normal.x)>.5 ? span.z : span.x;
-      float bays = max(1., floor(width / ${industrial ? '4.2' : '3.25'} + .5));
-      float offset = floor(4.*fract(abs(instanceMatrix[3].x*.349 + normal.x*.31 + normal.z*.17)));
-      vMapUv = vec2(uv.x*bays + offset,(uv.y*span.y-2.)/3.05)/8.;`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-      vec4 panel = texture2D(map, vMapUv);
-      if (vMapUv.y < 0.) panel.rgb = vec3(.26);
-      diffuseColor *= panel;`);
-  };
-  mat.customProgramCacheKey = () => industrial ? 'wak-shed' : 'wak-house';
-  return mat;
-}
+import { HOME, SHED, ROOF } from './wakkanai-palette.js';
 
 // Unit gable prism with a short fascia, ridge along local X.
 function gable() {
@@ -91,11 +15,11 @@ function gable() {
 }
 
 export function neighbourhoods(root, clusters, box) {
-  const house = siding(false), shed = siding(true), pitched = gable();
-  const metal = new T.MeshLambertMaterial({side:T.DoubleSide});
-  const dummy = new T.Object3D(), tint = new T.Color();
-  const walls = [0xc8c1b5,0xe1ded5,0xb1b9bc,0xb9a89e,0xccccbe,0x9ea6a7,0xd3cbc3,0xb5b7b2];
-  const roofs = [0x697781,0x798891,0x777b80,0x74797c,0x636f77,0x91989c,0x7b8284,0x87898b];
+  const pitched = gable();
+  const house = new T.MeshLambertMaterial({color: HOME});
+  const shed = new T.MeshLambertMaterial({color: SHED});
+  const metal = new T.MeshLambertMaterial({color: ROOF, side: T.DoubleSide});
+  const dummy = new T.Object3D();
   for (const group of clusters.values()) {
     const batches = [[],[],[],[]];
     for (const item of group) {
@@ -103,7 +27,6 @@ export function neighbourhoods(root, clusters, box) {
       const seed = (Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
       const warehouse = w*d > 420 && h < 10 && (z < -500 || x > -1500 || seed%3 === 0);
       const ridge = h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
-      item.push(seed);
       batches[warehouse ? 1 : 0].push(item);
       batches[ridge ? 3 : 2].push(item);
     }
@@ -111,10 +34,8 @@ export function neighbourhoods(root, clusters, box) {
       if (!items.length) return;
       const top = j>=2, ridge = j===3;
       const batch = new T.InstancedMesh(ridge ? pitched : box, [house,shed,metal,metal][j],items.length);
-      items.forEach(([x,y,z,w,d,a,h,roofTint,seed],i) => {
+      items.forEach(([x,y,z,w,d,a,h],i) => {
         const swap = ridge && d>w;
-        const color = top ? roofTint ?? roofs[(seed>>>8)%8] : walls[(seed>>>4)%8];
-        batch.setColorAt(i,tint.set(color));
         dummy.rotation.y = -a + (swap ? Math.PI/2 : 0);
         dummy.position.set(x,top ? y+h+(ridge ? -.03 : .14) : y+(h-2)/2,z);
         if (ridge) dummy.scale.set(Math.max(w,d)+.54,Math.min(2.25,Math.min(w,d)*.21),Math.min(w,d)+.54);

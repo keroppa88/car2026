@@ -1,8 +1,9 @@
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js';
+import { ROOF, skyLighting } from './wakkanai-palette.js';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=4';
 import { soyaLine } from './wakkanai-rail.js';
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=3';
-import { hospital } from './wakkanai-hospital.js';
-import { prepareStation, addStation } from './wakkanai-station.js';
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=4';
+import { hospital } from './wakkanai-hospital.js?v=4';
+import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -29,7 +30,8 @@ function inside(x, z, polygon = boundary) {
   }
   return ok;
 }
-export async function buildWakkanai(root, config) {
+export async function buildWakkanai(root, config, lights) {
+  const lightSky = lights && skyLighting(lights);
   const start = performance.now();
   const [raw, [roads, houses], island, quay, tracks, water, cover] = await Promise.all([
     unpack(config.surfaceData),
@@ -220,7 +222,7 @@ export async function buildWakkanai(root, config) {
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const streets = buildRoads(mesh, roads, heightAt, cover.parking);
-  const blocked = buildTown(root, houses, heightAt, rand, cover.roofs);
+  const blocked = buildTown(root, houses, heightAt, rand);
   const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
@@ -257,6 +259,7 @@ export async function buildWakkanai(root, config) {
         camera.near = near;
         camera.updateProjectionMatrix();
       }
+      lightSky?.();
       updateStreets(camera);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
@@ -730,10 +733,10 @@ function buildRoads(mesh, roads, height, parking) {
 // Keys are the building centres in wakkanai-town.bin (decimetres).
 // Floor counts come from the town data. Floor spacing and colours are illustrative.
 const featured = new Map([
-  ['-40173,-21354', [3.45, 0xe0d6c8]], // サフィールホテル稚内
-  ['-43148,-20412', [3.15, 0xb1aaa0]], // ドーミーイン稚内
-  ['-42383,-22749', [3.15, 0x909598]], // HOTEL TRUNK WAKKANAI
-  ['-44541,-17402', [3.65, 0xd2cbbb]], // 市役所
+  ['-40173,-21354', [3.45, 0xdedede]], // サフィールホテル稚内
+  ['-43148,-20412', [3.15, 0xd5d5d5]], // ドーミーイン稚内
+  ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
+  ['-44541,-17402', [3.65, 0xdadada]], // 市役所
 ]);
 
 function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
@@ -743,7 +746,7 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
   group.position.set(x, y, z);
   group.rotation.y = -angle;
   const wall = new T.MeshLambertMaterial({ color: tint });
-  const glass = new T.MeshLambertMaterial({ color: 0x405b6e });
+  const glass = new T.MeshLambertMaterial({ color: 0x646464 });
   function part(mat, width, height, depth, elevation) {
     const obj = new T.Mesh(box, mat);
     obj.scale.set(width, height, depth);
@@ -777,12 +780,12 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
   root.add(group);
 }
 
-function buildTown(root, houses, height, rand, roofColors) {
+function buildTown(root, houses, height, rand) {
   const blocks = new Map(),
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
   const box = new T.BoxGeometry(),
-    roof = new T.MeshLambertMaterial({ color: 0x96999b });
+    roof = new T.MeshLambertMaterial({ color: ROOF });
   for (const [X, Z, L, D, A, levels] of houses) {
     // Remove both crossed footprints before registering their collision boxes.
     if (isShop(X, Z)) {
@@ -826,7 +829,7 @@ function buildTown(root, houses, height, rand, roofColors) {
     const id = key(Math.floor(x / 800), Math.floor(z / 800));
     if (!clusters.has(id)) clusters.set(id, []);
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
-    clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45, roofColors[X + ',' + Z]]);
+    clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45]);
   }
   neighbourhoods(root, clusters, box);
   return (x, z, r) =>
@@ -852,21 +855,21 @@ function landmarks(mesh, height) {
       y += len;
     }
   }
-  const red = 0xc9332e,
-    white = 0xf2eee0;
+  const stripe = 0x878787,
+    white = 0xe4e4e4;
   tower(-6637.4, -5501.2, [
     [4, 3.5, 9, white],
-    [3.5, 3, 9, red],
+    [3.5, 3, 9, stripe],
     [3, 2.5, 9, white],
-    [2.5, 2, 9, red],
+    [2.5, 2, 9, stripe],
     [3, 3, 1, white],
-    [1.7, 1.7, 3, 0x365664],
-    [2, 0, 2, red],
+    [1.7, 1.7, 3, 0x606060],
+    [2, 0, 2, stripe],
   ]);
   tower(-5218, -1847, [
-    [6, 4, 43, 0xc9c5bb],
-    [8, 8, 5, 0x536372],
-    [8, 6, 2, 0xbcb8aa],
+    [6, 4, 43, 0xdadada],
+    [8, 8, 5, 0x777777],
+    [8, 6, 2, ROOF],
     [1, 0.4, 29, white],
   ]);
 }

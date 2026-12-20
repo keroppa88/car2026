@@ -1,3 +1,4 @@
+import { ROOF } from './wakkanai-palette.js';
 import * as T from '../lib/three.module.js';
 
 // OSM ways 255202719 and 314993283. X increases towards Route 106.
@@ -42,10 +43,10 @@ const annex = [
   [-4427.3, -1518.5],
   [-4427.3, -1505.7],
 ];
-const cream = 0xe3d8c2,
-  trim = 0xf4eee0,
-  glass = 0x405364,
-  grey = 0xa8a9aa;
+const cream = 0xd8d8d8,
+  trim = 0xeeeeee,
+  glass = 0x505050,
+  grey = 0xa9a9a9;
 
 export function hospital(root, height, inside) {
   const group = new T.Group();
@@ -65,7 +66,7 @@ export function hospital(root, height, inside) {
     const shape = new T.Shape(poly.map(([x, z]) => new T.Vector2(x + 4430, -z - 1465)));
     const geo = new T.ExtrudeGeometry(shape, { depth: roof - 6, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2);
-    const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ color: colour }));
+    const mesh = new T.Mesh(geo, [new T.MeshLambertMaterial({ color: ROOF }), new T.MeshLambertMaterial({ color: colour })]);
     mesh.position.y = 6;
     group.add(mesh);
     for (let i = 0; i < poly.length; i++) {
@@ -87,14 +88,14 @@ export function hospital(root, height, inside) {
     }
   }
   base(main, 16.1, cream);
-  base(annex, 17.4, 0xc1c1bf);
+  base(annex, 17.4, 0xc1c1c1);
   // The two-storey podium carries five ward floors. Heights are approximations.
   function ward(x, z, w, d, bottom, floors, colour) {
     const h = 3.8 * floors,
       top = bottom + h;
     box(x, bottom + h / 2, z, w, h, d, colour);
-    box(x, top + 0.16, z, w + 0.45, 0.38, d + 0.45, trim);
-    box(x, top + 0.38, z, w - 1, 0.12, d - 1, grey);
+    box(x, top + 0.16, z, w + 0.45, 0.38, d + 0.45, ROOF);
+    box(x, top + 0.38, z, w - 1, 0.12, d - 1, ROOF);
     for (const axis of [0, 1])
       for (const side of [-1, 1]) {
         const length = axis ? d : w,
@@ -106,7 +107,7 @@ export function hospital(root, height, inside) {
             const a = axis ? x + (side * w) / 2 : x + offset,
               b = axis ? z + offset : z + (side * d) / 2;
             box(a, level, b, axis ? 0.15 : 2.32, 1.78, axis ? 2.32 : 0.15, glass);
-            box(a, level + 0.49, b, axis ? 0.18 : 2.32, 0.52, axis ? 2.32 : 0.18, 0x748b96);
+            box(a, level + 0.49, b, axis ? 0.18 : 2.32, 0.52, axis ? 2.32 : 0.18, 0x868686);
           }
           box(
             axis ? x + (side * w) / 2 : x,
@@ -120,41 +121,41 @@ export function hospital(root, height, inside) {
         }
       }
   }
-  ward(-4425.45, -1459.9, 42.2, 24.8, 16.1, 5, 0xddd1b8);
-  ward(-4449, -1477.9, 48, 12.2, 16.1, 3, 0xd4c7b1);
+  ward(-4425.45, -1459.9, 42.2, 24.8, 16.1, 5, 0xd1d1d1);
+  ward(-4449, -1477.9, 48, 12.2, 16.1, 3, 0xc7c7c7);
   ward(-4450.6, -1453.7, 8.7, 12.6, 16.1, 2, cream);
-  ward(-4432.45, -1512.1, 9.1, 12, 17.4, 2, 0xb8bbba);
+  ward(-4432.45, -1512.1, 9.1, 12, 17.4, 2, 0xbababa);
   // Stairs, service penthouse and roof plant.
-  box(-4437, 26, -1473, 6.6, 20, 2.1, 0x73818c);
+  box(-4437, 26, -1473, 6.6, 20, 2.1, 0x7f7f7f);
   box(-4437, 26, -1474.1, 3.8, 18, 0.2, glass);
   box(-4437, 36.85, -1469, 8, 3.45, 8, cream);
-  box(-4437, 38.65, -1469, 8.45, 0.23, 8.45, trim);
-  for (let k = 0; k < 4; k++) box(-4427 + k * 4, 36.1, -1469, 2.7, 1.3, 3.4, 0x868b8d);
+  box(-4437, 38.65, -1469, 8.45, 0.23, 8.45, ROOF);
+  for (let k = 0; k < 4; k++) box(-4427 + k * 4, 36.1, -1469, 2.7, 1.3, 3.4, 0x8a8a8a);
   box(-4454, 28.8, -1478, 10, 2.5, 6, grey);
   // Road frontage and covered entrance.
   box(-4386, 9.58, -1464, 0.45, 3.85, 9, glass);
   for (let i = -3; i <= 3; i++) box(-4385.76, 9.58, -1464 + i * 1.48, 0.09, 3.85, 0.09, trim);
   box(-4385.76, 10.65, -1464, 0.1, 0.1, 9, trim);
-  box(-4383.4, 11.67, -1464, 5.7, 0.5, 12, trim);
+  box(-4383.4, 11.67, -1464, 5.7, 0.5, 12, ROOF);
   const posts = [];
   for (const z of [-1469.6, -1458.4]) {
     const foot = height(-4381, z) - 0.12;
-    box(-4381, (foot + 11.5) / 2, z, 0.36, 11.5 - foot, 0.36, 0x94989c);
+    box(-4381, (foot + 11.5) / 2, z, 0.36, 11.5 - foot, 0.36, 0x979797);
     posts.push([-4381, z]);
   }
   const cv = document.createElement('canvas');
   cv.width = 1024;
   cv.height = 144;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#f6f4ee';
+  ctx.fillStyle = '#f4f4f4';
   ctx.fillRect(0, 0, 1024, 144);
-  ctx.fillStyle = '#23465b';
+  ctx.fillStyle = '#3f3f3f';
   ctx.font = 'bold 98px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('市 立 稚 内 病 院', 512, 108);
   const tex = new T.CanvasTexture(cv);
   tex.colorSpace = T.SRGBColorSpace;
-  const sign = new T.Mesh(new T.PlaneGeometry(11.5, 1.62), new T.MeshBasicMaterial({ map: tex }));
+  const sign = new T.Mesh(new T.PlaneGeometry(11.5, 1.62), new T.MeshLambertMaterial({ map: tex }));
   sign.position.set(44.1, 12.97, 1);
   sign.rotation.y = Math.PI / 2;
   group.add(sign);

@@ -1,3 +1,4 @@
+import { ROOF } from './wakkanai-palette.js';
 import * as T from '../lib/three.module.js';
 
 // Survey sketch coordinates in Wakkanai map metres. The station faces north-west.
@@ -27,10 +28,10 @@ const upper = [
 ];
 const hall = [east[0], east[1], east[6], east[7]];
 const platform = east.slice(2, 6);
-const white = 0xe5e7e8,
-  stone = 0xc8cbce,
-  steel = 0x79828c,
-  dark = 0x293742;
+const white = 0xe7e7e7,
+  stone = 0xcbcbcb,
+  steel = 0x818181,
+  dark = 0x353535;
 
 // Only level the station site. Blend back to the local DEM in the forecourt.
 export function prepareStation(roads, h) {
@@ -99,15 +100,15 @@ export function addStation(root, inside) {
       bay = len / n;
     for (let i = 0; i < n; i++) {
       const s = (i + 0.5) * bay;
-      part(s, 0.066, 2.05, bay, 3.65, 0.12, i % 4 === 1 ? 0x334957 : 0x293f4b);
-      part(s, 0.08, 6.16, bay, 3.55, 0.14, i % 3 === 1 ? 0x678494 : 0x587686);
-      part(s, 0.16, 7.47, bay, 0.78, 0.045, 0x839ca8);
+      part(s, 0.066, 2.05, bay, 3.65, 0.12, i % 4 === 1 ? 0x454545 : 0x3b3b3b);
+      part(s, 0.08, 6.16, bay, 3.55, 0.14, i % 3 === 1 ? 0x7e7e7e : 0x707070);
+      part(s, 0.16, 7.47, bay, 0.78, 0.045, 0x979797);
     }
     for (let i = 0; i <= n; i++) part(i * bay, 0.17, 4.14, 0.1, 7.95, 0.16, stone);
     part(len / 2, 0.12, 8.15, len + 0.12, 0.49, 0.41, white);
     part(len / 2, 0.16, 4.16, len + 0.12, 0.46, 0.48, white);
     if (awning) {
-      part(len / 2, 1.93, 4.02, len + 0.22, 0.24, 4.12, white);
+      part(len / 2, 1.93, 4.02, len + 0.22, 0.24, 4.12, ROOF);
       part(len / 2, 3.95, 4.12, len + 0.22, 0.38, 0.18, white);
       for (let s = 1.6; s < len; s += 7.2) {
         part(s, 3.55, 1.89, 0.19, 4.1, 0.19, white);
@@ -122,19 +123,19 @@ export function addStation(root, inside) {
     cv.width = 1024;
     cv.height = 144;
     const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#f1f3f3';
+    ctx.fillStyle = '#f2f2f2';
     ctx.fillRect(0, 0, 1024, 144);
-    ctx.fillStyle = '#16814d';
+    ctx.fillStyle = '#5d5d5d';
     ctx.font = 'bold 96px sans-serif';
     ctx.fillText('JR', 46, 107);
-    ctx.fillStyle = '#162029';
+    ctx.fillStyle = '#1f1f1f';
     ctx.font = 'bold 87px sans-serif';
     ctx.fillText('稚 内 駅', 220, 105);
     ctx.font = 'bold 37px sans-serif';
     ctx.fillText('WAKKANAI STATION', 585, 90);
     const tex = new T.CanvasTexture(cv);
     tex.colorSpace = T.SRGBColorSpace;
-    const sign = new T.Mesh(new T.PlaneGeometry(8.6, 1.21), new T.MeshBasicMaterial({ map: tex }));
+    const sign = new T.Mesh(new T.PlaneGeometry(8.6, 1.21), new T.MeshLambertMaterial({ map: tex }));
     const [sx, sz] = point(mid, 4.075);
     sign.rotation.y = yaw + Math.PI;
     sign.position.set(sx + 4130, 4.25, sz + 1900);
@@ -142,16 +143,16 @@ export function addStation(root, inside) {
   }
   slab(west, -0.6, 8.35, stone);
   slab(hall, -0.6, 8.35, white);
-  slab(west, 8.35, 8.56, white);
-  slab(hall, 8.35, 8.56, white);
+  slab(west, 8.35, 8.56, ROOF);
+  slab(hall, 8.35, 8.56, ROOF);
   // The two station wings share a sheltered entrance.
-  box(-4135.75, 4.02, -1912.6, 3.6, 0.25, 14, white);
+  box(-4135.75, 4.02, -1912.6, 3.6, 0.25, 14, ROOF);
   facade(west[0], west[1], false, true);
   facade(west[5], west[0]);
   facade(hall[0], hall[3], true, true);
   facade(hall[3], hall[2]);
   slab(upper, 8.54, 18.4, white);
-  slab(upper, 18.4, 18.62, stone);
+  slab(upper, 18.4, 18.62, ROOF);
   for (const [a, b] of [
     [upper[0], upper[1]],
     [upper[2], upper[3]],
@@ -162,12 +163,12 @@ export function addStation(root, inside) {
   const front = edge(upper[0], upper[3]);
   front.part(front.len * 0.5, 0.075, 13.48, 0.85, 9.86, 0.18, dark);
   box(-4173, 9.28, -1886, 17, 1.5, 9, stone);
-  box(-4173, 10.11, -1886, 17.2, 0.16, 9.2, white);
+  box(-4173, 10.11, -1886, 17.2, 0.16, 9.2, ROOF);
   // Platform, canopy and the single dead-end track.
-  slab(platform, -0.55, 1.05, 0x949a9c);
-  slab(platform, 4.92, 5.21, steel);
+  slab(platform, -0.55, 1.05, 0x999999);
+  slab(platform, 4.92, 5.21, ROOF);
   const rail = edge(platform[0], platform[1]);
-  rail.part(rail.len / 2, 0.65, 1.07, rail.len, 0.04, 0.34, 0xe6ba46);
+  rail.part(rail.len / 2, 0.65, 1.07, rail.len, 0.04, 0.34, 0xb6b6b6);
   for (let s = 3; s < rail.len; s += 8) {
     rail.part(s, 3.1, 3, 0.28, 4, 0.28, white);
     rail.part(s, 3.1, 4.76, 0.26, 0.3, 5.9, stone);
@@ -177,17 +178,17 @@ export function addStation(root, inside) {
     part(len / 2, 0, 0.045, len, 0.12, 2.9, 0x626465);
     for (let s = 0.25; s < len; s += 0.75) part(s, 0, 0.125, 0.21, 0.12, 2.15, 0x604f40);
     for (const side of [-1, 1])
-      part(len / 2, side * 0.534, 0.22, len, 0.13, 0.095, monument ? 0xe6b337 : steel);
+      part(len / 2, side * 0.534, 0.22, len, 0.13, 0.095, monument ? 0xafafaf : steel);
     if (monument) {
-      for (const side of [-1, 1]) part(1.2, side * 0.534, 0.7, 0.24, 1.15, 0.18, 0xe9b333);
-      part(1.2, 0, 1.18, 0.24, 0.22, 1.82, 0xf5bb21);
+      for (const side of [-1, 1]) part(1.2, side * 0.534, 0.7, 0.24, 1.15, 0.18, 0xb0b0b0);
+      part(1.2, 0, 1.18, 0.24, 0.22, 1.82, 0xb5b5b5);
     }
   }
   track([-4130.25, -1905.4], [-4133, -1784.5], false);
   track([-4124.4, -1944.5], [-4124.9, -1929.7], true);
   // Covered walk towards the rotary, leaving the display rails clear.
   const walk = edge([-4132, -1924], [-4146, -1949]);
-  walk.part(walk.len / 2, 0, 4, walk.len, 0.28, 3.3, white);
+  walk.part(walk.len / 2, 0, 4, walk.len, 0.28, 3.3, ROOF);
   for (let s = 4; s < walk.len; s += 7.5) {
     walk.part(s, 0, 1.9, 0.22, 4, 0.22, white);
     posts.push(walk.point(s, 0));
