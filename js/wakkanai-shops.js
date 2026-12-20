@@ -149,6 +149,30 @@ function signFace(style) {
       fill(0x606060);
       label(style,512,256,255,975);
       break;
+    case 'arch':
+      fill(0xeaeaea);
+      c.beginPath();
+      c.moveTo(24,477);
+      c.bezierCurveTo(235,-68,789,-68,1000,477);
+      c.closePath();
+      c.fillStyle='#363636';
+      c.fill();
+      fill(0x747474,168,300,688,177);
+      for(let i=0;i<9;i++) fill(zinc,168+i*85,300,6,177);
+      fill(white,158,297,708,12);
+      break;
+    case 'SAIJO tower':
+      fill(0xeaeaea);
+      for(let i=0;i<5;i++) label('SAIJO',512,59+i*99,127,960,['#494949','#727272','#999999','#616161','#383838'][i]);
+      break;
+    case 'SAIJO parking':
+      fill(white);
+      label('西條',512,79,133,925,'#444444');
+      fill(0x525252,30,155,964,330);
+      label('P →',512,264,193,923);
+      label('駐車場',512,419,106,895);
+      break;
+    case 'SAIJO':
     case 'ENEOS':
       fill(orange);
       label(style, 512, 264, 304, 922);
@@ -368,6 +392,75 @@ function buildForecourt(site,height,box,face) {
   }
   for (const u of [-10,-4,2,8]) for (const v of [-1,6])
     part(u,site.name==='稚内中央SS'?4.69:5,v,1.15,.085,.36,white);
+}
+
+// 西條稚内店. Local +Z faces Route 40, +X faces the parking entrance.
+const saijo = {x:-2959.9,z:263.9,yaw:-.294};
+function buildSaijo(height,box,face,group) {
+  const base=height(saijo.x,saijo.z);
+  const part=(u,y,v,w,h,d,color,solid=false,a=0)=>{
+    const [x,z]=world(saijo,u,v);
+    box(x,base+y,z,w,h,d,color,solid,saijo.yaw+a);
+  };
+  const panel=(u,y,v,w,h,title,a=0)=>{
+    const [x,z]=world(saijo,u,v);
+    face(x,base+y,z,saijo.yaw+a,w,h,title);
+  };
+  // The back wall steps out at the western end.
+  const wall=0xd7d7d7, upper=0xeaeaea, glass=0x646464;
+  for (const [u,v,w,d] of [[0,1.5,99,67], [0,37.4,89,4.8],[-35.3,-35.8,28.4,7.6]]) {
+    part(u,4.9,v,w,12.2,d,wall,true);
+    part(u,13.8,v,w,5.6,d,upper);
+    part(u,16.72,v,w,.24,d,ROOF);
+  }
+  for (const f of [-1,1]) {
+    const a=f*Math.PI/2;
+    const [cx,cz]=world(saijo,f*44.5,35);
+    const cap=new T.Mesh(new T.CylinderGeometry(4.91,4.91,.23,28),new T.MeshLambertMaterial({color:ROOF}));
+    cap.position.set(cx+2300,base+16.715,cz-450);
+    group.add(cap);
+    for (let i=0;i<6;i++) panel(f*49.51,13.43,-25+i*10.6,9.5,4.35,'arch',a);
+    for (let i=0;i<11;i++) part(f*49.53,7.6,-27+i*3.36,.15,2.3,1.65,glass);
+    for (let i=0;i<7;i++) {
+      const t=f*(i+.5)*Math.PI/14;
+      const u=f*44.5+4.85*Math.sin(t),v=35+4.85*Math.cos(t);
+      part(u,4.8,v,1.15,11.9,.38,glass,true,t);
+      part(u,13.69,v,1.16,5.88,.38,upper,false,t);
+      part(u,16.73,v,1.16,.25,.38,ROOF,false,t);
+      part(u,4.8,v,.09,11.9,.44,zinc,false,t);
+      for (const y of [5.3,10.9]) part(u,y,v,1.17,.28,.5,upper,false,t);
+    }
+    part(f*49.52,5,29,.15,11.7,12,glass);
+    for(let i=0;i<7;i++) part(f*49.65,5,23+i*1.95,.16,11.7,.12,zinc);
+    part(f*49.61,5.3,29,.28,.28,12,upper);
+    part(f*49.56,16.98,1,.15,.38,66,ROOF);
+  }
+  for(let i=0;i<8;i++) panel(-38.5+i*11,13.43,39.81,9.7,4.35,'arch');
+  for(let i=0;i<36;i++) {
+    const u=(i-17.5)*2.46;
+    part(u,2.34,39.85,2.34,5.48,.14,glass);
+    if(Math.abs(u)>33) part(u,8.04,39.85,2.34,5.43,.14,glass);
+    else if(i%3===0) part(u,7.9,39.85,1.68,2.15,.14,glass);
+  }
+  part(0,5.24,39.94,89,.3,.38,upper);
+  for(const u of [-36,36]){
+    part(u,4.45,40.47,11,.44,1.62,ROOF);
+    panel(u,3.68,40,6,1,'SAIJO');
+    part(u,1.98,40,4,3.28,.15,black);
+    for(const f of [-1,1]) part(u+f,2,40.1,1.89,3.12,.1,0x818181);
+  }
+  part(0,17,39.67,89,.4,.24,ROOF);
+  part(-32,18.37,2,21,3.05,30,upper);
+  part(-32,20,2,21.2,.24,30.2,ROOF);
+  part(38,22.15,32,12,10.62,12,upper);
+  part(38,27.58,32,12.2,.24,12.2,ROOF);
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2;
+    panel(38+6*Math.sin(a),22.95,32+6*Math.cos(a),11,8.6,'SAIJO tower',a);
+  }
+  for(const f of [-1,1]) part(53.5+f*1.28,5,37-f*.78,.23,11.8,.23,zinc,true);
+  part(53.5,7.5,37,3.7,7,.42,upper,false,.55);
+  panel(53.62,7.5,37.19,3.6,6.8,'SAIJO parking',.55);
 }
 
 export function retailStrip(root, height) {
@@ -610,6 +703,7 @@ export function retailStrip(root, height) {
   pylon(-2240, 455, 4.9, 2.1, 11.5, 'ENEOS', orange);
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
+  buildSaijo(height,box,face,group);
   for (const site of forecourts) buildForecourt(site,height,box,face);
   const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
   boxes.forEach(([m, c], i) => {
@@ -619,6 +713,7 @@ export function retailStrip(root, height) {
   group.add(batch);
   return (x, z, r) =>
     ((x > -2760 && x < -2119 && z > 380 && z < 525) ||
+      (Math.abs(x-saijo.x)<75+r && Math.abs(z-saijo.z)<66+r) ||
       forecourts.some(site => Math.abs(x-site.x)<36+r && Math.abs(z-site.z)<36+r)) &&
     blocks.some(
       ([u, v, a, b, c, s]) =>
@@ -628,6 +723,7 @@ export function retailStrip(root, height) {
 
 const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));
 export function isShop(x, z) {
+  if (x===-29599 && z===2639) return true;
   if (stationBuildings.has(x + ',' + z)) return true;
   if ((x === -42484 && z === -15838) || (x === -37068 && z === 2588) ||
       (x === -37169 && z === 2599)) return true;
@@ -637,6 +733,7 @@ export function isShop(x, z) {
 }
 
 export function shopPaving(drape, asphalt, paint) {
+  drape([[49,-30],[75,-30],[75,46],[49,46]].map(([u,v])=>world(saijo,u,v)),asphalt);
   for (const site of forecourts) {
     const {left,right,curb}=site;
     const rear = site.name==='大黒' ? -16.7 : site.name==='北海道エネルギー' ? -16 : -10;

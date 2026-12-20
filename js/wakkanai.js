@@ -1,7 +1,7 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=4';
 import { soyaLine } from './wakkanai-rail.js';
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=5';
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=6';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
