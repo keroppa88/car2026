@@ -40,6 +40,18 @@ function signFace(style) {
     fill(0x5c5c5c);
     label(style,512,256,271,910);
   }else switch (style) {
+    case '〒':
+      fill(0x555555);
+      label('〒',512,73,107,864);
+      for(let i=0;i<3;i++)label('郵便局'[i],512,181+i*104,86,806);
+      break;
+    case 'NTT':
+    case '稚内市役所':
+    case '稚内郵便局':
+    case '稚内総合文化センター':
+      fill(0x555555);
+      label(style,512,260,311,915);
+      break;
     case '靴':
       fill(red);
       label('靴', 512, 264, 435, 820);
@@ -852,6 +864,151 @@ function buildRoadsideLandmark(site,height,box,face) {
   }
 }
 
+// Civic buildings along the west side of the street. Coordinates are world
+// metres. East-facing windows run along Z, south-facing ones along X.
+const civicSites=[[-44240,-15744],[-44314,-16433],[-44541,-17402],[-44206,-19386]];
+function civicBuildings(height,box,face){
+  const east=Math.PI/2,wall=0xe5e5e5,stone=0xb3b3b3,steel=0x636363;
+  function block(x1,z1,x2,z2,top,color){
+    const x=(x1+x2)/2,z=(z1+z2)/2,w=x2-x1,d=z2-z1;
+    box(x,(top-2)/2,z,w,top+2,d,color,true);
+    box(x,top+.12,z,w+.18,.24,d+.18,ROOF);
+  }
+  function pane(x,y,z,w,h,n,angle=east){
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const bar=(u,v,Y,W,H,D,color)=>box(x+u*c+v*s,Y,z-u*s+v*c,W,H,D,color,false,angle);
+    bar(0,.035,y,w,h,.105,0x393939);
+    for(let i=0;i<n;i++)bar(w*((i+.5)/n-.5),.105,y,w/n-.092,h-.15,.052,i%3===0?0x6d6d6d:0x595959);
+    if(h>1.5)bar(0,.15,y+h*.22,w,.074,.07,0x373737);
+    bar(0,.1,y-h/2,w+.14,.09,.29,0xd1d1d1);
+  }
+  function stairs(x,z,top,width,count){
+    for(let i=0;i<count;i++){
+      const y=top-i*.165;
+      box(x+i*.34,y-.6,z,.35,1.2,width,i%2?stone:0xbcbcbc,true);
+    }
+  }
+  function post(x,z,top,size=.17){
+    const foot=height(x,z)-.15;
+    box(x,(foot+top)/2,z,size,top-foot,size,zinc,true);
+  }
+  function beam([x,y,z],[u,v,w],r,color=steel){
+    const dx=u-x,dy=v-y,dz=w-z;
+    box((x+u)/2,(y+v)/2,(z+w)/2,r,r,Math.hypot(dx,dy,dz),color,false,
+      Math.atan2(dx,dz),-Math.atan2(dy,Math.hypot(dx,dz)));
+  }
+  // NTT: three-storey street wing, exchange and a tapered steel lattice.
+  block(-4430.8,-1593.7,-4387.7,-1576.4,18.55,wall);
+  block(-4460.3,-1594.1,-4430.8,-1554.8,23.3,0xdadada);
+  block(-4426,-1591,-4419,-1582,20.15,wall);
+  for(const y of [12.65,16.33])for(const z of [-1590.8,-1585.1,-1579.4])
+    pane(-4387.7,y,z,3.73,1.92,4);
+  for(const y of [8.82,12.65,16.33])for(const x of [-4391,-4397,-4405,-4412,-4419,-4426])
+    pane(x,y,-1576.4,3.3,1.83,4,0);
+  for(const y of [12.5,16.6,20.6])for(const z of [-1573,-1567,-1560])
+    pane(-4430.8,y,z,2.8,1.34,3);
+  for(const y of [11.66,15.76,19.76])box(-4430.2,y,-1567,1.36,.18,3.9,zinc);
+  pane(-4430.8,8.93,-1566,5.25,3.67,4);
+  pane(-4387.7,8.44,-1588,10,2.96,6);
+  pane(-4387.7,8.51,-1579.5,3.65,3.73,3);
+  box(-4386.91,10.61,-1585,1.79,.69,17.44,0x8a8a8a);
+  face(-4386,10.61,-1579.6,east,1.77,.52,'NTT');
+  stairs(-4387.5,-1585,6.88,17.2,6);
+  // Glazed telephone booth at the edge of the forecourt.
+  const booth=height(-4386,-1574.8);
+  box(-4386,booth+1.2,-1574.8,1.02,2.41,1.02,0x858585,true);
+  for(const i of [-.5,.5])for(const j of [-.5,.5])box(-4386+i,booth+1.2,-1574.8,.065,2.42,.065,black);
+  box(-4386,booth+2.48,-1574.8,1.16,.17,1.16,ROOF);
+  const point=(x,y,z)=>[-4444+x,23.45+y,-1573+z];
+  const stages=[[0,6],[5,3.8],[10,3],[15,2.6],[20,2.5],[25,2.3],[30,2.1],[34,1.85]];
+  const leg=(i,[y,r])=>point(i%4<2?r:-r,y,(i+1)%4<2?r:-r);
+  for(let j=1;j<stages.length;j++)for(let i=0;i<4;i++){
+    const a=leg(i,stages[j-1]),b=leg(i+1,stages[j-1]),c=leg(i,stages[j]),d=leg(i+1,stages[j]);
+    beam(a,c,.26);beam(c,d,.19);beam(a,d,.125);beam(b,c,.125);
+  }
+  for(const [y,r] of [[14,7.1],[21,6.9],[27,6.5],[33,5.9]]){
+    const rim=(i,h)=>point(Math.cos(i*Math.PI/4)*r,h,Math.sin(i*Math.PI/4)*r);
+    for(let i=0;i<8;i++){
+      const p=rim(i,y),q=rim(i+1,y);
+      beam(point(0,y,0),p,.22);
+      if(y>14){beam(p,rim(i,y-2.4),.13);beam(rim(i,y-2.4),rim(i+1,y-2.4),.18);}
+      beam(point((p[0]+4444)*.44,y-2,(p[2]+1573)*.44),p,.15);
+      beam(p,q,.41);beam(rim(i,y+1.45),rim(i+1,y+1.45),.095);
+      for(let j=0;j<4;j++){
+        const x=p[0]+(q[0]-p[0])*j/4,z=p[2]+(q[2]-p[2])*j/4;
+        beam([x,p[1],z],[x,p[1]+1.45,z],.074);
+      }
+    }
+  }
+  beam(point(0,30,0),point(0,37.8,0),.24);
+  // Cultural centre: staggered auditorium roofs, recessed lobby and plaza.
+  block(-4467,-1669.9,-4431.8,-1607,20,0xb7b7b7);
+  block(-4467,-1623,-4432,-1607,25,0x979797);
+  block(-4463,-1659,-4435,-1629,22.7,stone);
+  block(-4431.8,-1679.8,-4413.7,-1610.6,16.27,0x888888);
+  block(-4413.7,-1645.5,-4395.8,-1613.4,15.75,0x929292);
+  pane(-4395.8,10.4,-1637,6.1,4.2,5);
+  pane(-4395.8,8.12,-1626,3.3,1.28,3);
+  pane(-4413.7,12.67,-1662.4,33,1.96,24);
+  for(let j=0;j<5;j++)pane(-4413.7,7.83,-1649.4-j*6.6,6.08,4.15,5);
+  box(-4412.6,10.18,-1659,2.43,.72,9.71,0x474747);
+  face(-4411.36,10.18,-1659,east,6.12,.52,'稚内総合文化センター');
+  for(const z of [-1654.4,-1663.6])box(-4411.8,7.68,z,.55,4.87,.55,steel,true);
+  box(-4408.6,5.33,-1659,10.1,.98,22,stone,true);
+  stairs(-4403.4,-1659,5.79,22,6);
+  for(const z of [-1650,-1668]){
+    beam([-4403.6,6.68,z],[-4401.4,5.78,z],.08);
+    beam([-4403.6,5.72,z],[-4403.6,6.68,z],.08);
+    beam([-4401.4,4.79,z],[-4401.4,5.78,z],.08);
+  }
+  for(const [z,len] of [[-1629,34],[-1674,8]]){
+    box(-4391,5.18,z,5.6,1.55,len,stone,true);
+    box(-4391,5.99,z,5.12,.25,len-.5,0x546b49);
+    for(let i=1;i<len;i+=2.2)box(-4391,6.23+.11*Math.cos(i),z-len/2+i,3.43,.64,2.12,0x465d3f);
+  }
+  for(const z of [-1644,-1673]){
+    post(-4388, z,10.21);
+    box(-4388,10.4,z,.52,.55,.52,white);
+  }
+  // The newer city hall faces the road with a covered drive on the south.
+  block(-4423,-1770,-4387,-1728,20.9,0x909090);
+  block(-4418,-1761,-4397,-1738,23.14,stone);
+  for(let i=0;i<4;i++){
+    const y=7.26+3.86*i;
+    for(let k=0;k<6;k++)pane(-4387,y,-1734-k*5.85,4.15,2.26,4);
+    for(let k=0;k<5;k++)pane(-4419+k*6.84,y,-1728,5.74,2.23,6,0);
+    box(-4405,y+1.88,-1749,36.46,1.42,42.48,wall);
+  }
+  box(-4405,9.39,-1724.7,35.6,1.25,7.17,wall);
+  for(const x of [-4421,-4412,-4398,-4389]){
+    const floor=height(x,-1722);
+    box(x,(floor+9)/2,-1722,.77,9.5-floor,.77,0x999999,true);
+  }
+  pane(-4405,7.05,-1727.84,9,3.42,7,0);
+  face(-4405,9.4,-1721.1,0,4.6,.72,'稚内市役所');
+  for(const z of [-1727,-1724.5,-1722])post(-4386,z,17,.12);
+  box(-4385,5.11,-1724,1.02,1.77,10,0x878787,true);
+  face(-4384.46,5.38,-1724,east,4.38,.68,'稚内市役所');
+  // Post office, paired sashes, ground-floor canopy and projecting postal sign.
+  block(-4436.4,-1951,-4397,-1920,16.92,0xb0b0b0);
+  block(-4436.4,-1958.4,-4408.6,-1951,15.98,stone);
+  block(-4420,-1946,-4408,-1930,19.19,zinc);
+  for(let j=0;j<3;j++){
+    const y=6.61+j*3.94;
+    for(let k=0;k<10;k++)pane(-4433.64+k*3.76,y,-1920,2.03,2.13,2,0);
+    for(let k=0;k<7;k++)pane(-4397,y,-1924.6-k*3.82,2.16,j?2.14:3.22,2);
+  }
+  box(-4395.42,8.63,-1935,3.42,.83,28.67,steel);
+  face(-4393.66,8.63,-1937,east,5.69,.71,'稚内郵便局');
+  pane(-4396.8,6.49,-1938,4.35,3.74,4);
+  stairs(-4396.72,-1938,4.89,6.65,4);
+  box(-4401.45,12.55,-1919.71,1.56,5.44,.54,white);
+  face(-4401.45,12.55,-1919.43,0,1.49,5.25,'〒');
+  box(-4392,5.12,-1923,.83,1.63,.76,steel,true);
+  face(-4391.56,5.66,-1923,east,.44,.41,'〒');
+  box(-4391.57,5.38,-1923,.05,.12,.51,black);
+}
+
 export function retailStrip(root, height) {
   const group = new T.Group();
   group.name = 'Route 40 shops';
@@ -1093,6 +1250,7 @@ export function retailStrip(root, height) {
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
   for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face);
+  civicBuildings(height,box,face);
   buildSaijo(height,box,face,group);
   for (const site of forecourts) buildForecourt(site,height,box,face);
   const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
@@ -1104,6 +1262,7 @@ export function retailStrip(root, height) {
   return (x, z, r) =>
     ((x > -2760 && x < -2119 && z > 380 && z < 525) ||
       (Math.abs(x-saijo.x)<75+r && Math.abs(z-saijo.z)<66+r) ||
+      (x>-4475-r && x<-4379+r && z>-1965-r && z<-1548+r) ||
       roadsideLandmarks.some(site => Math.abs(x-site.x)<65+r && Math.abs(z-site.z)<65+r) ||
       forecourts.some(site => Math.abs(x-site.x)<36+r && Math.abs(z-site.z)<36+r)) &&
     blocks.some(
@@ -1115,6 +1274,7 @@ export function retailStrip(root, height) {
 const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));
 const landmarkBuildings = new Set(roadsideLandmarks.map(({x,z})=>Math.round(x*10)+','+Math.round(z*10)));
 export function isShop(x, z) {
+  if (civicSites.some(([u,v])=>u===x && v===z)) return true;
   if (landmarkBuildings.has(x+','+z)) return true;
   if (x===-29599 && z===2639) return true;
   if (stationBuildings.has(x + ',' + z)) return true;
@@ -1126,6 +1286,9 @@ export function isShop(x, z) {
 }
 
 export function shopPaving(drape, asphalt, paint) {
+  for(const [x,z,u,v] of [[-4431,-1577,-4380,-1553],[-4390,-1595,-4381,-1577],
+    [-4414,-1684,-4382,-1610],[-4465,-1728,-4384,-1686],[-4397,-1951,-4391,-1918]])
+    drape([[x,z],[u,z],[u,v],[x,v]],asphalt);
   for(const site of roadsideLandmarks){
     if(!site.d) continue;
     if(site.name==='花いちもんめ'||site.name==='DAIHATSU'){

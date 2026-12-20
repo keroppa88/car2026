@@ -1,7 +1,7 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=5';
 import { soyaLine } from './wakkanai-rail.js';
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=10';
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=11';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -737,7 +737,6 @@ const featured = new Map([
   ['-40173,-21354', [3.45, 0xdedede]], // サフィールホテル稚内
   ['-43148,-20412', [3.15, 0xd5d5d5]], // ドーミーイン稚内
   ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
-  ['-44541,-17402', [3.65, 0xdadada]], // 市役所
 ]);
 
 function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
