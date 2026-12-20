@@ -31,7 +31,7 @@ function streetSide(roads) {
     }
   }
   return (x,z,a,w,d)=>{
-    let nearest=64,face=0,clear=0;
+    let nearest=64,face=0,clear=0,roadWidth=0;
     const c=Math.cos(a),s=Math.sin(a),i=Math.floor(x/64),j=Math.floor(z/64);
     for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++){
       const segs=bins.get(key(u,v));
@@ -42,11 +42,11 @@ function streetSide(roads) {
         if(dist-r>=nearest)continue;
         const U=c*X+s*Z,V=c*Z-s*X;
         face=Math.abs(U)>Math.abs(V)?(U>0?1:3):(V>0?0:2);
-        nearest=dist-r;
+        nearest=dist-r;roadWidth=2*r;
         clear=nearest-(Math.abs(U)*w+Math.abs(V)*d)/Math.max(.1,2*dist);
       }
     }
-    return [face,clear];
+    return [face,clear,roadWidth];
   };
 }
 
@@ -89,6 +89,14 @@ function facadeAtlas(){
       rect(x+44,y+17,16,h-53,148);rect(x+w-22,y+84,5,46,201);
       rect(x+w+10,y+61,11,19,82);
     }else rect(x-5,y+h+3,w+10,4,135);
+    // Upper-floor balcony front and top edge are painted into the wall atlas.
+    if(tall&&!ground){
+      const margin=kind===4?26:0;
+      rect(margin,150,256-2*margin,70,kind===4?172:194);
+      rect(margin,148,256-2*margin,5,117);
+      rect(margin,213,256-2*margin,8,150);
+      rect(margin,221,256-2*margin,4,201);
+    }
     c.restore();
   }
   const map=new T.CanvasTexture(canvas);
@@ -97,8 +105,7 @@ function facadeAtlas(){
   return new T.MeshLambertMaterial({map,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
 }
 
-// Merge wall panels per block. Only nearby blocks need projecting balconies,
-// entrance hoods and vent stacks. No separate mesh or texture per dwelling.
+// Merge wall panels per block. Only nearby entrances have separate geometry.
 function residentialDetails(root,clusters,box,roads){
   const facing=streetSide(roads),cells=new Map(),material=facadeAtlas();
   const trim=new T.MeshLambertMaterial(),dummy=new T.Object3D(),tint=new T.Color();
@@ -118,15 +125,14 @@ function residentialDetails(root,clusters,box,roads){
       const l=(tile%4+.012)/4,r=l+.244,t=1-(Math.floor(tile/4)+.012)/4,b=t-.244;
       uv.push(l,b,r,b,r,t,l,t);indices.push(n,n+1,n+2,n,n+2,n+3);
     }
-    for(const [[x,y,z,w,d,a,h,seed],front,clear] of cell.homes){
+    for(const [[x,y,z,w,d,a,h,seed],front,clear,roadWidth] of cell.homes){
       const floors=Math.round((h-.45)/3.05);
       const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
       // Stable for each building and independent of the town height RNG.
       const dense=(seed>>>8)%6===0;
       const spacing=dense?3.7:(multi?5.1:4.75)+((seed>>>15)%5)*.13;
       const style=(seed>>>20)%5;
-      const balcony=multi&&clear>1.6&&style!==0;
-      const separate=style===1||style===2;
+      const balcony=multi&&roadWidth>6&&clear>1.6&&style!==0;
       for(let side=0;side<4;side++){
         const angle=-a+side*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
         const width=side%2?d:w,depth=(side%2?w:d)/2;
@@ -158,36 +164,7 @@ function residentialDetails(root,clusters,box,roads){
         }
         if(!street)continue;
         const entry=(door+.5)*bw-width/2;
-        if(clear>.7){
-          part(entry,2.64,depth+.39,Math.min(3,bw*.88),.16,.94,0xa8a8a8);
-          part(entry,.045,depth+.26,bw*.66,.23,.64,0xc0c0c0);
-          if((multi&&style%2===0)||(!multi&&seed%3===0))for(const f of [-1,1])
-            part(entry+f*bw*.3,1.32,depth+.26,.13,2.52,.62,0xd6d6d6);
-        }
-        if(balcony){
-          const spans=separate?Array.from({length:bays},(_,i)=>[i,i+1]).filter(([i])=>i!==door)
-            :[[0,door],[door+1,bays]];
-          for(let k=1;k<floors;k++){
-            const Y=3.05*k+.23;
-            for(const [start,end] of spans){
-              if(start>=end)continue;
-              const m=((start+end)*bw-width)/2,len=separate?Math.min(3.4,bw*.74):(end-start)*bw-.24;
-              part(m,Y,depth+.44,len,.17,1.03,0xd5d5d5);
-              part(m,Y+.47,depth+.9,len,.7,.11,style===2?0x999999:0xbababa);
-              part(m,Y+.91,depth+.9,len,.08,.14,0x777777);
-              if(separate){
-                for(const f of [-1,1])part(m+f*len/2,Y+.46,depth+.46,.1,.91,.98,0xcccccc);
-              }else{
-                for(let b=start;b<=end;b++)part(b*bw-width/2,Y+.46,depth+.46,.1,.91,.98,0xcccccc);
-              }
-            }
-          }
-        }
-        if(seed%3===1){
-          const u=width*.27;
-          part(u,h+.63,-depth*.36,.32,1.42,.4,0xa6a6a6);
-          part(u,h+1.37,-depth*.36,.45,.1,.52,0x858585);
-        }
+        if(clear>.7)part(entry,2.64,depth+.17,Math.min(3,bw*.88),.16,.44,0xa8a8a8);
       }
     }
     const g=new T.BufferGeometry();

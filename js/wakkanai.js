@@ -1,10 +1,10 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=7';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=8';
 import { minato } from './wakkanai-minato.js?v=1';
 import { soyaLine } from './wakkanai-rail.js?v=2';
 import { people } from './wakkanai-people.js?v=6';
 import { parkedCars } from './wakkanai-parking.js?v=1';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=13';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=14';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -38,7 +38,7 @@ export async function buildWakkanai(root, config, lights) {
   const start = performance.now();
   const [raw, [roads, houses], island, quay, tracks, water, cover] = await Promise.all([
     unpack(config.surfaceData),
-    unpack(config.cityData + '?v=3'),
+    unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
       console.warn('Rishiri terrain unavailable', err);
       return null;
@@ -127,12 +127,13 @@ export async function buildWakkanai(root, config, lights) {
   }
   const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
-  const shadeHouses = houses.filter(([x,z]) => !isShop(x,z) &&
+  const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
     !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
   const lots = new Map(cover.surfaces.map(([i,j,runs]) => [i + j*12, runs]));
   const urban = new Uint8Array(h.length);
-  for (const [x, z] of houses) {
+  for (const [x, z, w] of houses) {
+    if (!w) continue;
     const k = Math.round(x / 160 + 600) + 1201 * Math.round(z / 160 + 400);
     for (let j = -1; j <= 1; j++) urban.fill(1, k + j * 1201 - 1, k + j * 1201 + 2);
   }
@@ -813,8 +814,8 @@ function buildTown(root, houses, height, rand, roads) {
   const box = new T.BoxGeometry(),
     roof = new T.MeshLambertMaterial({ color: ROOF });
   for (const [X, Z, L, D, A, levels] of houses) {
-    // Remove both crossed footprints before registering their collision boxes.
-    if (isShop(X, Z)) {
+    // Removed footprints retain a zero width to preserve the height RNG sequence.
+    if (!L || isShop(X, Z)) {
       if (!levels) rand();
       continue;
     }

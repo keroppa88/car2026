@@ -460,7 +460,9 @@ function buildForecourt(site,height,box,face) {
     ribbon(5.1,7.94,8.83,16.8,1.8,10);
     part(-3.75,7.3,8.93,.41,4.8,.22,0x444444);
     sign(-10,6.14,8.82,8.6,1.46,'オイル＆タイヤショップ');
-    blade(-3.4,9,9.62,1.55,1.52);
+    // Stand the blade clear of the pilaster on two short brackets.
+    for(const y of [8.52,9.48])part(-3.75,y,9.25,.13,.11,.56,0x555555);
+    blade(-3.75,9,10.28,1.55,1.52);
     for (const y of [10.06,10.35]) part(0,y,8.48,28.3,.05,.06,zinc);
     for (let u=-14;u<=14;u+=2) part(u,10.1,8.48,.048,.6,.05,zinc);
     for (const u of [-13.7,-3.45,5.95,14]) column(u,8.32,4.8,.72);
