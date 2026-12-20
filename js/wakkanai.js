@@ -39,7 +39,7 @@ export async function buildWakkanai(root, config) {
     }),
     unpack('map/wakkanai-quay.bin?v=2'),
     fetch('map/wakkanai-rail.json').then(res => res.json()),
-    unpack('map/wakkanai-water.bin?v=3'),
+    unpack('map/wakkanai-water.bin?v=4'),
     unpack('map/wakkanai-cover.bin'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
@@ -69,6 +69,37 @@ export async function buildWakkanai(root, config) {
     if (normal) normal.set(-dx, 16, -dz).normalize();
     return upper ? y + (a - 1) * dx + (b - 1) * dz : y + a * dx + b * dz;
   }
+  // At a bank the wheel rays use the same triangles as the visible slope.
+  // Roads, bridges and buildings retain the survey grid as their reference.
+  const banks = new Map(water.banks.map(([k, xyz, faces]) => [k, { xyz, faces }]));
+  function bankHeight(x, z, normal) {
+    const i = Math.floor(x / 16), j = Math.floor(z / 16);
+    const cell = banks.get(i + 600 + (j + 400) * 1201);
+    if (cell?.faces) {
+      const { xyz, faces } = cell;
+      const u = x - i * 16, v = z - j * 16;
+      for (let t = 0; t < faces.length; t += 3) {
+        const a = 3 * faces[t], b = 3 * faces[t+1], c = 3 * faces[t+2];
+        const bx = xyz[b]-xyz[a], bz = xyz[b+1]-xyz[a+1];
+        const cx = xyz[c]-xyz[a], cz = xyz[c+1]-xyz[a+1];
+        const dx = u-xyz[a], dz = v-xyz[a+1];
+        const det = bx*cz-bz*cx;
+        const p = (dx*cz-dz*cx)/det, q = (dz*bx-dx*bz)/det;
+        if (p < -1e-7 || q < -1e-7 || p+q > 1.0000001) continue;
+        const by = xyz[b+2]-xyz[a+2], cy = xyz[c+2]-xyz[a+2];
+        if (normal) normal.set((bz*cy-by*cz)/det, 1, (by*cx-bx*cy)/det).normalize();
+        return xyz[a+2]+p*by+q*cy;
+      }
+    }
+    if (cell) {
+      const level = wet(x, z, true);
+      if (level !== false) {
+        if (normal) normal.set(0,1,0);
+        return level;
+      }
+    }
+    return heightAt(x, z, normal);
+  }
   const floor = new T.Mesh(
     new T.BoxGeometry(19200, 220, 12800).translate(0, 106, 0),
     new T.MeshBasicMaterial({ visible: false, name: 'M06_Steel_Smoke' }),
@@ -77,7 +108,7 @@ export async function buildWakkanai(root, config) {
     if (ray.direction.y > -0.99999) return;
     const { x, y, z } = ray.origin,
       normal = new T.Vector3(),
-      level = heightAt(x, z, normal) + 0.025;
+      level = bankHeight(x, z, normal) + 0.025;
     if (y - level >= near && y - level <= far)
       hits.push({ distance: y - level, point: new T.Vector3(x, level, z), face: { normal }, object: floor });
   };
@@ -98,6 +129,7 @@ export async function buildWakkanai(root, config) {
   const paved = new Uint8Array(h.length);
   for (const k of quay.paved) paved[k] = 1;
   // Low four bits encode canopy density. Flags mark river margins and natural beaches.
+  const bankColor = new T.Color(0x50763e).toArray();
   const forest = new T.Color(0x254e39), canopy = new T.Color(0x123726);
   const color = new T.Color();
   function surfaceColor(k, x, z) {
@@ -115,6 +147,7 @@ export async function buildWakkanai(root, config) {
       const pos = [],
         rgb = [],
         idx = [];
+      const patches = [];
       let dry = false;
       for (let j = 0; j <= 100; j++)
         for (let i = 0; i <= 100; i++) {
@@ -128,12 +161,41 @@ export async function buildWakkanai(root, config) {
           rgb.push(color.r, color.g, color.b);
           const a = i + j * 101;
           if (i < 100 && j < 100 && !cut[k]) {
+            const patch = banks.get(k);
+            if (patch) {
+              if (patch.faces) patches.push([x, z, a, patch]);
+              continue;
+            }
             // Omit submerged triangles while retaining the original shoreline diagonal.
             const edgeAbove = h[k + 1] > 0 || h[k + 1201] > 0;
             if (edgeAbove || y > 0) idx.push(a, a + 101, a + 1);
             if (edgeAbove || h[k + 1202] > 0) idx.push(a + 1, a + 101, a + 102);
           }
         }
+      // Original grid vertices come first so the bank rims can interpolate
+      // their colours from the same DEM diagonal without turning fields green.
+      for (const [x,z,a,{xyz,faces}] of patches) {
+        const base = pos.length / 3;
+        for (let t = 0; t < xyz.length; t += 3) {
+          const u = xyz[t] / 100, v = xyz[t+1] / 100;
+          xyz[t] = u;
+          xyz[t+1] = v;
+          const top = heightAt(x+u,z+v);
+          const y = xyz[t+2] === null ? top : xyz[t+2]/100;
+          xyz[t+2] = y;
+          pos.push(x+u,y,z+v);
+          const upper = u+v > 16;
+          const p = upper ? 1-v/16 : u/16, q = upper ? 1-u/16 : v/16;
+          const blend = Math.min(1, Math.max(0, (top-y)*1.25));
+          for (let n = 0; n < 3; n++) {
+            const offset = 3*a+n;
+            const old = rgb[offset+(upper ? 306 : 0)]*(1-p-q) +
+              rgb[offset+3]*p + rgb[offset+303]*q;
+            rgb.push(old*(1-blend)+bankColor[n]*blend);
+          }
+        }
+        for (const f of faces) idx.push(base+f);
+      }
       if (!dry) continue;
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -149,7 +211,7 @@ export async function buildWakkanai(root, config) {
       new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
     );
   const inHarbour = buildQuay(mesh, quay, heightAt);
-  const wet = inlandWater(mesh, water, heightAt);
+  const wet = inlandWater(mesh, water);
   const railway = soyaLine(root, tracks, heightAt);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
@@ -167,7 +229,7 @@ export async function buildWakkanai(root, config) {
   document.body.append(credit);
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
   return {
-    heightAt,
+    heightAt: bankHeight,
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
@@ -227,16 +289,16 @@ function yardMaterial(runs, col, row) {
 
 // Water triangles are clipped to the same 16 m terrain grid and diagonal as heightAt.
 // Coordinates in each tile are centimetres relative to its north-west corner.
-function inlandWater(mesh, data, height) {
+function inlandWater(mesh, data) {
   const chunks = new Map(), cells = new Map();
-  for (const [x, z, xy, indices] of data.tiles) {
+  for (const [x, z, xy, indices, levels] of data.tiles) {
     const key = Math.floor(x / 1024) + 64 * Math.floor(z / 1024);
     if (!chunks.has(key)) chunks.set(key, { vertices: [], faces: [] });
     const { vertices, faces } = chunks.get(key);
     const base = vertices.length / 3;
     for (let i = 0; i < xy.length; i += 2) {
       const u = x + xy[i] / 100, v = z + xy[i + 1] / 100;
-      vertices.push(u, height(u, v) + 0.055, v);
+      vertices.push(u, levels[i/2] / 100, v);
     }
     for (let i = 0; i < indices.length; i += 3) {
       const a = indices[i] + base, b = indices[i+1] + base, c = indices[i+2] + base;
@@ -249,8 +311,20 @@ function inlandWater(mesh, data, height) {
       else faces.push(a,c,b);
       const id = Math.floor((ax+bx+cx)/48) + 2048 * Math.floor((az+bz+cz)/48);
       if (!cells.has(id)) cells.set(id, []);
-      cells.get(id).push(ax,az,bx,bz,cx,cz);
+      cells.get(id).push(ax,az,bx,bz,cx,cz,vertices[a*3+1],vertices[b*3+1],vertices[c*3+1]);
     }
+  }
+  // Short retaining faces where a road interrupts the sloping bank.
+  const walls = [];
+  for (let i = 0; i < data.walls.length; i += 8) {
+    const [x,z,a,b,u,v,c,d] = data.walls.slice(i,i+8).map(n => n/100);
+    walls.push(x,a,z, x,b,z, u,c,v, u,c,v, x,b,z, u,d,v);
+  }
+  if (walls.length) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(walls,3));
+    g.computeVertexNormals();
+    mesh(g,new T.MeshLambertMaterial({color: 0x686b60, side: T.DoubleSide}));
   }
   const material = new T.MeshLambertMaterial({
     color: 0x375e6b, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
@@ -265,14 +339,16 @@ function inlandWater(mesh, data, height) {
     surface.raycast = () => {};
   }
   // Use exactly the rendered footprint. Road decks and islands have already been cut out.
-  return (x,z) => {
+  return (x,z,level = false) => {
     const list = cells.get(Math.floor(x/16) + 2048*Math.floor(z/16));
     if (!list) return false;
-    for (let i = 0; i < list.length; i += 6) {
+    for (let i = 0; i < list.length; i += 9) {
       const ax = list[i]-x, az = list[i+1]-z, bx = list[i+2]-x, bz = list[i+3]-z;
       const cx = list[i+4]-x, cz = list[i+5]-z;
       const a = ax*bz-az*bx, b = bx*cz-bz*cx, c = cx*az-cz*ax;
-      if (Math.min(a,b,c) >= -1e-7 || Math.max(a,b,c) <= 1e-7) return true;
+      if (Math.min(a,b,c) >= -1e-7 || Math.max(a,b,c) <= 1e-7) {
+        return level ? (b*list[i+6]+c*list[i+7]+a*list[i+8])/(a+b+c) : true;
+      }
     }
     return false;
   };
