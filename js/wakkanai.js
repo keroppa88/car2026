@@ -5,6 +5,7 @@ import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=11';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
+import { people } from './wakkanai-people.js?v=1';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
 async function unpack(url) {
@@ -230,6 +231,9 @@ export async function buildWakkanai(root, config, lights) {
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, (x,z,r) =>
     blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r));
+  const updatePeople = people(root, streets.marked, streets.clear, bankHeight, (x,z,r) =>
+    blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
+    atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r));
   const credit = document.createElement('div');
   credit.style.cssText =
     'position:fixed;right:5px;bottom:3px;font:10px sans-serif;color:white;text-shadow:0 1px 3px black;z-index:3';
@@ -262,6 +266,7 @@ export async function buildWakkanai(root, config, lights) {
       lightSky?.();
       updateStreets(camera);
       updateHomes(camera);
+      updatePeople(camera);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
