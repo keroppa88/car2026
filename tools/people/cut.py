@@ -25,7 +25,10 @@ for sid, sheet, names, hts in SHEETS:
     gl = ((g > 120) & (g < 245)).astype(np.uint8)
     lines = cv2.morphologyEx(gl, cv2.MORPH_OPEN, np.ones((1, 121), np.uint8))
     lines = cv2.dilate(lines, np.ones((3, 1), np.uint8))
+    graw = g.copy()
     g = g.copy(); g[(lines > 0) & (g > 120)] = 255
+    lrows = np.nonzero((lines > 0).sum(1) > W * .3)[0]
+    isline = np.zeros(H, bool); isline[lrows] = True
     # 背景: 外から明るい所(白と薄い灰色の線)をたどる
     light = (g > 180).astype(np.uint8)
     light[0, :] = 1; light[-1, :] = 1; light[:, 0] = 1; light[:, -1] = 1
@@ -34,6 +37,46 @@ for sid, sheet, names, hts in SHEETS:
     fg = (~bg).astype(np.uint8)
     # 線が人の輪郭のすき間から入った所をふさぐ: 小さい穴を閉じる
     fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    nf, labf, stf, _ = cv2.connectedComponentsWithStats(fg, 8)
+    # 足の間など、人に囲まれた背景: 紙の白か補助線の灰色で、補助線が横切っているもの
+    wht = graw > 238
+    near = np.zeros_like(wht); near[3:-3] = (wht[:-6] | wht[1:-5]) & (wht[6:] | wht[5:-1])
+    paper = wht | (isline[:, None] & (graw > 150) & (graw <= 245) & near)
+    n1, lab1, st1, _ = cv2.connectedComponentsWithStats((paper & ~bg).astype(np.uint8), 4)
+    for i in range(1, n1):
+        x, y, w, h, a = st1[i]
+        if a < 30: continue
+        # 外の背景につながっている所(すでに透明)は除いて、残りを調べる
+        r = (lab1[y:y+h, x:x+w] == i) & ~bg[y:y+h, x:x+w]
+        a = int(r.sum())
+        if a < 30: continue
+        ys, xs_ = np.nonzero(r)
+        x, y, w, h = x + xs_.min(), y + ys.min(), xs_.max() - xs_.min() + 1, ys.max() - ys.min() + 1
+        r = r[ys.min():ys.max() + 1, xs_.min():xs_.max() + 1]
+        rows = [k for k in range(h) if isline[y + k] and r[k].sum() >= max(4, .6 * r[k:k+1].shape[1] * 0)]
+        if not rows: continue
+        sub = graw[y:y+h, x:x+w]
+        # 補助線の行で、領域の幅いっぱいが灰色になっていること
+        ok = False
+        for k in rows:
+            xs = np.nonzero(r[k])[0]
+            if len(xs) >= 4 and len(xs) >= .8 * (xs.max() - xs.min() + 1) and (sub[k, xs] < 240).mean() > .75: ok = True
+        if not ok: continue
+        white = r & (sub > 238)
+        if h < 20 or a < 150 or white.sum() < .6 * a or sub[white].std() > 5: continue
+        # 足の高さ(体の下半分より下)にあるものだけ: 穴のまわりの人の上下の範囲で測る
+        ring = cv2.dilate(r.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & ~r
+        ids = labf[y:y+h, x:x+w][ring[:h, :w]] if False else None
+        yy0, xx0 = max(0, y - 2), max(0, x - 2)
+        win = labf[yy0:y+h+2, xx0:x+w+2]
+        rr = np.zeros(win.shape, bool); rr[y-yy0:y-yy0+h, x-xx0:x-xx0+w] = r
+        ring = cv2.dilate(rr.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & ~rr
+        cand = win[ring]; cand = cand[cand > 0]
+        if not len(cand): continue
+        fid = np.bincount(cand).argmax()
+        rel = (y + h / 2 - stf[fid, 1]) / max(1, stf[fid, 3])
+        if rel < .55: continue
+        fg[y:y+h, x:x+w][r] = 0
     # 左の文字(ラベル)を消す: 小さい部品で、大きい部品(人)の枠の外にあるもの
     n0, lab0, st0, _ = cv2.connectedComponentsWithStats(fg, 8)
     bigs = [st0[i] for i in range(1, n0) if st0[i, 3] > 200]

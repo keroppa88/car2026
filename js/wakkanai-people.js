@@ -71,7 +71,7 @@ const PEOPLE = [
 export function people(root, marked, clear, height, blocked, seed = 7) {
   let s = seed >>> 0;
   const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const tex = new T.TextureLoader().load('picture/wakkanai-people.webp?v=1');
+  const tex = new T.TextureLoader().load('picture/wakkanai-people.webp?v=2');
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   const mat = new T.MeshLambertMaterial({map: tex, alphaTest: .5});
