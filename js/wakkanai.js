@@ -1,7 +1,7 @@
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=4';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=5';
 import { soyaLine } from './wakkanai-rail.js';
-import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=8';
+import { retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=9';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -222,7 +222,7 @@ export async function buildWakkanai(root, config, lights) {
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const streets = buildRoads(mesh, roads, heightAt, cover.parking);
-  const blocked = buildTown(root, houses, heightAt, rand);
+  const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
   const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
@@ -261,6 +261,7 @@ export async function buildWakkanai(root, config, lights) {
       }
       lightSky?.();
       updateStreets(camera);
+      updateHomes(camera);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
@@ -780,7 +781,7 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
   root.add(group);
 }
 
-function buildTown(root, houses, height, rand) {
+function buildTown(root, houses, height, rand, roads) {
   const blocks = new Map(),
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
@@ -831,14 +832,15 @@ function buildTown(root, houses, height, rand) {
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
     clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45]);
   }
-  neighbourhoods(root, clusters, box);
-  return (x, z, r) =>
+  const updateHomes=neighbourhoods(root, clusters, box, roads);
+  const blocked = (x, z, r) =>
     blocks
       .get(key(Math.floor(x / 40), Math.floor(z / 40)))
       ?.some(
         ([u, v, w, d, c, s]) =>
           Math.abs((x - u) * c + (z - v) * s) < w + r && Math.abs((z - v) * c - (x - u) * s) < d + r,
       ) ?? false;
+  return {blocked,updateHomes};
 }
 
 function landmarks(mesh, height) {

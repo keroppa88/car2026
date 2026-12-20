@@ -36,7 +36,10 @@ function signFace(style) {
     c.font = '900 ' + size + 'px sans-serif';
     c.fillText(str, x, y, max);
   }
-  switch (style) {
+  if(dining.some(site=>site.name===style)){
+    fill(0x5c5c5c);
+    label(style,512,256,271,910);
+  }else switch (style) {
     case '靴':
       fill(red);
       label('靴', 512, 264, 435, 820);
@@ -557,7 +560,19 @@ const convenience = [
   ['稚内こまどり五丁目',-3790.8,1859.6,-2.424,20,11,27,'LAWSON'],
   ['稚内萩見五丁目',-1794.8,1466.4,-1.56,20,11,35,'LAWSON'],
 ].map(([branch,x,z,yaw,w,d,edge,name='Seicomart'])=>({branch,x,z,yaw,w,d,edge,name,h:4.65}));
+// Keep restaurant names on the entrance fascia. The low eaves, long glazing
+// and vestibule carry the silhouette when seen from the road.
+const dining=[
+  ['Victoria',-2815.3,385.2,2.88,20.7,18,14],
+  ['花いちもんめ',-1755.7,581.2,Math.PI,15,27.1,19],
+  ['白蓮',-1871.3,579.8,1.571,20.9,11.2,16],
+  ['キッチンマルシェ',-3012.8,405.8,-.279,23.1,24.3,21],
+  ['三千里',-1874.2,917.2,1.572,10.5,15.5,21],
+  ['モスバーガー',-2408.1,1544.8,3.151,15.2,20.1,30],
+  ['ハビイ',1733.4,-593.6,.119,6.2,16.4,19],
+].map(([name,x,z,yaw,w,d,edge],i)=>({name,x,z,yaw,w,d,edge,h:i%2?4.35:4.85,dining:true}));
 const roadsideLandmarks = [
+  ...dining,
   ...convenience,
   {name:'MARUHAN',x:-110.4,z:431.2,yaw:-2.845,w:33.5,d:43.5,h:10,edge:46},
   {name:'MARUHAN',x:-3495,z:42.6,yaw:-.429,w:43.5,d:54.5,h:10,edge:39},
@@ -585,6 +600,56 @@ function buildRoadsideLandmark(site,height,box,face) {
     part(u,(foot+top)/2,v,.48,top-foot,.48,0x686868,true);
     part(u,top,v,.62,high,width,white);
     for(const f of [-1,1])panel(u+f*.31,top,v,width,high,name,f*Math.PI/2);
+  }
+  if(site.dining){
+    const floor=height(...world(site,0,front))-base;
+    const family=name==='Victoria'||name==='キッチンマルシェ';
+    const lattice=name==='花いちもんめ'||name==='三千里';
+    const entrance=family?-w*.19:lattice?0:w*.18;
+    const eave=h-.95;
+    part(0,h/2-.85,0,w,h+1.7,d,0xe3e3e3,true);
+    part(0,h+.11,0,w+.28,.24,d+.28,ROOF);
+    part(0,eave,0,w+.96,.38,d+.95,0x898989);
+    part(0,eave+.26,0,w+.98,.15,d+.96,ROOF);
+    part(0,.04+floor,front,w,1.48,.21,0xb3b3b3);
+    for(const [l,r] of [[-side+.65,entrance-1.88],[entrance+1.88,side-.65]]){
+      if(r-l<1)continue;
+      const mid=(l+r)/2,n=Math.ceil((r-l)/(lattice?1.1:1.65));
+      if(family||name==='モスバーガー'){
+        const [px,pz]=world(site,mid,front+.58);
+        box(px,base+3.05+floor,pz,r-l+.15,.13,1.32,0x858585,false,yaw,.33);
+        part(mid,2.78+floor,front+1.19,r-l+.15,.17,.09,0x747474);
+      }
+      if(lattice){
+        part(mid,1.25+floor,front+.29,r-l,.98,.12,0xc7c7c7);
+        for(let i=0;i<=n*2;i++)part(l+i*(r-l)/(2*n),1.89+floor,front+.39,.07,2.19,.09,0x787878);
+      }
+      glazing(mid,1.88+floor,front+.12,r-l,2.06,n);
+      part(mid,2.54+floor,front+.24,r-l,.1,.13,zinc);
+      part(mid,.82+floor,front+.21,r-l+.1,.12,.36,0xbdbdbd);
+      for(let i=1;i<n;i+=2)part(l+i*(r-l)/n,1.24+floor,front+.24,.085,.78,.065,0xc7c7c7);
+    }
+    for(const f of [-1,1]){
+      for(let i=0;i<Math.floor(d*.48/1.7);i++){
+        const v=front-1.48-i*1.7;
+        part(f*side,1.86+floor,v,.14,2.06,1.54,0x525252);
+        part(f*(side+.09),2.52+floor,v,.07,.1,1.55,zinc);
+      }
+      part(entrance+f*1.42,1.48+floor,front+.65,.19,3.36,1.38,0x929292);
+    }
+    part(entrance,1.42+floor,front+.65,2.88,3.34,1.22,0x717171,true);
+    glazing(entrance,1.43+floor,front+1.31,2.5,2.97,4);
+    part(entrance,3.14+floor,front+.86,3.64,.35,2.01,ROOF);
+    part(entrance,3.23+floor,front+1.92,2.54,.55,.1,0x5c5c5c);
+    panel(entrance,3.23+floor,front+1.98,2.46,.5,name);
+    part(-w*.22,h+.57,-d*.21,2.2,.86,1.7,zinc);
+    part(-w*.22,h+1.05,-d*.21,2.34,.14,1.84,ROOF);
+    for(const f of [-1,1])part(entrance+f*.12,1.26+floor,front+1.48,.04,.6,.07,white);
+    if(family){
+      for(let i=0;i<4;i++)part(0,h+.22+i*.24,0,w-.9-i*1.65,.26,d-.9-i*1.65,ROOF);
+      part(side-1.9,h+.82,-1,1.36,2.26,1.42,0xb2b2b2);
+    }
+    return;
   }
   if(site.branch){
     const lawson=name==='LAWSON', wall=lawson?0xd7d7d7:0x868686;
@@ -698,8 +763,8 @@ export function retailStrip(root, height) {
     blocks = [],
     dummy = new T.Object3D();
   const glass = 0x6b6b6b;
-  function box(x, y, z, w, h, d, color, solid = false, yaw = 0) {
-    dummy.rotation.y = yaw;
+  function box(x, y, z, w, h, d, color, solid = false, yaw = 0, pitch = 0) {
+    dummy.rotation.set(pitch,yaw,0,'YXZ');
     dummy.position.set(x + 2300, y, z - 450);
     dummy.scale.set(w, h, d);
     dummy.updateMatrix();

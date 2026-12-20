@@ -14,7 +14,185 @@ function gable() {
   return g;
 }
 
-export function neighbourhoods(root, clusters, box) {
+// Find the nearest street from the outline, so entrances face the road even on
+// narrow lots. Keep the original footprint and the town's collision grid.
+function streetSide(roads) {
+  const bins=new Map(), key=(i,j)=>i*4096+j;
+  for(const road of roads){
+    for(let k=5;k<road.length;k+=2){
+      const x=road[k-2]/10,z=road[k-1]/10,dx=road[k]/10-x,dz=road[k+1]/10-z;
+      const piece=[x,z,dx,dz,Math.max(.01,dx*dx+dz*dz),road[0]/20];
+      for(let i=Math.floor(Math.min(x,x+dx)/64);i<=Math.floor(Math.max(x,x+dx)/64);i++)
+        for(let j=Math.floor(Math.min(z,z+dz)/64);j<=Math.floor(Math.max(z,z+dz)/64);j++){
+          const id=key(i,j);
+          if(!bins.has(id)) bins.set(id,[]);
+          bins.get(id).push(piece);
+        }
+    }
+  }
+  return (x,z,a,w,d)=>{
+    let nearest=64,face=0,clear=0;
+    const c=Math.cos(a),s=Math.sin(a),i=Math.floor(x/64),j=Math.floor(z/64);
+    for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++){
+      const segs=bins.get(key(u,v));
+      if(!segs)continue;
+      for(const [p,q,dx,dz,len,r] of segs){
+        const t=Math.max(0,Math.min(1,((x-p)*dx+(z-q)*dz)/len));
+        const X=p+t*dx-x,Z=q+t*dz-z,dist=Math.sqrt(X*X+Z*Z);
+        if(dist-r>=nearest)continue;
+        const U=c*X+s*Z,V=c*Z-s*X;
+        face=Math.abs(U)>Math.abs(V)?(U>0?1:3):(V>0?0:2);
+        nearest=dist-r;
+        clear=nearest-(Math.abs(U)*w+Math.abs(V)*d)/Math.max(.1,2*dist);
+      }
+    }
+    return [face,clear];
+  };
+}
+
+// One atlas of neutral glazing, siding, foundations and storm doors. The
+// daylight material tints these together with the rest of the neighbourhood.
+function facadeAtlas(){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  const c=canvas.getContext('2d');
+  function rect(x,y,w,h,v){c.fillStyle='rgb('+v+','+v+','+v+')';c.fillRect(x,y,w,h);}
+  for(let i=0;i<16;i++){
+    c.save();c.translate(i%4*256,Math.floor(i/4)*256);
+    const ground=i<8,kind=i%8,wall=[237,227,243,234,230,238,220,232][kind];
+    rect(0,0,256,256,wall);
+    for(let y=12;y<249;y+=kind%2?14:24)rect(1,y,254,1,wall-14);
+    if(ground){rect(0,223,256,33,182);rect(0,223,256,3,145);}
+    rect(0,0,256,5,wall-22);
+    if(kind===7){c.restore();continue;}
+    const door=ground&&kind===6,tall=kind===4||kind===5;
+    const w=door?116:[154,122,78,95,182,146,100][kind];
+    const h=door?185:tall?155:kind===2?59:104;
+    const x=(256-w)/2,y=door?52:kind===2?74:tall?57:60;
+    rect(x-6,y-6,w+12,h+14,wall-36);
+    rect(x-3,y-3,w+6,h+6,door?82:144);
+    rect(x,y,w,h,73);
+    const panes=door?1:w>160?3:w>84?2:1;
+    for(let j=0;j<panes;j++){
+      const left=x+5+j*(w-6)/panes,width=(w-6)/panes-4;
+      const shade=88+(i*17+j*11)%42;
+      rect(left,y+5,width,h-10,shade);
+      rect(left,y+5,width,h*.29,shade+15);
+      rect(left,y+6,width,5,shade-12);
+      if(!door&&(i+j)%3===1){
+        rect(left+1,y+9,width*.36,h-16,shade+40);
+        rect(left+width*.8,y+9,width*.2,h-16,shade+34);
+      }
+    }
+    if(door){
+      rect(x+28,y,w-28,h,64);rect(x+37,y+8,w-47,h-14,92);
+      rect(x+44,y+17,16,h-53,148);rect(x+w-22,y+84,5,46,201);
+      rect(x+w+10,y+61,11,19,82);
+    }else rect(x-5,y+h+3,w+10,4,135);
+    c.restore();
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=4;
+  return new T.MeshLambertMaterial({map,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+}
+
+// Merge wall panels per block. Only nearby blocks need projecting balconies,
+// entrance hoods and vent stacks. No separate mesh or texture per dwelling.
+function residentialDetails(root,clusters,box,roads){
+  const facing=streetSide(roads),cells=new Map(),material=facadeAtlas();
+  const trim=new T.MeshLambertMaterial(),dummy=new T.Object3D(),tint=new T.Color();
+  for(const items of clusters.values())for(const item of items){
+    const [x,y,z,w,d,a,h,seed,shed]=item;
+    if(shed||Math.min(w,d)<4.4||w*d<38||Math.max(w,d)>59)continue;
+    const i=Math.floor(x/192),j=Math.floor(z/192),id=i*4096+j;
+    if(!cells.has(id))cells.set(id,{x:i*192+96,z:j*192+96,homes:[]});
+    cells.get(id).homes.push([item,...facing(x,z,a,w,d)]);
+  }
+  function create(cell){
+    const pos=[],uv=[],indices=[],detail=[];
+    function quad(x,y,z,c,s,u,v,bw,bh,tile){
+      const n=pos.length/3,dx=c*bw/2,dz=-s*bw/2;
+      const px=x+u*c+v*s,pz=z-u*s+v*c;
+      pos.push(px-dx,y,pz-dz,px+dx,y,pz+dz,px+dx,y+bh,pz+dz,px-dx,y+bh,pz-dz);
+      const l=(tile%4+.012)/4,r=l+.244,t=1-(Math.floor(tile/4)+.012)/4,b=t-.244;
+      uv.push(l,b,r,b,r,t,l,t);indices.push(n,n+1,n+2,n,n+2,n+3);
+    }
+    for(const [[x,y,z,w,d,a,h,seed],front,clear] of cell.homes){
+      const floors=Math.round((h-.45)/3.05);
+      const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
+      const balcony=multi&&clear>1.6&&floors>=2;
+      for(let side=0;side<4;side++){
+        const angle=-a+side*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
+        const width=side%2?d:w,depth=(side%2?w:d)/2;
+        const street=side===front;
+        const bays=Math.max(street?2:1,Math.round(width/(multi?3.55:3.76))),bw=width/bays;
+        const door=multi?Math.floor(bays/2):seed%bays;
+        const part=(u,Y,v,W,H,D,color)=>detail.push([x+c*u+s*v,y+Y,z-s*u+c*v,angle,W,H,D,color]);
+        for(let k=0;k<floors;k++)for(let b=0;b<bays;b++){
+          const u=(b+.5)*bw-width/2;
+          let kind=(seed+side*3+b+k)%4;
+          if(!street&&side%2!==front%2)kind=(b+k+seed)%3===1?2:7;
+          if(multi)kind=street?(b===door?3:4+seed%2):side%2===front%2?1:(b%3===0?2:7);
+          if(street&&k===0&&b===door)kind=6;
+          quad(x,y+k*3.05,z,c,s,u,depth+.022,bw,3.05,kind+(k?8:0));
+        }
+        if(!street)continue;
+        const entry=(door+.5)*bw-width/2;
+        if(clear>.7){
+          part(entry,2.64,depth+.39,Math.min(3,bw*.88),.16,.94,0xa8a8a8);
+          part(entry,.045,depth+.26,bw*.66,.23,.64,0xc0c0c0);
+          if(!multi&&seed%3===0)for(const f of [-1,1])
+            part(entry+f*bw*.3,1.32,depth+.26,.13,2.52,.62,0xd6d6d6);
+        }
+        if(balcony)for(let k=1;k<floors;k++){
+          const Y=3.05*k+.37;
+          for(const [start,end] of [[0,door],[door+1,bays]]){
+            if(start>=end)continue;
+            const m=((start+end)*bw-width)/2,len=(end-start)*bw-.24;
+            part(m,Y,depth+.44,len,.17,1.03,0xd5d5d5);
+            part(m,Y+.52,depth+.9,len,.84,.11,0xbababa);
+            part(m,Y+1,depth+.9,len,.08,.14,0x777777);
+            for(let b=start;b<=end;b++)part(b*bw-width/2,Y+.52,depth+.46,.1,1,.98,0xcccccc);
+          }
+        }
+        if(seed%3===1){
+          const u=width*.27;
+          part(u,h+.63,-depth*.36,.32,1.42,.4,0xa6a6a6);
+          part(u,h+1.37,-depth*.36,.45,.1,.52,0x858585);
+        }
+      }
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setIndex(indices);g.computeVertexNormals();
+    cell.walls=new T.Mesh(g,material);root.add(cell.walls);
+    if(detail.length){
+      const extras=cell.extras=new T.InstancedMesh(box,trim,detail.length);
+      detail.forEach(([x,y,z,a,w,h,d,color],i)=>{
+        dummy.position.set(x,y,z);dummy.rotation.y=a;dummy.scale.set(w,h,d);dummy.updateMatrix();
+        extras.setMatrixAt(i,dummy.matrix);extras.setColorAt(i,tint.set(color));
+      });
+      root.add(extras);
+    }
+  }
+  let previous=null;
+  return camera=>{
+    if(previous&&previous.distanceToSquared(camera.position)<16)return;
+    if(!previous)previous=new T.Vector3();
+    previous.copy(camera.position);
+    const {x,y,z}=camera.position;
+    for(const cell of cells.values()){
+      const dist=(x-cell.x)**2+(z-cell.z)**2+y*y;
+      if(dist<560**2&&!cell.walls)create(cell);
+      if(cell.walls)cell.walls.visible=dist<560**2;
+      if(cell.extras)cell.extras.visible=dist<345**2;
+    }
+  };
+}
+
+export function neighbourhoods(root, clusters, box, roads) {
   const pitched = gable();
   const house = new T.MeshLambertMaterial({color: HOME});
   const shed = new T.MeshLambertMaterial({color: SHED});
@@ -26,6 +204,7 @@ export function neighbourhoods(root, clusters, box) {
       const [x,,z,w,d,,h] = item;
       const seed = (Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
       const warehouse = w*d > 420 && h < 10 && (z < -500 || x > -1500 || seed%3 === 0);
+      item.push(seed,warehouse);
       const ridge = h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
       batches[warehouse ? 1 : 0].push(item);
       batches[ridge ? 3 : 2].push(item);
@@ -46,6 +225,7 @@ export function neighbourhoods(root, clusters, box) {
       root.add(batch);
     });
   }
+  return residentialDetails(root,clusters,box,roads);
 }
 
 // Thin roadside details are batched separately from the building silhouettes.
