@@ -6816,7 +6816,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261220-town4')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261220-drive1')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -12397,6 +12397,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
             if (d < 60 && Math.abs(ai.pos.y - player.pos.y) < 6) list.push({ dist: d, pan: (dx * rx + dz * rz) / Math.max(d, 1), speed: Math.abs(ai.v || 0), accel: (ai.v || 0) > (ai.audioPrevV ?? 0) - 0.01 }); ai.audioPrevV = ai.v; }
           list.sort((a, b) => a.dist - b.dist); AUDIO.setRivals(list.slice(0, 3));
         }
+        if (WAKKANAI_COURSE && player.group) tokyoEkiCity?.traffic.update(dt,player);
         if (COURSE_KEY === 'shonan') { updateShonanTraffic(dt); tokyoEkiCity?.updateEnoden?.(dt, player.pos.x, player.pos.z); }
         updateMission();
       }

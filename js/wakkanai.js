@@ -1,6 +1,7 @@
+import { localTraffic } from './wakkanai-traffic.js?v=1';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=10';
-import { minato } from './wakkanai-minato.js?v=1';
+import { minato } from './wakkanai-minato.js?v=2';
 import { soyaLine } from './wakkanai-rail.js?v=2';
 import { people } from './wakkanai-people.js?v=6';
 import { parkedCars } from './wakkanai-parking.js?v=1';
@@ -264,6 +265,7 @@ export async function buildWakkanai(root, config, lights) {
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
   return {
     heightAt: bridge.height,
+    traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),

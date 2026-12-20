@@ -13,6 +13,7 @@ export function minato(mesh,roads,h,ground,grain) {
     if(r[3]===-43325)return [...r.slice(0,7),-44097,-6396,-44109,-6390,-44117,-6375,-44129,-6290];
     return [...r.slice(0,7),-44115,-6175,-44130,-6181,-44138,-6194,-44129,-6290];
   });
+  const routes=surface.concat(links); // Full deck, independent west underpass.
   surface.push([74,2,'',-44311,-6278,-44275,-6281]);
   // The survey grid averages the embankment into the short underpass.
   for(const z of [-640,-624]){
@@ -134,5 +135,9 @@ export function minato(mesh,roads,h,ground,grain) {
     if(p.s<5||p.s>length-5)return false;
     return p.d<4+r&&supports.some(([a,b])=>p.s>=a-r&&p.s<=b+r);
   }
-  return {surface,height,setBlockFrom,blocked,near:(x,z)=>!!locate(x,z)};
+  function deck(x,z){
+    const p=locate(x,z);
+    return p&&p.d<5?p.y-.025:ground(x,z);
+  }
+  return {surface,routes,links,height,deck,setBlockFrom,blocked,near:(x,z)=>!!locate(x,z)};
 }
