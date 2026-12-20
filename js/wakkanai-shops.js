@@ -91,6 +91,33 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'LAWSON':
+      fill(0x484848);
+      label(style,512,262,340,954);
+      break;
+    case 'FIGHTERS':
+      fill(white);
+      label(style,512,265,353,955,'#363636');
+      break;
+    case 'Lawson pole':
+      fill(white);
+      c.beginPath();
+      c.moveTo(72,31);c.quadraticCurveTo(512,-6,952,31);
+      c.lineTo(823,178);c.lineTo(949,324);c.quadraticCurveTo(512,359,75,324);
+      c.lineTo(201,178);c.closePath();
+      c.fillStyle='#464646';c.fill();
+      label('LAWSON',512,70,75,726);
+      label('STATION',512,287,75,752);
+      fill(white,426,114,172,14);
+      fill(white,448,125,128,22);
+      c.fillStyle='#ffffff';c.beginPath();
+      c.moveTo(383,235);c.lineTo(383,178);c.quadraticCurveTo(383,140,512,140);
+      c.quadraticCurveTo(641,140,641,178);c.lineTo(641,235);c.fill();
+      fill(0x707070,41,358,942,68);
+      label('たばこ 酒 ATM',512,391,58,898);
+      fill(0x383838,41,434,942,66);
+      label('MACHI café',512,469,56,876);
+      break;
     case 'Seicomart':
       fill(0x737373);
       label(style, 512, 260, 327, 984);
@@ -107,7 +134,8 @@ function signFace(style) {
       c.fill();
       label('Seicomart', 512, 250, 69, 941);
       fill(white, 0, 297, 1024, 6);
-      label('酒・たばこ', 512, 400, 109, 932);
+      label('HOT CHEF',512,356,82,921);
+      label('酒・たばこ',512,455,84,923);
       break;
     case 'COROLLA':
       fill(0x878787);
@@ -503,14 +531,42 @@ function buildSaijo(height,box,face,group) {
 }
 
 // Local +Z faces Route 40. The town extract still labels the hall Plus Eagle.
-const daikoku = [
+// Local +Z points towards the shop entrance. Dimensions and pole locations are estimates.
+// Station branch uses an existing wall. Shiomi is already part of the Route 40 strip.
+const convenience = [
+  ['稚内駅前',-4181,-1873.12,.007,15,0,0],
+  ['稚内中央',-4132.5,-1617.9,3.092,10.3,18.7,18],
+  ['稚内1条通',-4271.2,-1100.7,-.08,22.8,10.8,22],
+  ['なかがわ稚内',-4443.7,-570.1,.461,10.8,18.7,24],
+  ['宝来',-4793,-3147.5,1.962,18,10.5,23],
+  ['みなと',-3885,-113,1.65,17,10,13],
+  ['南稚内',-3449.8,-66.1,-.68,16,13,21],
+  ['大黒',-3242.7,158.4,-.442,11.1,33.2,32],
+  ['ふるにし',-3671.1,723.8,.75,22.9,10.3,36],
+  ['みどり',-4221.3,1402.8,-2.322,14.2,13.1,19],
+  ['えびす',-5885.2,-4512.7,2.28,23.4,31.6,30],
+  ['こまどり',-3429.5,1534,-2.442,17.5,9.2,17],
+  ['きごし',-1876.2,1480.2,1.572,22.2,12.4,29],
+  ['かたやま',-942.6,567.8,-2.991,19.4,23.1,19],
+  ['若葉台',-1299.1,1539.5,-3.141,16.8,10.6,27],
+  ['稚内副港通',-4169,-756,1.59,17,10,20,'LAWSON'],
+  ['稚内栄五丁目',-2195,1472,-.023,20,11,38,'LAWSON'],
+  ['稚内宝来五丁目',-4919,-3531,-1.031,20,11,35,'LAWSON'],
+  ['稚内声問',2069.8,-437.3,-.458,18,10,35,'LAWSON'],
+  ['稚内はまなす',-1442.4,517.3,.008,22,11,23,'LAWSON'],
+  ['稚内こまどり五丁目',-3790.8,1859.6,-2.424,20,11,27,'LAWSON'],
+  ['稚内萩見五丁目',-1794.8,1466.4,-1.56,20,11,35,'LAWSON'],
+].map(([branch,x,z,yaw,w,d,edge,name='Seicomart'])=>({branch,x,z,yaw,w,d,edge,name,h:4.65}));
+const roadsideLandmarks = [
+  ...convenience,
+  {name:'MARUHAN',x:-110.4,z:431.2,yaw:-2.845,w:33.5,d:43.5,h:10,edge:46},
   {name:'MARUHAN',x:-3495,z:42.6,yaw:-.429,w:43.5,d:54.5,h:10,edge:39},
   {name:'稚内警察署',x:-3667.5,z:-68.2,yaw:-.56,w:42.8,d:24.5,h:9.6,edge:49},
   {name:'はるやま',x:-3619.2,z:-5.5,yaw:-.58,w:18.2,d:37.2,h:6.2,edge:22},
   {name:'すき家',x:-3321.1,z:192.7,yaw:2.70,w:14.8,d:9.8,h:4.5,edge:13},
   {name:'ツルハドラッグ',x:-3569.1,z:128.7,yaw:2.74,w:40.5,d:31.2,h:6.5,edge:50},
 ];
-function buildDaikoku(site,height,box,face) {
+function buildRoadsideLandmark(site,height,box,face) {
   const {x,z,yaw,w,d,h,name,edge}=site, base=height(x,z), front=d/2, side=w/2;
   function part(u,y,v,width,high,depth,color,solid=false){
     const [px,pz]=world(site,u,v);
@@ -530,6 +586,39 @@ function buildDaikoku(site,height,box,face) {
     part(u,top,v,.62,high,width,white);
     for(const f of [-1,1])panel(u+f*.31,top,v,width,high,name,f*Math.PI/2);
   }
+  if(site.branch){
+    const lawson=name==='LAWSON', wall=lawson?0xd7d7d7:0x868686;
+    const floor=height(...world(site,0,front))-base;
+    if(d){
+      part(0,1.4,0,w,6.5,d,wall,true);
+      part(0,h+.1,0,w+.22,.2,d+.22,ROOF);
+    }
+    const wide=w*.77, door=-wide*.18;
+    glazing(0,1.89+floor,front+.09,wide,2.36,Math.round(wide/1.28));
+    part(0,.19+floor,front+.1,wide,1.08,.22,0x999999);
+    glazing(door,1.48+floor,front+.24,2.58,3.13,2);
+    for(const f of [-1,1])part(door+.12*f,1.31+floor,front+.39,.056,.72,.07,white);
+    const y=3.57+floor;
+    part(0,y,front+.42,w+.12,1,.95,white);
+    part(0,y,front+.91,w+.1,.57,.07,lawson?0x494949:0x777777);
+    panel(0,y,front+.96,Math.min(5.6,w*.45),.91,name);
+    if(site.branch==='稚内はまなす') panel(6,y,front+.96,4.8,.91,'FIGHTERS');
+    if(d){
+      for(const f of [-1,1]){
+        part(f*side,y,front-2.1,.18,1,4.84,white);
+        part(f*(side+.1),y,front-2.1,.06,.57,4.84,0x686868);
+      }
+      const u=side-.8,v=edge-2.3;
+      const foot=height(...world(site,u,v))-base;
+      part(u,foot+4.38,v,.27,9.34,.27,white,true);
+      part(u,foot+.23,v,.57,.72,.57,zinc);
+      part(u,foot+8.32,v,.35,3.61,1.92,white);
+      for(const f of [-1,1])panel(u+f*.18,foot+8.32,v,1.81,3.48,lawson?'Lawson pole':'Seico pole',f*Math.PI/2);
+    }else{
+      panel(-side+.95,y+2.04,front+.14,1.58,2.96,'Seico pole');
+    }
+    return;
+  }
   part(0,h/2-.65,0,w,h+1.3,d,name==='稚内警察署'?0x999999:0xdadada,true);
   part(0,h+.1,0,w+.18,.2,d+.18,ROOF);
   if(name==='MARUHAN'){
@@ -539,14 +628,16 @@ function buildDaikoku(site,height,box,face) {
       part(f*side,2.1,14,.28,4.7,7,black);
       part(f*(side+.85),4.55,14,2,.32,8,zinc);
     }
-    glazing(2,2.55,front+.14,29,3.9,15);
+    const sill=height(...world(site,7,front))-base;
+    glazing(2,2.55+sill,front+.14,Math.min(w-8,29),3.9,15);
     part(7,3.95,front+1,8,.22,2.3,ROOF);
-    glazing(7,1.64,front+.31,5,3.48,4);
-    part(-17,14.5,front-4.6,9,8.6,9,white);
-    part(-17,18.9,front-4.6,9.1,.2,9.1,ROOF);
+    glazing(7,1.64+sill/2,front+.31,5,3.48-sill,4);
+    const tower=4.75-side;
+    part(tower,14.5,front-4.6,9,8.6,9,white);
+    part(tower,18.9,front-4.6,9.1,.2,9.1,ROOF);
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2;
-      panel(-17+4.5*Math.sin(a),14.5,front-4.6+4.5*Math.cos(a),8.98,8.56,name,a);
+      panel(tower+4.5*Math.sin(a),14.5,front-4.6+4.5*Math.cos(a),8.98,8.56,name,a);
     }
     return;
   }
@@ -838,7 +929,7 @@ export function retailStrip(root, height) {
   pylon(-2240, 455, 4.9, 2.1, 11.5, 'ENEOS', orange);
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
-  for(const site of daikoku) buildDaikoku(site,height,box,face);
+  for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face);
   buildSaijo(height,box,face,group);
   for (const site of forecourts) buildForecourt(site,height,box,face);
   const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
@@ -850,7 +941,7 @@ export function retailStrip(root, height) {
   return (x, z, r) =>
     ((x > -2760 && x < -2119 && z > 380 && z < 525) ||
       (Math.abs(x-saijo.x)<75+r && Math.abs(z-saijo.z)<66+r) ||
-      daikoku.some(site => Math.abs(x-site.x)<65+r && Math.abs(z-site.z)<65+r) ||
+      roadsideLandmarks.some(site => Math.abs(x-site.x)<65+r && Math.abs(z-site.z)<65+r) ||
       forecourts.some(site => Math.abs(x-site.x)<36+r && Math.abs(z-site.z)<36+r)) &&
     blocks.some(
       ([u, v, a, b, c, s]) =>
@@ -859,9 +950,9 @@ export function retailStrip(root, height) {
 }
 
 const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));
-const daikokuBuildings = new Set(daikoku.map(({x,z})=>Math.round(x*10)+','+Math.round(z*10)));
+const landmarkBuildings = new Set(roadsideLandmarks.map(({x,z})=>Math.round(x*10)+','+Math.round(z*10)));
 export function isShop(x, z) {
-  if (daikokuBuildings.has(x+','+z)) return true;
+  if (landmarkBuildings.has(x+','+z)) return true;
   if (x===-29599 && z===2639) return true;
   if (stationBuildings.has(x + ',' + z)) return true;
   if ((x === -42484 && z === -15838) || (x === -37068 && z === 2588) ||
@@ -872,7 +963,8 @@ export function isShop(x, z) {
 }
 
 export function shopPaving(drape, asphalt, paint) {
-  for(const site of daikoku){
+  for(const site of roadsideLandmarks){
+    if(!site.d) continue;
     const {w,edge}=site, half=w/2+(site.name==='MARUHAN'?10:1);
     drape([[-half,0],[half,0],[half,edge],[-half,edge]].map(([u,v])=>world(site,u,v)),asphalt);
   }
