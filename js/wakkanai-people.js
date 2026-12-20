@@ -78,23 +78,16 @@ export function people(root, marked, clear, height, blocked, seed = 7) {
   mat.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 rF; attribute vec4 rB; attribute vec4 rS; attribute vec3 asp; attribute vec2 hd;
-`)
+attribute vec4 rect; attribute vec2 hs;`)
       .replace('#include <beginnormal_vertex>', `
 vec3 ctr = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz;
 vec3 camP = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
 vec2 c = camP.xz - ctr.xz;
 c = length(c) > 1e-4 ? normalize(c) : vec2(0., 1.);
-vec2 f = vec2(sin(hd.x), cos(hd.x));
 vec2 R = vec2(c.y, -c.x);
-float d = dot(f, c);
-vec4 rc; float a;
-if (d > .7071) { rc = rF; a = asp.x; }
-else if (d < -.7071) { rc = rB; a = asp.y; }
-else { rc = rS; a = asp.z; if (dot(f, R) > 0.) { rc.x += rc.z; rc.z = -rc.z; } }
-vMapUv = rc.xy + uv * rc.zw;
+vMapUv = rect.xy + uv * rect.zw;
 vec3 objectNormal = vec3(c.x, 0., c.y);`)
-      .replace('#include <begin_vertex>', `vec3 transformed = vec3(R.x, 0., R.y) * position.x * a * hd.y + vec3(0., position.y * hd.y, 0.);`);
+      .replace('#include <begin_vertex>', `vec3 transformed = vec3(R.x, 0., R.y) * position.x * hs.y * hs.x + vec3(0., position.y * hs.x, 0.);`);
   };
   const plane = new T.PlaneGeometry(1, 1).translate(0, .5, 0);
   const dummy = new T.Object3D(), bins = new Map(), used = new Map(), spots = [];
@@ -105,12 +98,12 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
       if (used.get(id(x, z) + 8192 * i + j)?.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < 2.2)) return false;
     return true;
   };
-  function add(x, z, heading, p) {
+  function add(x, z, view, p) {
     const y = height(x, z);
     const key = Math.floor(x / 512) * 4096 + Math.floor(z / 512);
     if (!bins.has(key)) bins.set(key, {list: [], x: Math.floor(x / 512) * 512 + 256, z: Math.floor(z / 512) * 512 + 256});
-    bins.get(key).list.push([x, y, z, heading, p]);
-    spots.push([x, y, z, heading]);
+    bins.get(key).list.push([x, y, z, view, p]);
+    spots.push([x, y, z, view]);
     const k = id(x, z);
     if (!used.has(k)) used.set(k, []);
     used.get(k).push([x, z]);
@@ -136,32 +129,33 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
       const x = r.x + r.dx * t + nx * off, z = r.z + r.dz * t + nz * off;
       if (!town(x, z)) continue;
       if (height(x, z) < .6 || Math.abs(height(x, z) - height(r.x + r.dx * t, r.z + r.dz * t)) > .8 || !free(x, z)) continue;
-      // 向きはばらばら: 道に沿って歩く・道を向く・好きな向き
-      const along = Math.atan2(r.dx, r.dz), toRoad = Math.atan2(-nx, -nz), q = rand();
-      const heading = q < .45 ? along + (rand() < .5 ? 0 : Math.PI) : q < .7 ? toRoad : rand() * Math.PI * 2;
-      add(x, z, heading, pick());
-      // たまに二人で立ち話(向かい合う)
-      if (rand() < .18) {
-        const x2 = x + r.dx * 1.1, z2 = z + r.dz * 1.1;
-        if (free(x2, z2)) { add(x2, z2, along + Math.PI, pick()); bins.get(Math.floor(x / 512) * 4096 + Math.floor(z / 512)).list.at(-2)[3] = along; }
-      }
+      // 見え方はばらばら(固定): 正面 4割・後ろ 2割・横 4割
+      const q = rand();
+      const view = q < .4 ? 0 : q < .6 ? 1 : q < .8 ? 2 : 3;
+      // たまに二人並んで立つ
+      const x2 = x + r.dx * 1.1, z2 = z + r.dz * 1.1;
+      if (rand() < .18 && free(x2, z2)) {
+        add(x, z, view, pick());
+        add(x2, z2, rand() < .5 ? view : 0, pick());
+      } else add(x, z, view, pick());
     }
   }
   const groups = [];
   for (const b of bins.values()) {
     const n = b.list.length, g = plane.clone();
-    const rF = new Float32Array(n * 4), rB = new Float32Array(n * 4), rS = new Float32Array(n * 4);
-    const asp = new Float32Array(n * 3), hd = new Float32Array(n * 2);
+    const rect = new Float32Array(n * 4), hs = new Float32Array(n * 2);
     const mesh = new T.InstancedMesh(g, mat, n);
-    b.list.forEach(([x, y, z, heading, p], i) => {
+    b.list.forEach(([x, y, z, view, p], i) => {
       const [, , h, v, a] = p;
-      rF.set(v[0], i * 4); rB.set(v[1], i * 4); rS.set(v[2], i * 4);
-      asp.set(a, i * 3); hd.set([heading, h], i * 2);
+      // 見え方は固定: 0 正面 / 1 後ろ / 2 横(右向き) / 3 横(左向き)
+      const k = view === 3 ? 2 : view, r = v[k].slice();
+      if (view === 2) { r[0] += r[2]; r[2] = -r[2]; }
+      rect.set(r, i * 4); hs.set([h, a[k]], i * 2);
       dummy.position.set(x, y + .01, z); dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     });
-    for (const [k, arr, w] of [['rF', rF, 4], ['rB', rB, 4], ['rS', rS, 4], ['asp', asp, 3], ['hd', hd, 2]])
-      g.setAttribute(k, new T.InstancedBufferAttribute(arr, w));
+    g.setAttribute('rect', new T.InstancedBufferAttribute(rect, 4));
+    g.setAttribute('hs', new T.InstancedBufferAttribute(hs, 2));
     mesh.frustumCulled = false;
     root.add(mesh);
     groups.push([mesh, b.x, b.z]);
