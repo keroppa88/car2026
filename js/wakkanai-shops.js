@@ -36,7 +36,7 @@ function signFace(style) {
     c.font = '900 ' + size + 'px sans-serif';
     c.fillText(str, x, y, max);
   }
-  if(dining.some(site=>site.name===style)){
+  if(style!=='花いちもんめ' && dining.some(site=>site.name===style)){
     fill(0x5c5c5c);
     label(style,512,256,271,910);
   }else switch (style) {
@@ -93,6 +93,38 @@ function signFace(style) {
       c.font = 'italic bold 363px sans-serif';
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
+      break;
+    case '花いちもんめ':
+      fill(0x383838);
+      c.font='900 340px serif';
+      label('花',267,266,472,386,'#dbdbdb');
+      label('いち',665,173,202,385);
+      label('もんめ',734,362,185,528);
+      fill(white,8,74,65,351);
+      for(let i=0;i<4;i++)label('回転寿司'[i],40,121+i*85,70,61,'#393939');
+      break;
+    case 'HANAICHIMONME':
+      fill(0x383838);
+      label('K A I T E N   S U S H I',512,148,132,865);
+      label('HANAICHIMONME',512,340,215,976);
+      break;
+    case 'D emblem':
+      fill(0x606060);
+      c.fillStyle='white';
+      c.beginPath();
+      for(const [x,y] of [[104,94],[831,170],[938,223],[880,306],[227,426],[324,337],[710,268],[381,205],[494,305],[348,328]])c.lineTo(x,y);
+      c.closePath();c.fill();
+      break;
+    case 'DAIHATSU':
+      fill(0xe7e7e7);
+      label(style,512,260,303,970,'#545454');
+      break;
+    case '稚内店':
+      fill(0xebebeb);
+      label('DAIHATSU',512,157,129,941,'#545454');
+      fill(0x888888,0,315,1024,100);
+      label('北北海道ダイハツ 稚内店',512,363,72,964);
+      label('土・日 営業中',512,463,69,845,'#4b4b4b');
       break;
     case 'LAWSON':
       fill(0x484848);
@@ -564,7 +596,7 @@ const convenience = [
 // and vestibule carry the silhouette when seen from the road.
 const dining=[
   ['Victoria',-2815.3,385.2,2.88,20.7,18,14],
-  ['花いちもんめ',-1755.7,581.2,Math.PI,15,27.1,19],
+  ['花いちもんめ',-1755.7,581.2,-Math.PI/2,27.1,15,35],
   ['白蓮',-1871.3,579.8,1.571,20.9,11.2,16],
   ['キッチンマルシェ',-3012.8,405.8,-.279,23.1,24.3,21],
   ['三千里',-1874.2,917.2,1.572,10.5,15.5,21],
@@ -573,6 +605,7 @@ const dining=[
 ].map(([name,x,z,yaw,w,d,edge],i)=>({name,x,z,yaw,w,d,edge,h:i%2?4.35:4.85,dining:true}));
 const roadsideLandmarks = [
   ...dining,
+  {name:'DAIHATSU',x:-1810.5,z:514.2,yaw:0,w:17.1,d:39.9,edge:29.7},
   ...convenience,
   {name:'MARUHAN',x:-110.4,z:431.2,yaw:-2.845,w:33.5,d:43.5,h:10,edge:46},
   {name:'MARUHAN',x:-3495,z:42.6,yaw:-.429,w:43.5,d:54.5,h:10,edge:39},
@@ -601,10 +634,75 @@ function buildRoadsideLandmark(site,height,box,face) {
     part(u,top,v,.62,high,width,white);
     for(const f of [-1,1])panel(u+f*.31,top,v,width,high,name,f*Math.PI/2);
   }
+  if(name==='花いちもんめ'){
+    // The entrance wraps around the north-west corner, facing the parking lot.
+    part(0,1.03,0,w,4.74,d,0xcacaca,true);
+    part(0,5.38,0,w+.62,4.02,d+.62,0x383838);
+    part(0,7.49,0,w+.72,.2,d+.72,ROOF);
+    for(const y of [3.41,7.3])part(0,y,0,w+.76,.14,d+.76,0x939393);
+    for(const f of [-1,1])part(f*(side+.29),5.36,front+.3,.18,4,.18,zinc);
+    panel(-8.56,5.35,front+.315,7.6,3.26,name);
+    panel(9.89,4.21,front+.315,4.3,.85,'HANAICHIMONME');
+    panel(-side-.315,5.35,2.45,7.1,3.18,name,-Math.PI/2);
+    glazing(-11.23,1.58,front+.05,4.55,3.45,5);
+    glazing(-1.72,2.37,front+.05,9.9,1.59,8);
+    part(-1.72,2.37,front+.19,9.9,.09,.06,zinc);
+    for(let i=0;i<6;i++)part(-side,1.65,front-.52-i*.97,.18,3.26,.87,0x535353);
+    for(let i=0;i<4;i++)part(-side-.09,.37+i*.8,-.7,.13,.72,4.1,0xd8d8d8);
+    for(let i=0;i<5;i++)part(-side-.15,i*.8,-.7,.17,.07,4.1,0x595959);
+    // Vending machine beside the door.
+    part(-8.04,.98,front+.44,1.03,1.99,.83,0x777777,true);
+    for(let i=0;i<3;i++)part(-8.04,1.72-i*.2,front+.87,.89,.14,.04,white);
+    part(-8.04,.45,front+.87,.71,.19,.04,black);
+    for(const u of [-11,-5,2,9]){
+      part(u,7.52,front+.53,.07,.1,.75,black);
+      part(u,7.42,front+.87,.28,.15,.2,zinc);
+    }
+    return;
+  }
+  if(name==='DAIHATSU'){
+    part(0,1.76,0,w,6.44,d,0xdddddd,true);
+    part(0,5.1,0,w+.25,.29,d+.25,ROOF);
+    part(0,5.19,11,w+.34,1.16,18.35,0xe8e8e8);
+    part(0,5.86,11,w+.45,.21,18.48,ROOF);
+    glazing(-.35,2.08,front+.09,15.7,3.61,10);
+    glazing(-4,1.58,front+.23,2.37,3.47,2);
+    panel(-4.65,5.13,front+.2,6.35,.91,name);
+    for(let i=0;i<9;i++)part(side,2.94,1-i*1.94,.14,1.07,1.26,0x686868);
+    part(side,1.88,12,.15,3.42,14,0x747474);
+    for(let i=0;i<=8;i++)part(side+.11,1.88,5+i*1.75,.12,3.44,.09,zinc);
+    part(side+.1,.42,0,.19,.88,d,0x999999);
+    const px=11.8,pz=27.1,foot=height(...world(site,px,pz))-base;
+    part(px,foot+5.47,pz,.53,11.4,.53,zinc,true);
+    for(const [y,W,H,title] of [[10.94,4.9,2.84,'D emblem'],[7.37,3.44,3.44,'稚内店']]){
+      part(px,foot+y,pz,.54,H,W,white);
+      for(const f of [-1,1])panel(px+f*.28,foot+y,pz,W,H,title,f*Math.PI/2);
+    }
+    // Parked compact cars face out across the east apron.
+    for(let i=0;i<7;i++){
+      const u=13.18,v=16-i*2.64,Y=height(...world(site,u,v))-base;
+      const tint=[0xe6e6e6,0x858585,0x505050,0xe5e5e5,0xaaaaaa,0xe2e2e2,0x626262][i];
+      const top=i%3===1?1.47:1.71;
+      part(u,Y+.64,v,3.56,.75,1.61,tint,true);
+      part(u-.32,Y+(top+.98)/2,v,2.55,top-.98,1.5,0x414141);
+      part(u-.32,Y+top,v,2.6,.11,1.55,tint);
+      part(u+1.79,Y+.51,v,.06,.31,1.13,black);
+      part(u+1.84,Y+.49,v,.04,.18,.38,white);
+      for(const f of [-1,1]){
+        part(u+1.79,Y+.82,v+f*.54,.07,.18,.43,white);
+        part(u-.09,Y+(top+.98)/2,v+f*.765,.095,top-.98,.055,tint);
+        for(const axle of [-1.12,1.12]){
+          part(u+axle,Y+.28,v+f*.74,.52,.59,.22,black);
+          part(u+axle,Y+.28,v+f*.86,.29,.3,.04,zinc);
+        }
+      }
+    }
+    return;
+  }
   if(site.dining){
     const floor=height(...world(site,0,front))-base;
     const family=name==='Victoria'||name==='キッチンマルシェ';
-    const lattice=name==='花いちもんめ'||name==='三千里';
+    const lattice=name==='三千里';
     const entrance=family?-w*.19:lattice?0:w*.18;
     const eave=h-.95;
     part(0,h/2-.85,0,w,h+1.7,d,0xe3e3e3,true);
@@ -1030,6 +1128,11 @@ export function isShop(x, z) {
 export function shopPaving(drape, asphalt, paint) {
   for(const site of roadsideLandmarks){
     if(!site.d) continue;
+    if(site.name==='花いちもんめ'||site.name==='DAIHATSU'){
+      const lot=site.name==='DAIHATSU'?[[-14,1],[27,1],[27,29.7],[-14,29.7]]:[[-19,-10],[18,-10],[18,35],[-19,35]];
+      drape(lot.map(([u,v])=>world(site,u,v)),asphalt);
+      continue;
+    }
     const {w,edge}=site, half=w/2+(site.name==='MARUHAN'?10:1);
     drape([[-half,0],[half,0],[half,edge],[-half,edge]].map(([u,v])=>world(site,u,v)),asphalt);
   }
