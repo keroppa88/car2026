@@ -444,7 +444,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
         return;
       }
-      if(pedestrian.active && name!=='i' && name!=='o'){
+      if(pedestrian.active && !['i','o','j','k','l','m'].includes(name)){
         if(!e.repeat)pedestrian.key(name,e.shiftKey);
         e.preventDefault();return;
       }
@@ -6846,13 +6846,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261221-sea1')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261221-mapH')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {walkingMode}=await import('./wakkanai-android.js?v=8');
+        const {walkingMode}=await import('./wakkanai-android.js?v=9');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
@@ -11879,6 +11879,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const f = miniMapFrame(), w = f.x1 - f.x0, h = f.z1 - f.z0;
     const maxPx = Math.min(2048, renderer.capabilities.maxTextureSize || 2048);
     const W = Math.max(64, Math.round(w >= h ? maxPx : maxPx * w / h)), H = Math.max(64, Math.round(h > w ? maxPx : maxPx * h / w));
+    if (WAKKANAI_COURSE && tokyoEkiCity?.drawOverview) {
+      miniMap.img = tokyoEkiCity.drawOverview(f,W,H);
+      miniMap.frame = f;
+      return;
+    }
     const cam = new THREE.OrthographicCamera(f.x0, f.x1, -f.z0, -f.z1, 1, 3000);
     // 真上から北を上に: カメラの上方向を -z(北)にすると、画面の左右・上下が x・z と揃う
     cam.position.set(0, 1500, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
@@ -11920,7 +11925,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const s = miniMap.el.style, ar = miniMap.img ? miniMap.img.width / miniMap.img.height : 1;
     const fit = (maxW, maxH) => { let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; } return [Math.round(w), Math.round(h)]; };
     if (miniMap.mode === 1) {
-      const [w, h] = fit(window.innerWidth * 0.5, window.innerHeight * 0.5);
+      const [w, h] = WAKKANAI_COURSE ? fit(Math.min(360,window.innerWidth*.30),window.innerHeight*.30) : fit(window.innerWidth * 0.5, window.innerHeight * 0.5);
       Object.assign(s, { display: 'block', top: '8px', right: '8px', left: 'auto', width: w + 'px', height: h + 'px' });
     } else if (miniMap.mode === 2) {
       const [w, h] = fit(window.innerWidth, window.innerHeight);

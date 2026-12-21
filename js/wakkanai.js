@@ -279,6 +279,43 @@ export async function buildWakkanai(root, config, lights) {
     heightAt: bridge.height,
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
+    // Independent of driving frustum, daylight and animated ocean.
+    drawOverview(f,W,H) {
+      const c=document.createElement('canvas');
+      c.width=W;c.height=H;
+      const ctx=c.getContext('2d'), img=ctx.createImageData(W,H);
+      const dx=(f.x1-f.x0)/W,dz=(f.z1-f.z0)/H;
+      const lake=new Uint8Array(h.length);
+      for(const k of water.cells)lake[k]=1;
+      for(let j=0,p=0;j<H;j++){
+        const row=Math.round((f.z0+(j+.5)*dz)/16+400)*1201;
+        for(let i=0;i<W;i++){
+          const k=row+Math.round((f.x0+(i+.5)*dx)/16+600);
+          const land=h[k]>0&&!lake[k], town=urban[k]||paved[k];
+          const shade=Math.min(32,(cover.ground[k]&15)*2);
+          img.data[p++]=land?(town?117:89-shade):28;
+          img.data[p++]=land?(town?124:135-shade):84;
+          img.data[p++]=land?(town?118:93-shade):115;
+          img.data[p++]=255;
+        }
+      }
+      ctx.putImageData(img,0,0);
+      ctx.lineJoin=ctx.lineCap='round';
+      for(const major of [false,true]){
+        ctx.beginPath();
+        for(const road of roads){
+          if((road[0]>=90)!==major||road.length<7)continue;
+          for(let i=3;i+1<road.length;i+=2){
+            const x=(road[i]/10-f.x0)/dx,y=(road[i+1]/10-f.z0)/dz;
+            if(i===3)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+          }
+        }
+        ctx.strokeStyle=major?'#ffdc87':'#e2e4da';
+        ctx.lineWidth=major?3:1.15;
+        ctx.stroke();
+      }
+      return c;
+    },
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>

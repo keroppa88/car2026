@@ -50,16 +50,23 @@ export function walkingMode(scene,city,player,audio){
   let orbit=0,pitch=0,firstPerson=false;
   let yaw=0,action='',elapsed=0,stride=0,current=null,timeout;
   const help=document.getElementById('help');
-  help.children[0].insertAdjacentHTML('afterend','<div><b>H</b>停車中に降車</div>');
-  const panel=document.createElement('div');
-  panel.className='panel';
-  panel.style.cssText='position:fixed;left:16px;bottom:16px;font-size:13px;line-height:1.9;pointer-events:none;display:none';
-  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>ホイール　近づく / 離れる<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>Shift ＋ 移動　早歩き<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>H　車のそばで乗車';
+  help.lastElementChild.insertAdjacentHTML('beforebegin','<div><b>H</b>車を降りる</div>');
+  const driving=help.innerHTML;
+  const music=Array.from(help.children).find(el=>el.textContent==='音楽');
+  const walking='<div class="help-head">操作</div>'+
+    [['W/S/A/D・矢印ボタン','移動'],['Shift＋移動','早歩き'],['マウス','視点移動'],['V','視点切り替え'],['R','缶コーヒーを飲む'],['T','タバコを吸う'],['H','乗車']]
+    .map(([key,label])=>'<div><b>'+key+'</b>'+label+'</div>').join('')+
+    Array.from(help.children).slice(Array.from(help.children).indexOf(music),-2).map(el=>el.outerHTML).join('')+
+    help.lastElementChild.outerHTML;
+
+
+
+
   const notice=document.createElement('div');
   notice.style.cssText='position:fixed;bottom:13%;left:50%;transform:translateX(-50%);background:#101820cc;color:white;padding:8px 15px;border-radius:6px;z-index:15;pointer-events:none;display:none';
   const style=document.createElement('style');
-  style.textContent='body.on-foot #help,body.on-foot #meter,body.on-foot #mirror-frame{display:none!important}';
-  document.body.append(style,panel,notice);
+  style.textContent='body.on-foot #meter,body.on-foot #mirror-frame{display:none!important}';
+  document.body.append(style,notice);
   function tell(text){
     clearTimeout(timeout);
     notice.textContent=text;
@@ -177,7 +184,7 @@ export function walkingMode(scene,city,player,audio){
     actor.visible=!actor.visible;
     held.clear();action='';stride=elapsed=0;
     document.body.classList.toggle('on-foot',actor.visible);
-    panel.style.display=actor.visible?'block':'none';
+    help.innerHTML=actor.visible?walking:driving;
     tell('');
     return true;
   }
@@ -194,13 +201,13 @@ export function walkingMode(scene,city,player,audio){
       stride=0;
       if(action)preload(action==='r'?'can':'lighter');
       if(action)actions[action].intro.slice(0,3).forEach(request);
-    }else if(['a','w','d','s'].includes(k))held.add(k);
+    }else if(['a','w','d','s','arrowup','arrowdown','arrowleft','arrowright'].includes(k))held.add(k);
   }
   window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
   window.addEventListener('blur',()=>held.clear());
   function update(dt,camera,animationDt=dt){
-    const f=Number(held.has('w'))-Number(held.has('s'));
-    const l=Number(held.has('a'))-Number(held.has('d'));
+    const f=Number(held.has('w')||held.has('arrowup'))-Number(held.has('s')||held.has('arrowdown'));
+    const l=Number(held.has('a')||held.has('arrowleft'))-Number(held.has('d')||held.has('arrowright'));
     yaw+=l*dt*2.15;
     actor.rotation.y=yaw;
     if(f&&dt){
