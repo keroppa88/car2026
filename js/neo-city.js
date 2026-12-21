@@ -90,6 +90,28 @@ function frontage(){
       for(let x=0;x<256;x+=11)rect(x,0,3,256,'#322f2e');
     }else rect(0,0,256,256,'#fff',248);
   }
+  // The 12 blue panels use spare tiles in the shop atlas. Small lettering is
+  // deliberately rasterised at 120x54, leaving the arrows easy to recognise.
+  const through=['三鷹','桜台','鎌倉通り','高井戸','青山通り','中央公園','緑ヶ丘','南大通り','東工業団地','流通団地','新町','田園通り'];
+  const local=['駅西通り','桜並木','寺町','住宅街','西青山','公園西口','団地西','南町','工場西','配送センター','新町西','田園地区'];
+  for(let i=0;i<12;i++){
+    const t=document.createElement('canvas');t.width=120;t.height=54;
+    const c=t.getContext('2d');c.fillStyle='#185498';c.fillRect(0,0,120,54);
+    c.strokeStyle='#dae9e8';c.lineWidth=1;c.strokeRect(2.5,2.5,115,49);
+    c.fillStyle='#fff';c.font='bold 11px sans-serif';c.textAlign='center';
+    c.fillText(through[i],84,14,59);c.fillText(local[i],27,24,42);
+    c.lineWidth=3;c.beginPath();c.moveTo(67,47);c.lineTo(67,19);c.moveTo(61,25);c.lineTo(67,19);c.lineTo(73,25);
+    c.moveTo(67,34);c.lineTo(18,34);c.moveTo(24,28);c.lineTo(18,34);c.lineTo(24,40);c.stroke();
+    c.font='8px sans-serif';c.fillText('50 m',95,43);
+    const tile=19+i,x=tile%8*256,y=(tile>>3)*256;
+    g.drawImage(t,x,y,256,256);light.fillStyle='#222';light.fillRect(x,y,256,256);
+  }
+  for(const c of [g,light]){
+    const x=768,y=768;
+    c.fillStyle=c===g?'#273953':'#202020';c.fillRect(x,y,256,256);
+    c.fillStyle='#fff';c.font='bold 42px sans-serif';c.textAlign='center';
+    c.fillText('警 察 署',x+128,y+119);c.font='bold 26px sans-serif';c.fillText('POLICE',x+128,y+179);
+  }
   signs.forEach((name,i)=>{
     const x=i%4*512,y=2048+Math.floor(i/4)*128;
     const color='#'+signColour(i).toString(16).padStart(6,'0'),pale=i%3===1;
@@ -510,6 +532,70 @@ export function createNeoCity(scene,course){
     }
   }
 
+  function precinct(w,d){
+    const bw=w-5,f=10;
+    flat(0,d/2,w,d,.073,0x929495);
+    box(0,.08,f+8,bw,12.7,16,0xb5aa9e);record(0,f+8,bw,16);
+    box(0,12.75,f+8,bw+.5,.51,16.5,grey);
+    for(let j=0;j<4;j++)for(let i=-3;i<=3;i++)
+      front(i*4,j*3.14+.15,f-.05,3.96,3.12,0xd6cdc2,j===0&&!i?14:49);
+    box(0,3.05,f-1.4,8,.36,3.1,0x424a54);
+    front(0,3.41,f-.08,5.5,1.55,white,31);
+    for(const x of [-3.7,3.7]){
+      box(x,0,f-2.8,.2,3.22,.22,grey);
+      front(x,2.53,f-2.93,.28,.37,0xef2222,63);
+    }
+    for(const x of [-11,-8,9]){
+      box(x,.3,5,1.84,.45,4.42,0x24262b);box(x,.75,5,1.84,.34,4.42,white);
+      box(x,1.09,5,1.56,.54,2.77,glass);box(x,1.63,5,1.63,.1,2.84,white);
+      box(x,1.74,5,1.2,.17,.32,0xad1520);record(x,5,1.85,4.42);
+      for(const u of [-.65,.65])front(x+u,.78,2.78,.47,.16,white);
+    }
+    box(7,12.9,18,.15,7,.15,grey);
+    for(let y=15;y<=19;y++)box(7,y,18,1,.08,.08,grey);
+  }
+  function fence(w,z,rail){
+    const col=rail?0xe8e6de:0x475e55;
+    for(let x=-w/2;x<=w/2;x+=3)box(x,0,z,.105,rail ? .84 : 1.12,.11,col);
+    if(rail)box(0,.43,z,w,.33,.1,col);
+    else for(const y of [.32,.68,1.04])box(0,y,z,w,.071,.08,col);
+    record(0,z,w,.13);
+  }
+  function opening(x,side){
+    return side<0&&x>6330&&x<6800?'green':x>13540&&x<13965?'farm':'';
+  }
+  // A long public garden adjoining the avenue and cultivated plots at the fringe.
+  for(const side of [-1,1])for(const [begin,end] of [[6330,6800],[13540,13965]]){
+    if(!opening(begin+1,side))continue;
+    for(let x=begin+10;x<end-10;x+=20){
+      const field=begin>10000;
+      frame(x,axis(x),Math.atan2(axis(x+1)-axis(x-1),2)+(side<0?Math.PI:0));
+      const deep=field?84:92;
+      if(!fits(17,deep,12))continue;
+      record(0,12+deep/2,17,deep,occupied);
+      if(field){
+        flat(0,54,19.8,83,.072,pick([0x919950,0x8d714d,0x7a9440,0x9a874e]));
+        for(let j=-8;j<=8;j+=2)flat(j,54,1.34,81,.1,pick([0x718840,0x738a38,0x728449]));
+        if(x%100===50){
+          box(0,0,48,11,3.6,10,0xb9b5a9);roof(0,3.6,48,12,11,1.5,0x69695c);
+          front(0,.12,42.95,6,3.18,white,60);record(0,48,11,10);
+        }
+        if(x%80!==30)fence(18,9.45,true);
+      }else{
+        flat(0,58,20,91,.07,0x809858);
+        flat(0,19,20.4,3.4,.102,0xc1ad90);
+        for(const z of [12,24,72,88])for(const u of [-5,5])tree(u,z,7+rand()*5);
+        if((x-begin)%100!==50){
+          fence(19,9.52,false);
+          box(0,.18,11,18,.86,1.22,0x3c6c39);
+          box(0,.45,16.8,3,.17,.8,0x81583c);box(0,.59,16.5,3,.6,.14,0x81583c);
+        }else{
+          flat(0,34,3.4,50,.112,0xb6a78f);
+          for(const a of [-3,3])box(a,0,10,1,1.4,1,0x827e76);
+        }
+      }
+    }
+  }
   const districts=[
     ['mixed','shop','apt','house','restaurant','flat'],
     ['house','house','apt','house','clinic','park'],
@@ -524,7 +610,7 @@ export function createNeoCity(scene,course){
     ['dealer','food','restaurant','drug','works','shop'],
     ['house','apt','mixed','old','house','flat']
   ];
-  const sizes={yard:[23,19],shed:[27,21],estate:[47,25],house:[15,17],old:[14,17],tower:[36,32],office:[24,23],mixed:[20,19],flat:[23,20],apt:[19,15],
+  const sizes={police:[35,28],yard:[23,19],shed:[27,21],estate:[47,25],house:[15,17],old:[14,17],tower:[36,32],office:[24,23],mixed:[20,19],flat:[23,20],apt:[19,15],
     shop:[28,23],restaurant:[33,25],food:[42,31],dealer:[35,27],drug:[31,25],clinic:[24,21],hospital:[41,31],
     depot:[48,34],works:[28,23],fuel:[32,24],park:[42,35],temple:[34,30]};
   const ids={restaurant:3,food:4,dealer:5,clinic:6,drug:8,works:12,depot:13};
@@ -534,11 +620,12 @@ export function createNeoCity(scene,course){
   function category(type){
     if(type==='mixed')return ({9:'baker',10:'hair',11:'restaurant',14:'bank',15:'restaurant'})[tenant];
     if(type==='hospital')return 'clinic';
+    if(type==='police')return 'police';
     return type in ids||type==='shop'||type==='fuel'||type==='temple'?type:null;
   }
   function allowed(key,x,z,side){
     if(!key)return true;
-    const radius=({shop:255,restaurant:180,food:230,fuel:280,clinic:190,drug:220,temple:370,depot:82,works:90})[key]||120;
+    const radius=({police:1400,shop:255,restaurant:180,food:230,fuel:280,clinic:190,drug:220,temple:370,depot:82,works:90})[key]||120;
     if(lastSide.get(key)===side&&rand()<.88)return false;
     return !(outlets.get(key)||[]).some(([u,v])=>{
       const dx=Math.abs(x-u);
@@ -552,7 +639,8 @@ export function createNeoCity(scene,course){
   }
   note('shop',-5,10,1);
   function lot(type,w,d,zone){
-    if(type==='house'||type==='old')house(w,d,type==='old'?(rand()<.18?5:4):rand()*4|0);
+    if(type==='police')precinct(w,d);
+    else if(type==='house'||type==='old')house(w,d,type==='old'?(rand()<.18?5:4):rand()*4|0);
     else if(type==='temple'||type==='park')park(w,d,type==='temple');
     else if(type==='yard'){
       flat(0,d/2,w,d,.078,0x85827c);
@@ -634,6 +722,17 @@ export function createNeoCity(scene,course){
     box(0,4.79,j.side*7.6,1.86,.7,.32,0x353838);
     box(j.side*.57,4.93,j.side*7.79,.38,.4,.07,0xf23426);
   }
+  // Advance direction signs on the left approaches to real T junctions.
+  for(let i=0;i<12;i++){
+    const x=1200*i+15,z=axis(x),a=Math.atan2(axis(x+1)-axis(x-1),2);
+    frame(x,z,a);
+    box(0,0,-7.8,.24,7.25,.24,grey);record(0,-7.8,.25,.25);
+    for(const y of [5.8,7.04])box(0,y,-5.65,.18,.16,4.6,grey);
+    const [u,,v]=point(0,0,-4.45);
+    frame(u,v,a-Math.PI/2);
+    box(0,5.42,0,4.65,2.08,.18,0x7b8589);
+    front(0,5.42,-.105,4.65,2.08,white,19+i);
+  }
   // Roadside furniture, with wires following the bend and an open junction mouth.
   for(const rd of roads){
     const {main,distance,edge,at,zone,width}=rd;
@@ -676,6 +775,7 @@ export function createNeoCity(scene,course){
       let s=main?1:13, count=0, previous=null;
       while(s<distance-9){
         const q=at(s),x=(q[0]+P)%P, district=main?Math.floor(x/1200):zone%12;
+        if(main&&opening(x,side)){s+=8;continue}
         let type=pick(districts[district]);
         if(!main){
           if(district===4)type=pick(['mixed','office','flat','apt']);
@@ -687,6 +787,7 @@ export function createNeoCity(scene,course){
         if(main&&x>=4860&&x<5190)type='tower';
         if(main&&x>230&&x<280)type='clinic';
         if(main&&x>760&&x<815)type='hospital';
+        if(main&&side>0&&[0,3,7,10].includes(district)&&x%1200>465&&x%1200<540)type='police';
         const direction=main?side:side*(zone<12?1:-1);
         let key;
         for(let attempt=0;attempt<8;attempt++){
@@ -707,6 +808,14 @@ export function createNeoCity(scene,course){
         record(0,d/2,w,d,occupied);
         previous=key;note(key,X,Z,direction);
         lot(type,w,d,district);count++;
+        if(main&&(type==='park'||type==='hospital'||type==='police'||type==='estate')){
+          const save=[X,Z,Math.atan2(S,C)];
+          for(const end of [-1,1]){
+            const [tx,,tz]=point(end*w*.32,0,0);
+            frame(tx,tz,save[2]);fence(w*.28,.25,type==='hospital'||type==='estate');
+            frame(...save);
+          }
+        }
         s+=w+1+rand()*2;
         if(count%60===0)flush();
       }
@@ -719,6 +828,7 @@ export function createNeoCity(scene,course){
     let built=0;
     for(let x=start+14;x<start+P-14;){
       const district=Math.floor((x+P)%P/1200);
+      if(opening(x,side)&&distance<110){x+=22;continue}
       const industrial=district===8||district===9,urban=[3,4,6].includes(district);
       const w=industrial?22+rand()*12:urban?14+rand()*14:9+rand()*8;
       const d=industrial?18:13;
