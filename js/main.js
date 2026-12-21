@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261221-effects2';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261222-town2';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261222-coast';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -56,7 +56,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const ORIGINAL_TOWN = COURSE_KEY === 'neoOriginal';
   const NEO_COURSE = ORIGINAL_TOWN || COURSE_KEY === 'neo';
   const WAKKANAI_COURSE = COURSE_KEY === 'wakkanai';
-  const OSM_COURSE = WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
+  const SHONAN2 = COURSE_KEY === 'shonan2';
+  const OSM_COURSE = SHONAN2 || WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
   const TOKYOEKI_COURSE = COURSE_KEY === 'tokyoeki' || OSM_COURSE;   // 地図を使わず three.js で組み立てる街
   const WANGAN_COURSE = COURSE_KEY === 'wangan';   // 首都高速湾岸線(阪神高速と同じ作り。上り・下りの 2 本、はじめと終わりがあり、終わりで暗転してはじめに戻る)
   const OSAKA_COURSE = COURSE_KEY === 'osaka' || WANGAN_COURSE;
@@ -6873,11 +6874,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const collisionVerticalFaceCount = countVerticalFaces(collisionMeshes);
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
-      tokyoEkiCity = WAKKANAI_COURSE
+      tokyoEkiCity = SHONAN2
+        ? await (await import('./shonan2.js?v=1')).coast(wrap,MAP_CONFIG)
+        : WAKKANAI_COURSE
         ? await (await import('./wakkanai.js?v=20261221-nightlane')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
+      if(SHONAN2) shonanRoutes=tokyoEkiCity.routes;
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
         const {redLoop}=await import('./wakkanai-loop.js?v=2');
@@ -7306,7 +7310,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     ]);
     // 森林地帯はCPU車なし。群馬は少数の車種だけを読み込んで複製する。
     // バイク(kabu*.vox)を出すのは 街並み・湘南・榛名山・赤城山 だけ。ほかのマップでは外す(出る割合は pickCpuVehicle)
-    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neo', 'neoOriginal']);
+    const BIKE_COURSES = new Set(['shonan', 'shonan2', 'akagi', 'haruna', 'harunako', 'neo', 'neoOriginal']);
     const discoveredCpuVox = COURSE_KEY === 'forest'
       ? []
       : (await discoverCpuCarVox()).filter((url) => BIKE_COURSES.has(COURSE_KEY) || !isKabuVoxUrl(url));
@@ -7468,6 +7472,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           document.body.dataset.neoDistrict = String(district);
         }
         document.body.dataset.mapFog = 'town-haze';
+      } else if (SHONAN2) {
+        scene.fog=new THREE.Fog(0xabc2cf,300,950);
       } else if (!ROUTE66_COURSE) {
         scene.fog = null;
         document.body.dataset.mapFog = 'none';
@@ -7888,7 +7894,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (COURSE_KEY === 'forest') {
         document.body.dataset.forestCpuCars = '0';
       }
-      if (COURSE_KEY === 'shonan') shonanTrafficVehicles = cpuCars;
+      if (SHONAN2 || COURSE_KEY === 'shonan') shonanTrafficVehicles = cpuCars;
       document.body.dataset.cpuVehicleFiles = cpuCars.map((c) => decodeURIComponent(c.url.split('/').pop())).join(',');
       document.body.dataset.autoDriveAvailable =
         String(Boolean(wakLoop || car2AutoRoute?.length >= 2));
@@ -9769,7 +9775,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // インディアナポリスは外周バンクを右回りし直線全開・カーブドリフト。
   // ---- 湘南: Y で行き先を選ぶ(大磯 / 稲村ヶ崎)。国道134号の左の車線を自動運転 ----
   let shonanRoutes = null, destMenuOpen = false, destMenuEl = null;
-  if (MAP_CONFIG.routeData) fetch(MAP_CONFIG.routeData).then((r) => r.json()).then((d) => { shonanRoutes = d; }).catch(() => {});
+  if (!SHONAN2 && MAP_CONFIG.routeData) fetch(MAP_CONFIG.routeData).then((r) => r.json()).then((d) => { shonanRoutes = d; }).catch(() => {});
   // ---- 湘南: CPU車(国道134号だけ)。上り・下りの左車線を走る。
   // 自車と同じ向きの車は 60〜80km/h で巡航、自車と逆向き(対向車線)の車は 40km/h。
   // 自車の前後 650m に片側 10 台。離れた車はずっと先へ置き直して使い回す。CPU車どうし・自車とも当たり判定なし(すり抜ける)。
@@ -12495,7 +12501,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           list.sort((a, b) => a.dist - b.dist); AUDIO.setRivals(list.slice(0, 3));
         }
         if (WAKKANAI_COURSE && player.group) tokyoEkiCity?.traffic.update(dt,player);
-        if (COURSE_KEY === 'shonan') { updateShonanTraffic(dt); tokyoEkiCity?.updateEnoden?.(dt, player.pos.x, player.pos.z); }
+        if (SHONAN2 || COURSE_KEY === 'shonan') { updateShonanTraffic(dt); tokyoEkiCity?.updateEnoden?.(dt, player.pos.x, player.pos.z); }
         updateMission();
       }
       if (DEBUG_MAP && player.group) {
