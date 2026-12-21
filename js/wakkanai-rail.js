@@ -26,7 +26,7 @@ function alignment(path) {
   return { point, length };
 }
 
-export function soyaLine(root, tracks, height) {
+export function soyaLine(root, tracks, height, streetClear) {
   const clear = new Set(), columns = [];
   const cube = new T.BoxGeometry(), material = new T.MeshLambertMaterial();
   const obj = new T.Object3D(), color = new T.Color();
@@ -113,6 +113,7 @@ export function soyaLine(root, tracks, height) {
       a = b;
     }
     if (!main) return;
+    minatoFence(root,point,height,streetClear,box);
     for (const s of piers) {
       const {x,z,level,ground} = profile(s);
       const [u,v] = point(s+1);
@@ -157,4 +158,45 @@ export function soyaLine(root, tracks, height) {
   }
   return {clear, blocked:(x,z,r) => x < -4149 && x > -4321 && z > -1460 && z < -699 &&
     columns.some(([a,b]) => Math.hypot(x-a,z-b)<r+1)};
+}
+// The mesh pattern is a repeating texture on one strip per side, not
+// individual wires. Leave the service roads and bridge openings clear.
+function minatoFence(root,point,height,clear,box){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=32;
+  const ctx=canvas.getContext('2d');
+  ctx.strokeStyle='#493d34';ctx.lineWidth=1.55;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(32,32);
+  ctx.moveTo(32,0);ctx.lineTo(0,32);ctx.stroke();
+  const map=new T.CanvasTexture(canvas);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.colorSpace=T.SRGBColorSpace;
+  const pos=[],uv=[];
+  for(const side of [-1,1]){
+    let prev;
+    for(let s=1109;s<=1329;s+=2.5){
+      const [a,b]=point(s),[u,v]=point(s+1);
+      const yaw=Math.atan2(u-a,v-b);
+      const x=a+side*3.45*Math.cos(yaw),z=b-side*3.45*Math.sin(yaw);
+      if(!clear(x,z)){prev=null;continue}
+      const y=height(x,z);
+      box(x,y+.77,z,.066,1.76,.066,0x553b2c,yaw);
+      if(prev){
+        const [X,Y,Z]=prev,dx=x-X,dz=z-Z,dy=y-Y;
+        const len=Math.hypot(dx,dz);
+        box((X+x)/2,(Y+y)/2+1.55,(Z+z)/2,.042,.045,Math.hypot(len,dy),0x634939,
+          Math.atan2(dx,dz),Math.atan2(dy,len));
+        pos.push(X,Y,Z,x,y,z,x,y+1.55,z,x,y+1.55,z,X,Y+1.55,Z,X,Y,Z);
+        uv.push(0,0,18,0,18,11,18,11,0,11,0,0);
+      }
+      prev=[x,y,z];
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,depthWrite:false}));
+  mesh.material.forceSinglePass=true;
+  mesh.name='Minato chain link';
+  root.add(mesh);
 }

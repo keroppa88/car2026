@@ -357,6 +357,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const mission = { phase: 'off', queue: [], active: null, nextAt: 0 };  // off/waiting/active/done
 
   // ------------------------------------------------------------- input ----
+  let pedestrian=null;
   const keys = {};
   // 方向指示器: 0=消灯 / -1=左 / 1=右。点いている間は約0.8秒周期で点滅する。
   let turnSignal = 0, turnSignalTime = 0;
@@ -431,6 +432,23 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     if (pauseMode) return;               // 一時停止中は運転キーを受け付けない
     if (demoActive) { startGame(); return; }   // 何かキーでゲーム開始
+    if(pedestrian && player.group && !window.__devTool?.on && !topView){
+      const name=k.toLowerCase();
+      if(name==='i' && !e.shiftKey){
+        e.preventDefault();
+        if(!e.repeat && pedestrian.toggle()){
+          autoDrive=false;document.body.dataset.autoDrive='false';
+          shiftUp=shiftDown=false;
+          for(const key in keys)keys[key]=false;
+          cam.dragging=cam.panning=false;
+        }
+        return;
+      }
+      if(pedestrian.active){
+        if(!e.repeat)pedestrian.key(name);
+        e.preventDefault();return;
+      }
+    }
     if (k.startsWith('Arrow') || k === ' ') e.preventDefault();
     if (!e.repeat) {
       if (k === 'ArrowUp') shiftUp = true;
@@ -456,7 +474,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (k.toLowerCase() === 'j') musicSeek(-10);
       if (k.toLowerCase() === 'k') musicTogglePlay();
       if (k.toLowerCase() === 'l') musicSeek(10);
-      if (k.toLowerCase() === 'i') playPrev();
+      if (k.toLowerCase() === 'i' && (!pedestrian || e.shiftKey)) playPrev();
       if (k.toLowerCase() === 'o') playNext(false);
       if (k.toLowerCase() === 'f') {
         mirrorView = !mirrorView;
@@ -2489,6 +2507,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     cam.panX = cam.panZ = 0;
   }
   renderer.domElement.addEventListener('pointerdown', (e) => {
+    if(pedestrian?.active)return;
     AUDIO.unlock();
     if (demoActive) {
       if (DEMO_SEQUENCE_ACTIVE || CAR2_MODE) {
@@ -2718,6 +2737,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     demoTapMove = 1e9;
   });
   window.addEventListener('pointermove', (e) => {
+    if(pedestrian?.active){
+      if(!pauseMode&&!musicMode)pedestrian.look(e.movementX,e.movementY);
+      return;
+    }
     if (cam.panning) {
       // 画面の左右・上下の動きを、カメラの向きに合わせた地面の向きへ(遠いほど大きく動く)
       const a = player.heading + Math.PI + cam.yaw, k = Math.max(0.05, cam.dist * 0.0022);
@@ -6816,11 +6839,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261220-drive3')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261221-foot1')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
+      if(WAKKANAI_COURSE){
+        const {walkingMode}=await import('./wakkanai-android.js?v=1');
+        pedestrian=walkingMode(scene,tokyoEkiCity,player);
+      }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
       for (const list of [mapSurfaceMeshes, nonWallMeshes, car2DrivableMeshes, roadMeshes, wallMeshes, sandMeshes, blockedSurfaceMeshes, treeSurfaceMeshes]) list.length = 0;
       if (!MAP_CONFIG.surfaceData) {
@@ -12362,8 +12389,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   function tick(now) {
     try {
       const dt = Math.min((now - last) / 1000, 0.05);
+      const walkClock=Math.min(.25,(now-last)/1000);
       last = now;
-      pollGamepad();
+      if(!pedestrian?.active)pollGamepad();
       const sigStates = updateSignals(now / 1000);
       updateDemoSequence(now);
       // car2デモ: 10秒ごとに昼夜をチェンジ
@@ -12380,7 +12408,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         });
         AUDIO.setRivals([]);   // 止めている間はライバルの音も消す
       } else {
-        updatePlayer(dt);
+        if(pedestrian?.active){
+          AUDIO.update(dt,{gear:1,rpm:0,throttle:false,slip:0,drifting:false,brakeSkid:false,speed:0,autoDrive:false});
+        }else updatePlayer(dt);
         updateAI(dt, sigStates);
         if (OSAKA_COURSE && gunmaCourse?.onLoop) {   // 本コースを外れたら、画面の中央に白い字で Out of course!(1 秒ごとに点滅。利用者の指示)
           let el = document.getElementById('osaka-out');
@@ -12415,7 +12445,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       updateFx(dt);
       updateTailTrails(dt);
       updateTurnSignals(dt);
-      updateCamera(dt);
+      if(pedestrian?.active){
+        if(selfHiddenInView){player.group.traverse(o=>{if(!o.isLight)o.layers.set(0)});selfHiddenInView=false}
+        if(pauseMode||musicMode)pedestrian.clear();
+        pedestrian.update(pauseMode||musicMode?0:dt,camera,pauseMode||musicMode?0:walkClock);
+      }else updateCamera(dt);
       applyDesertShake(dt);
       updateWeatherEffects(dt);
       route66Scenery?.update(camera, weatherHorizonColor, route66Dark(), topView, route66DesertShade(), ROUTE66_NIGHT_GROUND);   // 曲で空を暗くして車のライトがつく暗さも夜と同じ(山が白く光る・透けるのを防ぐ)
@@ -12459,7 +12493,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       renderer.render(scene, camera);
-      renderMirror();
+      if(!pedestrian?.active)renderMirror();
       drawMiniMap();
     } catch (err) {
       // 1フレームの例外でrequestAnimationFrameの連鎖が止まって完全フリーズする

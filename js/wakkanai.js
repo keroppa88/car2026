@@ -1,8 +1,8 @@
 import { localTraffic } from './wakkanai-traffic.js?v=1';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=10';
-import { minato } from './wakkanai-minato.js?v=2';
-import { soyaLine } from './wakkanai-rail.js?v=2';
+import { minato } from './wakkanai-minato.js?v=3';
+import { soyaLine } from './wakkanai-rail.js?v=3';
 import { people } from './wakkanai-people.js?v=7';
 import { parkedCars } from './wakkanai-parking.js?v=3';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=15';
@@ -224,10 +224,10 @@ export async function buildWakkanai(root, config, lights) {
     );
   const inHarbour = buildQuay(mesh, quay, heightAt);
   const wet = inlandWater(mesh, water);
-  const railway = soyaLine(root, tracks, heightAt);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking);
+  const railway = soyaLine(root, tracks, heightAt, streets.clear);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
   const atStore = retailStrip(root, heightAt);
   const atHospital = hospital(root, heightAt, inside);

@@ -13,7 +13,27 @@ export function minato(mesh,roads,h,ground,grain) {
     if(r[3]===-43325)return [...r.slice(0,7),-44097,-6396,-44109,-6390,-44117,-6375,-44129,-6290];
     return [...r.slice(0,7),-44115,-6175,-44130,-6181,-44138,-6194,-44129,-6290];
   });
-  const routes=surface.concat(links); // Full deck, independent west underpass.
+  // End the four-lane approach with two full-width carriageways. The
+  // traffic graph retains a shared node, but the asphalt never pinches.
+  const trunk=surface.find(r=>r[0]===153&&r[3]===-42460&&r[4]===-6899);
+  const westBranch=surface.find(r=>r[1]===1&&r.at(-2)===-42460&&r.at(-1)===-6899);
+  const eastBranch=surface.find(r=>r[1]===1&&r[3]===-42460&&r[4]===-6899);
+  const approach=[...trunk.slice(0,3),...trunk.slice(trunk.indexOf(-42443.9))];
+  const left=[...westBranch.slice(0,westBranch.indexOf(-42767)),-42778,-6076,-42785,-6202.5,
+    -42755,-6327.5,-42707,-6410,-42649,-6540,-42570,-6740,
+    -42533,-6810,-42508,-6870,-42494,-6940,-42484,-7040,-42480,-7180,-42481,-7486];
+  const right=[...eastBranch.slice(0,3),-42406.8,-7486,-42405,-7180,-42408,-7060,
+    -42410,-6960,-42407,-6880,-42390,-6710,-42368,-6550,-42354,-6411,
+    -42355,-6117.5,...eastBranch.slice(7)];
+  const replace=(r,l,e)=>r===trunk?approach:r===westBranch?l:r===eastBranch?e:r;
+  const junction=approach.slice(3,5);
+  const trafficLeft=[...left.slice(0,-2),-42481,-7440,...junction];
+  const trafficRight=[...right.slice(0,3),...junction,-42407,-7440,...right.slice(5)];
+  const routes=surface.map(r=>replace(r,trafficLeft,trafficRight)).concat(links);
+  surface.forEach((r,i)=>{
+    if(r[3]===-42390&&r[4]===-6411)routes[i]=surface[i]=[...r.slice(0,3),-42354,...r.slice(4)];
+    else surface[i]=replace(r,left,right);
+  });
   surface.push([74,2,'',-44311,-6278,-44275,-6281]);
   // The survey grid averages the embankment into the short underpass.
   for(const z of [-640,-624]){
