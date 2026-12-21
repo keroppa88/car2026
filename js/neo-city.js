@@ -92,8 +92,8 @@ function frontage(){
   }
   // The 12 blue panels use spare tiles in the shop atlas. Small lettering is
   // deliberately rasterised at 120x54, leaving the arrows easy to recognise.
-  const through=['三鷹','桜台','鎌倉通り','高井戸','青山通り','中央公園','緑ヶ丘','南大通り','東工業団地','流通団地','新町','田園通り'];
-  const local=['駅西通り','桜並木','寺町','住宅街','西青山','公園西口','団地西','南町','工場西','配送センター','新町西','田園地区'];
+  const through=['三鷹','桜台','鎌倉通り','高井戸','青山通り','中央公園','緑ヶ丘','南大通り','東工業団地','臨港通り','大川大橋','田園通り'];
+  const local=['駅西通り','桜並木','寺町','住宅街','西青山','公園西口','団地西','南町','工場西','配送センター','川西','田園地区'];
   for(let i=0;i<12;i++){
     const t=document.createElement('canvas');t.width=120;t.height=54;
     const c=t.getContext('2d');c.fillStyle='#185498';c.fillRect(0,0,120,54);
@@ -103,6 +103,11 @@ function frontage(){
     c.lineWidth=3;c.beginPath();c.moveTo(67,47);c.lineTo(67,19);c.moveTo(61,25);c.lineTo(67,19);c.lineTo(73,25);
     c.moveTo(67,34);c.lineTo(18,34);c.moveTo(24,28);c.lineTo(18,34);c.lineTo(24,40);c.stroke();
     c.font='8px sans-serif';c.fillText('50 m',95,43);
+    if(i===9){
+      c.fillStyle='#87442c';c.fillRect(0,0,120,54);c.fillStyle='#fff3cf';
+      c.font='bold 16px sans-serif';c.textAlign='center';c.fillText('ドライブイン',60,22,110);
+      c.font='bold 19px sans-serif';c.fillText('み の り',60,46,95);
+    }
     const tile=19+i,x=tile%8*256,y=(tile>>3)*256;
     g.drawImage(t,x,y,256,256);light.fillStyle='#222';light.fillRect(x,y,256,256);
   }
@@ -199,6 +204,11 @@ export function createNeoCity(scene,course){
 
   // Streets are continuous curves in the same coordinate system as the main route.
   const roads=[], junctions=[];
+  const rivers=[[12480,12660],[13600,13628]];
+  const river=(x,m=0)=>rivers.find(([l,r])=>x>=l-m&&x<=r+m);
+  const port=x=>x>=11040&&x<=11820;
+  const links=[];
+  const access=(x,z)=>links.some(j=>Math.abs(x-j.x)<9&&z>=j.min-8&&z<=j.max+8);
   function road(fn,length,width,zone,main=false){
     const pts=[],count=Math.ceil(length/4);
     let distance=0;
@@ -228,12 +238,35 @@ export function createNeoCity(scene,course){
         for(const pt of ps)pt[1]=y;
         face(...ps,col);
       }
-      const opening=!main&&Math.abs(Z-axis(X))<10;
+      const span=river(X,4),sea=main&&port(X);
+      if(span||sea){
+        band(-edge,edge,.018,0x92969a);
+        for(const side of [-1,1]){
+          if(!span&&side>0)continue;
+          const v=side*(edge-.19),len=p.distance-a.distance+.15;
+          box(0,-3,v,len,3.2,.32,0x858988);
+          for(const h of [.38,.73,1.08])box(0,h,v,len,.09,.085,span?0x427184:white);
+          box(0,.16,v,.12,1,.12,grey);
+          record(0,v,len,.3);
+          if(main&&span&&span[1]-span[0]>100&&i%8===0){
+            box(0,0,side*8.3,.24,8,.24,grey);record(0,side*8.3,.25,.25);
+            box(0,8,side*6.9,.22,.16,3.1,grey);
+            box(0,7.83,side*5.5,.54,.18,1.25,white);
+          }
+        }
+      }
+      const opening=!main&&(access(X,Z)||Math.abs(Z-axis(X))<10);
+
       const crossing=main&&junctions.some(j=>!j.merge&&Math.abs(X-j.x)<j.w+2);
       band(-width,width,main ? .038 : .032,main?0x53585d:0x626567);
       for(const side of [-1,1]){
         if(opening||!main&&i>count*.8&&Math.abs(Z-axis(X))<16&&side*Z<side*axis(X)||main&&junctions.some(j=>side===j.side&&Math.abs(X-j.x)<j.w+3))continue;
         const v=side*width;
+        if(main&&!span&&!sea&&X<10800&&!junctions.some(j=>Math.abs(j.x-X)<16)&&
+           ![1430,4940,7410].some(x=>Math.abs(X-x)<19)){
+          const style=Math.floor((X+side*76)/117)%7;
+          if(style===1||style===3)fence(4.08,v+side*.31,style===1);
+        }
         band(v-side*.24,v,.054,0x484c50);
         band(v,v+side*walk,.046,main?0xb1afa8:0xa7a59d);
         band(v,v+side*.19,.052,0xd5d3c9);
@@ -250,11 +283,18 @@ export function createNeoCity(scene,course){
   }
   // Twelve district loops per side. Each has a T entry and a long, shallow merge.
   for(const side of [-1,1])for(let i=0;i<12;i++){
+    if(i===9&&side<0)continue;
     const x0=65+i*1200+(side<0?0:230);
     const zone=[0,1,2,3,1,2,0,3,3,0,1,2][i];
-    const depth=[153,182,155,170][zone],w=[3.5,5.2,3.3,4.5][zone];
+    const depth=[153,182,155,170][zone],w=[2.55,5.2,2.35,4.5][zone];
     const R=42;
     junctions.push({x:x0,side,w});
+    for(const u of [330,667]){
+      const x=x0+u,z=axis(x),end=z+side*depth;
+      if(river(x,55)||x>6300&&x<6840&&side<0||x>12680||x>11000&&x<12100)continue;
+      links.push({x,z,end,min:Math.min(z,end),max:Math.max(z,end),zone:i});
+      junctions.push({x,side,w:2.45,minor:true});
+    }
     for(let x=x0+981;x<=x0+1090;x+=5)junctions.push({x:wrap(x),side,w,merge:true});
     road(t=>{
       const s=t*(depth-R+R*Math.PI/2+1075-R);
@@ -271,6 +311,7 @@ export function createNeoCity(scene,course){
       return [x0+u,axis(x0)+side*v+(axis(x0+u)-axis(x0))*Math.min(1,u/150)];
     },depth+1150,w,i+(side<0?0:12));
   }
+  for(const j of links)road(t=>[j.x,j.z+(j.end-j.z)*t],j.max-j.min,2.45,j.zone);
   road(t=>[start+P*t,axis(start+P*t)],P,6,-1,true);
   // Driveway and building reservations use oriented rectangles, including around the seam.
   function fits(w,d,edge){
@@ -390,11 +431,11 @@ export function createNeoCity(scene,course){
     return 64+signs.indexOf(names[cursor%names.length]);
   }
   function store(w,d,id){
-    const sign=signFor(id),variant=(sign-64)%4;
+    const sign=w===47&&id===3?28:signFor(id),variant=(sign-64)%4;
     const industrial=id===12||id===13,small=id<3;
     const depth=small?10:industrial?d*.57:d*.48;
     const f=d-depth-1,bw=w-(small?5:3.4),h=small?4.5:industrial?8:id===4?6.4:5;
-    const accent=small?[0x159657,0x166aa3,0xe1772a,0x9e4036,0x287859,0xbc3031,0x4c999b,0x52757c,0x448b59][id]:signColour(sign-64);
+    const accent=sign===28?0x87442c:small?[0x159657,0x166aa3,0xe1772a,0x9e4036,0x287859,0xbc3031,0x4c999b,0x52757c,0x448b59][id]:signColour(sign-64);
     flat(0,d/2,w,d,.072,0x78797a);
     box(0,.1,f+depth/2,bw,h,depth,industrial?0xadb6ba:pick(walls));
     record(0,f+depth/2,bw,depth);
@@ -444,9 +485,9 @@ export function createNeoCity(scene,course){
       const u=(small||rand()<.5?1:-1)*(w/2-1.24);
       box(u,0,1.8,.23,6.3,.23,0x868990);record(u,1.8,.25,.25);
       box(u,5.7,1.8,.36,1.52,2.7,accent);
-      for(const sign of [-1,1]){
-        const [a,,b]=point(u+sign*.19,0,1.8);
-        const save=[X,Z,Math.atan2(S,C)];frame(a,b,save[2]+sign*Math.PI/2);
+      for(const dir of [-1,1]){
+        const [a,,b]=point(u+dir*.19,0,1.8);
+        const save=[X,Z,Math.atan2(S,C)];frame(a,b,save[2]+dir*Math.PI/2);
         front(0,5.74,0,2.62,1.44,white,sign);frame(...save);
       }
     }
@@ -562,22 +603,25 @@ export function createNeoCity(scene,course){
     record(0,z,w,.13);
   }
   function opening(x,side){
-    return side<0&&x>6330&&x<6800?'green':x>13540&&x<13965?'farm':'';
+    if(river(x,32)||port(x)&&side<0)return 'water';
+    return side<0&&x>6330&&x<6800?'green':x>12740&&x<13840?'farm':'';
   }
   // A long public garden adjoining the avenue and cultivated plots at the fringe.
-  for(const side of [-1,1])for(const [begin,end] of [[6330,6800],[13540,13965]]){
+  for(const side of [-1,1])for(const [begin,end] of [[6330,6800],[12740,13840]]){
     if(!opening(begin+1,side))continue;
     for(let x=begin+10;x<end-10;x+=20){
       const field=begin>10000;
+      if(river(x,25)||field&&side>0&&Math.abs(x-13050)<45)continue;
       frame(x,axis(x),Math.atan2(axis(x+1)-axis(x-1),2)+(side<0?Math.PI:0));
       const deep=field?84:92;
       if(!fits(17,deep,12))continue;
       record(0,12+deep/2,17,deep,occupied);
       if(field){
-        flat(0,54,19.8,83,.072,pick([0x919950,0x8d714d,0x7a9440,0x9a874e]));
+        flat(0,54,19.8,83,.072,pick([0x97afa1,0x98b9b0,0x849849,0xadb461]));
         for(let j=-8;j<=8;j+=2)flat(j,54,1.34,81,.1,pick([0x718840,0x738a38,0x728449]));
-        if(x%100===50){
-          box(0,0,48,11,3.6,10,0xb9b5a9);roof(0,3.6,48,12,11,1.5,0x69695c);
+        if(x%180===150){
+          box(0,0,48,11,3.6,10,0xb9b5a9);roof(0,3.6,48,12,11,1.5,pick([0x804635,0x486482,0x69695c]));
+          box(6,0,35,4,2.45,3.2,0x80796a);box(6,2.45,35,4.5,.16,3.6,0x864633);record(6,35,4,3.2);
           front(0,.12,42.95,6,3.18,white,60);record(0,48,11,10);
         }
         if(x%80!==30)fence(18,9.45,true);
@@ -673,7 +717,18 @@ export function createNeoCity(scene,course){
   }
   // A parking court facing the arterial at the original starting coordinates.
   frame(-5,10);record(0,12,31,24,occupied);store(30,24,0);
-  const overpasses=[1430,4940,7410,11980];
+  // Isolated roadside diner with a wide parking apron.
+  for(const x of [13050,13035,13065]){
+    frame(x,axis(x),Math.atan2(axis(x+1)-axis(x-1),2));
+    if(!fits(48,32,10))continue;
+    const [u,,v]=point(0,0,10);
+    frame(u,v,Math.atan2(S,C));record(0,16,48,32,occupied);
+    store(47,32,3);
+    box(-19,0,3,.28,6,.28,grey);record(-19,3,.3,.3);
+    box(-19,4,3,6,2.6,.32,grey);front(-19,4,2.82,6,2.6,white,28);
+    break;
+  }
+  const overpasses=[1430,4940,7410];
   for(const x of overpasses){
     frame(x,axis(x),Math.atan2(axis(x+1)-axis(x-1),2));
     const col=0x99b3b4;
@@ -693,6 +748,10 @@ export function createNeoCity(scene,course){
   }
   for(const j of junctions){
     if(j.merge)continue;
+    if(j.minor){
+      frame(j.x,axis(j.x));flat(0,j.side*11,4.5,.34,.085,white);
+      continue;
+    }
     const x=j.x;
     frame(x,axis(x),Math.atan2(axis(x+1)-axis(x-1),2));
     for(const sign of [-1,1]){
@@ -724,6 +783,7 @@ export function createNeoCity(scene,course){
   }
   // Advance direction signs on the left approaches to real T junctions.
   for(let i=0;i<12;i++){
+    if(i===9)continue;
     const x=1200*i+15,z=axis(x),a=Math.atan2(axis(x+1)-axis(x-1),2);
     frame(x,z,a);
     box(0,0,-7.8,.24,7.25,.24,grey);record(0,-7.8,.25,.25);
@@ -739,6 +799,7 @@ export function createNeoCity(scene,course){
     let prev=null;
     for(let s=19;s<distance-8;s+=main?31:32){
       frame(...at(s));
+      if(river(X,18)||port(X)||access(X,Z)||X>12680&&X<13840){prev=null;continue}
       if(main?junctions.some(j=>Math.abs(j.x-X)<j.w+8):Math.abs(Z-axis(X))<24||s>distance-155){prev=null;continue}
       const u=width+.74;
       const side=main?-1:1;
@@ -762,6 +823,7 @@ export function createNeoCity(scene,course){
     }
     for(let s=12;s<distance;s+=12.5){
       frame(...at(s));
+      if(river(X,18)||port(X)||access(X,Z)||X>12680&&X<13840){prev=null;continue}
       if(main?junctions.some(j=>Math.abs(j.x-X)<j.w+6)||overpasses.some(x=>Math.abs(x-X)<15):Math.abs(Z-axis(X))<22||s>distance-155)continue;
       if(main&&[1,4,5,6,11].includes(Math.floor(X/1200))||!main&&[1,5,6,11].includes(zone%12))
         for(const side of [-1,1])tree(0,side*(edge-.46),5.6+rand()*2.8);
@@ -775,8 +837,10 @@ export function createNeoCity(scene,course){
       let s=main?1:13, count=0, previous=null;
       while(s<distance-9){
         const q=at(s),x=(q[0]+P)%P, district=main?Math.floor(x/1200):zone%12;
+        if(river(x,48)||port(x)&&q[1]<axis(x)||x>12700&&x<13740&&(!main||x<13650)){s+=12;continue}
         if(main&&opening(x,side)){s+=8;continue}
-        let type=pick(districts[district]);
+        const t=x%1200,blend=t<165&&rand()<(165-t)/330?-1:t>1035&&rand()<(t-1035)/330?1:0;
+        let type=pick(districts[(district+12+blend)%12]);
         if(!main){
           if(district===4)type=pick(['mixed','office','flat','apt']);
           if(district===1||district===11)type='house';
@@ -788,6 +852,16 @@ export function createNeoCity(scene,course){
         if(main&&x>230&&x<280)type='clinic';
         if(main&&x>760&&x<815)type='hospital';
         if(main&&side>0&&[0,3,7,10].includes(district)&&x%1200>465&&x%1200<540)type='police';
+        if(x>9840&&x<12150){
+          if(rand()<.34){s+=28;continue}
+          type=pick(['shed','depot','yard','shed','works']);
+        }
+        if(x>=12150&&x<12480)type=pick(['shed','yard','old']);
+        if(x>13740){
+          const f=(x-13740)/660;
+          if(rand()>.26+f){s+=19;continue}
+          type=rand()<f*f?pick(districts[0]):pick(['old','house','house','shed']);
+        }
         const direction=main?side:side*(zone<12?1:-1);
         let key;
         for(let attempt=0;attempt<8;attempt++){
@@ -828,8 +902,9 @@ export function createNeoCity(scene,course){
     let built=0;
     for(let x=start+14;x<start+P-14;){
       const district=Math.floor((x+P)%P/1200);
+      if(river(x,27)||side<0&&port(x)||x>12660&&x<13860||x>9800&&x<12480&&distance<170){x+=22;continue}
       if(opening(x,side)&&distance<110){x+=22;continue}
-      const industrial=district===8||district===9,urban=[3,4,6].includes(district);
+      const industrial=district===8||district===9||district===10,urban=[3,4,6].includes(district);
       const w=industrial?22+rand()*12:urban?14+rand()*14:9+rand()*8;
       const d=industrial?18:13;
       const z=axis(x)+side*(distance+rand()*5);
@@ -864,14 +939,67 @@ export function createNeoCity(scene,course){
     }
     flush();
   }
+
+  // Continuous banks. Water sits below the deck and never covers the carriageway.
+  for(let x=start;x<start+P;x+=4){
+    frame(x+2,0);
+    if(river(x+2))continue;
+    const coast=port(x+2),bank=coast?axis(x+2)-8:-380;
+    flat(0,(380+bank)/2,4.01,380-bank,0,coast?0x858782:0x8a9774);
+    if(coast)box(0,-3,bank+.5,4.02,3,1.4,0x848886);
+  }
+  for(const [l,r,sea] of [...rivers,[11040,11820,true]]){
+    for(let x=l;x<r;x+=12){
+      const w=Math.min(12,r-x);
+      frame(x+w/2,0);
+      flat(0,sea?-200:0,w+.02,sea?510:900,-2.16,sea?0x387995:0x54898c);
+      for(let k=0;k<38;k++){
+        const z=sea?-60-rand()*255:rand()*640-320;
+        flat(0,z,w*rand(),.14+rand()*.32,-2.1,pick([0x81a9af,0x74a0ab,0x478692]));
+      }
+    }
+    for(const x of [l,r]){
+      frame(x,0);box(0,-3,sea?-190:0,1,3,sea?365:760,0x8d908c);
+    }
+  }
+  for(const x of [11140,11560,11610]){
+    frame(x,-143);
+    box(0,-3,0,48,4,28,0x717b81);
+    for(const side of [-1,1])box(side*7,1,0,1.6,26,2,0xad5038);
+    box(0,26,0,48,1.7,2.2,0xbf593d);
+    box(6,27,0,1.2,10,1.4,white);
+    for(const u of [-22,21])face(point(u,27,0),point(u+1,27,0),point(6,37,0),point(5,37,0),grey);
+    for(let i=-2;i<=2;i++)box(i*8,1,7,7.7,3+3*(i&1),4,pick([0x3e627b,0x934634,0xb2aaa0]));
+  }
+  frame(11350,-105);
+  box(0,-2.3,0,69,4.5,13,0x283946);box(22,2,0,14,8,11,white);
+  box(22,8.5,0,15,1,11.5,glass);box(25,10,0,3,4,4,0x9d402e);
+  for(let j=-3;j<=1;j++)box(j*9,2,0,8.6,5,10,j%2?0x994936:0x456a80);
   for(let x=start;x<start+P;x+=150){
-    frame(x+75,0);flat(0,0,150.05,720,0,0x8a9774);
+    frame(x+75,0);
     for(const side of [-1,1]){
-      for(let j=0;j<9;j++)tree(j*16-64,side*(262+rand()*19),11+rand()*8);
-      for(let j=0;j<5;j++)box(j*30-60,0,side*(292+rand()*10),22,7+rand()*12,17,pick(walls));
+      if(x>=10950&&x<11850&&side<0||river(x+75,80))continue;
+      if(x<12000&&x>300)for(let j=0;j<9;j++)tree(j*16-64,side*(262+rand()*19),11+rand()*8);
+      if(x<12300)for(let j=0;j<5;j++)box(j*30-60,0,side*(292+rand()*10),22,7+rand()*12,17,pick(walls));
+      if(x>3350&&x<5800&&rand()<.45)
+        for(let j=0;j<4;j++)box(j*31-54,0,side*227,27,40+rand()*61,30,0x8495a3);
     }
   }
   flush();
+  // A continuous ridge beyond the playable corridor, including across the seam.
+  const firstHill=chunks.length;
+  for(let x=12000;x<14700;x+=10)for(const side of [-1,1]){
+    frame(x,side*285);
+    const h=t=>Math.min(1,(t-12000)/300,(14700-t)/360)*
+      (39+15*Math.sin(t*.017+side)+10*Math.sin(t*.032)+2*Math.sin(t*.112));
+    face(point(0,-3,0),point(10,-3,0),point(10,h(x+10),0),point(0,h(x),0),0x476755);
+  }
+  flush();
+  const hill=plain.clone();
+  hill.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= 0.68;\n#endif\n');
+  };
+  for(const m of chunks.slice(firstHill)){m.material=hill;m.userData.ridge=true}
   // Share Akagi's atlas; split only its instance buffers into local clusters.
   for(const source of treeBillboards(trees,'tokyo-street-trees')){
     const groups=new Map(),m=new T.Matrix4(),c=new T.Color();
@@ -892,6 +1020,9 @@ export function createNeoCity(scene,course){
   }
   return {group,
     isBlocked(x,z,r){
+      const u=wrap(x);
+      if(port(u)&&z<axis(u)-9)return true;
+      if(river(u)&&!hit(occupied,u,z,.03))return true;
       return Math.abs(z)>255||hit(blocks,wrap(x),z,r);
     },
     update(camera,hidden,night){
@@ -900,8 +1031,9 @@ export function createNeoCity(scene,course){
       for(const m of chunks){
         const sphere=m.boundingSphere||m.geometry.boundingSphere;
         m.position.x=P*Math.round((p.x-sphere.center.x)/P);
-        m.visible=hidden||Math.hypot(p.x-sphere.center.x-m.position.x,p.z-sphere.center.z)<415+sphere.radius;
+        m.visible=hidden||Math.hypot(p.x-sphere.center.x-m.position.x,p.z-sphere.center.z)<(m.userData.ridge?700:415)+sphere.radius;
       }
     }
   };
 }
+
