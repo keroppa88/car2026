@@ -289,8 +289,15 @@ export function createNeoCity(scene,course){
     const depth=[153,182,155,170][zone],w=[2.55,5.2,2.35,4.5][zone];
     const R=42;
     junctions.push({x:x0,side,w});
-    for(const u of [330,667]){
-      const x=x0+u,z=axis(x),end=z+side*depth;
+    // Both sides share block boundaries. Match the return curve at the far end.
+    const residential=[0,1,2,3,6].includes(i);
+    const offsets=residential?[389,474,572,681,765,866,948]:[421,620,836];
+    if(residential)offsets.push(...(side<0?[182,246]:[1050,1142]));
+    for(const offset of offsets){
+      const x=i*1200+offset,u=x-x0,z=axis(x);
+      const t=Math.max(0,(u-700)/375);
+      const end=axis(x0)+(axis(x)-axis(x0))*Math.min(1,u/150)+side*depth*(1-t*t*(3-2*t));
+      if([1430,4940,7410].some(p=>Math.abs(p-x)<22))continue;
       if(river(x,55)||x>6300&&x<6840&&side<0||x>12680||x>11000&&x<12100)continue;
       links.push({x,z,end,min:Math.min(z,end),max:Math.max(z,end),zone:i});
       junctions.push({x,side,w:2.45,minor:true});
@@ -749,7 +756,9 @@ export function createNeoCity(scene,course){
   for(const j of junctions){
     if(j.merge)continue;
     if(j.minor){
-      frame(j.x,axis(j.x));flat(0,j.side*11,4.5,.34,.085,white);
+      frame(j.x,axis(j.x));
+      // Keep the stop line on the approaching half of the narrow street.
+      flat(-j.side*1.17,j.side*11,2.16,.34,.085,white);
       continue;
     }
     const x=j.x;
@@ -893,9 +902,10 @@ export function createNeoCity(scene,course){
         s+=w+1+rand()*2;
         if(count%60===0)flush();
       }
-      flush();
+      if(distance>250)flush();
     }
   }
+  flush();
   // Low-cost second and third rows. Real footprints keep intersections, bends and
   // branch roads clear; broad window bands stand in for individual rooms.
   for(const side of [-1,1])for(const distance of [49,79,108,139,174,211,245]){
@@ -995,10 +1005,9 @@ export function createNeoCity(scene,course){
     face(point(0,-3,0),point(10,-3,0),point(10,h(x+10),0),point(0,h(x),0),0x476755);
   }
   flush();
-  const hill=plain.clone();
-  hill.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= 0.68;\n#endif\n');
-  };
+  // The horizon fog tends to pure white. Keep the distant silhouette independent.
+  const dayHill=new T.Color(0xb3b8bc),nightHill=new T.Color(0x252932);
+  const hill=new T.MeshBasicMaterial({color:dayHill,side:T.DoubleSide,fog:false,toneMapped:false});
   for(const m of chunks.slice(firstHill)){m.material=hill;m.userData.ridge=true}
   // Share Akagi's atlas; split only its instance buffers into local clusters.
   for(const source of treeBillboards(trees,'tokyo-street-trees')){
@@ -1025,13 +1034,14 @@ export function createNeoCity(scene,course){
       if(river(u)&&!hit(occupied,u,z,.03))return true;
       return Math.abs(z)>255||hit(blocks,wrap(x),z,r);
     },
-    update(camera,hidden,night){
+    update(camera,hidden,night,dt,dusk=night?1:0){
+      hill.color.copy(dayHill).lerp(nightHill,T.MathUtils.clamp(dusk,0,1));
       atlas.emissiveIntensity=night ? .94 : 0;
       const p=camera.position;
       for(const m of chunks){
         const sphere=m.boundingSphere||m.geometry.boundingSphere;
         m.position.x=P*Math.round((p.x-sphere.center.x)/P);
-        m.visible=hidden||Math.hypot(p.x-sphere.center.x-m.position.x,p.z-sphere.center.z)<(m.userData.ridge?700:415)+sphere.radius;
+        m.visible=hidden||m.userData.ridge||Math.hypot(p.x-sphere.center.x-m.position.x,p.z-sphere.center.z)<415+sphere.radius;
       }
     }
   };
