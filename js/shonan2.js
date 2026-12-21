@@ -95,6 +95,23 @@ export async function coast(root,cfg){
     streets.push(x);
   }
   const major=streets.filter((t,i)=>i%4===1&&!trainZone(t));
+  // Prefer vacant inland frontage. Reserve a manoeuvring aisle between
+  // the driveway and the stalls, with clear sight lines at intersections.
+  const courts=[],parked=[];
+  for(let x=-9492;x<9820;x+=4){
+    if(x-(courts.at(-1)?.x??min)<178+84*Math.sin(x*.011)||
+       x< -8230||x> -4160&&x< -3380||x>7060&&x<9480||Math.abs(x-6160)<160||
+       streets.some(t=>Math.abs(t-x)<43))continue;
+    const a=direction(x);
+    if(Math.abs(direction(x+20)-direction(x-20))>.052)continue;
+    const count=4+Math.floor(7*(1+Math.sin(x*.024))/2);
+    const w=count*2.65+2;
+    const [u,,z]=at(x,-width(x)-10.45);
+    const c=Math.cos(a),sn=Math.sin(a);
+    if(lots.some(([p,q,b,d])=>Math.abs((p-u)*c+(q-z)*sn)<w/2+b*.45+1&&
+       Math.abs((q-z)*c-(p-u)*sn)<7+d*.44))continue;
+    courts.push({x,u,z,w,d:15,c,sn,a,count});
+  }
   const lamps=[],crossings=[7308,8508];
   const beach=x=>x>6500?10+2*Math.sin(x*.01):Math.max(18,28+9*Math.sin(x*.004)+7*Math.cos(x*.008));
   // The beach and water use vertical slices so even tight bends cannot fold the horizon.
@@ -110,6 +127,8 @@ export async function coast(root,cfg){
     const line=(l,r,y,c)=>face(at(x,l,y),at(x,r,y),at(b,r,y),at(b,l,y),c);
     const band=(f,g,y,c)=>face(at(x,f(x),y),at(x,g(x),y),at(b,g(b),y),at(b,f(b),y),c);
     const strip=(l,r,y,c)=>face([x,y,center(x)+l(x)],[x,y,center(x)+r(x)],[b,y,center(b)+r(b)],[b,y,center(b)+l(b)],c);
+    const drive=courts.some(p=>Math.abs(p.x-m)<4);
+    const court=courts.some(p=>Math.abs(p.x-m)<p.w/2+5);
     const junction=major.some(t=>Math.abs(t-m)<16);
     const street=streets.some(t=>Math.abs(t-m)<(major.includes(t)?8:4));
 
@@ -127,27 +146,33 @@ export async function coast(root,cfg){
     }
     frame(m,center(m),a);
     band(t=>-width(t),width,.018,0x545a60);
-    if(wide(m)>.98&&!junction&&!street&&x> -8100&&!bridge){
+    if(wide(m)>.98&&!junction&&x> -8100&&!bridge&&!streets.some(t=>Math.abs(t-m)<9)){
       line(-.38,.38,.066,0x9a988b);
       line(-.29,.29,.082,0x64804b);
       line(-.6,-.48,.06,white);line(.48,.6,.06,white);
     }else if(!junction)line(-.075,.075,.045,wide(m)>.5?white:0xe6a240);
     for(const side of [-1,1]){
+      // Keep the through-lane divider across minor entrances. Fade the
+      // disappearing inner lane out before the two lanes become too narrow.
+      if(!junction&&x%12===0&&wide(m)>.38){
+        const divider=t=>side*(3.55*wide(t));
+        band(t=>divider(t)-.075,t=>divider(t)+.075,.046,white);
+      }
       if(side<0&&street){
         band(t=>-width(t)-2.68,t=>-width(t),.025,0x555b60);
         continue;
       }
       const off=v=>t=>side*(width(t)+v);
       band(off(-.5),off(-.36),.05,white);
-      const curb=streets.some(t=>Math.abs(t-m)<14)?.055:.16;
+      const curb=(side<0&&drive||streets.some(t=>Math.abs(t-m)<14))? .045:.16;
       band(off(0),off(2.65),curb,0xb3b0a6);
       band(off(0),off(.18),curb+.017,0xdad7cb);
       face(at(x,off(0)(x),0),at(b,off(0)(b),0),at(b,off(0)(b),curb+.017),at(x,off(0)(x),curb+.017),0x999992);
-      if(side<0&&!bridge&&!trainZone(m)&&!junction&&m<3600)
+      if(side<0&&!drive&&!bridge&&!trainZone(m)&&!junction&&m<3600)
         box(0,.56,-w-.21,step/Math.cos(a)+.03,.29,.11,white);
-      if(side<0&&!bridge&&!trainZone(m)&&!junction&&m<3600)
+      if(side<0&&!drive&&!bridge&&!trainZone(m)&&!junction&&m<3600)
         box(0,.12,-w-.21,.13,.75,.12,steel);
-      if(!junction&&x%12===0&&wide(m)>.65)line(side*3.48,side*3.62,.046,white);
+      
       if(side>0||bridge||trainZone(m)){
         const len=step/Math.cos(a);
         const edge=side>0&&!bridge?2.38:.22;
@@ -159,7 +184,7 @@ export async function coast(root,cfg){
         if(bridge)box(0,.06,side*(w+2.4),len+.08,1.06,.23,0x879697);
       }
     }
-    if(x%32===0&&!bridge&&!street&&!junction&&!trainZone(x)){
+    if(x%32===0&&!drive&&!bridge&&!street&&!junction&&!trainZone(x)){
       const v=-w-2.14;
       box(0,.1,v,.23,8.96,.23,0x828080);block(0,v,.24,.24);
       box(0,8.08,v,.14,.14,1.82,steel);
@@ -173,7 +198,7 @@ export async function coast(root,cfg){
       });
       previous=ends;
     }
-    if(x%40===0&&!street&&!junction){
+    if(x%40===0&&!drive&&!street&&!junction){
       lamps.push(at(x,-w+1,.12));
       box(0,.05,-w-.65,.18,7.9,.18,steel);block(0,-w-.65,.2,.2);
       box(0,7.8,-w+.55,.15,.15,2.55,steel);
@@ -191,7 +216,7 @@ export async function coast(root,cfg){
       const rise=5+2.6*Math.sin(x*.024)+1.3*Math.cos(x*.046);
       box(0,0,0,17,rise,11,0x486346);
       frame(m,center(m),a);
-      if(!lots.some(([t,y])=>Math.abs(t-m)<12&&y>center(m)-55)&&!streets.some(t=>Math.abs(t-x)<14)){
+      if(!court&&!lots.some(([t,y])=>Math.abs(t-m)<12&&y>center(m)-55)&&!streets.some(t=>Math.abs(t-x)<14)){
         for(let j=0;j<3;j++){
           const [px,,pz]=at(x+j*4,-(trainZone(x)?17:12)-rnd()*10);
           trees.push([px,0,pz,7+rnd()*7]);
@@ -201,7 +226,7 @@ export async function coast(root,cfg){
       trees.push([u,0,v,12+rnd()*11]);
       if(x< -8200||x> -2900&&x<2100){
         const [p,,q]=at(x,-w-4-rnd()*3);
-        if(!streets.some(t=>Math.abs(t-x)<12))trees.push([p,0,q,6+rnd()*4]);
+        if(!court&&!streets.some(t=>Math.abs(t-x)<12))trees.push([p,0,q,6+rnd()*4]);
       }
     }
     if(x>4100&&x<6030&&x%20===0){
@@ -216,6 +241,17 @@ export async function coast(root,cfg){
     if(x%1000===0)flush();
   }
   for(const lane of Object.values(routes)){lane.splice(0,3);lane.splice(-3)}
+  // Eastbound passing lane merges left. Place arrows in lane coordinates.
+  for(const x of [6020,6060,6100]){
+    frame(x,center(x),direction(x));
+    const v=-1.75;
+    const stripe=(u,z,U,V)=>{
+      const l=Math.hypot(U-u,V-z),a=.09*(V-z)/l,b=.09*(U-u)/l;
+      face(pt(u-a,.068,z+b),pt(U-a,.068,V+b),pt(U+a,.068,V-b),pt(u+a,.068,z-b),white);
+    };
+    stripe(-2.8,v,0,v);stripe(0,v,2.3,v-1.08);
+    stripe(2.3,v-1.08,1.15,v-1.04);stripe(2.3,v-1.08,1.57,v-.22);
+  }
   routes.west.reverse();
   const lane=cfg.startKey==='oiso'?routes.east:routes.west;
   const idx=lane.reduce((best,p,i)=>Math.abs(p[0]-cfg.spawnReferenceX)<Math.abs(lane[best][0]-cfg.spawnReferenceX)?i:best,0);
@@ -251,6 +287,7 @@ export async function coast(root,cfg){
         box(s*12,0,-s*(w+1),.2,5.9,.2,steel);
         box(s*12,5.62,-s*(w-.7),.13,.14,3.54,steel);
         box(s*12,5,-s*(w-2),.38,.67,1.87,0x273034);
+        for(const j of [0,1])box(s*12-s*.21,5.14,-s*(w-2+.54*-j),.06,.36,.36,j?0x592e26:0x554a2e);
         box(s*12-s*.21,5.14,-s*(w-2.54),.06,.36,.36,0x37dca0,true);
       }
     }
@@ -258,7 +295,9 @@ export async function coast(root,cfg){
       for(let j=-3.5;j<4;j++)box(j,.048,-w-r-1.7,.45,.02,2.8,white);
       box(2,.05,-w-r-4.2,3.6,.02,.34,white);
       box(0,.05,-(w+r+39)/2,.12,.02,30-w-r,white);
-      box(0,5,w+1,1.9,.7,.45,0x273034);box(.54,5.15,w+.76,.35,.36,.05,0xff3527,true);
+      box(0,5,w+1,1.9,.7,.45,0x273034);
+      box(-.54,5.15,w+.76,.35,.36,.05,0x22443b);
+      box(0,5.15,w+.76,.35,.36,.05,0x514736);box(.54,5.15,w+.76,.35,.36,.05,0xff3527,true);
       box(0,0,w+1,.18,5.1,.18,steel);
     }else{
       box(1.22,.05,-w-r-.55,2.34,.015,.32,white);
@@ -312,7 +351,7 @@ export async function coast(root,cfg){
     if(!rear&&setback+reach>35)continue;
     const shift=setback-v,u=cx+Math.sin(a)*shift,z=cz-Math.cos(a)*shift;
     const c=Math.cos(yaw),sn=Math.sin(yaw);
-    const overlap=accepted.some(o=>{
+    const overlap=accepted.concat(courts).some(o=>{
       const dx=u-o.u,dz=z-o.z;
       if(Math.abs(dx)>40)return false;
       const dot=Math.abs(c*o.c+sn*o.sn),cross=Math.abs(c*o.sn-sn*o.c);
@@ -353,7 +392,7 @@ export async function coast(root,cfg){
       box(0,.12,.24,.065,2.42,.06,steel);
       for(let j=-w/2+1;j<w/2;j+=2.6)if(Math.abs(j)>1.45)box(j,.24,.17,.1,2.5,.09,white);
       box(0,2.65,.63,w,.44,1.55,pick([0x337577,0xac5638,0x315374,0x986c45]));
-      for(let j=-w/2;j<w/2;j+=3)box(j,.015,2,.11,.016,3.8,white);
+      box(0,.012,1.25,w,.03,2.5,0xaaa9a1);
     }else{
       const n=house?2:Math.floor(w/4.6),balcony=!house&&rnd()<.47;
       box(0,0,.1,1.58,2.4,.23,0x51473e);box(0,2.5,.42,2.4,.17,1.12,steel);
@@ -387,6 +426,98 @@ export async function coast(root,cfg){
     }
   }
   flush();
+  // Roadside parking courts. Keep the asphalt in the terrain batches.
+  const sign=document.createElement('canvas');sign.width=sign.height=128;
+  const ink=sign.getContext('2d');ink.fillStyle='#184682';ink.fillRect(0,0,128,128);
+  ink.fillStyle='white';ink.font='bold 112px sans-serif';ink.textAlign='center';ink.fillText('P',64,105);
+  const signMat=new T.MeshLambertMaterial({map:new T.CanvasTexture(sign),side:T.FrontSide});
+  const signGeo=new T.PlaneGeometry(1.45,1.45);
+  for(const p of courts){
+    frame(p.u,p.z,p.a);
+    box(0,-.055,0,p.w,.09,15.9,0x797c7c);
+    box(0,.026,7.6,7,.014,1.3,0x888987);
+    for(const side of [-1,1]){
+      const u=side*(p.w/2-.12);
+      box(u,.03,0,.19,.52,15,0xa4a49d);block(u,0,.19,15);
+      const len=p.w/2-4.25;
+      box(side*(4.25+len/2),.035,7.05,len,p.count%2?.64:.28,p.count%2?.8:.24,p.count%2?0x4f713d:0xaea99c);
+      block(side*(4.25+len/2),7.05,len,.8);
+    }
+    const pole=p.w/2-.68;
+    box(pole,.03,6.45,.14,4,.14,steel);
+    const style=Math.abs(Math.trunc(p.x/23))%4;
+    if(style===2||style===3){
+      const q=-p.w/2+1;
+      box(q,.04,4,1.32,1.88,.86,style===2?0x9c3733:white);
+      box(q,.82,4.45,1.16,.94,.03,0x384552);
+      for(let j=0;j<5;j++)for(let k=0;k<3;k++)
+        box(q-.43+j*.214,.91+.3*k,4.48,.13,.21,.05,[white,0x4d88be,0xb24236][(j+k)%3]);
+      block(q,4,1.32,.86);
+    }
+    const label=new T.Mesh(signGeo,signMat);
+    label.position.set(...pt(pole,3.55,6.45));label.rotation.y=(style===1?0:Math.PI/2+.18)-p.a;root.add(label);
+    const reverse=label.clone();reverse.rotation.y+=Math.PI;root.add(reverse);
+    box(0,.04,-7.32,p.w,.55,.2,0xacaea8);block(0,-7.32,p.w,.2);
+    for(let i=0;i<=p.count;i++){
+      const u=(i-p.count/2)*2.65;
+      box(u,.036,-3.78,.1,.012,5.2,white);
+      if(i===p.count)break;
+      for(const side of [-1,1])box(u+1.325+side*.64,.04,-5.48,.52,.115,.18,0xc5c5bb);
+      if(i!==Math.floor(p.count/2)&&rnd()<[.95,.64,.84,.73][style])parked.push([p,u+1.325]);
+    }
+  }
+  flush();
+  const front=(x,y,z,w,h,col)=>face(pt(x-w/2,y,z),pt(x+w/2,y,z),pt(x+w/2,y+h,z),pt(x-w/2,y+h,z),col);
+  
+  function car(x,z){
+    const kind=pick(['saloon','saloon','compact','wagon','van','kei']);
+    const van=kind==='van'||kind==='kei',small=kind==='kei'||kind==='compact';
+    const paint=pick([0xe6e7e1,0xf2f0e7,0xbac0c4,0xbfc1bb,0x6b7883,0x313d54,0x803637,0x31373b,0x3f625d,0x9cafba]);
+    const base=[X,Z,Math.atan2(S,C)],origin=pt(x,0,z);
+    frame(origin[0],origin[2],base[2]+(rnd()<.34?Math.PI:0));
+    const w=kind==='kei'?.735:small ? .81:.875, l=kind==='kei'?1.68:small?1.92:2.23;
+    const belt=van?1.09:.93,H=van?1.91:small?1.54:1.49;
+    const nose=van?-.79:-.59,tail=kind==='saloon'?.67:.93;
+    const f=nose*l,b=tail*l,F=f+(van ? .33:.7),B=b-(kind==='saloon'?.54:.24);
+    const dark=0x26292b,trim=0x4c5253;
+    box(0,.32,0,2*w,belt-.32,2*l,paint);
+    box(0,.245,0,w*1.91,.13,2*l-.18,dark);
+    box(0,H-.035,(F+B)/2,1.69*w,.084,B-F,paint);
+    for(const sign of [-1,1]){
+      const side=(y,u)=>pt(sign*(y===H ? .83:.98)*w,y,u);
+      face(side(belt,f),side(belt,b),side(H,B),side(H,F),0x344555);
+      for(const [u,v] of [[f,F],[.17,.17],[b,B]]){
+        face(side(belt,u-.055),side(belt,u+.055),side(H,v+.055),side(H,v-.055),u===.17?dark:paint);
+      }
+      box(sign*(w+.052),belt+.04,f+.28,.19,.13,.175,paint);
+      box(sign*w,belt-.14,.02,.025,.042,.19,trim);
+      const low=sign<0?f:b,high=sign<0?F:B;
+      face(pt(-.98*w,belt,low),pt(.98*w,belt,low),pt(.83*w,H,high),pt(-.83*w,H,high),sign<0?0x506675:0x394855);
+      box(0,.38,sign*l,w*1.95,.145,.09,trim);
+      front(0,.58,sign*(l+.01),w*.91,.19,sign<0?dark:paint);
+      front(0,.415,sign*(l+.057),.39,.18,kind==='kei'?0xe9b738:0xe9e9df);
+      for(const j of [-1,1]){
+        front(j*w*.7,belt-.25,sign*(l+.018),w*.5,.165,sign<0?0xdee5e5:0xb32b29);
+        front(j*w*.88,belt-.25,sign*(l+.022),.077,.118,0xe59933);
+        const zc=j*l*.62;
+        for(let i=0;i<10;i++){
+          const rim=(k,r,dx)=>pt(sign*(w+dx),.405+r*Math.sin(k*Math.PI/5),zc+r*Math.cos(k*Math.PI/5));
+          const p=rim(i,.298,.028),q=rim(i+1,.298,.028);
+          face(p,q,rim(i+1,.165,.029),rim(i,.165,.029),0x202124);
+          face(p,q,rim(i+1,.298,-.14),rim(i,.298,-.14),0x222527);
+          const mid=rim(i,0,.033);
+          face(rim(i,.165,.03),rim(i+1,.165,.03),mid,mid,i%2?0xb4b6ba:0x808589);
+        }
+      }
+    }
+    block(0,0,2*w,2*l+.08);
+  }
+  for(const [p,u] of parked){
+    frame(p.u,p.z,p.a);car(u,-3.73);
+  }
+  const startCars=chunks.length;
+  flush();
+  for(const m of chunks.slice(startCars))m.userData.parked=true;
   // Enoshima silhouette, lighthouse, access pier and sailboats.
   frame(6350,1150);
   const island=new T.Group();root.add(island);
@@ -456,7 +587,7 @@ export async function coast(root,cfg){
     new T.MeshBasicMaterial({visible:false,side:T.DoubleSide,name:'M06_Steel_Smoke'}));
   floor.position.x=70;root.add(floor);
   let clock=0;
-  return {routes,isBlocked,center,streets,buildingCount:accepted.length,onTerrain:f=>f([floor]),setNight(n){lit.color.setRGB(n?2.4:.78,n?1.6:.78,n? .88:.78);pools.visible=n;farMat.color.setScalar(n?.045:1)},
+  return {parking: courts,parkedCount:parked.length,routes,isBlocked,center,streets,buildingCount:accepted.length,onTerrain:f=>f([floor]),setNight(n){lit.color.setRGB(n?2.4:.78,n?1.6:.78,n? .88:.78);pools.visible=n;farMat.color.setScalar(n?.045:1)},
     update(dt,camera){
       skyline.position.set(camera.position.x,0,camera.position.z);
       clock+=dt;
@@ -464,7 +595,9 @@ export async function coast(root,cfg){
       train.position.set(...at(x,-9.4));train.rotation.y=-direction(x);
       for(const m of chunks){
         const b=m.boundingSphere||m.geometry.boundingSphere;
-        m.visible=camera.position.y>160||Math.abs(camera.position.x-b.center.x)<1060+b.radius;
+        m.visible=m.userData.parked
+          ? Math.hypot(camera.position.x-b.center.x,camera.position.z-b.center.z)<300+b.radius
+          : camera.position.y>160||Math.abs(camera.position.x-b.center.x)<1060+b.radius;
       }
     }};
 }
