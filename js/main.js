@@ -6852,7 +6852,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {walkingMode}=await import('./wakkanai-android.js?v=4');
+        const {walkingMode}=await import('./wakkanai-android.js?v=5');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。

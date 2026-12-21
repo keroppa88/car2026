@@ -128,7 +128,10 @@ export function walkingMode(scene,city,player,audio){
     const theta=Math.sin(Math.PI*slot/24)**2;
     const rotation=new T.Matrix4();
     if(action==='r')rotation.makeRotationY(-.32*theta);
-    else rotation.makeRotationX(-.19*theta);
+    else{
+      current.userData.tilt=.19*theta;
+      rotation.makeRotationX(-current.userData.tilt);
+    }
     const src=source.geometry.attributes,dst=current.geometry.attributes;
     const v=new T.Vector3(),pivot=new T.Vector3(0,51*scale,0).sub(source.position);
     for(let i=0;i<src.position.count;i++){
@@ -350,15 +353,20 @@ function smokingEffects(scene,actor){
     ember.position.fromArray(tip);
     ember.visible=!eye;
     ember.material.color.setHex(inhale?0xff6a23:0xed260e);
-    const exhale=/^smoke_0[4567]$/.test(frame.name);
+    // One breath at the crest of the head lift after all three puffs.
+    const {slot,tilt}=frame.userData;
+    const exhale=frame.name===actions.t.rest+'-rest' && slot>=10 && slot<15;
     if(!exhale)delay=0;
     else if(dt>0){
+      // Follow the mouth around the same neck pivot as the resting mesh.
+      const reach=.16*Math.cos(tilt)-4.5*scale*Math.sin(tilt);
+      const height=51*scale+4.5*scale*Math.cos(tilt)+.16*Math.sin(tilt);
       delay-=dt;
       while(delay<=0&&particles.length<count){
         const speed=.78+Math.random()*.25,angle=actor.rotation.y+(Math.random()-.5)*.26;
         const dx=Math.sin(angle),dz=Math.cos(angle);
-        particles.push({x:actor.position.x+dx*.16,y:actor.position.y+55.5*scale,
-          z:actor.position.z+dz*.16,dx:dx*speed,dz:dz*speed,age:0,life:1.25+Math.random()*.38});
+        particles.push({x:actor.position.x+dx*reach,y:actor.position.y+height,
+          z:actor.position.z+dz*reach,dy:speed*Math.sin(tilt),dx:dx*speed,dz:dz*speed,age:0,life:1.25+Math.random()*.38});
         delay+=.078;
       }
     }
@@ -369,7 +377,7 @@ function smokingEffects(scene,actor){
       const t=p.age;
       p.x+=dt*(p.dx*Math.exp(-1.7*t)+.09*Math.sin(7*t));
       p.z+=dt*p.dz*Math.exp(-1.7*t);
-      p.y+=dt*(.06+.55*t);
+      p.y+=dt*(p.dy*Math.exp(-1.7*t)+.06+.55*t);
     }
     particles.forEach((p,i)=>{
       const f=p.age/p.life;
