@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261221-effects2';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261221-start5';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261222-town2';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -24,6 +24,8 @@ import { buildFujiMap } from './fuji-map.js?v=20261219-st1';
 import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
 import { buildAkagiMap } from './akagi-map.js?v=20261219-106';
+import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
+import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
 import { createNeoCity } from './neo-city.js?v=20261221-haze';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
@@ -51,7 +53,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   // ぐんまーと嵐が丘は同じ仕組み(自動生成の2車線道路・終わりのないループ)で走る。
   // 街並み(neo)も同じ無限の輪の生成道路。一直線の二車線で、沿道は日本の街。
-  const NEO_COURSE = COURSE_KEY === 'neo';
+  const ORIGINAL_TOWN = COURSE_KEY === 'neoOriginal';
+  const NEO_COURSE = ORIGINAL_TOWN || COURSE_KEY === 'neo';
   const WAKKANAI_COURSE = COURSE_KEY === 'wakkanai';
   const OSM_COURSE = WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
   const TOKYOEKI_COURSE = COURSE_KEY === 'tokyoeki' || OSM_COURSE;   // 地図を使わず three.js で組み立てる街
@@ -109,6 +112,55 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let tokyoEkiCity = null;   // 東京駅: 建物の窓など(decorateTokyoEki)
   let neoLastFreePos = null;   // 街並み: 建物にぶつかる前の最後の位置
   const NEO_CPU_VIEW_DISTANCE = 200;   // 街並み: CPU車を描く距離(m)
+  // 街並み: 交わる道から幹線へつなぐ。交差点の中心を軸に、車の位置・向き・速さをまとめて90度回して
+  // 置き直す(交わる道の上 → 交差点を直進した先の幹線の上)。カメラは車に付いて動くので流れない。
+  //  - 区画の交差点: 交わる道の先には「直進した先の幹線」の写しが描いてある(nihon-town.js)。
+  //    交わる道を NEO_CROSS_ALONG m 進んだ所で置き直す。前と両脇は写しと同じなので変わって見えない。
+  //  - 最初の交差点(コンビニ区間): 写しが無いので、曲がり始め(交わる道の方へ NEO_CROSS_TURN 度)で置き直す。
+  //    一度切り替えたら交差点を出るまで次の切り替えはしない。
+  const NEO_CROSS_ALONG = 40, NEO_CROSS_BOX = 9, NEO_CROSS_TURN = 25;
+  let neoCrossLock = false;
+  // shift: 写しを奥へずらした長さ(nihon-town.js の GH_SHIFT)。最初の交差点は 0。
+  function neoCrossRotate(c, side, shift = 0) {
+    const along = player.pos.z * side;                           // 交わる道に沿った位置(交差点の中心から)
+    const leftOffset = (player.pos.x - c) * side;                // 交わる道の中心から左への位置
+    const forward = player.vel.z * side, lateral = player.vel.x * side;
+    player.pos.x = c + along - shift;
+    player.pos.z = -leftOffset;
+    player.vel.x = forward;
+    player.vel.z = -lateral;
+    player.heading += Math.PI / 2 - (side > 0 ? 0 : Math.PI);
+    neoLastFreePos = { x: player.pos.x, z: player.pos.z };
+    car2LastRoadPos.copy(player.pos);
+    document.body.dataset.neoCrossTransfers = String(
+      Number(document.body.dataset.neoCrossTransfers || 0) + 1);
+  }
+  function neoCrossTransfer() {
+    const period = gunmaCourse.seam.offset.x;
+    const towardZ = Math.cos(player.heading);                    // 車の向きの z 成分(交わる道の向き)
+    let inIntroBox = false;
+    NIHON_CROSSINGS.forEach(([a, b], index) => {
+      const c0 = (a + b) / 2;
+      const c = c0 + Math.round((player.pos.x - c0) / period) * period;
+      if (index === 0) {
+        if (Math.abs(player.pos.x - c) > NEO_CROSS_BOX || Math.abs(player.pos.z) > NEO_CROSS_BOX) return;
+        inIntroBox = true;
+        if (neoCrossLock) return;
+        if (Math.abs(towardZ) < Math.sin(THREE.MathUtils.degToRad(NEO_CROSS_TURN))) return;
+        const side = Math.sign(towardZ);
+        if (player.vel.z * side <= 0) return;
+        neoCrossRotate(c, side);
+        neoCrossLock = true;
+        return;
+      }
+      if (Math.abs(player.pos.x - c) > 6) return;                // 交わる道の車道の上だけ
+      const side = Math.sign(player.pos.z);
+      if (Math.abs(player.pos.z) < NEO_CROSS_ALONG) return;
+      if (player.vel.z * side <= 0 || towardZ * side < Math.SQRT1_2) return;   // 交差点から離れる向き(45度以内)
+      neoCrossRotate(c, side, 6);
+    });
+    if (!inIntroBox) neoCrossLock = false;
+  }
   const NEO_LAMPS_ON_METER = 0.16;   // 街並み: 地平線の明暗がこれ以下なら街の灯りを点ける
   const NEO_CPU_DETAIL_DISTANCE = 80;  // 街並み: これより遠いCPU車は箱で描く(m)
   // 街並み: 遠くのCPU車の代わりの箱。車体の長さ・幅に合わせ、色は車体の色の平均。
@@ -3436,7 +3488,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         mapLoopCount++;
         document.body.dataset.mapLoopCount = String(mapLoopCount);
       }
-      if (NEO_COURSE && warp && neoLastFreePos) neoLastFreePos.x+=seam.offset.x*warp;
+      if (ORIGINAL_TOWN) neoCrossTransfer();
+      else if (NEO_COURSE && warp && neoLastFreePos) neoLastFreePos.x+=seam.offset.x*warp;
       // 嵐が丘は南北にも繰り返す草原。周期の端を越えたら反対側へ移す。
       const zWrap = gunmaCourse.zWrap;
       if (zWrap) {
@@ -3445,7 +3498,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         else if (player.pos.z < zWrap.center - half) player.pos.z += zWrap.period;
       }
     }
-    if (COURSE_KEY === 'gunma' && gunmaCourse?.route.length) {
+    if ((COURSE_KEY === 'gunma' || ORIGINAL_TOWN) && gunmaCourse?.route.length) {
       // The car body reaches the white guardrail before its centre leaves the road.
       // Slide along the rail while retaining longitudinal speed.
       const route = gunmaCourse.route;
@@ -3459,7 +3512,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const lateral = (player.pos.x - point.x) * normal.x
         + (player.pos.z - point.z) * normal.z;
       // 街並みは歩道・駐車場まで走れる。止めるのは走行面の端(道路中心から±60m)の手前。
-      const limit = 3.87;
+      const limit = ORIGINAL_TOWN ? NEO_DRIVABLE_HALF - 2 : 3.87;
       if (Math.abs(lateral) > limit) {
         const side = Math.sign(lateral);
         const correction = lateral - side * limit;
@@ -6406,7 +6459,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
           : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi' })
           : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
-          : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
+          : ORIGINAL_TOWN ? buildOriginalMap() : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
         map = gunmaCourse.group;
         gunmaCourse.setFarShade?.(clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1));   // 今の空の明るさに合わせる
         if (AKAGI_COURSE && MAP_CONFIG.starts) {
@@ -7253,7 +7306,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     ]);
     // 森林地帯はCPU車なし。群馬は少数の車種だけを読み込んで複製する。
     // バイク(kabu*.vox)を出すのは 街並み・湘南・榛名山・赤城山 だけ。ほかのマップでは外す(出る割合は pickCpuVehicle)
-    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neo']);
+    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neo', 'neoOriginal']);
     const discoveredCpuVox = COURSE_KEY === 'forest'
       ? []
       : (await discoverCpuCarVox()).filter((url) => BIKE_COURSES.has(COURSE_KEY) || !isKabuVoxUrl(url));
@@ -7399,16 +7452,20 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (NEO_COURSE) {
         // 街並み: 日本の街を前後だけ組み立てる。遠くは空色の霞に溶かす。
         applyWeatherSky();
-        neoCity = createNeoCity(scene, gunmaCourse);
-        // Select the starting district once. Respawns keep that selection.
-        const district = Math.floor(Math.random()*12);
-        const x = district*1200 + 165;
-        const axis = gunmaCourse.axis;
-        const yaw = Math.atan2(axis(x+1)-axis(x-1),2);
-        MAP_CONFIG.spawnReferenceX = x + Math.sin(yaw)*2.8;
-        MAP_CONFIG.spawnReferenceZ = axis(x) - Math.cos(yaw)*2.8;
-        MAP_CONFIG.spawnHeading = Math.PI/2 - yaw;
-        document.body.dataset.neoDistrict = String(district);
+        if (ORIGINAL_TOWN) {
+          neoCity = createOriginalCity(scene, gunmaCourse, MAP_CONFIG.spawnReferenceX ?? 0);
+        } else {
+          neoCity = createNeoCity(scene, gunmaCourse);
+          // Select the starting district once. Respawns keep that selection.
+          const district = Math.floor(Math.random()*12);
+          const x = district*1200 + 165;
+          const axis = gunmaCourse.axis;
+          const yaw = Math.atan2(axis(x+1)-axis(x-1),2);
+          MAP_CONFIG.spawnReferenceX = x + Math.sin(yaw)*2.8;
+          MAP_CONFIG.spawnReferenceZ = axis(x) - Math.cos(yaw)*2.8;
+          MAP_CONFIG.spawnHeading = Math.PI/2 - yaw;
+          document.body.dataset.neoDistrict = String(district);
+        }
         document.body.dataset.mapFog = 'town-haze';
       } else if (!ROUTE66_COURSE) {
         scene.fog = null;
@@ -11934,7 +11991,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
   const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka', 'wangan']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
-  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
+  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'neoOriginal', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
   let beepCtx = null;
   function miniMapBeep() {   // 地図のないマップで Q: 短いビープ音
