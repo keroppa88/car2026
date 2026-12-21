@@ -2,10 +2,29 @@ import {treeBillboards} from './osm-city.js?v=20261219-st1';
 import * as T from '../lib/three.module.js';
 
 // One shared colour / night atlas. Tiles 0..15 are shopfronts, 16..31 signs.
+// Additional horizontal sign tiles, shared by shop fascias and roadside boards.
+const chains={
+  3:['グリルひまわり','洋食こまち','ダイニング楓','キッチン銀河','珈琲館 つばき','ステーキ牧場','とんかつ松乃家','和食処 白鷺','中華食堂 東風','レストラン 森の木','焼肉あおば','麺処 六番街'],
+  4:['みどり食品館','フレッシュ大野','サンマート','食品スーパー紀ノ原','ディスカウント 紅屋','生鮮市場すずらん'],
+  5:['東都自動車','モーターズ青山','中央オート','北野カーランド','城南自販'],
+  6:['さくら内科','藤田クリニック','みやざき歯科','和田眼科','けやき整形外科'],
+  7:['中央総合病院','城西病院','青葉医療センター','東光病院'],
+  8:['さくら薬局','ドラッグなごみ','くすりの丸福','サンライズ薬局','ドラッグ富士'],
+  9:['ベーカリー麦','パンの樹','石窯パン 赤れんが'],
+  10:['美容室 凪','理容ナカムラ','ヘアサロン 風'],
+  11:['珈琲と洋食','喫茶ポプラ','カフェ日和'],
+  12:['鈴木モータース','丸八整備工場','金子鈑金塗装','青空車検','三友自動車','関東タイヤ'],
+  13:['東部運輸','城南倉庫','東洋物流','京浜配送センター','日進運送','北多摩ロジス','谷口通運'],
+  14:['青葉信用金庫','東京西部銀行','東和信金'],
+  15:['手打そば','うどん 一福']
+};
+const signs=Object.values(chains).flat();
+const palette=[0x943d31,0x315e45,0x364969,0xb26121,0x6e4358,0x38727a,0x703a22,0x385d87,0x8a792e,0xb43237,0x474348];
+const signColour=i=>palette[(i*7+Math.floor(i/11)*3)%palette.length];
 function frontage(){
-  const canvas=()=>Object.assign(document.createElement('canvas'),{width:2048,height:2048});
+  const canvas=()=>Object.assign(document.createElement('canvas'),{width:2048,height:4096});
   const day=canvas(),night=canvas(),g=day.getContext('2d'),light=night.getContext('2d');
-  light.fillStyle='#000';light.fillRect(0,0,2048,2048);
+  light.fillStyle='#000';light.fillRect(0,0,2048,4096);
   const brands=[
     ['FamilyMart','#008dd1','#00a960'],['LAWSON','#1463ac','#f1f6ff'],['7 ELEVEN','#098656','#e84128'],
     ['グリル ひまわり','#9c332b','#e5ab4c'],['みどり食品館','#238053','#ffc158'],['東都自動車','#c63133','#f9f9f4'],
@@ -71,6 +90,18 @@ function frontage(){
       for(let x=0;x<256;x+=11)rect(x,0,3,256,'#322f2e');
     }else rect(0,0,256,256,'#fff',248);
   }
+  signs.forEach((name,i)=>{
+    const x=i%4*512,y=2048+Math.floor(i/4)*128;
+    const color='#'+signColour(i).toString(16).padStart(6,'0'),pale=i%3===1;
+    for(const c of [g,light]){
+      c.save();c.translate(x,y);
+      c.fillStyle=c===g?(pale?'#fff8df':color):(pale?'#aaa':'#262626');c.fillRect(0,0,512,128);
+      c.fillStyle=c===g?(pale?color:'#fff7df'):(pale?'#222':'#fff');
+      if(i%3){c.fillRect(0,9,512,5);c.fillRect(0,112,512,5)}
+      c.textAlign='center';c.textBaseline='middle';c.translate(256,65);c.scale(1,1.5);
+      c.font='bold 54px '+(i%2?'sans-serif':'serif');c.fillText(name,0,0,460);c.restore();
+    }
+  });
   const map=new T.CanvasTexture(day),emissiveMap=new T.CanvasTexture(night);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   return new T.MeshLambertMaterial({map,emissiveMap,emissive:0xffe4b3,emissiveIntensity:0,vertexColors:true,side:T.DoubleSide});
@@ -100,8 +131,11 @@ export function createNeoCity(scene,course){
     colour.set(tint);
     for(let j=0;j<4;j++)q.rgb.push(colour.r,colour.g,colour.b);
     if(tile>=0){
-      const u=(tile%8+.009)/8,v=1-(Math.floor(tile/8)+.991)/8;
-      q.uv.push(u,v,u+.12275,v,u+.12275,v+.12275,u,v+.12275);
+      const panel=tile>=64,id=panel?tile-64:tile;
+      const cols=panel?4:8,rows=panel?32:16;
+      const u=(id%cols+.009)/cols,v=(panel ? .5:1)-(Math.floor(id/cols)+.991)/rows;
+      const r=u+.982/cols,t=v+.982/rows;
+      q.uv.push(u,v,r,v,r,t,u,t);
     }
     q.idx.push(i,i+1,i+2,i,i+2,i+3);
   }
@@ -231,18 +265,50 @@ export function createNeoCity(scene,course){
     const [u,,v]=point(x,0,z);
     trees.push([u,.04,v,h]);record(x,z,.32,.32);
   }
+  // Shared mesh batches, no separate objects or light sources per parked vehicle.
   function car(x,z){
-    const paint=pick([0xe8e6de,0xe9edf0,0xb2b6b9,0x33445b,0x993b31,0x383942]);
-    const van=rand()<.3;
-    flat(x,z,2.03,4.3,.128,0x47484b);
-    box(x,.24,z,1.78,.66,4.12,paint);
-    box(x,.9,z+.15,1.62,van ? .87 : .56,van?3.64:2.6,glass);
-    box(x,van?1.77:1.46,z+.15,1.67,.09,van?3.7:2.66,paint);
-    for(const a of [-1,1]){
-      front(x+a*.6,.56,z-2.07,.47,.18,white);
-      for(const b of [-1,1])box(x+a*.8,.07,z+b*1.33,.26,.47,.57,0x28292d);
+    const kind=pick(['saloon','saloon','compact','wagon','van','kei']);
+    const van=kind==='van'||kind==='kei',small=kind==='kei'||kind==='compact';
+    const paint=pick([0xe6e7e1,0xf2f0e7,0xbac0c4,0xbfc1bb,0x6b7883,0x313d54,0x803637,0x31373b,0x3f625d,0x9cafba]);
+    const base=[X,Z,Math.atan2(S,C)],origin=point(x,0,z);
+    frame(origin[0],origin[2],base[2]+(rand()<.34?Math.PI:0));
+    const w=kind==='kei'?.735:small ? .81:.875, l=kind==='kei'?1.68:small?1.92:2.23;
+    const belt=van?1.09:.93,H=van?1.91:small?1.54:1.49;
+    const nose=van?-.79:-.59,tail=kind==='saloon'?.67:.93;
+    const f=nose*l,b=tail*l,F=f+(van ? .33:.7),B=b-(kind==='saloon'?.54:.24);
+    const dark=0x26292b,trim=0x4c5253;
+    box(0,.32,0,2*w,belt-.32,2*l,paint);
+    box(0,.245,0,w*1.91,.13,2*l-.18,dark);
+    box(0,H-.035,(F+B)/2,1.69*w,.084,B-F,paint);
+    for(const sign of [-1,1]){
+      const side=(y,u)=>point(sign*(y===H ? .83:.98)*w,y,u);
+      face(side(belt,f),side(belt,b),side(H,B),side(H,F),0x344555);
+      for(const [u,v] of [[f,F],[.17,.17],[b,B]]){
+        face(side(belt,u-.055),side(belt,u+.055),side(H,v+.055),side(H,v-.055),u===.17?dark:paint);
+      }
+      box(sign*(w+.052),belt+.04,f+.28,.19,.13,.175,paint);
+      box(sign*w,belt-.14,.02,.025,.042,.19,trim);
+      const low=sign<0?f:b,high=sign<0?F:B;
+      face(point(-.98*w,belt,low),point(.98*w,belt,low),point(.83*w,H,high),point(-.83*w,H,high),sign<0?0x506675:0x394855);
+      box(0,.38,sign*l,w*1.95,.145,.09,trim);
+      front(0,.58,sign*(l+.01),w*.91,.19,sign<0?dark:paint);
+      front(0,.415,sign*(l+.057),.39,.18,kind==='kei'?0xe9b738:0xe9e9df);
+      for(const j of [-1,1]){
+        front(j*w*.7,belt-.25,sign*(l+.018),w*.5,.165,sign<0?0xdee5e5:0xb32b29);
+        front(j*w*.88,belt-.25,sign*(l+.022),.077,.118,0xe59933);
+        const zc=j*l*.62;
+        for(let i=0;i<10;i++){
+          const rim=(k,r,dx)=>point(sign*(w+dx),.405+r*Math.sin(k*Math.PI/5),zc+r*Math.cos(k*Math.PI/5));
+          const p=rim(i,.298,.028),q=rim(i+1,.298,.028);
+          face(p,q,rim(i+1,.165,.029),rim(i,.165,.029),0x202124);
+          face(p,q,rim(i+1,.298,-.14),rim(i,.298,-.14),0x222527);
+          const mid=rim(i,0,.033);
+          face(rim(i,.165,.03),rim(i+1,.165,.03),mid,mid,i%2?0xb4b6ba:0x808589);
+        }
+      }
     }
-    record(x,z,1.78,4.15);
+    record(0,0,2*w,2*l+.08);
+    frame(...base);
   }
   function roof(x,y,z,w,d,rise,col){
     const a=point(x-w/2,y,z-d/2),b=point(x+w/2,y,z-d/2),c=point(x+w/2,y,z+d/2),e=point(x-w/2,y,z+d/2);
@@ -293,11 +359,20 @@ export function createNeoCity(scene,course){
     if(empty)for(let i=0;i<10;i++)box(rand()*w-w/2,.08,1+rand()*3,.64,.3+rand()*.52,.68,pick(green));
   }
 
+  const usedNames=new Map();
+  function signFor(id){
+    if(id<3)return 16+id;
+    const names=chains[id];
+    let cursor=usedNames.get(id)??Math.floor(rand()*names.length);
+    usedNames.set(id,cursor+1);
+    return 64+signs.indexOf(names[cursor%names.length]);
+  }
   function store(w,d,id){
+    const sign=signFor(id),variant=(sign-64)%4;
     const industrial=id===12||id===13,small=id<3;
     const depth=small?10:industrial?d*.57:d*.48;
     const f=d-depth-1,bw=w-(small?5:3.4),h=small?4.5:industrial?8:id===4?6.4:5;
-    const accent=[0x159657,0x166aa3,0xe1772a,0x9e4036,0x287859,0xbc3031,0x4c999b,0x52757c,0x448b59][id]||0x41546c;
+    const accent=small?[0x159657,0x166aa3,0xe1772a,0x9e4036,0x287859,0xbc3031,0x4c999b,0x52757c,0x448b59][id]:signColour(sign-64);
     flat(0,d/2,w,d,.072,0x78797a);
     box(0,.1,f+depth/2,bw,h,depth,industrial?0xadb6ba:pick(walls));
     record(0,f+depth/2,bw,depth);
@@ -311,7 +386,11 @@ export function createNeoCity(scene,course){
         front(u-.32+.13*can,1.09+row*.24,f+.17,.092,.15,[0x255594,0xc62b26,0xe1c268][(row+can)%3]);
       front(u,.43,f+.17,.64,.17,glass);record(u,f+.6,1,.8);
     }
-    if(id===3)roof(0,h+.22,f+depth/2,bw+.8,depth+.9,2.6,0x684139);
+    if(id===3){
+      if(variant===0||variant===2)roof(0,h+.22,f+depth/2,bw+.8,depth+.9,variant===0?2.5:1.35,accent);
+      if(variant===1)box(-bw*.29,h,f+3,6,2.7,6,accent);
+      if(variant===3)for(let b=-1;b<=1;b++)box(b*7,3.3,f-.65,6.85,.32,1.5,accent);
+    }
     const n=Math.floor(bw/(industrial?5.7:5));
     for(let j=0;j<n;j++){
       const x=(j+.5-n/2)*bw/n;
@@ -331,7 +410,7 @@ export function createNeoCity(scene,course){
       }
     }
     box(0,h-1.31,f-.28,bw+.32,1.18,.62,accent);
-    front(0,h-1.3,f-.61,small?bw:Math.min(13,bw*.72),1.16,white,16+id);
+    front(0,h-1.3,f-.61,small?bw:Math.min(id===3?8.5:11,bw*.72),1.16,white,sign);
     if(industrial){
       box(0,5.04,f-1.44,bw,.25,3,grey);
       for(let k=0;k<3;k++)box(k*3-3,h+.2,f+5,2,1.1,2,0x939797);
@@ -340,13 +419,13 @@ export function createNeoCity(scene,course){
         flat(x,f-3.45,.095,5,.09,white);
         if((id===5||rand()<.43)&&Math.abs(x+1.37)>2)car(x+1.37,f-3.5);
       }
-      const u=w/2-1.24;
+      const u=(small||rand()<.5?1:-1)*(w/2-1.24);
       box(u,0,1.8,.23,6.3,.23,0x868990);record(u,1.8,.25,.25);
       box(u,5.7,1.8,.36,1.52,2.7,accent);
       for(const sign of [-1,1]){
         const [a,,b]=point(u+sign*.19,0,1.8);
         const save=[X,Z,Math.atan2(S,C)];frame(a,b,save[2]+sign*Math.PI/2);
-        front(0,5.74,0,2.62,1.44,white,16+id);frame(...save);
+        front(0,5.74,0,2.62,1.44,white,sign);frame(...save);
       }
     }
   }
@@ -361,7 +440,7 @@ export function createNeoCity(scene,course){
     box(0,h,f+bd/2,bw+.33,.41,bd+.33,grey);
     box(-bw*.18,h+.35,f+bd*.6,bw*.36,2.1,bd*.44,col);
     const n=Math.max(2,Math.floor(bw/(office?4.8:4.15)));
-    const shop=mall?pick([8,9,10,11,14,15]):hospital?7:6;
+    const shop=mall?tenant:hospital?7:6;
     for(let k=0;k<levels;k++){
       const y=.1+k*3.18;
       for(let j=0;j<n;j++){
@@ -383,7 +462,7 @@ export function createNeoCity(scene,course){
         box(side*bw/2,y+1.04,f+bd*.54,.065,1.17,office?bd*.79:2.2,glass);
       }
     }
-    if(mall||hospital)front(0,2.45,f-.09,Math.min(10,bw),.87,white,16+shop);
+    if(mall||hospital)front(0,2.45,f-.09,Math.min(10,bw),.87,white,signFor(shop));
     if(hospital){
       front(0,h-3.8,f-.08,3.5,3.5,white,61);
       box(0,3.4,f-2.5,14,.35,5,0x7f9caa);
@@ -445,15 +524,48 @@ export function createNeoCity(scene,course){
     ['dealer','food','restaurant','drug','works','shop'],
     ['house','apt','mixed','old','house','flat']
   ];
-  const sizes={estate:[47,25],house:[15,17],old:[14,17],tower:[36,32],office:[24,23],mixed:[20,19],flat:[23,20],apt:[19,15],
+  const sizes={yard:[23,19],shed:[27,21],estate:[47,25],house:[15,17],old:[14,17],tower:[36,32],office:[24,23],mixed:[20,19],flat:[23,20],apt:[19,15],
     shop:[28,23],restaurant:[33,25],food:[42,31],dealer:[35,27],drug:[31,25],clinic:[24,21],hospital:[41,31],
     depot:[48,34],works:[28,23],fuel:[32,24],park:[42,35],temple:[34,30]};
   const ids={restaurant:3,food:4,dealer:5,clinic:6,drug:8,works:12,depot:13};
-  let brand=1;
+  // Enforce separation using the actual business, even inside mixed-use buildings.
+  const outlets=new Map(),lastSide=new Map();
+  let tenant=9,brand=1;
+  function category(type){
+    if(type==='mixed')return ({9:'baker',10:'hair',11:'restaurant',14:'bank',15:'restaurant'})[tenant];
+    if(type==='hospital')return 'clinic';
+    return type in ids||type==='shop'||type==='fuel'||type==='temple'?type:null;
+  }
+  function allowed(key,x,z,side){
+    if(!key)return true;
+    const radius=({shop:255,restaurant:180,food:230,fuel:280,clinic:190,drug:220,temple:370,depot:82,works:90})[key]||120;
+    if(lastSide.get(key)===side&&rand()<.88)return false;
+    return !(outlets.get(key)||[]).some(([u,v])=>{
+      const dx=Math.abs(x-u);
+      return Math.hypot(Math.min(dx,P-dx),z-v)<radius;
+    });
+  }
+  function note(key,x,z,side){
+    if(!key)return;
+    if(!outlets.has(key))outlets.set(key,[]);
+    outlets.get(key).push([wrap(x),z]);lastSide.set(key,side);
+  }
+  note('shop',-5,10,1);
   function lot(type,w,d,zone){
     if(type==='house'||type==='old')house(w,d,type==='old'?(rand()<.18?5:4):rand()*4|0);
     else if(type==='temple'||type==='park')park(w,d,type==='temple');
-    else if(type==='fuel')fuel(w,d);
+    else if(type==='yard'){
+      flat(0,d/2,w,d,.078,0x85827c);
+      for(let i=-3;i<=3;i++){
+        flat(i*3-1.4,d-4,.11,5,.092,white);
+        if(rand()<.62)car(i*3,d-4);
+      }
+      for(const k of [-1,1])tree(k*9,3,5);
+    }else if(type==='shed'){
+      box(0,.08,12,23,6.7,15,0xb7bcbe);record(0,12,23,15);
+      roof(0,6.78,12,24,15.5,1.6,pick(roofs));
+      for(const u of [-7,0,7])front(u,.15,4.46,5,4.4,white,60);
+    }else if(type==='fuel')fuel(w,d);
     else if(type==='shop')store(w,d,brand++%3);
     else if(type in ids)store(w,d,ids[type]);
     else building(w,d,type);
@@ -561,7 +673,7 @@ export function createNeoCity(scene,course){
   for(const rd of [...roads].reverse()){
     const {at,main,edge,distance,zone}=rd;
     for(const side of [-1,1]){
-      let s=main?1:13, count=0;
+      let s=main?1:13, count=0, previous=null;
       while(s<distance-9){
         const q=at(s),x=(q[0]+P)%P, district=main?Math.floor(x/1200):zone%12;
         let type=pick(districts[district]);
@@ -575,6 +687,14 @@ export function createNeoCity(scene,course){
         if(main&&x>=4860&&x<5190)type='tower';
         if(main&&x>230&&x<280)type='clinic';
         if(main&&x>760&&x<815)type='hospital';
+        const direction=main?side:side*(zone<12?1:-1);
+        let key;
+        for(let attempt=0;attempt<8;attempt++){
+          if(type==='mixed')tenant=pick([9,10,11,14,15]);
+          key=category(type);
+          if((!key||previous!==key)&&allowed(key,wrap(q[0]),q[1],direction))break;
+          type=attempt>=5?(district===8||district===9?pick(['yard','shed']):pick(['apt','house','flat'])):pick(districts[district]);
+        }
         let [w,d]=sizes[type];
         if(type==='house'||type==='old')w+=rand()*3-1;
         if(s+w>distance)break;
@@ -585,12 +705,54 @@ export function createNeoCity(scene,course){
         const origin=point(0,0,margin);
         frame(origin[0],origin[2],Math.atan2(S,C));
         record(0,d/2,w,d,occupied);
+        previous=key;note(key,X,Z,direction);
         lot(type,w,d,district);count++;
         s+=w+1+rand()*2;
         if(count%60===0)flush();
       }
       flush();
     }
+  }
+  // Low-cost second and third rows. Real footprints keep intersections, bends and
+  // branch roads clear; broad window bands stand in for individual rooms.
+  for(const side of [-1,1])for(const distance of [49,79,108,139,174,211,245]){
+    let built=0;
+    for(let x=start+14;x<start+P-14;){
+      const district=Math.floor((x+P)%P/1200);
+      const industrial=district===8||district===9,urban=[3,4,6].includes(district);
+      const w=industrial?22+rand()*12:urban?14+rand()*14:9+rand()*8;
+      const d=industrial?18:13;
+      const z=axis(x)+side*(distance+rand()*5);
+      const a=Math.atan2(axis(x+3)-axis(x-3),6)+(side<0?Math.PI:0);
+      frame(x,z,a);
+      if(!fits(w+1,d+1,-.5)){x+=7;continue}
+      record(0,d/2,w,d,occupied);
+      if(district===5&&rand()<.42){
+        tree(0,5,10);tree(w*.34,8,7);
+      }else{
+        const floors=industrial?2:urban?4+Math.floor(rand()*6):rand()<.24?4:2;
+        const h=floors*3.05,col=industrial?0xa2aab1:pick(walls);
+        box(0,0,d/2,w,h,d,col);record(0,d/2,w,d);
+        if(floors===2&&!industrial)roof(0,h,d/2,w+.64,d+.65,1.9,pick(roofs));
+        else box(w*.21,h,d*.57,w*.33,1.8,5,grey);
+        for(let j=0;j<floors;j++){
+          const y=.98+j*3.05;
+          const tint=rand()<.18?0x8a918d:0x475462;
+          for(const end of [-.055,d+.055]){
+            front(0,y,end,w*.68,1.14,tint);
+            front(0,y,end+(end<0?-.02:.02),w*.11,1.16,col);
+          }
+          if(j%2===0)for(const k of [-1,1]){
+            const u=k*(w/2+.04);
+            face(point(u,y,3),point(u,y,d-3),point(u,y+1.2,d-3),point(u,y+1.2,3),tint);
+          }
+        }
+        if(rand()<.29)tree(-w*.35,-.2,6+rand()*3);
+      }
+      x+=w+2+rand()*5;
+      if(++built%150===0)flush();
+    }
+    flush();
   }
   for(let x=start;x<start+P;x+=150){
     frame(x+75,0);flat(0,0,150.05,720,0,0x8a9774);

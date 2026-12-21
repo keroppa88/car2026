@@ -25,7 +25,7 @@ import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
 import { buildAkagiMap } from './akagi-map.js?v=20261219-106';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
-import { createNeoCity } from './neo-city.js?v=20261221-blocks';
+import { createNeoCity } from './neo-city.js?v=20261221-townmix';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
 import { createMoorFog } from './moor-fog.js?v=20261216-lake-2';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
@@ -7400,6 +7400,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         // 街並み: 日本の街を前後だけ組み立てる。遠くは空色の霞に溶かす。
         applyWeatherSky();
         neoCity = createNeoCity(scene, gunmaCourse);
+        // Select the starting district once. Respawns keep that selection.
+        const district = Math.floor(Math.random()*12);
+        const x = district*1200 + 165;
+        const axis = gunmaCourse.axis;
+        const yaw = Math.atan2(axis(x+1)-axis(x-1),2);
+        MAP_CONFIG.spawnReferenceX = x + Math.sin(yaw)*2.8;
+        MAP_CONFIG.spawnReferenceZ = axis(x) - Math.cos(yaw)*2.8;
+        MAP_CONFIG.spawnHeading = Math.PI/2 - yaw;
+        document.body.dataset.neoDistrict = String(district);
         document.body.dataset.mapFog = 'town-haze';
       } else if (!ROUTE66_COURSE) {
         scene.fog = null;
