@@ -17,7 +17,8 @@ export function walkingMode(scene,city,player){
   const material=new T.MeshLambertMaterial({vertexColors:true});
   actor.visible=false;
   scene.add(actor);
-  let yaw=0,pitch=.17,action='',elapsed=0,stride=0,current=null,timeout;
+  let orbit=0,pitch=0,firstPerson=false;
+  let yaw=0,action='',elapsed=0,stride=0,current=null,timeout;
   const help=document.getElementById('help');
   const music=Array.from(help.children).find(el=>el.querySelector('b')?.textContent==='I/O');
   if(music)music.firstElementChild.textContent='Shift+I/O';
@@ -25,7 +26,7 @@ export function walkingMode(scene,city,player){
   const panel=document.createElement('div');
   panel.className='panel';
   panel.style.cssText='position:fixed;left:16px;bottom:16px;font-size:13px;line-height:1.9;pointer-events:none;display:none';
-  panel.innerHTML='<strong>降車モード</strong><br>マウス　視点移動<br>A / S / D　左・前・右<br>Z　後退<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>I　車のそばで乗車';
+  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>I　車のそばで乗車';
   const notice=document.createElement('div');
   notice.style.cssText='position:fixed;bottom:13%;left:50%;transform:translateX(-50%);background:#101820cc;color:white;padding:8px 15px;border-radius:6px;z-index:15;pointer-events:none;display:none';
   const style=document.createElement('style');
@@ -120,7 +121,7 @@ export function walkingMode(scene,city,player){
       city.setBlockFrom(p.x,p.z);
     }else{
       if(player.vel.length()>.06){tell('停車してから降車してください');return false}
-      yaw=player.heading;pitch=.17;
+      yaw=player.heading;orbit=pitch=0;firstPerson=false;
       const s=Math.sin(yaw),c=Math.cos(yaw);
       const side=Math.max(1.65,player.radius+.62);
       const exit=[[-side,0],[side,0],[-side,-1],[side,-1],[0,-3.1]]
@@ -141,22 +142,28 @@ export function walkingMode(scene,city,player){
     return true;
   }
   function key(k){
+    if(k==='v'){
+      // Recenter an orbit first. From behind, toggle the eye-level view.
+      if(firstPerson || (Math.abs(orbit)<.01 && Math.abs(pitch)<.01))firstPerson=!firstPerson;
+      orbit=pitch=0;
+      return;
+    }
     if(k==='r'||k==='t'){
       action=action===k?'':k;elapsed=0;
       if(action)actions[action].intro.slice(0,3).forEach(request);
-    }else if(['a','s','d','z'].includes(k))held.add(k);
+    }else if(['a','w','d','s'].includes(k))held.add(k);
   }
   window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
   window.addEventListener('blur',()=>held.clear());
   function update(dt,camera,animationDt=dt){
-    const f=Number(held.has('s'))-Number(held.has('z'));
+    const f=Number(held.has('w'))-Number(held.has('s'));
     const l=Number(held.has('a'))-Number(held.has('d'));
-    const s=Math.sin(yaw),c=Math.cos(yaw);
-    if((f||l)&&dt){
+    yaw+=l*dt*2.15;
+    actor.rotation.y=yaw;
+    if(f&&dt){
       action='';
-      const d=dt*1.58/Math.hypot(f,l);
-      const dx=(s*f+c*l)*d,dz=(c*f-s*l)*d;
-      actor.rotation.y=Math.atan2(dx,dz);
+      const d=dt*1.58*f;
+      const dx=Math.sin(yaw)*d,dz=Math.cos(yaw)*d;
       city.setBlockFrom(pos.x,pos.z);
       for(const [x,z] of [[pos.x+dx,pos.z+dz],[pos.x+dx,pos.z],[pos.x,pos.z+dz]]){
         const y=city.heightAt(x,z);
@@ -181,14 +188,24 @@ export function walkingMode(scene,city,player){
         if(show(smoke[j]))elapsed+=animationDt;
       }else if(restPose(rest,i-loop.length))elapsed+=animationDt;
     }else if(dt){show('stand');stride=0}
-    let distance=3.45*Math.cos(pitch);
+    if(current)current.visible=!firstPerson;
+    const s=Math.sin(yaw+orbit),c=Math.cos(yaw+orbit);
+    if(firstPerson){
+      camera.position.set(pos.x,pos.y+1.59,pos.z);
+      camera.lookAt(pos.x+s,camera.position.y-Math.tan(pitch),pos.z+c);
+      return;
+    }
+    let distance=3.45*Math.cos(.17+pitch);
     for(let d=.55;d<distance;d+=.22){
       if(city.isBlocked(pos.x-s*d,pos.z-c*d,.12)){distance=Math.max(.55,d-.2);break}
     }
-    camera.position.set(pos.x-s*distance,pos.y+1.05+3.45*Math.sin(pitch),pos.z-c*distance);
+    camera.position.set(pos.x-s*distance,pos.y+1.05+3.45*Math.sin(.17+pitch),pos.z-c*distance);
     camera.position.y=Math.max(camera.position.y,city.heightAt(camera.position.x,camera.position.z)+.45);
     camera.lookAt(pos.x,pos.y+1.02,pos.z);
   }
   return {get active(){return actor.visible},toggle,key,update,clear:()=>held.clear(),
-    look(dx,dy){yaw-=dx*.005;pitch=T.MathUtils.clamp(pitch+dy*.004,-.13,1.15)}};
+    look(dx,dy){
+      orbit=T.MathUtils.euclideanModulo(orbit-dx*.005+Math.PI,2*Math.PI)-Math.PI;
+      pitch=T.MathUtils.clamp(pitch+dy*.004,firstPerson?-1.25:-.30,firstPerson?1.25:.98);
+    }};
 }
