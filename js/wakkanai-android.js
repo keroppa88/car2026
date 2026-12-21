@@ -50,11 +50,11 @@ export function walkingMode(scene,city,player,audio){
   let orbit=0,pitch=0,firstPerson=false;
   let yaw=0,action='',elapsed=0,stride=0,current=null,timeout;
   const help=document.getElementById('help');
-  help.children[0].insertAdjacentHTML('afterend','<div><b>C</b>停車中に降車</div>');
+  help.children[0].insertAdjacentHTML('afterend','<div><b>H</b>停車中に降車</div>');
   const panel=document.createElement('div');
   panel.className='panel';
   panel.style.cssText='position:fixed;left:16px;bottom:16px;font-size:13px;line-height:1.9;pointer-events:none;display:none';
-  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>ホイール　近づく / 離れる<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>Shift ＋ 移動　早歩き<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>C　車のそばで乗車';
+  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>ホイール　近づく / 離れる<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>Shift ＋ 移動　早歩き<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>H　車のそばで乗車';
   const notice=document.createElement('div');
   notice.style.cssText='position:fixed;bottom:13%;left:50%;transform:translateX(-50%);background:#101820cc;color:white;padding:8px 15px;border-radius:6px;z-index:15;pointer-events:none;display:none';
   const style=document.createElement('style');
@@ -153,7 +153,7 @@ export function walkingMode(scene,city,player,audio){
     const p=player.pos;
     if(actor.visible){
       if(Math.hypot(pos.x-p.x,pos.z-p.z)>3.8||Math.abs(pos.y-p.y)>1.7){
-        tell('車の近くで C キーを押してください');return false;
+        tell('車の近くで H キーを押してください');return false;
       }
       city.setBlockFrom(p.x,p.z);
     }else{
