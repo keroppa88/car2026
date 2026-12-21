@@ -434,7 +434,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (demoActive) { startGame(); return; }   // 何かキーでゲーム開始
     if(pedestrian && player.group && !window.__devTool?.on && !topView){
       const name=k.toLowerCase();
-      if(name==='i' && !e.shiftKey){
+      if(name==='c' && !e.ctrlKey && !e.metaKey){
         e.preventDefault();
         if(!e.repeat && pedestrian.toggle()){
           autoDrive=false;document.body.dataset.autoDrive='false';
@@ -444,7 +444,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
         return;
       }
-      if(pedestrian.active){
+      if(pedestrian.active && name!=='i' && name!=='o'){
         if(!e.repeat)pedestrian.key(name,e.shiftKey);
         e.preventDefault();return;
       }
@@ -474,7 +474,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (k.toLowerCase() === 'j') musicSeek(-10);
       if (k.toLowerCase() === 'k') musicTogglePlay();
       if (k.toLowerCase() === 'l') musicSeek(10);
-      if (k.toLowerCase() === 'i' && (!pedestrian || e.shiftKey)) playPrev();
+      if (k.toLowerCase() === 'i') playPrev();
       if (k.toLowerCase() === 'o') playNext(false);
       if (k.toLowerCase() === 'f') {
         mirrorView = !mirrorView;
@@ -6852,7 +6852,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {walkingMode}=await import('./wakkanai-android.js?v=6');
+        const {walkingMode}=await import('./wakkanai-android.js?v=7');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
