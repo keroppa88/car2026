@@ -294,6 +294,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     overlay.style.display = pauseMode ? 'flex' : 'none';
     document.body.dataset.paused = String(pauseMode);
   }
+  let wakLoop=null;
   let autoDrive = false;             // Y: コース別の自動運転
   let autoIdx = -1;                  // 自動運転が追うウェイポイント
   let car2AutoRoute = null;          // 道路中央のライン(自動運転用)
@@ -494,6 +495,19 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         // 湘南: 自動運転中なら止める。止まっていれば行き先を選ぶ
         if (autoDrive) { autoDrive = false; document.body.dataset.autoDrive = 'false'; }
         else openDestMenu();
+      } else if (k.toLowerCase()==='y' && wakLoop && player.group) {
+        autoDrive=!autoDrive;
+        if(autoDrive){
+          wakLoop.join(player);
+          const {x,z}=player.pos;
+          tokyoEkiCity.setBlockFrom(x,z);
+          player.pos.y=tokyoEkiCity.heightAt(x,z);
+          neoLastFreePos={x,z};
+          car2LastRoadPos.copy(player.pos);
+          player.gear=5;
+        }
+        document.body.dataset.autoDrive=String(autoDrive);
+        document.body.dataset.autoDriveMode='wakkanaiClockwise';
       } else if (k.toLowerCase() === 'y' && car2AutoRoute?.length >= 2) {
         autoDrive = !autoDrive;
         autoIdx = -1;                // 次フレームで最寄り地点から追従を開始
@@ -6861,6 +6875,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
+        const {redLoop}=await import('./wakkanai-loop.js?v=1');
+        wakLoop=redLoop();
         const {walkingMode}=await import('./wakkanai-android.js?v=10');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
@@ -7370,7 +7386,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     //  - 円錐の上の縁が水平になるよう半角と同じだけ下へ向け、ライトの高さより上は照らさない。
     const NEO_LAMP_X = 0.8, NEO_CONE = 1.1, NEO_LAMP_INTENSITY = 2.08;
     const HEADLIGHT_UPPER_RANGE_SCALE = OSAKA_COURSE ? 0.25 : COURSE_KEY === 'harunako' ? 0.35 : 0.70;   // 秋名湖: 上への照射角をさらに半分(利用者の指示 2026-12-16)  // 車体より上への照射角を30%縮小(大阪は 75% 縮小。上空を照らさない)
-    const HEADLIGHT_BRIGHTNESS_SCALE = OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
+    const HEADLIGHT_BRIGHTNESS_SCALE = WAKKANAI_COURSE ? 0.80*1.5 : OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
     const HEADLIGHT_Y = 0.75, HEADLIGHT_Z = 2.55;
     // 秋名湖: 照らす左右の幅を半分に(上下はそのまま)。円い光の円錐に、横が半分の楕円の絵(SpotLight.map)をかけて切り取る
     let narrowMapTex = null; const headlightNarrowMap = (xr) => narrowMapTex ||= (() => {   // xr: 楕円の横の半径(絵の幅に対する割合)
@@ -7384,7 +7400,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     for (const side of [-1, 1]) {
       const baseIntensity = NEO_COURSE ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
       const intensity = baseIntensity * HEADLIGHT_BRIGHTNESS_SCALE;
-      const distance = gunmaHeadlights ? 56 : 7;
+      const distance = WAKKANAI_COURSE ? 21 : gunmaHeadlights ? 56 : 7;
       const baseAngle = NEO_COURSE ? NEO_CONE
         : OSAKA_COURSE ? Math.atan(Math.tan(0.65) * 1.2)   // 大阪: 左右の広がりを狭く(峠の約 4 割の幅)
         : gunmaHeadlights ? Math.atan(Math.tan(0.65) * 3) : 0.65;
@@ -7399,7 +7415,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const upperOpenAngle = Math.max(0, baseAngle - baseDownAngle);
       const reducedUpperOpenAngle = upperOpenAngle * HEADLIGHT_UPPER_RANGE_SCALE;
       const lowerDownAngle = baseDownAngle + baseAngle;
-      const angle = (lowerDownAngle + reducedUpperOpenAngle) * 0.5;
+      const cone = (lowerDownAngle + reducedUpperOpenAngle) * 0.5;
+      const angle = WAKKANAI_COURSE ? Math.atan(1.4*Math.tan(cone)) : cone;
       const aimDownAngle = (lowerDownAngle - reducedUpperOpenAngle) * 0.5;
       const targetY = HEADLIGHT_Y - Math.tan(aimDownAngle) * dz;
       const decay = gunmaHeadlights ? 0.5 : 1.5;
@@ -7855,7 +7872,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (COURSE_KEY === 'shonan') shonanTrafficVehicles = cpuCars;
       document.body.dataset.cpuVehicleFiles = cpuCars.map((c) => decodeURIComponent(c.url.split('/').pop())).join(',');
       document.body.dataset.autoDriveAvailable =
-        String(Boolean(car2AutoRoute?.length >= 2));
+        String(Boolean(wakLoop || car2AutoRoute?.length >= 2));
       document.body.dataset.autoDriveMode =
         MAP_CONFIG.autoDriveMode ?? (CAR2_MODE ? 'tokyoCruise130' : 'none');
       document.body.dataset.carLightsFollowTilt = 'true';
@@ -10220,6 +10237,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ------------------------------------------------------------- update ---
   function updatePlayer(dt) {
     // 4コースデモはすべて各コースのY自動運転と同じ5速巡航。
+    const guided=wakLoop && autoDrive && !demoActive && !window.__devTool?.on;
     if (demoActive) player.gear = car2AutoRoute ? 6 : (SUZUKA_MODE ? 5 : 3);
     // gears
     // シフトが実際に動いた時だけ音を鳴らす（端で押しても鳴らさない）。
@@ -10235,6 +10253,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       player.gear = next;
       shiftDown = false;
     }
+    if(guided) player.gear=5;
     const gear = GEARS[player.gear];
 
     let throttle, brake, handbrake, input;
@@ -10242,6 +10261,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // 各コースのデモはY自動運転と同じルート/速度/ドリフト制御を使う。
       const c = car2AutoRoute ? car2Autopilot() : demoAutopilot();
       throttle = c.throttle; brake = c.brake; handbrake = c.handbrake; input = c.steer;
+    } else if(guided){
+      const target=wakLoop.target(), speed=player.vel.length();
+      throttle=speed<target; brake=speed>target+.6; handbrake=false; input=0;
     } else if (autoDrive && car2AutoRoute) {
       if (player.gear < 6) player.gear = 6;   // 自動運転は5速固定で巡航
       const c = car2Autopilot();
@@ -10329,8 +10351,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     player.vel.set(fx * vF + sx * vS, 0, fz * vF + sz * vS);
     // 移動後では高速時に薄い壁を通り越すため、現在位置から移動予定距離の
     // 全体へ先行レイを飛ばし、速度を壁面方向から除いてから移動する。
-    const wallBlockedThisFrame = mapRoot ? collideWalls(dt) : false;
-    advancePlayerAcrossMap(player.vel.x * dt, player.vel.z * dt);
+    const wallBlockedThisFrame = mapRoot && !guided ? collideWalls(dt) : false;
+    if(guided){
+      wakLoop.move(player,dt,vF);
+      neoLastFreePos={x:player.pos.x,z:player.pos.z};
+      tokyoEkiCity.setBlockFrom(player.pos.x,player.pos.z);
+    }else advancePlayerAcrossMap(player.vel.x * dt, player.vel.z * dt);
 
     // world bounds
     if (player.pos.x < BOUND_X_MIN || player.pos.x > BOUND_X_MAX) {
