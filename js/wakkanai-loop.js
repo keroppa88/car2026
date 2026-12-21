@@ -29,10 +29,71 @@ const marks = `-4195.75,-1890.25 -4200.75,-1789 -4215,-1604.25 -4236,-1228.5 -42
 -4377.25,-2621.75 -4332.75,-2461.25 -4316,-2407.5 -4282.75,-2333.5 -4212.25,-2311.75 -4149.75,-2302.75 -4085.75,-2281
 -4083.25,-2074 -4209,-2047.5 -4196,-1888.75 -4194.75,-1885`.trim().split(/\s+/).map(pair=>pair.split(',').map(Number));
 
-export function redLoop(){
+// Fit the guide to parallel pavement segments before applying a left lane offset.
+// World +Z points south, so (dz,-dx) is the driver's left.
+function lanePath(guide,roads){
+  const grid=new Map(),points=[];
+  for(const r of roads){
+    if(r.w>10||r.w<1.9)continue;
+    for(let u=Math.floor((Math.min(r.x,r.u)-32)/64);u<=Math.floor((Math.max(r.x,r.u)+32)/64);u++)
+      for(let v=Math.floor((Math.min(r.z,r.v)-32)/64);v<=Math.floor((Math.max(r.z,r.v)+32)/64);v++){
+        const key=u*4096+v;
+        if(!grid.has(key))grid.set(key,[]);
+        grid.get(key).push(r);
+      }
+  }
+  for(let i=0;i<guide.length;i++){
+    const [x,z]=guide[i], [u,v]=guide[(i+1)%guide.length];
+    const len=Math.hypot(u-x,v-z), dx=(u-x)/len,dz=(v-z)/len;
+    const steps=Math.ceil(len/3);
+    for(let j=0;j<steps;j++){
+      const X=x+(u-x)*j/steps,Z=z+(v-z)*j/steps;
+      let best=32,shift=0;
+      for(const r of grid.get(Math.floor(X/64)*4096+Math.floor(Z/64))||[]){
+        const dot=r.dx*dx+r.dz*dz;
+        if(Math.abs(dot)<.78)continue;
+        const a=X-r.x,b=Z-r.z,t=a*r.dx+b*r.dz;
+        const beyond=Math.max(0,-t,t-Math.hypot(r.u-r.x,r.v-r.z));
+        const side=a*r.dz-b*r.dx;
+        const score=Math.hypot(side,beyond*2)+32*(1-Math.abs(dot))-(r.kind===2?r.w*.9:0);
+        if(score>=best)continue;
+        best=score;
+        const lane=r.kind===1?Math.max(0,r.w-1.85):r.kind===2&&r.w>=6.8?(r.w-.395)*.75:Math.max(0,(r.w-.395)*.5);
+        shift=(lane-Math.sign(dot)*side)/Math.abs(dot);
+      }
+      points.push([X+dz*shift,Z-dx*shift]);
+    }
+  }
+  // Blend across width changes and junctions, then resample at uniform spacing.
+  const smooth=points.map((_,i)=>{
+    let x=0,z=0;
+    for(let j=-4;j<=4;j++){
+      const p=points[(i+j+points.length)%points.length],w=5-Math.abs(j);
+      x+=p[0]*w;z+=p[1]*w;
+    }
+    return [x/25,z/25];
+  });
+  const out=[];let next=0;
+  smooth.forEach(([x,z],i)=>{
+    const [u,v]=smooth[(i+1)%smooth.length],len=Math.hypot(u-x,v-z);
+    for(;next<len;next+=2)out.push([x+(u-x)*next/len,z+(v-z)*next/len]);
+    next-=len;
+  });
+  if(Math.hypot(out.at(-1)[0]-out[0][0],out.at(-1)[1]-out[0][1])<1)out.pop();
+  return out;
+}
+
+export function redLoop(roads){
   // Omit the return stroke past the start and the short backtrack at the join.
-  const pts=marks.slice(0,-2);
+  let pts=marks.slice(0,-2);
   pts.splice(pts.findIndex(([x])=>x===-406.25),1);
+  // The drawn shortcut here cuts across the stream; follow the two mapped junctions.
+  const bend=pts.findIndex(([x])=>x===92.5);
+  pts.splice(bend,pts.findIndex(([x])=>x===-346.75)-bend,
+    [105,1821],[90,1798],[83,1781],[46,1781],[46,1773],[32,1753],[19,1725],
+    [-2,1673],[-23,1627],[-39,1607],[-64,1595],[-113,1577],[-125,1569],
+    [-132,1553],[-172,1564],[-216,1567],[-264,1561]);
+  pts=lanePath(pts,roads);
   const n=pts.length, sections=[];
   let length=0;
   for(let i=0;i<n;i++){
@@ -42,9 +103,9 @@ export function redLoop(){
     length+=len;
   }
   for(let i=0;i<n;i++){
-    const a=sections[i],b=sections[(i+1)%n];
+    const a=sections[i],b=sections[(i+4)%n];
     const bend=Math.max(0,1-a.dx*b.dx-a.dz*b.dz);
-    a.limit=Math.min(19,4.2/Math.sqrt(bend+.001));
+    a.limit=Math.min(19,3.4/Math.sqrt(bend+.001));
   }
   let idx=0, offset=0;
   function sample(d){

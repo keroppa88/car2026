@@ -1,4 +1,4 @@
-import { nearbyInstances } from './wakkanai-nearby.js?v=2';
+import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 // 稚内の町に置く、人の絵のアクリルスタンド。
 // 絵は picture/wakkanai-people.webp(正面・後ろ・横を1枚にまとめたもの)。
 // 板はいつも視点の方を向く(木と同じ)。人ごとに向きがあり、見る角度で正面・後ろ・横の絵を切り替える。
@@ -262,5 +262,6 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
   mesh.name='Wakkanai people';
   root.add(mesh);
   root.userData.peopleSpots = spots;
-  return nearbyInstances([mesh],150);
+  const nightMask=spots.map(s=>['shop','market','dining'].includes(s[5]));
+  return nearbyInstances([mesh],150,0,nightMask);
 }

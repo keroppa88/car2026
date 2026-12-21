@@ -1,9 +1,9 @@
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=12';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=13';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
-import { people } from './wakkanai-people.js?v=8';
+import { people } from './wakkanai-people.js?v=9';
 import { parkedCars } from './wakkanai-parking.js?v=4';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=16';
 import { hospital } from './wakkanai-hospital.js?v=4';
@@ -253,7 +253,8 @@ export async function buildWakkanai(root, config, lights) {
   const occupied=(x,z,r) =>
     bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
-  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole);
+  const night={on:false};
+  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
   function unavailable(x,z,r){
     if(!inside(x,z)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
     if(railway.clear.has(Math.round(x/16+600)+1201*Math.round(z/16+400))){
@@ -276,6 +277,7 @@ export async function buildWakkanai(root, config, lights) {
   document.body.append(credit);
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
   return {
+    roadAxes: streets.all,
     heightAt: bridge.height,
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
@@ -368,9 +370,9 @@ export async function buildWakkanai(root, config, lights) {
       updateShops(camera,aerial);
       railway.update(camera,aerial);
       streets.update(camera,aerial,visible);
-      updateStreets(camera);
-      updateHomes(camera,aerial,visible);
-      updatePeople(playerPosition);
+      updateStreets(camera,night.on);
+      updateHomes(camera,aerial,visible,night.on);
+      updatePeople(playerPosition,night.on);
       updateParking(playerPosition);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
@@ -379,6 +381,7 @@ export async function buildWakkanai(root, config, lights) {
       ocean.position.set(camera.position.x, 0, camera.position.z);
     },
     setNight(on) {
+      night.on=on;
       if (!rishiri) return;
       for (const obj of [rishiri, rishiri.children[0]]) obj.material.uniforms.shade.value = on ? 0.035 : 1;
     },
@@ -844,6 +847,41 @@ function buildRoads(mesh, roads, height, parking) {
       pavement.push([part,n===3?350:n===1?450:700]);
     }
   }
+  // Bake light pools once instead of adding hundreds of dynamic light sources.
+  const litRoads=[];
+  markings.bakeLights=lamps=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=2048;canvas.height=1536;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);
+    for(const p of lamps){
+      const x=1024+p.x/10,z=768+p.z/10;
+      const pool=ctx.createRadialGradient(x,z,0,x,z,1.95);
+      pool.addColorStop(0,'white');pool.addColorStop(.4,'rgba(255,255,255,.55)');
+      pool.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=pool;ctx.fillRect(x-2,z-2,4,4);
+    }
+    const tex=new T.CanvasTexture(canvas);
+    tex.channel=1;
+    for(const [part] of pavement){
+      if(part.renderOrder!==2&&part.renderOrder!==3)continue;
+      const g=part.geometry,p=g.attributes.position,uv=new Float32Array(p.count*2);
+      for(let i=0;i<p.count;i++){
+        uv[2*i]=.5+p.getX(i)/20480;
+        uv[2*i+1]=.5-p.getZ(i)/15360;
+      }
+      g.setAttribute('uv1',new T.BufferAttribute(uv,2));
+      const mat=part.material;
+      mat.emissiveMap=tex;mat.emissive.set(0xffda97);mat.emissiveIntensity=0;
+      litRoads.push(mat);
+    }
+  };
+  let lightsOn=false;
+  markings.lighting=on=>{
+    if(lightsOn===on)return;
+    lightsOn=on;
+    for(const m of litRoads)m.emissiveIntensity=on ? .19 : 0;
+  };
   markings.update=(camera,aerial,view)=>{
     for(const [part,range] of pavement)
       part.visible=(aerial||part.geometry.boundingBox.distanceToPoint(camera.position)<range)&&(!view||view.intersectsBox(part.geometry.boundingBox));

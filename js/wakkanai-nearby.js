@@ -1,5 +1,5 @@
 // Limit rendering of static instances without changing world collision data.
-export function nearbyInstances(meshes,radius=300,min=0) {
+export function nearbyInstances(meshes,radius=300,min=0,nightMask=null) {
   const cell=150, grid=new Map();
   const attrs=[];
   for(const mesh of meshes){
@@ -19,8 +19,10 @@ export function nearbyInstances(meshes,radius=300,min=0) {
   }
   const ids=new Int32Array(count).fill(-1);
   let lastX=Infinity,lastZ=Infinity;
-  return ({x,z})=>{
-    if(x===lastX&&z===lastZ)return;
+  let lastNight=false;
+  return ({x,z},night=false)=>{
+    if(x===lastX&&z===lastZ&&night===lastNight)return;
+    lastNight=night;
     lastX=x;lastZ=z;
     let n=0,dirty=false;
     for(let u=Math.floor((x-radius)/cell);u<=Math.floor((x+radius)/cell);u++){
@@ -28,6 +30,7 @@ export function nearbyInstances(meshes,radius=300,min=0) {
         const list=grid.get(u*4096+v);
         if(!list)continue;
         for(const i of list){
+          if(night&&nightMask&&!nightMask[i])continue;
           const dx=positions[i*16+12]-x,dz=positions[i*16+14]-z;
           const d2=dx*dx+dz*dz; if(d2>radius*radius||(min>0&&d2<=min*min))continue;
           if(ids[n]!==i){

@@ -55,6 +55,10 @@ function streetSide(roads) {
 function facadeAtlas(){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1024;
+  const lights=document.createElement('canvas');
+  lights.width=lights.height=1024;
+  const glow=lights.getContext('2d');
+  glow.fillStyle='black';glow.fillRect(0,0,1024,1024);
   const c=canvas.getContext('2d');
   function rect(x,y,w,h,v){c.fillStyle='rgb('+v+','+v+','+v+')';c.fillRect(x,y,w,h);}
   for(let i=0;i<16;i++){
@@ -75,6 +79,10 @@ function facadeAtlas(){
     const panes=door?1:w>160?3:w>84?2:1;
     for(let j=0;j<panes;j++){
       const left=x+5+j*(w-6)/panes,width=(w-6)/panes-4;
+      if(!door){
+        glow.fillStyle='#fff';
+        glow.fillRect(i%4*256+left,Math.floor(i/4)*256+y+5,width,tall?78:h-10);
+      }
       const shade=88+(i*17+j*11)%42;
       rect(left,y+5,width,h-10,shade);
       rect(left,y+5,width,h*.29,shade+15);
@@ -102,7 +110,9 @@ function facadeAtlas(){
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
-  return new T.MeshLambertMaterial({map,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const emissiveMap=new T.CanvasTexture(lights);
+  emissiveMap.channel=1;
+  return new T.MeshLambertMaterial({map,emissiveMap,emissive:0xffcf84,emissiveIntensity:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
 }
 
 // Merge wall panels per block. Only nearby entrances have separate geometry.
@@ -117,12 +127,16 @@ function residentialDetails(root,clusters,box,roads){
     cells.get(id).homes.push([item,...facing(x,z,a,w,d)]);
   }
   function create(cell){
-    const pos=[],uv=[],indices=[],detail=[];
+    const pos=[],uv=[],lit=[],indices=[],detail=[];
     function quad(x,y,z,c,s,u,v,bw,bh,tile){
       const n=pos.length/3,dx=c*bw/2,dz=-s*bw/2;
       const px=x+u*c+v*s,pz=z-u*s+v*c;
       pos.push(px-dx,y,pz-dz,px+dx,y,pz+dz,px+dx,y+bh,pz+dz,px-dx,y+bh,pz-dz);
       const l=(tile%4+.012)/4,r=l+.244,t=1-(Math.floor(tile/4)+.012)/4,b=t-.244;
+      // Stable per-window choice, independent of visibility and night toggles.
+      const hash=Math.sin(px*12.9898+pz*78.233+y*38.19)*43758.5453;
+      if(hash-Math.floor(hash)<.1)lit.push(l,b,r,b,r,t,l,t);
+      else lit.push(0,0,0,0,0,0,0,0);
       uv.push(l,b,r,b,r,t,l,t);indices.push(n,n+1,n+2,n,n+2,n+3);
     }
     for(const [[x,y,z,w,d,a,h,seed],front,clear,roadWidth] of cell.homes){
@@ -171,6 +185,7 @@ function residentialDetails(root,clusters,box,roads){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('uv1',new T.Float32BufferAttribute(lit,2));
     g.setIndex(indices);g.computeVertexNormals();
     cell.walls=new T.Mesh(g,material);root.add(cell.walls);
     if(detail.length){
@@ -183,7 +198,8 @@ function residentialDetails(root,clusters,box,roads){
     }
   }
   let previous=null;
-  return camera=>{
+  return (camera,night)=>{
+    material.emissiveIntensity=night ? .85 : 0;
     if(previous&&previous.distanceToSquared(camera.position)<16)return;
     if(!previous)previous=new T.Vector3();
     previous.copy(camera.position);
@@ -238,8 +254,8 @@ export function neighbourhoods(root, clusters, box, roads) {
     });
   }
   const details=residentialDetails(root,clusters,box,roads);
-  return (camera,aerial,view)=>{
-    details(camera);
+  return (camera,aerial,view,night)=>{
+    details(camera,night);
     for(const [batch,roof] of silhouettes){
       const d=batch.boundingBox.distanceToPoint(camera.position);
       batch.visible=(aerial||d<(roof?370:960))&&(!view||view.intersectsBox(batch.boundingBox));
@@ -248,7 +264,8 @@ export function neighbourhoods(root, clusters, box, roads) {
 }
 
 // Thin roadside details are batched separately from the building silhouettes.
-export function roadside(root, marked, clear, height, blocked, recordPole) {
+export function roadside(root, marked, clear, height, blocked, recordPole, streets) {
+  const lamps=[];
   const concrete = 0x898984, steel = 0x737c81, dark = 0x43494c;
   const white = 0xf2f1e4, red = 0xc93629;
   const bins = new Map(), occupied = new Map();
@@ -334,12 +351,18 @@ export function roadside(root, marked, clear, height, blocked, recordPole) {
         const top=point(10.37);
         if (last) connect(last,top);
         last=top;
-        if (seq%2===0 && r.w>3.4) {
+        if (seq%2===0 && r.w>=3.4) {
           beam(point(7.3),point(8.15,2.25),.096,steel);
           block(8.14,2.4,.98,.17,.4,steel);
           block(8.04,2.4,.84,.06,.32,white);
+          lamps.push(point(7.99,2.4));
         }
       } else {
+        if(r.kind===2&&r.w>=3.4){
+          beam(point(5.9),point(8.1,2.25),.105,steel);
+          block(8.1,2.4,1,.2,.42,steel);
+          lamps.push(point(7.98,2.4));
+        }
         // Hokkaido snow markers hang just over the edge line.
         beam(point(-.25),point(6.6),.145,steel);
         beam(point(6.55),point(6.55,1.58),.105,steel);
@@ -377,7 +400,14 @@ export function roadside(root, marked, clear, height, blocked, recordPole) {
     clusters.push([group,beams,beams.count,poles]);
     root.add(group);
   }
-  return camera=>{
+  const bulbs=new T.InstancedMesh(new T.BoxGeometry(1,.16,.48),new T.MeshBasicMaterial({color:0xffedbe}),lamps.length);
+  const matrix=new T.Matrix4();
+  lamps.forEach((p,i)=>bulbs.setMatrixAt(i,matrix.makeTranslation(p.x,p.y,p.z)));
+  root.add(bulbs);
+  streets.bakeLights(lamps);
+  return (camera,night)=>{
+    bulbs.visible=night;
+    streets.lighting(night);
     for(const [group,beams,full,poles] of clusters){
       const d=beams.boundingBox.distanceToPoint(camera.position);
       group.visible=d<660;

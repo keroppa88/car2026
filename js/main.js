@@ -2220,6 +2220,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // --------------------------------------------------------------- HUD ----
   const speedEl = document.getElementById('speed');
   const rpmEl = document.getElementById('rpm-fill');
+  const drivingLabel=document.getElementById('auto-driving');
   const gearEls = Array.from(document.querySelectorAll('#gears span'));
 
   const driftEl = document.getElementById('drift');
@@ -6869,14 +6870,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261221-mapH')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261221-nightlane')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {redLoop}=await import('./wakkanai-loop.js?v=1');
-        wakLoop=redLoop();
+        const {redLoop}=await import('./wakkanai-loop.js?v=2');
+        wakLoop=redLoop(tokyoEkiCity.roadAxes);
         const {walkingMode}=await import('./wakkanai-android.js?v=10');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
@@ -10779,6 +10780,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // HUD
     speedEl.textContent = Math.round(player.vel.length() * 3.6);
     gearEls.forEach((el, i) => el.classList.toggle('on', i === player.gear));
+    if(drivingLabel && drivingLabel.hidden===autoDrive) drivingLabel.hidden=!autoDrive;
     driftEl.classList.toggle('on', player.drifting);
     let rpm = 0.12;
     if (player.gear !== 1) rpm = clamp(Math.abs(vF / gear.vmax), 0, 1);
