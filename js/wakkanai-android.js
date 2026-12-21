@@ -274,28 +274,33 @@ export function walkingMode(scene,city,player,audio){
     }};
 }
 
-// Filtered heel impact, sole contact and a quiet scuff. No pitched oscillator.
+// Rubber sole: a soft heel landing, followed by the weight rolling forward.
+// All noise passes through four low-pass stages, with no direct click layer.
 function shoeStep(ctx){
   const rate=ctx.sampleRate;
-  const buffer=ctx.createBuffer(1,Math.ceil(rate*.29),rate);
+  const buffer=ctx.createBuffer(1,Math.ceil(rate*.26),rate);
   const out=buffer.getChannelData(0);
-  const roll=.052+Math.random()*.024;
+  const roll=.047+Math.random()*.025;
   const alpha=hz=>1-Math.exp(-2*Math.PI*hz/rate);
-  const bass=alpha(240+Math.random()*60),mid=alpha(820),high=alpha(2600);
-  let body=0,heel=0,sole=0,grit=0,peak=0;
+  const soft=alpha(340+Math.random()*65),sole=alpha(680+Math.random()*90);
+  const rumble=alpha(62);
+  let a=0,b=0,c=0,d=0,e=0,f=0,low=0,peak=0;
   for(let i=0;i<out.length;i++){
-    const t=i/rate,n=Math.random()*2-1;
-    grit+=high*(n-grit);
-    sole+=mid*(grit-sole);
-    heel+=bass*(sole-heel);
-    body+=bass*(heel-body);
-    const u=Math.max(0,t-roll);
-    const hit=(1-Math.exp(-t/.004))*Math.exp(-t/.034);
-    const toe=(1-Math.exp(-u/.011))*Math.exp(-u/.041);
-    out[i]=(body*(hit+.62*toe)+.18*sole*toe+.032*(grit-sole)*(hit+toe))*Math.min(1,(out.length-i)/(.02*rate));
+    const t=i/rate,u=Math.max(0,t-roll);
+    a+=sole*(Math.random()*2-1-a);
+    b+=sole*(a-b);
+    c+=sole*(b-c);
+    d+=sole*(c-d);
+    e+=soft*(d-e);
+    f+=soft*(e-f);
+    low+=rumble*(f-low);
+    const heel=(1-Math.exp(-t/.008))**2*Math.exp(-t/.031);
+    const toe=(1-Math.exp(-u/.012))**2*Math.exp(-u/.033);
+    const fade=Math.min(1,(out.length-1-i)/(.025*rate));
+    out[i]=((f-low)*heel+(.46*(f-low)+.12*(d-low))*toe)*fade;
     peak=Math.max(peak,Math.abs(out[i]));
   }
-  const gain=(.14+Math.random()*.035)/Math.max(.001,peak);
+  const gain=(.13+Math.random()*.024)/Math.max(.001,peak);
   for(let i=0;i<out.length;i++)out[i]*=gain;
   return buffer;
 }
