@@ -146,6 +146,17 @@ export function createNeoCity(scene,course){
   const grey=0x636970,white=0xf5f3e9,glass=0x394653;
   const batches=new Map(),blocks=new Map(),occupied=new Map();
   const colour=new T.Color(),plain=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),atlas=frontage();
+  // The sky horizon can be nearly white. Limit haze on elevated geometry
+  // after output encoding, leaving the road surface and darker night fog alone.
+  for(const material of [plain,atlas]){
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying float cityHeight;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n cityHeight = position.y;');
+      const haze=T.ShaderChunk.fog_fragment.replace('fogColor, fogFactor',
+        'mix(fogColor, min(fogColor, vec3(0.68,0.70,0.73)), smoothstep(0.1,1.6,cityHeight)), fogFactor');
+      shader.fragmentShader='varying float cityHeight;\n'+shader.fragmentShader.replace('#include <fog_fragment>',haze);
+    };
+  }
   let X,Z,C,S;
   function frame(x,z,a=0){X=x;Z=z;C=Math.cos(a);S=Math.sin(a)}
   function point(x,y,z){return [X+C*x-S*z,y,Z+S*x+C*z]}
