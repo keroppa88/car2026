@@ -338,6 +338,7 @@ export async function buildWakkanai(root, config, lights) {
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
+      ocean.material.uniforms.waveTime.value = performance.now() * .001;
       ocean.position.set(camera.position.x, 0, camera.position.z);
     },
     setNight(on) {
@@ -972,7 +973,8 @@ function distantIsland(root, positions, indices, depth) {
   function backdrop(geometry, sea, local = false) {
     const mat = new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: { shade: { value: 1 }, shore: { value: shore } },
+      extensions: { derivatives: true },
+      uniforms: { waveTime: { value: 0 }, shade: { value: 1 }, shore: { value: shore } },
       vertexShader: `
         varying float altitude, sunlight, dist;
         varying vec2 locationXZ;
@@ -990,6 +992,7 @@ function distantIsland(root, positions, indices, depth) {
       fragmentShader: `
         uniform float shade;
         uniform sampler2D shore;
+        uniform float waveTime;
         varying float altitude, sunlight, dist;
         varying vec2 locationXZ;
         void main(){
@@ -999,6 +1002,26 @@ function distantIsland(root, positions, indices, depth) {
           float depthCode = texture2D(shore,clamp(uvSea,0.,1.)).r;
           vec3 ocean = mix(vec3(.029,.079,.104),vec3(.022,.122,.191),smoothstep(.04,.25,depthCode));
           ocean = mix(ocean,vec3(.075,.312,.307),smoothstep(.25,.88,depthCode));
+          ${local && sea ? `
+          // Harunako slope waves, with longer, steeper swells. Filter by screen footprint.
+          vec2 p = locationXZ;
+          float t = waveTime;
+          float fw = max(length(fwidth(p)), 1e-4); vec2 g = vec2(0.0);
+          #define SWW(dx, dy, k, sp, a) g += vec2(dx, dy) * cos(dot(p, vec2(dx, dy)) * (k) + t * (sp)) * (a) * clamp((6.2832 / (k) / fw - 3.0) / 5.0, 0.0, 1.0);
+          SWW(0.80, 0.60, 0.12, 0.64, 0.28)
+          SWW(-0.50, 0.87, 0.23, 0.95, 0.21)
+          SWW(0.97, -0.26, 0.45, 1.3, 0.11)
+          SWW(-0.71, -0.71, 0.75, 1.7, 0.08)
+          SWW(0.26, 0.97, 1.25, 2.2, 0.055)
+          SWW(-0.94, 0.34, 2.10, 2.8, 0.035)
+          vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+          vec3 eye = normalize(cameraPosition - vec3(p.x,0.,p.y));
+          float fres = pow(1.-clamp(dot(n,eye),0.,1.),4.);
+          float glint = clamp(dot(reflect(-eye,n),normalize(vec3(-.7,.65,.28))),0.,1.);
+          vec3 surface = mix(ocean*(1.+.42*n.x),vec3(.34,.54,.75),fres*.53);
+          surface += vec3(1.,.96,.86)*(.34*pow(glint,12.)+1.4*smoothstep(.984,.999,glint));
+          ocean = mix(surface,ocean,smoothstep(900.,2850.,length(cameraPosition.xz-p)));
+          ` : ''}
           ocean = mix(ocean,vec3(.055,.121,.20),smoothstep(4500.,35000.,length(cameraPosition.xz-locationXZ))) * shade;
           gl_FragColor = vec4(${sea ? 'ocean' : 'land * shade'},1.);
           #include <tonemapping_fragment>
