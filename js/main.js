@@ -11,7 +11,7 @@ import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=20261219-st6';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
-import { AUDIO } from './audio.js?v=20261221-effects1';
+import { AUDIO } from './audio.js?v=20261221-effects2';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
 import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261219-s203';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
@@ -2816,6 +2816,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   window.addEventListener('pointercancel', scheduleHideDemoBackButton);
   window.addEventListener('wheel', (e) => {
     if (musicMode) return;   // 音楽メニュー中はホイールを曲選択に使う
+    if(pedestrian?.active){
+      if(!pauseMode)pedestrian.zoomBy(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1));
+      return;
+    }
     // 日本橋はビルを眺められるよう、ずっと遠くまで引ける
     cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.001), 5.5, WIDE_ZOOM_COURSE ? 4000 : 28);
   }, { passive: true });
@@ -6848,7 +6852,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {walkingMode}=await import('./wakkanai-android.js?v=3');
+        const {walkingMode}=await import('./wakkanai-android.js?v=4');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。

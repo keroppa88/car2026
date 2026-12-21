@@ -681,13 +681,14 @@ function audioModule() {
   }
 
   return {
-    playEffect(makeBuffer){
+    decodeEffect(data){return ctx.decodeAudioData(data)},
+    playEffect(makeBuffer,offset=0){
       if(!ctx || ctx.state!=='running' || muted)return;
       const source=ctx.createBufferSource();
       source.buffer=makeBuffer(ctx);
       source.connect(master);
       source.onended=()=>source.disconnect();
-      source.start();
+      source.start(0,offset);
     },
     setRivals,
     unlock, toggle, setEngineMuted, setVolume, update, silence, playGearShift,

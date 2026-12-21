@@ -13,17 +13,40 @@ const actions={
 };
 
 export function walkingMode(scene,city,player,audio){
+  let effects;
   const samples=new Map();
+  const loading=new Set();
+  async function preload(kind){
+    if(samples.has(kind)||loading.has(kind))return;
+    loading.add(kind);
+    try{
+      const res=await fetch('sound/wak-'+kind+'.mp3');
+      if(!res.ok)throw Error(res.status);
+      const clip=await audio.decodeEffect(await res.arrayBuffer());
+      for(let ch=0;ch<clip.numberOfChannels;ch++){
+        const data=clip.getChannelData(ch);
+        if(kind==='can')for(let i=0;i<data.length;i++)data[i]*=.46;
+      }
+      samples.set(kind,clip);
+    }catch(err){console.warn('Walking sound unavailable',kind,err)}
+    finally{loading.delete(kind)}
+  }
   function play(kind){
+    if(kind==='can'||kind==='lighter'){
+      if(samples.has(kind))audio.playEffect(()=>samples.get(kind),kind==='lighter'?.11:0);
+      return;
+    }
+    const variant=kind+Math.floor(Math.random()*4);
     audio.playEffect(ctx=>{
-      if(!samples.has(kind))samples.set(kind,sound(ctx,kind));
-      return samples.get(kind);
+      if(!samples.has(variant))samples.set(variant,shoeStep(ctx));
+      return samples.get(variant);
     });
   }
   const actor=new T.Group(), frames=new Map(), held=new Set();
   const material=new T.MeshLambertMaterial({vertexColors:true});
   actor.visible=false;
   scene.add(actor);
+  let zoom=3.45;
   let orbit=0,pitch=0,firstPerson=false;
   let yaw=0,action='',elapsed=0,stride=0,current=null,timeout;
   const help=document.getElementById('help');
@@ -33,7 +56,7 @@ export function walkingMode(scene,city,player,audio){
   const panel=document.createElement('div');
   panel.className='panel';
   panel.style.cssText='position:fixed;left:16px;bottom:16px;font-size:13px;line-height:1.9;pointer-events:none;display:none';
-  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>Shift ＋ 移動　早歩き<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>I　車のそばで乗車';
+  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>ホイール　近づく / 離れる<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>Shift ＋ 移動　早歩き<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>I　車のそばで乗車';
   const notice=document.createElement('div');
   notice.style.cssText='position:fixed;bottom:13%;left:50%;transform:translateX(-50%);background:#101820cc;color:white;padding:8px 15px;border-radius:6px;z-index:15;pointer-events:none;display:none';
   const style=document.createElement('style');
@@ -60,6 +83,12 @@ export function walkingMode(scene,city,player,audio){
     mesh.position.set(((x0+x1)/2-15.5)*scale,0,(29.5-(y0+y1)/2)*scale);
     mesh.castShadow=mesh.receiveShadow=false;
     mesh.name=key;
+    if(/^(smoke_|light_(06|07|08|09|10))/.test(key)){
+      // The two brightest inhalation frames use a different palette index.
+      let tip=[16,19,55];
+      for(let i=0;i<v.length;i+=4)if(v[i+3]===5){tip=[v[i],v[i+1],v[i+2]];break}
+      mesh.userData.tip=[(tip[0]-15.5)*scale,(tip[2]+.5)*scale,(29.5-tip[1])*scale];
+    }
     return mesh;
   }
   const pending=new Set();
@@ -138,9 +167,12 @@ export function walkingMode(scene,city,player,audio){
       pos.set(exit[0],city.heightAt(...exit),exit[1]);
       actor.rotation.y=yaw;
       player.vel.set(0,0,0);
+      zoom=3.45;
+      preload('can');preload('lighter');
       show('stand');
       walk.slice(0,3).forEach(request);
     }
+    effects?.clear();
     actor.visible=!actor.visible;
     held.clear();action='';stride=elapsed=0;
     document.body.classList.toggle('on-foot',actor.visible);
@@ -159,6 +191,7 @@ export function walkingMode(scene,city,player,audio){
     if(k==='r'||k==='t'){
       action=action===k?'':k;elapsed=0;
       stride=0;
+      if(action)preload(action==='r'?'can':'lighter');
       if(action)actions[action].intro.slice(0,3).forEach(request);
     }else if(['a','w','d','s'].includes(k))held.add(k);
   }
@@ -210,57 +243,142 @@ export function walkingMode(scene,city,player,audio){
       }else if(restPose(rest,i-loop.length))elapsed+=animationDt;
     }else if(dt){show('stand');stride=0}
     if(current)current.visible=!firstPerson;
+    if(action==='t'&&current?.userData.tip){
+      effects??=smokingEffects(scene,actor);
+      effects.update(current,animationDt,firstPerson);
+    }else effects?.clear();
     const s=Math.sin(yaw+orbit),c=Math.cos(yaw+orbit);
     if(firstPerson){
       camera.position.set(pos.x,pos.y+1.59,pos.z);
       camera.lookAt(pos.x+s,camera.position.y-Math.tan(pitch),pos.z+c);
       return;
     }
-    let distance=3.45*Math.cos(.17+pitch);
+    let distance=zoom*Math.cos(.17+pitch);
     for(let d=.55;d<distance;d+=.22){
       if(city.isBlocked(pos.x-s*d,pos.z-c*d,.12)){distance=Math.max(.55,d-.2);break}
     }
-    camera.position.set(pos.x-s*distance,pos.y+1.05+3.45*Math.sin(.17+pitch),pos.z-c*distance);
+    camera.position.set(pos.x-s*distance,pos.y+1.05+distance*Math.tan(.17+pitch),pos.z-c*distance);
     camera.position.y=Math.max(camera.position.y,city.heightAt(camera.position.x,camera.position.z)+.45);
     camera.lookAt(pos.x,pos.y+1.02,pos.z);
   }
   return {get active(){return actor.visible},toggle,key,update,clear:()=>held.clear(),
+    zoomBy(delta){
+      if(!firstPerson)zoom=T.MathUtils.clamp(zoom*Math.exp(delta*.0015),1.25,18);
+    },
     look(dx,dy){
       orbit=T.MathUtils.euclideanModulo(orbit-dx*.005+Math.PI,2*Math.PI)-Math.PI;
       pitch=T.MathUtils.clamp(pitch+dy*.004,firstPerson?-1.25:-.30,firstPerson?1.25:.98);
     }};
 }
 
-// Synthesize each mono sample once, on first use.
-function sound(ctx,kind){
-  const hz=ctx.sampleRate;
-  const result=ctx.createBuffer(1,Math.ceil(hz*(kind==='can'?.62:kind==='lighter'?.34:.24)),hz);
-  const data=result.getChannelData(0);
-  let low=0,mid=0,previous=0;
-  for(let i=0;i<data.length;i++){
-    const t=i/hz,noise=Math.random()*2-1;
-    low+=.032*(noise-low);
-    mid+=.32*(noise-mid);
-    const hiss=noise-previous;
-    previous=noise;
-    const burst=(delay,decay)=>t<delay?0:Math.min(1,(t-delay)*1300)*Math.exp(-(t-delay)/decay);
-    const tone=(freq,start=0)=>Math.sin(2*Math.PI*freq*(t-start));
-    let v;
-    if(kind==='can'){
-      // Tab click, metal snap and a longer release of pressure.
-      v=(.14*tone(2160)+.13*hiss)*burst(0,.014)
-        +(.22*noise+.13*tone(1150)+.08*tone(3120))*burst(.065,.032)
-        +(.19*hiss+.14*mid)*burst(.078,.12);
-    }else if(kind==='lighter'){
-      v=.15*hiss*burst(0,.039)*(.65+.35*tone(185))
-        +(.21*noise+.10*tone(1840))*burst(.053,.017)
-        +.24*mid*burst(.065,.063);
-    }else{
-      const f=kind==='left'?112:124;
-      v=(.42*low+.09*tone(f-125*t))*burst(0,.043)
-        +.13*mid*burst(.012,.04)+.055*noise*burst(.078,.029);
-    }
-    data[i]=v*Math.min(1,(data.length-i)/(.012*hz));
+// Filtered heel impact, sole contact and a quiet scuff. No pitched oscillator.
+function shoeStep(ctx){
+  const rate=ctx.sampleRate;
+  const buffer=ctx.createBuffer(1,Math.ceil(rate*.29),rate);
+  const out=buffer.getChannelData(0);
+  const roll=.052+Math.random()*.024;
+  const alpha=hz=>1-Math.exp(-2*Math.PI*hz/rate);
+  const bass=alpha(240+Math.random()*60),mid=alpha(820),high=alpha(2600);
+  let body=0,heel=0,sole=0,grit=0,peak=0;
+  for(let i=0;i<out.length;i++){
+    const t=i/rate,n=Math.random()*2-1;
+    grit+=high*(n-grit);
+    sole+=mid*(grit-sole);
+    heel+=bass*(sole-heel);
+    body+=bass*(heel-body);
+    const u=Math.max(0,t-roll);
+    const hit=(1-Math.exp(-t/.004))*Math.exp(-t/.034);
+    const toe=(1-Math.exp(-u/.011))*Math.exp(-u/.041);
+    out[i]=(body*(hit+.62*toe)+.18*sole*toe+.032*(grit-sole)*(hit+toe))*Math.min(1,(out.length-i)/(.02*rate));
+    peak=Math.max(peak,Math.abs(out[i]));
   }
-  return result;
+  const gain=(.14+Math.random()*.035)/Math.max(.001,peak);
+  for(let i=0;i<out.length;i++)out[i]*=gain;
+  return buffer;
+}
+
+// One small point cloud, allocated only after the first cigarette is lit.
+function smokingEffects(scene,actor){
+  const ember=new T.Mesh(new T.BoxGeometry(scale*1.08,scale*1.08,scale*1.08),
+    new T.MeshBasicMaterial({color:0xff3615,toneMapped:false}));
+  ember.name='Cigarette tip';
+  actor.add(ember);
+  const count=28,g=new T.BufferGeometry();
+  const position=new T.BufferAttribute(new Float32Array(count*3),3);
+  const cloud=new T.BufferAttribute(new Float32Array(count*2),2);
+  g.setAttribute('position',position);
+  g.setAttribute('cloud',cloud);
+  const mat=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{pixels:{value:450}},
+    vertexShader:`
+      attribute vec2 cloud;
+      varying float opacity;
+      uniform float pixels;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*p;
+        gl_PointSize=clamp(cloud.x*pixels*projectionMatrix[1][1]/max(.1,-p.z),1.,240.);
+        opacity=cloud.y;
+      }`,
+    fragmentShader:`
+      varying float opacity;
+      void main(){
+        vec2 q=gl_PointCoord*2.-1.;
+        float a=max(0.,1.-dot(q,q));
+        gl_FragColor=vec4(.84,.87,.9,a*a*opacity);
+        #include <encodings_fragment>
+      }`
+  });
+  const mist=new T.Points(g,mat);
+  mist.name='Exhaled smoke';
+  mist.frustumCulled=false;
+  const size=new T.Vector2();
+  mist.onBeforeRender=renderer=>{mat.uniforms.pixels.value=renderer.getDrawingBufferSize(size).y*.5};
+  scene.add(mist);
+  const particles=[];
+  let delay=0;
+  function clear(){
+    particles.length=0;delay=0;
+    mist.visible=ember.visible=false;
+  }
+  clear();
+  function update(frame,dt,eye){
+    const tip=frame?.userData.tip;
+    if(!tip){clear();return}
+    const inhale=/^smoke_0[123]$/.test(frame.name);
+    ember.position.fromArray(tip);
+    ember.visible=!eye;
+    ember.material.color.setHex(inhale?0xff6a23:0xed260e);
+    const exhale=/^smoke_0[4567]$/.test(frame.name);
+    if(!exhale)delay=0;
+    else if(dt>0){
+      delay-=dt;
+      while(delay<=0&&particles.length<count){
+        const speed=.78+Math.random()*.25,angle=actor.rotation.y+(Math.random()-.5)*.26;
+        const dx=Math.sin(angle),dz=Math.cos(angle);
+        particles.push({x:actor.position.x+dx*.16,y:actor.position.y+55.5*scale,
+          z:actor.position.z+dz*.16,dx:dx*speed,dz:dz*speed,age:0,life:1.25+Math.random()*.38});
+        delay+=.078;
+      }
+    }
+    for(let i=particles.length-1;i>=0;i--){
+      const p=particles[i];
+      p.age+=dt;
+      if(p.age>=p.life){particles.splice(i,1);continue}
+      const t=p.age;
+      p.x+=dt*(p.dx*Math.exp(-1.7*t)+.09*Math.sin(7*t));
+      p.z+=dt*p.dz*Math.exp(-1.7*t);
+      p.y+=dt*(.06+.55*t);
+    }
+    particles.forEach((p,i)=>{
+      const f=p.age/p.life;
+      position.setXYZ(i,p.x,p.y,p.z);
+      cloud.setXY(i,.075+.64*f,Math.min(1,f*14)*(1-f)**1.6*(eye?.16:.4));
+    });
+    position.needsUpdate=cloud.needsUpdate=true;
+    g.setDrawRange(0,particles.length);
+    mist.visible=particles.length>0;
+  }
+  return {update,clear};
 }
