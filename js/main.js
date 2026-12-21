@@ -27,7 +27,7 @@ import { buildAkagiMap } from './akagi-map.js?v=20261219-106';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
-import { createNeoCity } from './neo-city.js?v=20261221-haze';
+import { createNeoCity } from './neo-city.js?v=20261222-lamps';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
 import { createMoorFog } from './moor-fog.js?v=20261216-lake-2';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
@@ -7380,7 +7380,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // ぐんまーは元の光量10倍・到達距離8倍・同距離での照射幅3倍。
     // 遠方へ照準を移し、距離減衰も緩めて山道の先まで明るさを保つ。
     // ルート66もぐんまーと同じ強さで、暗い砂漠の道の先まで照らす。
-    const gunmaHeadlights = TOUGE_COURSE || ROUTE66_COURSE;
+    const wakkanaiBeam = WAKKANAI_COURSE || COURSE_KEY === 'neo';
+    const gunmaHeadlights = (TOUGE_COURSE && !wakkanaiBeam) || ROUTE66_COURSE;
     // 街並みはぐんまーの半分の光量。照らす幅は20m先で10m(左右2灯の円の外側どうし)。
     // 光の円錐(半角 NEO_BEAM)を同じ角度だけ下へ傾け、円錐の上の縁を水平にする。
     // ライトの高さ(0.75m)より上は照らさない。路面は約1.6m先から。
@@ -7391,7 +7392,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     //  - 円錐の上の縁が水平になるよう半角と同じだけ下へ向け、ライトの高さより上は照らさない。
     const NEO_LAMP_X = 0.8, NEO_CONE = 1.1, NEO_LAMP_INTENSITY = 2.08;
     const HEADLIGHT_UPPER_RANGE_SCALE = OSAKA_COURSE ? 0.25 : COURSE_KEY === 'harunako' ? 0.35 : 0.70;   // 秋名湖: 上への照射角をさらに半分(利用者の指示 2026-12-16)  // 車体より上への照射角を30%縮小(大阪は 75% 縮小。上空を照らさない)
-    const HEADLIGHT_BRIGHTNESS_SCALE = WAKKANAI_COURSE ? 0.80*1.5 : OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
+    const HEADLIGHT_BRIGHTNESS_SCALE = wakkanaiBeam ? 0.80*1.5 : OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
     const HEADLIGHT_Y = 0.75, HEADLIGHT_Z = 2.55;
     // 秋名湖: 照らす左右の幅を半分に(上下はそのまま)。円い光の円錐に、横が半分の楕円の絵(SpotLight.map)をかけて切り取る
     let narrowMapTex = null; const headlightNarrowMap = (xr) => narrowMapTex ||= (() => {   // xr: 楕円の横の半径(絵の幅に対する割合)
@@ -7403,14 +7404,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; return t;
     })();
     for (const side of [-1, 1]) {
-      const baseIntensity = NEO_COURSE ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
+      const baseIntensity = ORIGINAL_TOWN ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
       const intensity = baseIntensity * HEADLIGHT_BRIGHTNESS_SCALE;
-      const distance = WAKKANAI_COURSE ? 21 : gunmaHeadlights ? 56 : 7;
-      const baseAngle = NEO_COURSE ? NEO_CONE
+      const distance = wakkanaiBeam ? 21 : gunmaHeadlights ? 56 : 7;
+      const baseAngle = ORIGINAL_TOWN ? NEO_CONE
         : OSAKA_COURSE ? Math.atan(Math.tan(0.65) * 1.2)   // 大阪: 左右の広がりを狭く(峠の約 4 割の幅)
         : gunmaHeadlights ? Math.atan(Math.tan(0.65) * 3) : 0.65;
-      const targetZ = NEO_COURSE ? HEADLIGHT_Z + 10 : gunmaHeadlights ? 24 : 8;
-      const baseTargetY = NEO_COURSE
+      const targetZ = ORIGINAL_TOWN ? HEADLIGHT_Z + 10 : gunmaHeadlights ? 24 : 8;
+      const baseTargetY = ORIGINAL_TOWN
         ? HEADLIGHT_Y - Math.tan(NEO_CONE) * 10
         : 0;
       // SpotLightは円錐形なので、下側の照射限界を維持したまま上側の開きを30%縮める。
@@ -7421,18 +7422,18 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const reducedUpperOpenAngle = upperOpenAngle * HEADLIGHT_UPPER_RANGE_SCALE;
       const lowerDownAngle = baseDownAngle + baseAngle;
       const cone = (lowerDownAngle + reducedUpperOpenAngle) * 0.5;
-      const angle = WAKKANAI_COURSE ? Math.atan(1.4*Math.tan(cone)) : cone;
+      const angle = wakkanaiBeam ? Math.atan(1.4*Math.tan(cone)) : cone;
       const aimDownAngle = (lowerDownAngle - reducedUpperOpenAngle) * 0.5;
       const targetY = HEADLIGHT_Y - Math.tan(aimDownAngle) * dz;
       const decay = gunmaHeadlights ? 0.5 : 1.5;
-      const light = new THREE.SpotLight(0xffeecb, intensity, distance, angle, NEO_COURSE ? 1 : 0.6, decay);
+      const light = new THREE.SpotLight(0xffeecb, intensity, distance, angle, ORIGINAL_TOWN ? 1 : 0.6, decay);
       if (COURSE_KEY === 'harunako') {   // 横の幅は、上を縮める前(0.70)の円錐の半分のまま
         const angleRef = (lowerDownAngle + upperOpenAngle * 0.70) * 0.5;
         light.map = headlightNarrowMap(Math.min(0.5, 0.25 * Math.tan(angleRef) / Math.tan(angle)));
       }
-      light.position.set(side * (NEO_COURSE ? NEO_LAMP_X : HEADLIGHT_OFFSET_X), HEADLIGHT_Y, HEADLIGHT_Z);
+      light.position.set(side * (ORIGINAL_TOWN ? NEO_LAMP_X : HEADLIGHT_OFFSET_X), HEADLIGHT_Y, HEADLIGHT_Z);
       light.visible = vehicleLightsShouldBeVisible();
-      if (NEO_COURSE) {
+      if (ORIGINAL_TOWN) {
         light.target.position.set(side * NEO_LAMP_X, targetY, targetZ);
       } else {
         light.target.position.set(side * HEADLIGHT_AIM_X, targetY, targetZ);
