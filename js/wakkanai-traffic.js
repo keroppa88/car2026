@@ -251,8 +251,22 @@ export function localTraffic(root,roads,ground,deck,links=[]){
         if(Math.abs(side+(dx*p.dz-dz*p.dx)*speed*t)<4)goal=Math.min(goal,Math.max(0,(along-5)*.48));
       }
     }
-    check(player.pos.x,player.pos.y,player.pos.z,Math.sin(player.heading),Math.cos(player.heading),Math.hypot(player.vel.x,player.vel.z),-1);
-    for(const b of cars)if(b!==car)check(b.x,b.y,b.z,b.dx,b.dz,b.v,b.id);
+    // Distant drivers can reuse their traffic decisions for at most 200 ms.
+    // Continue integrating motion and checking swept collisions every frame.
+    const distance2=(player.pos.x-car.x)**2+(player.pos.z-car.z)**2;
+    if(distance2>220**2&&car.nextCheck>0){
+      car.nextCheck-=dt;
+      gap=Math.max(0,car.lastGap-Math.max(0,car.v-car.lastLeader)*dt);
+      car.lastGap=gap;
+      leader=car.lastLeader;
+      rightFree=leftFree=true;
+      goal=Math.min(goal,car.lastGoal);
+    }else{
+      if(distance2<80**2)check(player.pos.x,player.pos.y,player.pos.z,Math.sin(player.heading),Math.cos(player.heading),Math.hypot(player.vel.x,player.vel.z),-1);
+      for(const b of cars)if(b!==car)check(b.x,b.y,b.z,b.dx,b.dz,b.v,b.id);
+      car.nextCheck=distance2>220**2&&gap>25&&rightFree&&leftFree ? .2-dt : 0;
+      car.lastGap=gap;car.lastLeader=leader;car.lastGoal=goal;
+    }
     if(approaching&&wide&&rightFree&&!car.lane)car.yieldFor=6;
     // Until the passing lane opens, avoid braking directly in front of a
     // faster player on a clear straight.

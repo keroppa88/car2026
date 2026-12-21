@@ -166,7 +166,7 @@ export function soyaLine(root, tracks, height, streetClear) {
   function update(camera,aerial){
     for(const [batch,full,bed,deck] of spans){
       const d=batch.boundingBox.distanceToPoint(camera.position);
-      batch.count=d<200?full:(d<850||aerial)?bed:deck;
+      batch.count=d<150?full:(d<850||aerial)?bed:deck;
       batch.visible=batch.count>0;
     }
   }

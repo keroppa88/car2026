@@ -1,11 +1,11 @@
-import { localTraffic } from './wakkanai-traffic.js?v=1';
+import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=11';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=12';
 import { minato } from './wakkanai-minato.js?v=3';
-import { soyaLine } from './wakkanai-rail.js?v=4';
-import { people } from './wakkanai-people.js?v=7';
-import { parkedCars } from './wakkanai-parking.js?v=3';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=15';
+import { soyaLine } from './wakkanai-rail.js?v=5';
+import { people } from './wakkanai-people.js?v=8';
+import { parkedCars } from './wakkanai-parking.js?v=4';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=16';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -126,7 +126,8 @@ export async function buildWakkanai(root, config, lights) {
     root.add(obj);
     return obj;
   }
-  const terrainTiles=[];
+  const terrainTiles=[],boundMeshes=[];
+  const view=new T.Frustum(),projection=new T.Matrix4();
   const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
   const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
@@ -216,9 +217,10 @@ export async function buildWakkanai(root, config, lights) {
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const runs = lots.get(col / 100 + row / 100 * 12);
-      mesh(geo, runs ? yardMaterial(runs, col, row, shadeHouses) : ground);
+      const land=mesh(geo, runs ? yardMaterial(runs, col, row, shadeHouses) : ground);
       geo.computeBoundingBox();
-      terrainTiles.push([geo,geo.index,coarseLand(idx)]);
+      boundMeshes.push(land);
+      terrainTiles.push({geo,originX:pos[0],originZ:pos[2],full:geo.index,low:coarseLand(idx)});
     }
   if (!rishiri)
     mesh(
@@ -226,15 +228,22 @@ export async function buildWakkanai(root, config, lights) {
       new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
     );
   const inHarbour = buildQuay(mesh, quay, heightAt);
-  const wet = inlandWater(mesh, water);
+  const wet = inlandWater((geometry,material)=>{
+    const part=mesh(geometry,material);
+    geometry.computeBoundingBox();
+    boundMeshes.push(part);
+    return part;
+  }, water);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking);
   const railway = soyaLine(root, tracks, heightAt, streets.clear);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
-  const atStore = retailStrip(root, heightAt);
+  const {blocked:atStore,update:updateShops} = retailStrip(root, heightAt);
+  const facilityStart=root.children.length;
   const atHospital = hospital(root, heightAt, inside);
   const atStation = addStation(root, inside);
+  const facilities=root.children.slice(facilityStart);
   landmarks(mesh, heightAt);
   const poles=new Set();
   const poleKey=(x,z)=>Math.round(x)*32768+Math.round(z);
@@ -282,7 +291,7 @@ export async function buildWakkanai(root, config, lights) {
       atHospital(x, z, r) ||
       atStation(x, z, r) ||
       blocked(x, z, r),
-    update(dt, camera, playerPosition = camera.position) {
+    update(dt, camera, playerPosition = camera.position, mirror=false) {
       // Above the local peaks, move the near plane out to resolve quays and
       // shallow slopes at kilometre distances. Restore 0.5 m for driving.
       const near = Math.max(0.5, Math.min(128, (camera.position.y - 300) * 0.2));
@@ -291,15 +300,39 @@ export async function buildWakkanai(root, config, lights) {
         camera.updateProjectionMatrix();
       }
       lightSky?.();
-      for(const [geo,full,low] of terrainTiles){
-        const index=geo.boundingBox.distanceToPoint(camera.position)<960?full:low;
-        if(geo.index!==index)geo.setIndex(index);
+      const eye=camera.position;
+      const aerial=eye.y-heightAt(eye.x,eye.z)>180;
+      // Mirror rendering needs both directions. Keep Three's normal culling for it.
+      camera.updateMatrixWorld();
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      const visible=mirror?null:view;
+      for(const obj of boundMeshes)obj.visible=mirror||view.intersectsBox(obj.geometry.boundingBox);
+      for(const obj of facilities)obj.visible=aerial||obj.position.distanceToSquared(eye)<1500**2;
+      // Only rebuild the nearby grid when the camera crosses a 128 m cell.
+      const cx=Math.round(eye.x/128)*128,cz=Math.round(eye.z/128)*128;
+      for(const tile of terrainTiles){
+        const {geo,low,full,originX,originZ}=tile;
+        if(geo.boundingBox.distanceToPoint(eye)>900){
+          if(geo.index!==low)geo.setIndex(low);
+          geo.setDrawRange(0,Infinity);
+          continue;
+        }
+        if(tile.cx!==cx||tile.cz!==cz){
+          const index=coarseLand(full.array,cx-originX,cz-originZ);
+          tile.dynamic??=new T.BufferAttribute(new full.array.constructor(full.count),1).setUsage(T.DynamicDrawUsage);
+          tile.dynamic.array.set(index.array);
+          tile.dynamic.needsUpdate=true;
+          tile.length=index.count;
+          tile.cx=cx;tile.cz=cz;
+        }
+        if(geo.index!==tile.dynamic)geo.setIndex(tile.dynamic);
+        geo.setDrawRange(0,tile.length);
       }
-      const aerial=camera.position.y-heightAt(camera.position.x,camera.position.z)>180;
+      updateShops(camera,aerial);
       railway.update(camera,aerial);
-      streets.update(camera,aerial);
+      streets.update(camera,aerial,visible);
       updateStreets(camera);
-      updateHomes(camera,aerial);
+      updateHomes(camera,aerial,visible);
       updatePeople(playerPosition);
       updateParking(playerPosition);
       if (!rishiri) return;
@@ -770,12 +803,12 @@ function buildRoads(mesh, roads, height, parking) {
       );
       part.renderOrder=n;
       geo.computeBoundingBox();
-      pavement.push([part,n===3?440:n===1?640:1000]);
+      pavement.push([part,n===3?350:n===1?450:700]);
     }
   }
-  markings.update=(camera,aerial)=>{
+  markings.update=(camera,aerial,view)=>{
     for(const [part,range] of pavement)
-      part.visible=aerial||part.geometry.boundingBox.distanceToPoint(camera.position)<range;
+      part.visible=(aerial||part.geometry.boundingBox.distanceToPoint(camera.position)<range)&&(!view||view.intersectsBox(part.geometry.boundingBox));
   };
   return markings;
 }
@@ -981,7 +1014,7 @@ function distantIsland(root, positions, indices, depth) {
   const island = backdrop(geo, false);
   island.name = 'Rishiri';
   // Continue the sea beyond the local 3.2km clip plane up to the curved horizon.
-  const sea = backdrop(new T.RingGeometry(3000, 69000, 96, 42).rotateX(-Math.PI / 2), true);
+  const sea = backdrop(new T.RingGeometry(3000, 69000, 96, 16).rotateX(-Math.PI / 2), true);
   const water = backdrop(new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2), true, true);
   water.material.uniforms = sea.material.uniforms;
   root.add(water);
@@ -1072,7 +1105,7 @@ function buildQuay(mesh, data, height) {
 
 // A distant 4x4 block uses two triangles. Preserve every shoreline,
 // cutout, bank and shared tile edge, stitching to the full grid with a fan.
-function coarseLand(indices){
+function coarseLand(indices,cx=Infinity,cz=Infinity){
   const out=[],counts=new Uint8Array(625);
   function block(i){
     const a=indices[i];
@@ -1083,6 +1116,10 @@ function coarseLand(indices){
   for(let i=0;i<indices.length;i+=3){
     const id=block(i);
     if(id>=0)counts[id]++;
+  }
+  for(let id=0;id<625;id++){
+    const dx=(id%25)*64+32-cx,dz=Math.floor(id/25)*64+32-cz;
+    if(dx*dx+dz*dz<620**2)counts[id]=0;
   }
   for(let i=0;i<indices.length;i+=3)
     if(counts[block(i)]!==32)out.push(indices[i],indices[i+1],indices[i+2]);
@@ -1104,5 +1141,5 @@ function coarseLand(indices){
       }
     }
   }
-  return new T.BufferAttribute(new (indices.some(i=>i>=65535)?Uint32Array:Uint16Array)(out),1);
+  return new T.BufferAttribute(new ((indices instanceof Uint32Array || (Array.isArray(indices)&&indices.some(i=>i>=65535)))?Uint32Array:Uint16Array)(out),1);
 }

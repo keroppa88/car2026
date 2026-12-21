@@ -1,6 +1,6 @@
 // Limit rendering of static instances without changing world collision data.
-export function nearbyInstances(meshes) {
-  const radius=300, cell=150, grid=new Map();
+export function nearbyInstances(meshes,radius=300,min=0) {
+  const cell=150, grid=new Map();
   const attrs=[];
   for(const mesh of meshes){
     attrs.push(mesh.instanceMatrix);
@@ -29,7 +29,7 @@ export function nearbyInstances(meshes) {
         if(!list)continue;
         for(const i of list){
           const dx=positions[i*16+12]-x,dz=positions[i*16+14]-z;
-          if(dx*dx+dz*dz>radius*radius)continue;
+          const d2=dx*dx+dz*dz; if(d2>radius*radius||(min>0&&d2<=min*min))continue;
           if(ids[n]!==i){
             ids[n]=i;
             dirty=true;

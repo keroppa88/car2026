@@ -1116,11 +1116,15 @@ export function retailStrip(root, height) {
     boxes.push([dummy.matrix.clone(), color]);
     if (solid) blocks.push([x, z, w / 2, d / 2, Math.cos(yaw), Math.sin(yaw)]);
   }
-  function face(x, y, z, angle, w, h, title) {
-    const obj = new T.Mesh(new T.PlaneGeometry(w, h), signFace(title));
-    obj.rotation.y = angle;
-    obj.position.set(x + 2300 + 0.035 * Math.sin(angle), y, z - 450 + 0.035 * Math.cos(angle));
-    group.add(obj);
+  const signs=new Map();
+  function face(x,y,z,angle,w,h,title){
+    const mat=signFace(title);
+    if(!signs.has(mat))signs.set(mat,[]);
+    dummy.position.set(x+2300+.035*Math.sin(angle),y,z-450+.035*Math.cos(angle));
+    dummy.rotation.set(0,angle,0);
+    dummy.scale.set(w,h,1);
+    dummy.updateMatrix();
+    signs.get(mat).push(dummy.matrix.clone());
   }
   function boards(x, y, z, w, h, d, title, color) {
     box(x, y, z, w, h, d, color);
@@ -1327,24 +1331,78 @@ export function retailStrip(root, height) {
   civicBuildings(height,box,face);
   buildSaijo(height,box,face,group);
   for (const site of forecourts) buildForecourt(site,height,box,face);
-  const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
-  boxes.forEach(([m, c], i) => {
-    batch.setMatrixAt(i, m);
-    batch.setColorAt(i, new T.Color(c));
-  });
-  group.add(batch);
+  // One draw per visible sign design. Matrices are relative to the shop group.
+  const panels=[],plane=new T.PlaneGeometry(),local=new T.Vector3();
+  for(const [mat,list] of signs){
+    const panel=new T.InstancedMesh(plane,mat,list.length);
+    panel.frustumCulled=false;
+    group.add(panel);
+    panels.push([panel,list]);
+  }
+  // Separate the small fittings from the silhouettes of distant buildings.
+  const bins=new Map(),cube=new T.BoxGeometry(),mat=new T.MeshLambertMaterial();
+  for(const pair of boxes){
+    const m=pair[0],e=m.elements;
+    const id=Math.floor(e[12]/320)*1024+Math.floor(e[14]/320);
+    if(!bins.has(id))bins.set(id,[]);
+    const {x,y,z}=local.setFromMatrixScale(m);
+    pair.push(Math.max(x*y,y*z,x*z)>18 || y>5);
+    bins.get(id).push(pair);
+  }
+  const shops=[];
+  for(const items of bins.values()){
+    items.sort((a,b)=>Number(b[2])-Number(a[2]));
+    const batch=new T.InstancedMesh(cube,mat,items.length);
+    items.forEach(([m,c],i)=>{batch.setMatrixAt(i,m);batch.setColorAt(i,new T.Color(c))});
+    batch.computeBoundingBox();batch.computeBoundingSphere();
+    group.add(batch);
+    shops.push([batch,items.length,items.filter(a=>a[2]).length]);
+  }
+  function update(camera,aerial){
+    local.copy(camera.position).sub(group.position);
+    for(const [batch,full,shell] of shops){
+      const d=batch.boundingBox.distanceToPoint(local);
+      batch.count=d<340?full:shell;
+      batch.visible=batch.count>0&&(aerial||d<1450);
+    }
+    for(const [panel,list] of panels){
+      let n=0;
+      for(const m of list){
+        const e=m.elements,dx=local.x-e[12],dz=local.z-e[14];
+        if(dx*dx+dz*dz+(local.y-e[13])**2>300**2||dx*e[8]+dz*e[10]<=0)continue;
+        panel.setMatrixAt(n++,m);
+      }
+      panel.visible=n>0;panel.count=n;
+      if(n)panel.instanceMatrix.needsUpdate=true;
+    }
+  }
+  const nearby=new Map();
+  for(const rect of blocks){
+    const [x,z,a,b]=rect,r=Math.hypot(a,b);
+    for(let i=Math.floor((x-r)/64);i<=Math.floor((x+r)/64);i++)
+      for(let j=Math.floor((z-r)/64);j<=Math.floor((z+r)/64);j++){
+        const key=i*1024+j;
+        if(!nearby.has(key))nearby.set(key,[]);
+        nearby.get(key).push(rect);
+      }
+  }
+  function hits(x,z,r){
+    for(let i=Math.floor((x-r*1.42)/64);i<=Math.floor((x+r*1.42)/64);i++)
+      for(let j=Math.floor((z-r*1.42)/64);j<=Math.floor((z+r*1.42)/64);j++)
+        for(const [u,v,a,b,c,s] of nearby.get(i*1024+j)||[])
+          if(Math.abs((x-u)*c-(z-v)*s)<a+r&&Math.abs((x-u)*s+(z-v)*c)<b+r)return true;
+    return false;
+  }
   const atHarbour=(x,z,r)=>x>-4050-r&&x<-3930+r&&z>-2180-r&&z<-2000+r;
-  return (x, z, r=0) =>
+  const blocked=(x, z, r=0) =>
     (atHarbour(x,z,r)&&roundHalls.some(([u,v,a,b])=>((x-u)/(a+r))**2+((z-v)/(b+r))**2<1)) ||
     (atHarbour(x,z,r) || (x > -2760 && x < -2119 && z > 380 && z < 525) ||
       (Math.abs(x-saijo.x)<75+r && Math.abs(z-saijo.z)<66+r) ||
       (x>-4475-r && x<-4379+r && z>-1965-r && z<-1548+r) ||
       roadsideLandmarks.some(site => Math.abs(x-site.x)<65+r && Math.abs(z-site.z)<65+r) ||
       forecourts.some(site => Math.abs(x-site.x)<36+r && Math.abs(z-site.z)<36+r)) &&
-    blocks.some(
-      ([u, v, a, b, c, s]) =>
-        Math.abs((x - u) * c - (z - v) * s) < a + r && Math.abs((x - u) * s + (z - v) * c) < b + r,
-    );
+    hits(x,z,r);
+  return {blocked,update};
 }
 
 const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));
