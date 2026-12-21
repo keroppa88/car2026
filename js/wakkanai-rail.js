@@ -33,13 +33,15 @@ export function soyaLine(root, tracks, height, streetClear) {
   const batches = new Map();
   const concrete = 0xa6a6a0, steel = 0x989c9d, dark = 0x29292b;
   function box(x, y, z, w, h, d, tint, yaw = 0, slope = 0, roll = 0) {
-    const key = Math.floor(x / 400) + 100 * Math.floor(z / 400);
+    const key = Math.floor(x / 160) + 256 * Math.floor(z / 160);
     if (!batches.has(key)) batches.set(key, []);
     obj.position.set(x,y,z);
     obj.rotation.set(-slope,yaw,roll,'YXZ');
     obj.scale.set(w,h,d);
     obj.updateMatrix();
-    batches.get(key).push([obj.matrix.clone(), tint]);
+    // Keep the deck, piers and ballast as a prefix for distant views.
+    const tier = w>=1.5 && (d>1 || h>.7) ? (h>.4 ? 0 : 1) : 2;
+    batches.get(key).push([obj.matrix.clone(), tint,tier]);
   }
   const roadBridge = lo => (lo > 1170 && lo < 1190) || lo > 3900;
   tracks.forEach(({path, crossings, piers}, index) => {
@@ -147,16 +149,28 @@ export function soyaLine(root, tracks, height, streetClear) {
       }
     }
   });
+  const spans=[];
   for (const entries of batches.values()) {
+    entries.sort((a,b)=>a[2]-b[2]);
     const batch = new T.InstancedMesh(cube,material,entries.length);
     batch.name = 'Soya Line';
     entries.forEach(([matrix,tint],i) => {
       batch.setMatrixAt(i,matrix);
       batch.setColorAt(i,color.set(tint));
     });
+    batch.computeBoundingBox();
+    batch.computeBoundingSphere();
+    spans.push([batch,entries.length,entries.filter(e=>e[2]<2).length,entries.filter(e=>!e[2]).length]);
     root.add(batch);
   }
-  return {clear, blocked:(x,z,r) => x < -4149 && x > -4321 && z > -1460 && z < -699 &&
+  function update(camera,aerial){
+    for(const [batch,full,bed,deck] of spans){
+      const d=batch.boundingBox.distanceToPoint(camera.position);
+      batch.count=d<200?full:(d<850||aerial)?bed:deck;
+      batch.visible=batch.count>0;
+    }
+  }
+  return {clear, update, blocked:(x,z,r) => x < -4149 && x > -4321 && z > -1460 && z < -699 &&
     columns.some(([a,b]) => Math.hypot(x-a,z-b)<r+1)};
 }
 // The mesh pattern is a repeating texture on one strip per side, not

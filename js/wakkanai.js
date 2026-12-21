@@ -1,8 +1,8 @@
 import { localTraffic } from './wakkanai-traffic.js?v=1';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=10';
+import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=11';
 import { minato } from './wakkanai-minato.js?v=3';
-import { soyaLine } from './wakkanai-rail.js?v=3';
+import { soyaLine } from './wakkanai-rail.js?v=4';
 import { people } from './wakkanai-people.js?v=7';
 import { parkedCars } from './wakkanai-parking.js?v=3';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=15';
@@ -126,6 +126,7 @@ export async function buildWakkanai(root, config, lights) {
     root.add(obj);
     return obj;
   }
+  const terrainTiles=[];
   const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
   const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
@@ -216,6 +217,8 @@ export async function buildWakkanai(root, config, lights) {
       geo.computeVertexNormals();
       const runs = lots.get(col / 100 + row / 100 * 12);
       mesh(geo, runs ? yardMaterial(runs, col, row, shadeHouses) : ground);
+      geo.computeBoundingBox();
+      terrainTiles.push([geo,geo.index,coarseLand(idx)]);
     }
   if (!rishiri)
     mesh(
@@ -288,8 +291,15 @@ export async function buildWakkanai(root, config, lights) {
         camera.updateProjectionMatrix();
       }
       lightSky?.();
+      for(const [geo,full,low] of terrainTiles){
+        const index=geo.boundingBox.distanceToPoint(camera.position)<960?full:low;
+        if(geo.index!==index)geo.setIndex(index);
+      }
+      const aerial=camera.position.y-heightAt(camera.position.x,camera.position.z)>180;
+      railway.update(camera,aerial);
+      streets.update(camera,aerial);
       updateStreets(camera);
-      updateHomes(camera);
+      updateHomes(camera,aerial);
       updatePeople(playerPosition);
       updateParking(playerPosition);
       if (!rishiri) return;
@@ -689,6 +699,7 @@ function buildRoads(mesh, roads, height, parking) {
         paint,
       );
     }
+  const pavement=[];
   const markings = markingMask();
   for (const [width, kind, ref, ...flat] of roads) {
     // Stop the short service road at the inside edge of the quay.
@@ -728,7 +739,7 @@ function buildRoads(mesh, roads, height, parking) {
   ]) {
     const cells = new Map();
     for (let i = 0; i < arr.length; i += 9) {
-      const id = Math.floor(arr[i] / 1600) * 128 + Math.floor(arr[i + 2] / 1600);
+      const id = Math.floor(arr[i] / 512) * 256 + Math.floor(arr[i + 2] / 512);
       if (!cells.has(id)) cells.set(id, []);
       const cell = cells.get(id);
       for (let j = 0; j < 9; j++) cell.push(arr[i + j]);
@@ -747,7 +758,7 @@ function buildRoads(mesh, roads, height, parking) {
         }
         geo.setAttribute('uv',new T.BufferAttribute(uv,2));
       }
-      mesh(
+      const part=mesh(
         geo,
         new T.MeshLambertMaterial({
           map, color: tint,
@@ -756,9 +767,16 @@ function buildRoads(mesh, roads, height, parking) {
           polygonOffsetFactor: -n,
           polygonOffsetUnits: -n,
         }),
-      ).renderOrder = n;
+      );
+      part.renderOrder=n;
+      geo.computeBoundingBox();
+      pavement.push([part,n===3?440:n===1?640:1000]);
     }
   }
+  markings.update=(camera,aerial)=>{
+    for(const [part,range] of pavement)
+      part.visible=aerial||part.geometry.boundingBox.distanceToPoint(camera.position)<range;
+  };
   return markings;
 }
 
@@ -856,7 +874,7 @@ function buildTown(root, houses, height, rand, roads) {
       featuredBuilding(root, box, roof, style, levels, x, y, z, w, d, a);
       continue;
     }
-    const id = key(Math.floor(x / 800), Math.floor(z / 800));
+    const id = key(Math.floor(x / 480), Math.floor(z / 480));
     if (!clusters.has(id)) clusters.set(id, []);
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
     clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45]);
@@ -1050,4 +1068,41 @@ function buildQuay(mesh, data, height) {
     }
     return false;
   };
+}
+
+// A distant 4x4 block uses two triangles. Preserve every shoreline,
+// cutout, bank and shared tile edge, stitching to the full grid with a fan.
+function coarseLand(indices){
+  const out=[],counts=new Uint8Array(625);
+  function block(i){
+    const a=indices[i];
+    if(a>=10201)return -1;
+    const k=indices[i+1]===a+101?a:a-1;
+    return Math.floor(k%101/4)+25*Math.floor(k/404);
+  }
+  for(let i=0;i<indices.length;i+=3){
+    const id=block(i);
+    if(id>=0)counts[id]++;
+  }
+  for(let i=0;i<indices.length;i+=3)
+    if(counts[block(i)]!==32)out.push(indices[i],indices[i+1],indices[i+2]);
+  for(let id=0;id<625;id++){
+    if(counts[id]!==32)continue;
+    const x=id%25,z=Math.floor(id/25),a=x*4+z*404;
+    const edges=[x===0||counts[id-1]!==32,z===24||counts[id+25]!==32,
+      x===24||counts[id+1]!==32,z===0||counts[id-25]!==32];
+    if(!edges.some(Boolean)){
+      out.push(a,a+404,a+4,a+4,a+404,a+408);
+      continue;
+    }
+    let corner=a;
+    for(let j=0;j<4;j++){
+      const step=[101,1,-101,-1][j]*(edges[j]?1:4);
+      for(let k=0;k<(edges[j]?4:1);k++){
+        out.push(a+204,corner,corner+step);
+        corner+=step;
+      }
+    }
+  }
+  return new T.BufferAttribute(new (indices.some(i=>i>=65535)?Uint32Array:Uint16Array)(out),1);
 }

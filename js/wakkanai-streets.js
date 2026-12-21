@@ -190,34 +190,35 @@ function residentialDetails(root,clusters,box,roads){
     const {x,y,z}=camera.position;
     for(const cell of cells.values()){
       const dist=(x-cell.x)**2+(z-cell.z)**2+y*y;
-      if(dist<560**2&&!cell.walls)create(cell);
-      if(cell.walls)cell.walls.visible=dist<560**2;
-      if(cell.extras)cell.extras.visible=dist<345**2;
+      if(dist<390**2&&!cell.walls)create(cell);
+      if(cell.walls)cell.walls.visible=dist<390**2;
+      if(cell.extras)cell.extras.visible=dist<265**2;
     }
   };
 }
 
 export function neighbourhoods(root, clusters, box, roads) {
+  const silhouettes=[];
   const pitched = gable();
-  const house = new T.MeshLambertMaterial({color: HOME});
-  const shed = new T.MeshLambertMaterial({color: SHED});
+  const house = new T.MeshLambertMaterial();
+  const colors=[new T.Color(HOME),new T.Color(SHED)];
   const metal = new T.MeshLambertMaterial({color: ROOF, side: T.DoubleSide});
   const dummy = new T.Object3D();
   for (const group of clusters.values()) {
-    const batches = [[],[],[],[]];
+    const batches = [[],[],[]];
     for (const item of group) {
       const [x,,z,w,d,,h] = item;
       const seed = (Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
       const warehouse = w*d > 420 && h < 10 && (z < -500 || x > -1500 || seed%3 === 0);
       item.push(seed,warehouse);
       const ridge = h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
-      batches[warehouse ? 1 : 0].push(item);
-      batches[ridge ? 3 : 2].push(item);
+      batches[0].push(item);
+      batches[ridge ? 2 : 1].push(item);
     }
     batches.forEach((items,j) => {
       if (!items.length) return;
-      const top = j>=2, ridge = j===3;
-      const batch = new T.InstancedMesh(ridge ? pitched : box, [house,shed,metal,metal][j],items.length);
+      const top = j!==0, ridge = j===2;
+      const batch = new T.InstancedMesh(ridge ? pitched : box, top ? metal : house,items.length);
       items.forEach(([x,y,z,w,d,a,h],i) => {
         const swap = ridge && d>w;
         dummy.rotation.y = -a + (swap ? Math.PI/2 : 0);
@@ -226,11 +227,21 @@ export function neighbourhoods(root, clusters, box, roads) {
         else dummy.scale.set(top ? w+.45 : w,top ? .34 : h+2,top ? d+.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
+        if(!top)batch.setColorAt(i,colors[Number(items[i][8])]);
       });
+      batch.computeBoundingBox();
+      silhouettes.push([batch,top]);
       root.add(batch);
     });
   }
-  return residentialDetails(root,clusters,box,roads);
+  const details=residentialDetails(root,clusters,box,roads);
+  return (camera,aerial)=>{
+    details(camera);
+    for(const [batch,roof] of silhouettes){
+      const d=batch.boundingBox.distanceToPoint(camera.position);
+      batch.visible=aerial||d<(roof?510:1280);
+    }
+  };
 }
 
 // Thin roadside details are batched separately from the building silhouettes.
@@ -301,7 +312,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole) {
       if (!occupied.has(key)) occupied.set(key,[]);
       occupied.get(key).push([u,v]);
       recordPole(u,v);
-      const k=Math.floor(u/512)*4096+Math.floor(v/512);
+      const k=Math.floor(u/256)*4096+Math.floor(v/256);
       if (!bins.has(k)) bins.set(k,[[],[],[]]);
       bin=bins.get(k);
       const point=(h,inset=0)=>new T.Vector3(u-nx*inset,y+h,v-nz*inset);
@@ -341,8 +352,15 @@ export function roadside(root, marked, clear, height, blocked, recordPole) {
   const tint=new T.Color();
   for (const bucket of bins.values()) {
     const group=new T.Group();
+    let poles=0;
     bucket.forEach((items,j)=>{
       if (!items.length) return;
+      if(j===0){
+        // Vertical posts survive longer than wires and hardware.
+        const post=([m])=>Math.abs(m.elements[5])>4;
+        items.sort((a,b)=>Number(post(b))-Number(post(a)));
+        poles=items.filter(post).length;
+      }
       const batch=new T.InstancedMesh(parts[j],mat,items.length);
       items.forEach(([matrix,color],i)=>{
         batch.setMatrixAt(i,matrix);
@@ -350,13 +368,19 @@ export function roadside(root, marked, clear, height, blocked, recordPole) {
       });
       group.add(batch);
     });
-    const p=new T.Vector3().setFromMatrixPosition(bucket[0][0][0]);
-    clusters.push([group,Math.floor(p.x/512)*512+256,Math.floor(p.z/512)*512+256]);
+    const beams=group.children[0];
+    beams.computeBoundingBox();
+    beams.computeBoundingSphere();
+    clusters.push([group,beams,beams.count,poles]);
     root.add(group);
   }
   return camera=>{
-    const {x,y,z}=camera.position;
-    for (const [group,u,v] of clusters) group.visible=(x-u)**2+(z-v)**2+y*y<1100**2;
+    for(const [group,beams,full,poles] of clusters){
+      const d=beams.boundingBox.distanceToPoint(camera.position);
+      group.visible=d<660;
+      beams.count=d<180?full:poles;
+      for(let i=1;i<group.children.length;i++)group.children[i].visible=d<285;
+    }
   };
 }
 
