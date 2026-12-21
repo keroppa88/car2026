@@ -277,7 +277,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       for (const key of Object.keys(keys)) keys[key] = false;   // 押しっぱなし解除
       if (helpEl) helpEl.style.display = '';   // 表示切替で消していても出す
     } else if (helpEl) {
-      helpEl.style.display = hudState === 0 ? '' : 'none';
+      syncHelp();
     }
     let overlay = document.getElementById('pause-overlay');
     if (!overlay) {
@@ -358,6 +358,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   // ------------------------------------------------------------- input ----
   let pedestrian=null;
+  let walkingHelp=true;
+  function syncHelp(){
+    const visible=pedestrian?.active ? walkingHelp : hudState===0;
+    document.getElementById('help').style.display=visible?'':'none';
+  }
   const keys = {};
   // 方向指示器: 0=消灯 / -1=左 / 1=右。点いている間は約0.8秒周期で点滅する。
   let turnSignal = 0, turnSignalTime = 0;
@@ -437,6 +442,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if(name==='h' && !e.ctrlKey && !e.metaKey){
         e.preventDefault();
         if(!e.repeat && pedestrian.toggle()){
+          syncHelp();
           autoDrive=false;document.body.dataset.autoDrive='false';
           shiftUp=shiftDown=false;
           for(const key in keys)keys[key]=false;
@@ -445,7 +451,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         return;
       }
       if(pedestrian.active && !['i','o','j','k','l','m'].includes(name)){
-        if(!e.repeat)pedestrian.key(name,e.shiftKey);
+        if(!e.repeat){
+          if(name==='g'){walkingHelp=!walkingHelp;syncHelp();}
+          else pedestrian.key(name,e.shiftKey);
+        }
         e.preventDefault();return;
       }
     }
@@ -6852,7 +6861,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {walkingMode}=await import('./wakkanai-android.js?v=9');
+        const {walkingMode}=await import('./wakkanai-android.js?v=10');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。

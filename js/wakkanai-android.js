@@ -54,7 +54,7 @@ export function walkingMode(scene,city,player,audio){
   const driving=help.innerHTML;
   const music=Array.from(help.children).find(el=>el.textContent==='音楽');
   const walking='<div class="help-head">操作</div>'+
-    [['W/S/A/D・矢印ボタン','移動'],['Shift＋移動','早歩き'],['マウス','視点移動'],['V','視点切り替え'],['R','缶コーヒーを飲む'],['T','タバコを吸う'],['H','乗車']]
+    [['W/S/A/D・矢印ボタン','移動'],['Shift＋移動','早歩き'],['マウス','視点移動'],['V','視点切り替え'],['R','缶コーヒーを飲む'],['T','タバコを吸う'],['G','操作案内の表示切替'],['H','乗車']]
     .map(([key,label])=>'<div><b>'+key+'</b>'+label+'</div>').join('')+
     Array.from(help.children).slice(Array.from(help.children).indexOf(music),-2).map(el=>el.outerHTML).join('')+
     help.lastElementChild.outerHTML;
