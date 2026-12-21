@@ -11,7 +11,7 @@ import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=20261219-st6';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
-import { AUDIO } from './audio.js?v=20261219-classic';
+import { AUDIO } from './audio.js?v=20261221-effects1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
 import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261219-s203';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
@@ -445,7 +445,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         return;
       }
       if(pedestrian.active){
-        if(!e.repeat)pedestrian.key(name);
+        if(!e.repeat)pedestrian.key(name,e.shiftKey);
         e.preventDefault();return;
       }
     }
@@ -6848,8 +6848,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {walkingMode}=await import('./wakkanai-android.js?v=2');
-        pedestrian=walkingMode(scene,tokyoEkiCity,player);
+        const {walkingMode}=await import('./wakkanai-android.js?v=3');
+        pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
       for (const list of [mapSurfaceMeshes, nonWallMeshes, car2DrivableMeshes, roadMeshes, wallMeshes, sandMeshes, blockedSurfaceMeshes, treeSurfaceMeshes]) list.length = 0;

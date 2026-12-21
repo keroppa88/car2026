@@ -12,7 +12,14 @@ const actions={
   t:{intro:[...sequence('pack',22),...sequence('light',10)],loop:[...smoke,...smoke,...smoke.slice(0,7)],rest:'smoke_07'}
 };
 
-export function walkingMode(scene,city,player){
+export function walkingMode(scene,city,player,audio){
+  const samples=new Map();
+  function play(kind){
+    audio.playEffect(ctx=>{
+      if(!samples.has(kind))samples.set(kind,sound(ctx,kind));
+      return samples.get(kind);
+    });
+  }
   const actor=new T.Group(), frames=new Map(), held=new Set();
   const material=new T.MeshLambertMaterial({vertexColors:true});
   actor.visible=false;
@@ -26,7 +33,7 @@ export function walkingMode(scene,city,player){
   const panel=document.createElement('div');
   panel.className='panel';
   panel.style.cssText='position:fixed;left:16px;bottom:16px;font-size:13px;line-height:1.9;pointer-events:none;display:none';
-  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>I　車のそばで乗車';
+  panel.innerHTML='<strong>降車モード</strong><br>マウスドラッグ　見回す<br>V　背後に戻す / 主観切替<br>A / D　左旋回 / 右旋回<br>W / S　前進 / 後退<br>Shift ＋ 移動　早歩き<br>R　缶コーヒーを飲む / やめる<br>T　タバコを吸う / やめる<br>I　車のそばで乗車';
   const notice=document.createElement('div');
   notice.style.cssText='position:fixed;bottom:13%;left:50%;transform:translateX(-50%);background:#101820cc;color:white;padding:8px 15px;border-radius:6px;z-index:15;pointer-events:none;display:none';
   const style=document.createElement('style');
@@ -141,7 +148,8 @@ export function walkingMode(scene,city,player){
     tell('');
     return true;
   }
-  function key(k){
+  function key(k,shift=false){
+    if(shift||k==='shift')held.add('shift');
     if(k==='v'){
       // Recenter an orbit first. From behind, toggle the eye-level view.
       if(firstPerson || (Math.abs(orbit)<.01 && Math.abs(pitch)<.01))firstPerson=!firstPerson;
@@ -150,6 +158,7 @@ export function walkingMode(scene,city,player){
     }
     if(k==='r'||k==='t'){
       action=action===k?'':k;elapsed=0;
+      stride=0;
       if(action)actions[action].intro.slice(0,3).forEach(request);
     }else if(['a','w','d','s'].includes(k))held.add(k);
   }
@@ -162,15 +171,23 @@ export function walkingMode(scene,city,player){
     actor.rotation.y=yaw;
     if(f&&dt){
       action='';
-      const d=dt*1.58*f;
+      const pace=held.has('shift')?1.6:1;
+      const d=dt*1.58*f*pace;
       const dx=Math.sin(yaw)*d,dz=Math.cos(yaw)*d;
       city.setBlockFrom(pos.x,pos.z);
+      let moved=false;
       for(const [x,z] of [[pos.x+dx,pos.z+dz],[pos.x+dx,pos.z],[pos.x,pos.z+dz]]){
         const y=city.heightAt(x,z);
-        if(free(x,z)&&Math.abs(y-pos.y)<.28){pos.set(x,y,z);break}
+        if(free(x,z)&&Math.abs(y-pos.y)<.28){pos.set(x,y,z);moved=true;break}
       }
       const i=Math.floor(stride)%walk.length;
-      if(show(walk[i]))stride+=dt*12;
+      if(moved&&show(walk[i])){
+        const next=stride+dt*12*pace;
+        for(const step of [1,7]){
+          if(stride<step&&next>=step)play(step===1?'left':'right');
+        }
+        stride=next%walk.length;
+      }else if(!moved){show('stand');stride=0}
       request(walk[(i+1)%12]);request(walk[(i+2)%12]);
     }else if(action){
       const {intro,loop,rest}=actions[action];
@@ -181,7 +198,11 @@ export function walkingMode(scene,city,player){
       const phase=tick%(loop.length+25+(action==='t'?3:0));
       const i=t<0?Math.min(intro.length-1,Math.floor(elapsed/.14)):phase;
       if(i<seq.length){
-        if(show(seq[i]))elapsed+=animationDt;
+        if(show(seq[i])&&animationDt>0){
+          const cue=(action==='r'?4:22+5)*.14;
+          if(elapsed<cue&&elapsed+animationDt>=cue)play(action==='r'?'can':'lighter');
+          elapsed+=animationDt;
+        }
         for(let j=1;j<=3;j++)request(seq[i+j]||loop[0]);
       }else if(i>=loop.length+25){
         const j=7+i-loop.length-25;
@@ -208,4 +229,38 @@ export function walkingMode(scene,city,player){
       orbit=T.MathUtils.euclideanModulo(orbit-dx*.005+Math.PI,2*Math.PI)-Math.PI;
       pitch=T.MathUtils.clamp(pitch+dy*.004,firstPerson?-1.25:-.30,firstPerson?1.25:.98);
     }};
+}
+
+// Synthesize each mono sample once, on first use.
+function sound(ctx,kind){
+  const hz=ctx.sampleRate;
+  const result=ctx.createBuffer(1,Math.ceil(hz*(kind==='can'?.62:kind==='lighter'?.34:.24)),hz);
+  const data=result.getChannelData(0);
+  let low=0,mid=0,previous=0;
+  for(let i=0;i<data.length;i++){
+    const t=i/hz,noise=Math.random()*2-1;
+    low+=.032*(noise-low);
+    mid+=.32*(noise-mid);
+    const hiss=noise-previous;
+    previous=noise;
+    const burst=(delay,decay)=>t<delay?0:Math.min(1,(t-delay)*1300)*Math.exp(-(t-delay)/decay);
+    const tone=(freq,start=0)=>Math.sin(2*Math.PI*freq*(t-start));
+    let v;
+    if(kind==='can'){
+      // Tab click, metal snap and a longer release of pressure.
+      v=(.14*tone(2160)+.13*hiss)*burst(0,.014)
+        +(.22*noise+.13*tone(1150)+.08*tone(3120))*burst(.065,.032)
+        +(.19*hiss+.14*mid)*burst(.078,.12);
+    }else if(kind==='lighter'){
+      v=.15*hiss*burst(0,.039)*(.65+.35*tone(185))
+        +(.21*noise+.10*tone(1840))*burst(.053,.017)
+        +.24*mid*burst(.065,.063);
+    }else{
+      const f=kind==='left'?112:124;
+      v=(.42*low+.09*tone(f-125*t))*burst(0,.043)
+        +.13*mid*burst(.012,.04)+.055*noise*burst(.078,.029);
+    }
+    data[i]=v*Math.min(1,(data.length-i)/(.012*hz));
+  }
+  return result;
 }
