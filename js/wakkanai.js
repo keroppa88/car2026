@@ -2,7 +2,7 @@ import {curbs} from './wakkanai-curbs.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=6';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -138,8 +138,8 @@ export async function buildWakkanai(root, config, lights) {
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
     !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
   const yardMaterial=parcelPainter(shadeHouses,roads);
-  const lots = new Map(cover.surfaces.map(([i,j,runs]) => [i + j*12, runs]));
-  for(const id of yardMaterial.tiles.keys())if(!lots.has(id))lots.set(id,[]);
+  // The coarse inferred pavement mask also picks up bare soil and
+  // shadows. Only draw roads, surveyed lots and oriented building plots.
   const urban = new Uint8Array(h.length);
   for (const [x, z, w] of houses) {
     if (!w) continue;
@@ -223,8 +223,8 @@ export async function buildWakkanai(root, config, lights) {
       geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
       geo.setIndex(idx);
       geo.computeVertexNormals();
-      const runs = lots.get(col / 100 + row / 100 * 12);
-      if(runs){
+      const hasPlots = yardMaterial.tiles.has(col / 100 + row / 100 * 12);
+      if(hasPlots){
         const built=new Uint8Array(2*pos.length/3);
         for(let j=0;j<=100;j++)for(let i=0;i<=100;i++){
           const k=col+i+(row+j)*1201,idx=2*(i+j*101);
@@ -233,8 +233,8 @@ export async function buildWakkanai(root, config, lights) {
         }
         geo.setAttribute('built',new T.BufferAttribute(built,2));
       }
-      const land=mesh(geo, runs ? yardMaterial(runs, col, row) : ground);
-      if(runs)woods?.shade(land.material);
+      const land=mesh(geo, hasPlots ? yardMaterial(col, row) : ground);
+      if(hasPlots)woods?.shade(land.material);
       geo.computeBoundingBox();
       boundMeshes.push(land);
       terrainTiles.push({geo,originX:pos[0],originZ:pos[2],full:geo.index,low:coarseLand(idx)});

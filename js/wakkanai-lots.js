@@ -121,7 +121,7 @@ export function parcelPainter(houses,roads){
         tiles.get(id).push(plot);
       }
   }
-  function paint(runs,col,row){
+  function paint(col,row){
     const plots=tiles.get(col/100+12*row/100)||[];
     const step=plots.length>60?2:4,N=1600/step;
     const pixels=new Uint8Array(N*N*4),shade=new Uint8Array(400*400*4);
@@ -140,9 +140,6 @@ export function parcelPainter(houses,roads){
       pixels[k+1]=gain*(base.g+(second.g-base.g)*t);
       pixels[k+2]=gain*(base.b+(second.b-base.b)*t);
       pixels[k+3]=255*opacity;
-    }
-    for(let n=0;n<runs.length;n+=2)for(let k=runs[n];k<runs[n+1];k++){
-      shade[k*4]=255;
     }
     for(const {x,z,u,v,c,s,front,base,mix,home,seed,radius} of plots){
       const pad=home?2.6+(seed%4)*.45:4.5;
@@ -176,10 +173,10 @@ export function parcelPainter(houses,roads){
     const mask=new T.DataTexture(cropped,width,height);
     mask.minFilter=mask.magFilter=T.LinearFilter;mask.needsUpdate=true;
     const {tex:pavement,bounds}=pavingIndex(plots,x0,z0);
-    // Most outer tiles contain only a small patch of inferred pavement.
+    // Crop the building contact shade to occupied texels.
     let xMin=399,xMax=0,zMin=399,zMax=0;
     for(let k=0;k<160000;k++){
-      if(!shade[4*k]&&!shade[4*k+1])continue;
+      if(!shade[4*k+1])continue;
       const x=k%400,z=Math.floor(k/400);
       xMin=Math.min(xMin,x);xMax=Math.max(xMax,x);
       zMin=Math.min(zMin,z);zMax=Math.max(zMax,z);
@@ -204,7 +201,6 @@ export function parcelPainter(houses,roads){
       shader.uniforms.vergeGrass={value:grass};
       shader.uniforms.townGround={value:new T.Color(0x858880)};
       shader.uniforms.quayGround={value:new T.Color(0x75797b)};
-      shader.uniforms.pavedBase={value:asphalt.clone().multiplyScalar(1.16)};
       shader.uniforms.yardMask={value:mask};
       shader.uniforms.yardGrain={value:grain};
       shader.uniforms.yardOrigin={value:new T.Vector4(x0+left*step,z0+top*step,width*step,height*step)};
@@ -213,7 +209,7 @@ export function parcelPainter(houses,roads){
       shader.fragmentShader=`
         varying vec2 vBuilt; varying vec2 yardPos;
         uniform vec4 yardOrigin,pavingBounds,coverBounds;
-        uniform vec3 tileInfo,pavedBase,townGround,quayGround,vergeGrass;
+        uniform vec3 tileInfo,townGround,quayGround,vergeGrass;
         uniform highp sampler2D paving;
         uniform sampler2D yardMask,yardGrain,coverage;
         vec4 recordAt(float i){
@@ -262,7 +258,7 @@ export function parcelPainter(houses,roads){
         `+shader.fragmentShader.replace('#include <color_fragment>',`
           #include <color_fragment>
           vec2 p=yardPos-tileInfo.xy;
-          vec2 cover=texture2D(coverage,(p-coverBounds.xy)/coverBounds.zw).rg;
+          float shadow=texture2D(coverage,(p-coverBounds.xy)/coverBounds.zw).g;
           vec4 nature=texture2D(yardMask,(yardPos-yardOrigin.xy)/yardOrigin.zw);
           float grain=texture2D(yardGrain,yardPos/11.).r;
           float textureGain=1.+1.3*(grain-.875);
@@ -270,18 +266,9 @@ export function parcelPainter(houses,roads){
           // paved fraction. Keep continuous weights for the natural ground.
           float builtArea=clamp(vBuilt.x+vBuilt.y,0.,1.);
           vec3 terrain=diffuseColor.rgb-townGround*vBuilt.x-quayGround*vBuilt.y;
-          // Limit the 4 m survey blend to a thin grassy margin.
-          float coverWeight=smoothstep(.43,.57,cover.r);
-          float fill=(1.-builtArea)*coverWeight;
           vec3 finish=vBuilt.y>vBuilt.x?quayGround:townGround;
-          if(fill>builtArea)finish=pavedBase*textureGain;
-          vec3 groundColour=terrain*(1.-coverWeight)+finish*(builtArea+fill);
-          float rim=1.-smoothstep(.015,.11,abs(cover.r-.5)+.11*(grain-.875));
-          float border=1.-smoothstep(.012,.045,abs(fill-builtArea));
-          float grassWeight=max(.76*rim*(1.-builtArea),.68*border*step(.85,coverWeight));
-          groundColour=mix(groundColour,vergeGrass*textureGain,grassWeight);
-          vec3 hard=plotColour(p,groundColour,textureGain,1.-builtArea-fill);
-          diffuseColor.rgb=(hard*(1.-nature.a)+nature.rgb*textureGain)*(1.-.46*cover.g);
+          vec3 hard=plotColour(p,terrain+finish*builtArea,textureGain,1.-builtArea);
+          diffuseColor.rgb=(hard*(1.-nature.a)+nature.rgb*textureGain)*(1.-.46*shadow);
         `);
     };
     mat.addEventListener('dispose',()=>{mask.dispose();coverage.dispose();pavement.dispose()});
