@@ -272,7 +272,7 @@ export async function buildWakkanai(root, config, lights) {
     }
     return false;
   }
-  const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z)&&!unavailable(x,z,.22),cover.parking,inside,paved);
+  const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22),cover.parking,inside,paved);
   const updatePeople=people(root,streets.all,streets.clear,bankHeight,
     (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
@@ -622,18 +622,24 @@ function markingMask() {
       drape(quad,paint);
     }
   }
-  function clear(x,z) {
+  function clear(x,z,parking=false) {
     let ok = true;
     visit([[x-3,z-3],[x+3,z+3]], key => {
       for (const r of cells.get(key) || []) {
         const t = Math.max(0, Math.min(Math.hypot(r.u-r.x,r.v-r.z),
           (x-r.x)*r.dx+(z-r.z)*r.dz));
-        if (Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz) < r.w+.88) ok = false;
+        if (Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz) < r.w+(parking ? sidewalkWidth(r.w,r.kind)+.12 : .88)) ok = false;
       }
     });
     return ok;
   }
   return {add,draw,clear,marked,all};
+}
+
+// Metres outside the carriageway. Leave only a narrow verge on service lanes.
+function sidewalkWidth(w,kind){
+  if(kind || w>=3.5)return w>=5 ? 2.9 : 2.45;
+  return w>=2.75 ? 1.7 : .72;
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
@@ -642,7 +648,7 @@ function buildRoads(mesh, roads, height, parking) {
   let currentLot=null;
   const asphalt = [],
     paint = [],
-    shoulders = [];
+    sidewalks = [];
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
   function drape(poly, out, axis = 0, clipped=false) {
     if(out===yards && !clipped)currentLot=lotFinish(poly,false);
@@ -675,7 +681,7 @@ function buildRoads(mesh, roads, height, parking) {
       return;
     }
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
-    const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.012;
+    const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
   }
@@ -782,14 +788,16 @@ function buildRoads(mesh, roads, height, parking) {
       const strip = (l, r, out) => drape([a(l), a(r), b(r), b(l)], out);
       strip(-w, w, asphalt);
       markings.add(a, b, w, kind);
-      if (!kind) continue;
-      strip(-w - 0.65, w + 0.65, shoulders);
+      // A continuous underlay follows the same mitres as the road.
+      // Cross streets cover it, while lawns and forecourts remain below it.
+      const edge=w+sidewalkWidth(w,kind);
+      strip(-edge,edge,sidewalks);
     }
   }
   markings.draw(drape, paint);
   const grain = asphaltGrain();
   for (const [arr, tint, n] of [
-    [shoulders, 0x9b9990, 1],
+    [sidewalks, 0x808588, 1.75],
     [yards, 0x696e72, 1.5],
     [asphalt, 0x515559, 2],
     [paint, 0xeeeadd, 3],
@@ -807,7 +815,7 @@ function buildRoads(mesh, roads, height, parking) {
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(cell, 3));
       geo.computeVertexNormals();
-      const map = arr === asphalt || arr === yards ? grain : null;
+      const map = arr === paint ? null : grain;
       if (map) {
         const uv = new Float32Array(cell.length/3*2);
         for (let i=0,j=0; i<cell.length; i+=3) {
@@ -829,7 +837,7 @@ function buildRoads(mesh, roads, height, parking) {
       if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes);
       part.renderOrder=n;
       geo.computeBoundingBox();
-      pavement.push([part,n===3?350:n===1?450:700]);
+      pavement.push([part,n===3?350:700]);
     }
   }
   // Bake light pools once instead of adding hundreds of dynamic light sources.
@@ -849,7 +857,7 @@ function buildRoads(mesh, roads, height, parking) {
     const tex=new T.CanvasTexture(canvas);
     tex.channel=1;
     for(const [part] of pavement){
-      if(part.renderOrder!==2&&part.renderOrder!==3)continue;
+      if(part.renderOrder<1.75)continue;
       const g=part.geometry,p=g.attributes.position,uv=new Float32Array(p.count*2);
       for(let i=0;i<p.count;i++){
         uv[2*i]=.5+p.getX(i)/20480;
