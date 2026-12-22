@@ -2104,63 +2104,87 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null) {   // 
 }
 
 // ---- 林(防砂林・松林など): 芝の地面に、こんもりした木の塊を並べる。道路・建物の上には置かない ----
-// 森の壁の絵(横長): 木の絵をたくさん重ねて、すき間のない木立にする。下は暗く、上は明るい
+// 森の縁の絵(横 28m・高さ 14m ぶん、左右はつながる): 丸い樹冠を奥から手前へ重ね、
+// 樹冠ごとに左上を明るく・右下と根元を暗く描く。立体感は絵の陰影で出す(描く時の負荷は変わらない)
+const FOREST_WIDE = 28;
 function makeForestStrip(seed) {
-  const W = 1024, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), R = seeded(seed);
-  // 奥の暗い茂み
-  for (let q = 0; q < 1800; q++) {
-    const x = R() * W, top = H * (0.18 + 0.25 * Math.abs(Math.sin(x * 0.011 + seed)) + R() * 0.1), y = top + R() * (H * 0.92 - top);
-    const d = (y - top) / (H - top), r = 6 + R() * 10;
-    g.fillStyle = `hsl(${82 + R() * 22},${34 + R() * 14}%,${Math.round(31 - d * 7 + R() * 5)}%)`;   // 奥: 街路樹の色を中心に少し暗く
-    g.beginPath(); g.ellipse(x, y, r * 1.4, r, R() * 3, 0, Math.PI * 2); g.fill();
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), R = seeded(seed), M = W / FOREST_WIDE;   // M: 1m の画素数
+  const leaf = (x, y, r, hue, sat, light) => {
+    g.fillStyle = `hsl(${hue},${sat}%,${light}%)`;
+    for (const o of [-W, 0, W]) if (x + o > -20 && x + o < W + 20) { g.beginPath(); g.ellipse(x + o, y, r * 1.35, r, R() * 3, 0, Math.PI * 2); g.fill(); }
+  };
+  // 奥: 暗い茂みと幹のすき間
+  for (let q = 0; q < 2600; q++) { const y = H * (0.42 + 0.6 * R()); leaf(R() * W, y, 6 + R() * 8, 92 + R() * 16, 30, 13 + R() * 6); }
+  g.strokeStyle = '#3a2f26';
+  for (let q = 0; q < 16; q++) { const x = R() * W; g.lineWidth = 4 + R() * 5; g.beginPath(); g.moveTo(x, H); g.lineTo(x + (R() - 0.5) * 24, H * 0.55); g.stroke(); }
+  // 樹冠: [列の高さ, 本数, 半径m, 明るさ]
+  for (const [row, n, size, base] of [[0.30, 6, 3.3, 28], [0.47, 7, 2.8, 33], [0.72, 9, 1.9, 31]]) {
+    for (let k = 0; k < n; k++) {
+      const cx = (k + 0.5 + (R() - 0.5) * 0.6) * W / n, rx = size * M * (0.85 + R() * 0.4), ry = rx * (0.78 + R() * 0.25);
+      const cy = Math.max(ry * 1.12 + 6, H * row + (R() - 0.5) * H * 0.12), hue = 76 + R() * 24, own = base + (R() - 0.5) * 6;
+      for (let q = 0; q < 620; q++) {   // 下(暗い)から上(明るい)へ重ねる
+        const v = 1 - 2 * q / 620, span = Math.sqrt(1 - v * v), u = (R() * 2 - 1) * span, bump = 1 + 0.09 * Math.sin(7 * Math.atan2(v, u) + k * 2.1);
+        const lit = -0.45 * u - 0.75 * v;   // 左上から光
+        leaf(cx + u * rx * bump, cy + v * ry * bump, 4 + R() * 5.5, hue + R() * 10 - 5, 36 + R() * 12, Math.max(11, own + lit * 13 + (R() - 0.5) * 8));
+      }
+    }
   }
-  // 手前の幹(ところどころ見える)
-  g.strokeStyle = 'rgba(60,45,35,0.9)';
-  for (let q = 0; q < 26; q++) { const x = R() * W; g.lineWidth = 3 + R() * 4; g.beginPath(); g.moveTo(x, H); g.lineTo(x + (R() - 0.5) * 10, H * 0.62); g.stroke(); }
-  // 手前の明るい葉の塊(上の方)
-  for (let q = 0; q < 900; q++) {
-    const x = R() * W, top = H * (0.16 + 0.25 * Math.abs(Math.sin(x * 0.011 + seed))), y = top + R() * H * 0.45;
-    const r = 4 + R() * 8;
-    g.fillStyle = `hsl(${80 + R() * 24},${36 + R() * 16}%,${Math.round(35 + R() * 10 - (y - top) / H * 10)}%)`;   // 手前: 淡めの緑
-    g.beginPath(); g.ellipse(x, y, r * 1.4, r, R() * 3, 0, Math.PI * 2); g.fill();
-  }
+  // 足元の低い茂み(地面との境目をぼかす)
+  for (let q = 0; q < 700; q++) { const x = R() * W, t = R(); leaf(x, H - t * H * (0.07 + 0.05 * Math.sin(x * 6 * Math.PI / W)), 4 + R() * 5, 84 + R() * 18, 34, 16 + t * 10 + R() * 5); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4;
   return tex;
 }
 function buildWoods(data, g, onRoad, blocked, railOn = null) {
-  // 林: 芝の地面と、縁に沿って立てた「森の壁の絵」を何枚か重ねる(車から見た背景が木立に見えるように)
+  // 林: 芝の地面と、縁に沿った「森の縁」。約 12m ごとの節で奥行きと高さを変えてうねらせ、
+  // 上を林の奥へ倒す。前後 2 列(まっすぐな板 3 列・表裏 2 重より三角形も重なりも少ない)
   const W = data.woods || []; if (!W.length) return;
   g.add(polyFill(W.filter((w) => !w.t), 0.03, 0x5f7f45));   // t: 江の島。床は地表の面として斜面に沿わせてある
-  const P = [], U = [], N = [];
+  const P = [], U = [], N = [], I = [];
   let panels = 0;
   for (const w of W) {
     const o = w.o; let A = 0;
     for (let k = 0; k < o.length; k++) { const [ax, az] = o[k], [bx, bz] = o[(k + 1) % o.length]; A += ax * bz - bx * az; }
     const inward = A > 0 ? 1 : -1;   // 内側の向き
     const R = seeded(Math.round(o[0][0] * 3 + o[0][1] * 7));
-    for (const depth of [2.5, 9, 17]) {
-      for (let k = 0; k < o.length; k++) {
-        const [ax, az] = o[k], [bx, bz] = o[(k + 1) % o.length], L = Math.hypot(bx - ax, bz - az); if (L < 4) continue;
-        const tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz * inward, nz = tx * inward;
-        for (let s0 = 0; s0 < L; s0 += 22) {
-          const s1 = Math.min(L, s0 + 24), h = 11 + R() * 5;
-          const x0 = ax + tx * s0 + nx * depth, z0 = az + tz * s0 + nz * depth, x1 = ax + tx * s1 + nx * depth, z1 = az + tz * s1 + nz * depth;
-          const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-          if (!pointIn(o, mx, mz)) continue;
-          let hit = false; for (let t = 0; t <= 1.0001 && !hit; t += 1 / 6) hit = onRoad(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t) || !pointIn(o, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);   // 道路・歩道や林の外にかかる絵は立てない
-          if (!hit && railOn) for (let t = 0; t <= 1.0001 && !hit; t += 1 / 6) hit = railOn(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 1);   // 線路にかかる森の絵は立てない
-          if (hit) continue;
-          if (blocked.hitsBuilding && blocked.hitsBuilding(mx, mz, 1)) continue;
-          const u0 = R() * 4, u1 = u0 + (s1 - s0) / 24;
-          // 表と裏の両方を表向きの三角形で(両面の材質だと裏は法線が下向きになり、真っ黒に近く見えるため)
-          P.push(x0, 0, z0, x1, 0, z1, x1, h, z1, x0, 0, z0, x1, h, z1, x0, h, z0);
-          U.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
-          P.push(x0, 0, z0, x1, h, z1, x1, 0, z1, x0, 0, z0, x0, h, z0, x1, h, z1);
-          U.push(u0, 0, u1, 1, u1, 0, u0, 0, u0, 1, u1, 1);
-          for (let q = 0; q < 12; q++) N.push(0, 1, 0);
-          panels++;
-        }
+    const clear = (x0, z0, x1, z1) => {   // 道路・歩道・線路や林の外にかかる所には立てない
+      for (let t = 0; t <= 1.0001; t += 1 / 6) {
+        const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        if (!pointIn(o, x, z) || onRoad(x, z) || (railOn && railOn(x, z, 1))) return false;
+      }
+      return !(blocked.hitsBuilding && blocked.hitsBuilding((x0 + x1) / 2, (z0 + z1) / 2, 1));
+    };
+    // 縁を一周ぐるりと等間隔に刻む(角で途切れない)
+    const run = [0]; for (let k = 0; k < o.length; k++) run.push(run[k] + Math.hypot(o[(k + 1) % o.length][0] - o[k][0], o[(k + 1) % o.length][1] - o[k][1]));
+    const round = run[o.length], count = Math.max(4, Math.round(round / 12)); if (round < 16) continue;
+    const spot = (s) => { s = (s % round + round) % round; let k = 0; while (k < o.length - 1 && run[k + 1] < s) k++; const t = (s - run[k]) / Math.max(0.01, run[k + 1] - run[k]), a = o[k], b = o[(k + 1) % o.length]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+    for (const [depth, sway, lean, tall] of [[3, 1.6, 1.0, 11], [10.5, 2.6, 0.8, 13.5]]) {
+      const u0 = R(), turns = Math.max(1, Math.round(round / FOREST_WIDE)) * (depth > 5 ? -1 : 1), nodes = [];
+      for (let i = 0; i < count; i++) {
+        const s = round * i / count, [x, z] = spot(s), a = spot(s - 4), b = spot(s + 4), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, nx = -tz * inward, nz = tx * inward, d = depth + (R() * 2 - 1) * sway;
+        nodes.push({ x: x + nx * d, z: z + nz * d, X: x + nx * (d + lean), Z: z + nz * (d + lean), h: tall * (0.82 + R() * 0.4), tx, tz, nx, nz, d });
+      }
+      const at = (i) => nodes[(i + count) % count];
+      for (let i = 0; i < count; i++) {   // 角は木を低くして丸める(折り目が縦の線に見えないように)
+        const p = at(i - 1), q = at(i + 1), bend = Math.min(1, 1 - (p.tx * q.tx + p.tz * q.tz)); nodes[i].h *= 1 - 0.4 * bend;
+      }
+      const open = nodes.map((p, i) => clear(p.x, p.z, at(i + 1).x, at(i + 1).z));
+      let last = -1;   // 直前の節の頂点番号(続きの板は頂点を共有する)
+      for (let i = 0; i < count; i++) {
+        if (!open[i]) { last = -1; continue; }
+        const put = (j) => {
+          const e = at(j), turn = (at(j + 1).d - at(j - 1).d) / 24 * 1.6;   // うねりの向き
+          const fx = -e.nx + e.tx * turn, fz = -e.nz + e.tz * turn, f = Math.hypot(fx, fz), v = P.length / 3;
+          const end = !open[(j - 1 + count) % count] || !open[j % count];   // 林の切れ目は低くして、縦に切れて見えないように
+          P.push(e.x, 0, e.z, e.X, e.h * (end ? 0.5 : 1), e.Z);
+          const u = u0 + turns * j / count; U.push(u, 0, u, 1);
+          for (const [side, up] of [[0.8, 0.6], [0.35, 0.94]]) N.push(fx / f * side, up, fz / f * side);   // 根元は横向き=暗め、上は上向き=明るめ
+          return v;
+        };
+        const v0 = last >= 0 ? last : put(i), v1 = put(i + 1);
+        I.push(v0, v1, v1 + 1, v0, v1 + 1, v0 + 1);
+        last = v1; panels++;
       }
     }
   }
@@ -2168,7 +2192,12 @@ function buildWoods(data, g, onRoad, blocked, railOn = null) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: makeForestStrip(7), alphaTest: 0.5 }));
+  geo.setIndex(I);
+  const mat = new THREE.MeshLambertMaterial({ map: makeForestStrip(7), alphaTest: 0.5, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {   // 裏から見ても法線を裏返さない(裏返すと真っ黒に近く見える)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
+  };
+  const m = new THREE.Mesh(geo, mat);
   m.matrixAutoUpdate = false; m.name = 'woods'; g.add(m);
   // 中にも街路樹と同じ木の絵を並べる(上から見ても林に見えるように)
   const pts = [];
