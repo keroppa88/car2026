@@ -8,7 +8,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { skyLighting } from './wakkanai-palette.js';
 import { decorateOsmCity } from './osm-city.js?v=20261222-2';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
@@ -577,14 +576,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // ------------------------------------------------------------- scene ----
-  const SD_COURSE = WAKKANAI_COURSE || COURSE_KEY === 'shonan';   // 近くは鮮明、遠くはSDのビデオ風(稚内・湘南)
-  const tapeTown = (COURSE_KEY === 'neo' || SD_COURSE) && pageQuery.get('hi8') !== '0';
-  const video8 = tapeTown && (pageQuery.get('hi8') === 'sd' || (SD_COURSE && !pageQuery.has('hi8')));
+  const tapeTown = (COURSE_KEY === 'neo' || WAKKANAI_COURSE) && pageQuery.get('hi8') !== '0';
+  const video8 = tapeTown && (pageQuery.get('hi8') === 'sd' || (WAKKANAI_COURSE && !pageQuery.has('hi8')));
   const tapeScale = () => video8
     ? Math.min(1, 432 / window.innerHeight, 768 / window.innerWidth)
     : Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  const sharpCar = SD_COURSE && video8 && renderer.capabilities.isWebGL2;
+  const sharpCar = WAKKANAI_COURSE && video8 && renderer.capabilities.isWebGL2;
   const carScale = () => Math.min(window.devicePixelRatio,2,1920/window.innerWidth,1080/window.innerHeight);
   // 街並みは建物が多くて重いので、画面の細かさの上限を1倍(高解像度画面でも等倍)にする。
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE || OSAKA_COURSE ? 1 : 2));   // 大阪も等倍(建物が多くて重い)
@@ -604,7 +602,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
   // Soften only the video, leaving instruments, map and menus sharp.
-  if (tapeTown && !sharpCar) renderer.domElement.style.filter = SD_COURSE
+  if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
     ? 'saturate(.79) contrast(1.02) brightness(1.04) sepia(.045)'
     : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
   document.body.appendChild(renderer.domElement);
@@ -1571,9 +1569,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return 1;
   }
 
-  // 湘南の昼の光: 稚内と同じく、いまの空の色から日なたと日陰の色を作る。夕方・夜は今までの色へ戻す。
-  const shonanSky = tapeTown && COURSE_KEY === 'shonan'
-    ? skyLighting({ hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: () => 0 }) : null;
   function applyNight() {
     for (const o of gunmaCourse?.swanNightHide || []) o.visible = !nightMode;
     if (gunmaCourse?.moon) { gunmaCourse.moon.visible = nightMode && bonnetView !== 1; gunmaCourse.moon.setChase?.(bonnetView === 0); }   // 榛名湖: 夜は榛名富士の後ろに月(ボンネット視点では出さない。客観視点と視点のみでは出す)   // 榛名湖: 夜間モード(N)では赤の所のスワンボートを消す(利用者の指示)
@@ -1605,11 +1600,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       hemi.color.lerp(new THREE.Color(0xc2d9ff), daylight);
       sun.color.lerp(new THREE.Color(0xffefd8), daylight);
       sun.intensity += .18 * daylight;
-      if (shonanSky) {
-        const lights = [hemi.color, hemi.groundColor, sun.color], evening = lights.map((c) => c.clone());
-        shonanSky();
-        lights.forEach((c, i) => c.lerp(evening[i], dusk));
-      }
     }
     document.body.dataset.weatherDuskLevel = dusk.toFixed(2);
     refreshLampVisibility();
@@ -12500,7 +12490,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           vec2 dx=vec2(pixel.x,0.);
           vec3 c=texture2D(frame,st).rgb;
           vec3 l=texture2D(frame,st-dx).rgb, r=texture2D(frame,st+dx).rgb;
-          ${SD_COURSE ? `
+          ${WAKKANAI_COURSE ? `
           ${nearDetail ? `
           float depth=texture2D(worldDepth,st).x;
           float viewZ=1./mix(viewParams.x,viewParams.y,depth);
@@ -12524,7 +12514,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
             +.17*texture2D(frame,st-2.6*dx).rgb
             +.11*texture2D(frame,st+2.6*dx).rgb
             +.06*texture2D(frame,st-4.5*dx).rgb;`}
-          ${SD_COURSE ? `
+          ${WAKKANAI_COURSE ? `
           vec3 h=fract(vec3(gl_FragCoord.xy,tick8)*.1031);
           h+=dot(h,h.yzx+33.33);
           y+=${nearDetail?'(.031-.015*detail)':'.031'}*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
