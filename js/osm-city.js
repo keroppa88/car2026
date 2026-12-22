@@ -2131,7 +2131,7 @@ function makeForestStrip(seed) {
 function buildWoods(data, g, onRoad, blocked, railOn = null) {
   // 林: 芝の地面と、縁に沿って立てた「森の壁の絵」を何枚か重ねる(車から見た背景が木立に見えるように)
   const W = data.woods || []; if (!W.length) return;
-  g.add(polyFill(W, 0.03, 0x5f7f45));
+  g.add(polyFill(W.filter((w) => !w.t), 0.03, 0x5f7f45));   // t: 江の島。床は地表の面として斜面に沿わせてある
   const P = [], U = [], N = [];
   let panels = 0;
   for (const w of W) {
@@ -2808,6 +2808,7 @@ export function snapshotCitySurfaceLayers(data) {
   triangles('river-lines', river, WATER, 'water', -0.03);
   // terrain は生成側でこの位置に挿入(既存の島の形を地表として使う)。
   layers.push({ name: 'terrain', color: GRASS, kind: 'land' });
+  rings('woods', (data.woods || []).filter((w) => w.t), 0x5f7f45);   // 江の島の林の床(斜面に沿わせる)
   const lots = LOT_COLORS.map(() => []);
   for (const L of data.lots || []) {
     const cx = L.o.reduce((a, p) => a + p[0], 0) / L.o.length;
@@ -2839,6 +2840,10 @@ export function snapshotCitySurfaceLayers(data) {
   for (const name of ['curb', 'road', 'white', 'yellow']) {
     const q = roadLayers.get(name); triangles(name, q.p, q.color, 'road');
   }
+  rings('aprons', data.aprons || [], ASPHALT, 'road');   // 駐車場の入口(歩道・縁石を切り下げる所)
+  const pl = [];   // 駐車場のマスの線
+  for (const [x, z, ang, len, wid] of data.parkLines || []) rect(x, z, ang, len, wid, 0, pl);
+  triangles('parkLines', pl, roadLayers.get('white').color, 'road');
   return layers;
 }
 
