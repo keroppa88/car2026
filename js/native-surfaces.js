@@ -328,7 +328,7 @@ export async function loadLamps(url, group, native) {
 }
 
 // ---- 江ノ電(単線): 道路より 30cm 高い砂利の路盤、レール、架線柱と架線、2両の電車 ----
-// data.pts: [[x, z, h], ...] 2m ごと(h: 道路からの高さ。踏切は 0)。tools/shonan/make_enoden.py
+// data.pts: [[x, z, h], ...] 2m ごと(h: 道路からの高さ。踏切は 0。4つ目が 1 = 踏切の舗装の上)。tools/shonan/make_enoden.py
 export function buildEnoden(data, group, native, onRoad = null) {
   const P = data?.pts; if (!P || P.length < 2) return null;
   const n = P.length, ground = (x, z) => native?.at(x, z)?.y ?? 0;
@@ -344,15 +344,16 @@ export function buildEnoden(data, group, native, onRoad = null) {
     const an = [tz, -tx], bn = [uz, -ux], ya = top[i], yb = top[i + 1];
     const A = (o) => [ax + an[0] * o, az + an[1] * o], B = (o) => [bx + bn[0] * o, bz + bn[1] * o];
     const [a1, a2, b1, b2] = [A(HALF), A(-HALF), B(HALF), B(-HALF)];
-    push(bedTop, a1[0], ya + 0.02, a1[1], b1[0], yb + 0.02, b1[1], b2[0], yb + 0.02, b2[1], a1[0], ya + 0.02, a1[1], b2[0], yb + 0.02, b2[1], a2[0], ya + 0.02, a2[1]);
-    for (const [p, q, nn] of [[a1, b1, an], [b2, a2, [-an[0], -an[1]]]]) {   // 側面(コンクリート)
+    const pad = P[i][3] && P[i + 1][3];   // 踏切: 車道と同じ舗装(build_surfaces.py の railPads)なので砂利は敷かない
+    if (!pad) push(bedTop, a1[0], ya + 0.02, a1[1], b1[0], yb + 0.02, b1[1], b2[0], yb + 0.02, b2[1], a1[0], ya + 0.02, a1[1], b2[0], yb + 0.02, b2[1], a2[0], ya + 0.02, a2[1]);
+    if (!pad) for (const [p, q, nn] of [[a1, b1, an], [b2, a2, [-an[0], -an[1]]]]) {   // 側面(コンクリート)
       const y0 = Math.min(base[i], base[i + 1]) - 0.1;
       push(side, p[0], y0, p[1], q[0], y0, q[1], q[0], q === b1 ? yb : ya, q[1], p[0], y0, p[1], q[0], q === b1 ? yb : ya, q[1], p[0], p === a1 ? ya : yb, p[1]);
     }
     for (const g of [0.55, -0.55]) {   // レール(狭軌 1.067m)
-      const r0 = A(g), r1 = B(g), w = 0.07;
-      push(rails, r0[0] - an[0] * w, ya + 0.17, r0[1] - an[1] * w, r1[0] - bn[0] * w, yb + 0.17, r1[1] - bn[1] * w, r1[0] + bn[0] * w, yb + 0.17, r1[1] + bn[1] * w,
-        r0[0] - an[0] * w, ya + 0.17, r0[1] - an[1] * w, r1[0] + bn[0] * w, yb + 0.17, r1[1] + bn[1] * w, r0[0] + an[0] * w, ya + 0.17, r0[1] + an[1] * w);
+      const r0 = A(g), r1 = B(g), w = 0.07; const ra = P[i][3] ? 0.03 : 0.17, rb = P[i + 1][3] ? 0.03 : 0.17;   // 踏切のレールは路面とほぼ同じ高さ
+      push(rails, r0[0] - an[0] * w, ya + ra, r0[1] - an[1] * w, r1[0] - bn[0] * w, yb + rb, r1[1] - bn[1] * w, r1[0] + bn[0] * w, yb + rb, r1[1] + bn[1] * w,
+        r0[0] - an[0] * w, ya + ra, r0[1] - an[1] * w, r1[0] + bn[0] * w, yb + rb, r1[1] + bn[1] * w, r0[0] + an[0] * w, ya + ra, r0[1] + an[1] * w);
     }
   }
   const mesh = (pos, color, name) => {
@@ -376,6 +377,9 @@ export function buildEnoden(data, group, native, onRoad = null) {
       for (let m = s + 2; m < e && ok; m += 2) { const q = ptAt(m); if (Math.abs((q[0] - a[0]) * dz - (q[1] - a[1]) * dx) / l > 0.25) ok = false; }
       if (ok) { next = e; break; }
     }
+    // 踏切(道路と歩道)の中には立てない: 手前まで戻し、戻せなければ向こう側へ
+    const pad = (v) => { let i = 0; while (i < n - 2 && S[i + 1] < v) i++; return P[i][3] || P[i + 1][3]; };
+    if (next < S[n - 1] && pad(next)) { let b = next; while (b > s + 4 && pad(b)) b -= 0.5; if (pad(b)) { b = next; while (b < S[n - 1] && pad(b)) b += 0.5; } next = b; }
     s = next;
   }
   for (const s of stops) {

@@ -62,6 +62,65 @@ def triangles(g):
             out.append(np.asarray(tri.exterior.coords)[:3])
     return np.asarray(out).reshape(-1, 3, 2)
 
+def road_lines(city, layers):
+    """外側線を、車道を全部つないだ輪郭の 25cm 内側に引く(T 字路の向かい側・角で切れない。交差点の中に飛び出さない)。
+    橋の上と、行き止まりの端(道路を横切る向き)には引かない。lineFix = 指示で消す線。railStops = 踏切の停止線。
+    railPads = 踏切の所: 歩道も線路の下も、車道と同じ高さのアスファルトにする"""
+    by = {l['name']: l for l in layers}
+    width = lambda r: 4.5 if r.get('lanes') == 1 and not r.get('oneway') else r.get('lanes', 2) * 3.25
+    # 車道の形(js の車道と同じ幅)。曲がりの外側は細かい円弧にして、線に段が出ないようにする
+    cnt, parts = {}, []
+    for r in city['roads']:
+        parts.append(sg.LineString(r['pts']).buffer(width(r) / 2, cap_style=2, join_style=1, quad_segs=12))
+        for q in r['pts']: cnt.setdefault(tuple(q), []).append(width(r) / 2)
+    for r in city['roads']:
+        for q in (r['pts'][0], r['pts'][-1]):
+            if len(cnt[tuple(q)]) == 2: parts.append(sg.Point(q).buffer(min(cnt[tuple(q)]), quad_segs=12))   # 2本の継ぎ目
+    carr = unary_union(parts)
+    smooth = clean(carr.buffer(0.12, join_style=2).buffer(-0.24, join_style=2).buffer(0.12, join_style=2))   # 継ぎ目の数 cm の段・すき間をならす
+    smooth = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 6]) for p in polys(smooth)])   # 道路どうしの間の小さなすき間は囲まない
+    band = smooth.buffer(-0.175, join_style=2, mitre_limit=2.6).difference(smooth.buffer(-0.325, join_style=2, mitre_limit=2.6))
+    skip, ends = [], {}
+    for r in city['roads']:
+        L, half = sg.LineString(r['pts']), width(r) / 2
+        if r.get('bridge'):
+            skip.append(L.buffer(half + (r['pair']['gap'] / 2 + 0.6 if r.get('pair') else 0.1), cap_style=2))
+        for q in r['pts']: ends[tuple(q)] = ends.get(tuple(q), 0) + 1
+    lines = [sg.LineString(r['pts']) for r in city['roads']]
+    tree = sg.STRtree(lines)
+    for i, r in enumerate(city['roads']):
+        half = width(r) / 2
+        for e, n in ((r['pts'][0], r['pts'][1]), (r['pts'][-1], r['pts'][-2])):
+            if ends[tuple(e)] > 1: continue
+            p = sg.Point(e)
+            if any(j != i and lines[j].distance(p) < width(city['roads'][j]) / 2 for j in tree.query(p.buffer(12))): continue
+            js = [lines[i].project(sg.Point(r['pts'][j])) for j in r['junctions'] if ends[tuple(r['pts'][j])] > 1]; at_e = lines[i].project(p)
+            if any(abs(v - at_e) < half + 2 for v in js): continue   # 端のすぐ手前で曲がる L 字の角: 端の辺も外側線になる
+            l = math.dist(e, n); ux, uz = (e[0] - n[0]) / l, (e[1] - n[1]) / l; w = half - 0.34
+            skip.append(Polygon([(e[0] + ux * a - uz * b, e[1] + uz * a + ux * b) for a, b in ((-0.5, -w), (0.3, -w), (0.3, w), (-0.5, w))]))
+    band = clean(band.difference(unary_union(skip)))
+    fix = city.get('lineFix', {})
+    keep = [q for q in polys(band) if q.area > 0.15 * 1.0]   # 1m 未満の切れ端は引かない
+    # 上下線がすき間なく並ぶ所の境目の線(輪郭の内側になるので別に引く): 一方通行の道の端の線のうち、ほかの車道に入らず、上の線の近くでもない所
+    near = unary_union(keep).buffer(0.6); mids = []
+    halves = [width(r) / 2 for r in city['roads']]
+    for i, r in enumerate(city['roads']):
+        if not r.get('oneway') or r.get('bridge'): continue
+        others = unary_union([lines[j].buffer(halves[j] - 0.1, cap_style=2) for j in tree.query(lines[i].buffer(halves[i] + 1)) if j != i])
+        for sd in (1, -1):
+            e = lines[i].offset_curve(sd * (halves[i] - 0.25)).difference(others).difference(near)
+            for q in getattr(e, 'geoms', [e]):
+                if q.length >= 8 and q.geom_type == 'LineString': mids.append(q); print('上下線の境目の線', round(q.length), 'm', [round(v) for v in q.centroid.coords[0]], flush=True)
+    keep += [q.buffer(0.075, cap_style=2) for q in mids]
+    white = clean(sg.union_all([by['white']['geometry'], *keep]))
+    if fix.get('del'): white = clean(white.difference(unary_union([sg.LineString(p).buffer(0.8, cap_style=2) for p in fix['del']])))
+    extra = [sg.LineString(p).buffer(0.225, cap_style=2) for p in city.get('railStops', [])]
+    by['white']['geometry'] = clean(sg.union_all([white, *extra]))
+    print('外側線', round(sum(q.area for q in keep) / 0.15), 'm', flush=True)
+    if city.get('railPads'):
+        pads = clean(unary_union([Polygon(p).buffer(0) for p in city['railPads']]))
+        layers.insert(layers.index(by['road']), {**{k: by['road'][k] for k in ('color', 'kind')}, 'name': 'railpad', 'y': by['road'].get('y', 0), 'geometry': pads})
+
 def main():
     if os.environ.get('SHONAN_SURFACE_TRACE'):
         faulthandler.dump_traceback_later(45, repeat=True)
@@ -104,6 +163,7 @@ def main():
             layer['geometry'] = terrain_shape if layer['name'] == 'terrain' else geometry(layer)
             print('source', layer['name'], round(layer['geometry'].area), flush=True)
         cache.write_bytes(pickle.dumps(layers))
+    if city.get('outlineEdges'): road_lines(city, layers)
     expected = clean(sg.union_all([layer['geometry'] for layer in layers]))
     covered = Polygon()
     for layer in reversed(layers):
@@ -136,6 +196,18 @@ def main():
         if tree is None: return Polygon()
         idx = tree.query(q.buffer(0.2))
         return clean(sg.union_all(T[idx])) if len(idx) else Polygon()
+    # 歩道の中に残った、幅 40cm 未満の砂浜・水のすき間は歩道にする(そのままだと護岸と柵が立って、歩道の上の白い線に見える)
+    swT = tiles(byname['sidewalk']['geometry']); swTree = sg.STRtree(swT)
+    for r in regions:
+        if r['kind'] not in LOW: continue
+        g = r['geometry']; thin = clean(g.difference(g.buffer(-0.2, join_style=2).buffer(0.21, join_style=2)))
+        qs = []
+        for q in polys(thin):
+            sl = local(swT, swTree, q)
+            if not sl.is_empty and sg.length(sg.intersection(q.exterior, sl.buffer(0.02))) > 0.8 * q.exterior.length: qs.append(q)
+        if not qs: continue
+        u = clean(sg.union_all(qs)); r['geometry'] = clean(g.difference(u)); byname['sidewalk']['geometry'] = clean(byname['sidewalk']['geometry'].union(u))
+        print('歩道の中のすき間 →', r['name'], len(qs), [[round(v) for v in q.centroid.coords[0]] for q in qs][:12], flush=True)
     moved = {'road': [], 'medians': []}
     for r in regions:
         if r['name'] not in ('sidewalk', 'strips'): continue

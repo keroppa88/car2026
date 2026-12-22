@@ -44,3 +44,5 @@ python3 tools/shonan/paint/check.py <出力フォルダ> 01 02 ...   # 塗った
 ```
 
 塗る色はゲームの色そのもの(海・砂浜・林・緑地・黄緑=緑地・コンクリート・地面)。塗った面の下の細い道路は外す(幹線・橋は残す)。
+
+外側線・踏切・途切れた道路の修正(2026-12-22 の座標の指示、57か所)は `tools/shonan/edit_batch15.py` に記録。外側線は道路ごとではなく、`build_surfaces.py` の `road_lines` が車道全体の輪郭に沿って引く(city の `outlineEdges`)。踏切は `railPads`(舗装)・`railCrossings`(警報機と遮断機)・`railStops`(停止線)。

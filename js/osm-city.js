@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.js';
-import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=20261030-train-3';
+import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=20261222-rail';
 
 // 日本橋ステージ: OpenStreetMap のデータ(map/nihonbashi-city.json、tools/osm_to_city.py で作る)から街を組み立てる。
 //  - 道路: OSM の道の中心線に、車線数 × 3.25m の幅で路面を敷く。上下線が別の道(一方通行の片側)はそのまま並ぶ。
@@ -377,6 +377,23 @@ function edgeLines(data, white) {
     }
   });
 }
+// 湘南の中央の破線(5m 引いて 5m あける)。角で折れ曲がる破線は長い方だけにし、最後に残る短い切れ端(2m 未満)は 2.7m までのばす
+function centerDashes(p, width, y, out) {
+  const s = cumLen(p), L = s.at(-1);
+  for (let a = 0; a < L - 0.05; a += 10) {
+    let q = cut(p, s, a, Math.min(L, a + 5)); if (q.length < 2) continue;
+    for (let i = 1; i + 1 < q.length; i++) {
+      const ux = q[i][0] - q[i - 1][0], uz = q[i][1] - q[i - 1][1], vx = q[i + 1][0] - q[i][0], vz = q[i + 1][1] - q[i][1];
+      if ((ux * vx + uz * vz) / ((Math.hypot(ux, uz) * Math.hypot(vx, vz)) || 1) > 0.94) continue;   // 20 度より急に折れる所
+      const h = q.slice(0, i + 1), t = q.slice(i); q = cumLen(h).at(-1) >= cumLen(t).at(-1) ? h : t; i = 0;
+    }
+    if (a + 5 > L) {
+      const l = L - a, [x0, z0] = q.at(-2), [x1, z1] = q.at(-1), d = Math.hypot(x1 - x0, z1 - z0) || 1;
+      if (l < 2) q = [...q, [x1 + (x1 - x0) / d * (2.7 - l), z1 + (z1 - z0) / d * (2.7 - l)]];
+    }
+    ribbon(q, width, y, out);
+  }
+}
 function buildRoads(data, g, surfaceSink = null) {
   const shonanLines = (data.water || []).some((w) => w.sea);   // 湘南: 中央分離帯に接する線は白
   const ENDS = new Map(); for (const r of data.roads) for (const q of r.pts) { const k = q.join(','); ENDS.set(k, (ENDS.get(k) || 0) + 1); }
@@ -598,7 +615,8 @@ function buildRoads(data, g, surfaceSink = null) {
         }
       } else if (r.lanes >= 2) {
         const per = Math.floor(r.lanes / 2);
-        lineZ(body, 0.15, 0.08, per >= 2 ? yellow : white, per >= 2 ? null : [5, 5]);
+        if (data.outlineEdges && per < 2) centerDashes(body, 0.15, 0.08, white);
+        else lineZ(body, 0.15, 0.08, per >= 2 ? yellow : white, per >= 2 ? null : [5, 5]);
         for (let k = 1; k < per; k++) for (const sd of [-1, 1]) lineZ(offset(body, sd * k * laneWidth(r)), 0.12, 0.08, white, [5, 5]);
         if (!shonanLines) for (const sd of [-1, 1]) lineZ(offset(body, sd * (half - 0.25)), 0.15, 0.08, white);
       } else {
@@ -606,7 +624,7 @@ function buildRoads(data, g, surfaceSink = null) {
       }
     }
   });
-  if (shonanLines) edgeLines(data, white);
+  if (shonanLines && !data.outlineEdges) edgeLines(data, white);   // outlineEdges: 外側線は build_surfaces.py が車道の輪郭に沿って引く
   if (tokyo) {
     // Keep one continuous asphalt bed across OSM seams. The paint is spaced
     // once over the entire crossing, independent of the 2 m coverage grid.
@@ -2377,8 +2395,9 @@ function buildRailCrossings(data, g, native) {
   for (const cr of data.railCrossings || []) {
     const [cx, cz] = cr.c, [hx0, hz0] = cr.h;
     for (const sgn of [1, -1]) {
+      const place = cr.d ? cr.d[sgn > 0 ? 0 : 1] : [3.2, 0.8]; if (!place) continue;   // [線路からの距離, 車道の端からの距離]。null = 置く場所がない
       const hx = hx0 * sgn, hz = hz0 * sgn, lx = hz, lz = -hx;   // h: 車の進む向き、l: その左
-      const px = cx - hx * 3.2 + lx * (cr.hw + 0.8), pz = cz - hz * 3.2 + lz * (cr.hw + 0.8), y0 = native?.at(px, pz)?.y ?? 0;
+      const px = cx - hx * place[0] + lx * (cr.hw + place[1]), pz = cz - hz * place[0] + lz * (cr.hw + place[1]), y0 = native?.at(px, pz)?.y ?? 0;
       const grp = new THREE.Group();
       // 局所: x = 道路の中へ向く(車から見て右)、z = 来る車の方を向く、y = 上
       grp.matrix.makeBasis(new THREE.Vector3(-lx, 0, -lz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-hx, 0, -hz)).setPosition(px, y0, pz);
