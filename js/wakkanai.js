@@ -1,4 +1,4 @@
-import {curbs} from './wakkanai-curbs.js?v=4';
+import {curbs} from './wakkanai-curbs.js?v=5';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';

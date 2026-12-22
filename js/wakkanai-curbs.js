@@ -18,22 +18,28 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
         add(grid,i*4096+j,r);
   }
   const clamp=(t,n)=>Math.max(0,Math.min(n,t));
-  function entrance(x,z,half,max,nx=0,nz=0){
+  function entrance(x,z,half,max,nx=0,nz=0,front=0){
     let best=max,gate;
     const id=key(x,z);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
       const list=grid.get(id+i*4096+j);
       if(!list)continue;
       for(const r of list){
-        const t=clamp((x-r.x)*r.dx+(z-r.z)*r.dz,r.len);
+        const t=(x-r.x)*r.dx+(z-r.z)*r.dz;
+        if(t<0||t>r.len)continue;
         const a=r.x+t*r.dx-x,b=r.z+t*r.dz-z,d=Math.hypot(a,b);
-        if(d-r.w>=best||(nx||nz)&&a*nx+b*nz<.6*d)continue;
+        if(d-r.w>=best||(nx||nz)&&Math.abs(a*nx+b*nz)<.9*d)continue;
+        if(front&&(a*nx+b*nz<=0||d-r.w-r.walk<4.6||d-r.w>front+.5))continue;
         best=d-r.w;
         const side=a*r.dz-b*r.dx>0?-1:1;
-        gate=[x+a+r.dz*side*r.w,z+b-r.dx*side*r.w,half];
+        gate=[x+a+r.dz*side*r.w,z+b-r.dx*side*r.w,half,r,side];
       }
     }
     if(!gate)return;
+    const [gx,gz,,road,side]=gate;
+    if(!road.walk||road.walkSide&&road.walkSide!==side)return;
+    // Never stack overlapping cuts from adjacent plots.
+    if(gates.get(key(gx,gz))?.some(([a,b,w])=>Math.hypot(a-gx,b-gz)<w+half+1))return;
     const k=key(gate[0],gate[1]);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)add(gates,k+i*4096+j,gate);
   }
@@ -42,18 +48,21 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
     const {x,z,u,v,c,s,home}=p;
     const id=key(x,z);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)town.add(id+i*4096+j);
+    // A facade door is not a driveway. Only mixed gardens with a
+    // generated approach and enough room off the pavement qualify.
+    if(!home||!p.mix||u<2.4||p.front<6)continue;
     const seed=(Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
-    const door=home?entryBay(seed,2*u,u*v>44&&Math.max(u,v)>7.5).entry:0;
-    entrance(x+c*door-s*v,z+s*door+c*v,home?1.95:3.2,home?13:24,-s,c);
+    const door=entryBay(seed,2*u,u*v>44&&Math.max(u,v)>7.5).entry;
+    entrance(x+c*door-s*v,z+s*door+c*v,1.65,9,-s,c,p.front);
   }
   for(const lot of lots){
-    let nearest=12,front;
+    let nearest=5,front;
     for(let i=0;i<lot.length;i++){
       const [a,b]=lot[i],[c,d]=lot[(i+1)%lot.length],span=Math.hypot(c-a,d-b);
       if(span<5)continue;
       const x=(a+c)/2,z=(b+d)/2;
       for(const r of grid.get(key(x,z))||[]){
-        if(Math.abs((c-a)*r.dx+(d-b)*r.dz)<span*.7)continue;
+        if(Math.abs((c-a)*r.dx+(d-b)*r.dz)<span*.9)continue;
         const t=clamp((x-r.x)*r.dx+(z-r.z)*r.dz,r.len);
         const dist=Math.abs(Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz)-r.w);
         if(dist<nearest){nearest=dist;front=[x,z,c-a,d-b,span]}
@@ -61,7 +70,24 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
     }
     if(!front)continue;
     const [x,z,a,b,span]=front;
-    for(const t of span>21?[-.27,.27]:[0])entrance(x+a*t,z+b*t,Math.min(4,span*.4),13);
+    for(const t of span>38?[-.27,.27]:[0])
+      entrance(x+a*t,z+b*t,Math.min(3,span*.35),5,b/span,-a/span);
+  }
+  // Clip the pavement cross-section against the actual carriageway.
+  // Rounded distance buffers around survey endpoints lower straight kerbs.
+  function crosses(quad,x,z,dx,dz){
+    let lo=0,hi=1;
+    let [a,b]=quad[3];
+    for(const [u,v] of quad){
+      const ex=u-a,ez=v-b;
+      const d=ex*(z-b)-ez*(x-a),rate=ex*dz-ez*dx;
+      if(rate>1e-8)lo=Math.max(lo,-d/rate);
+      else if(rate< -1e-8)hi=Math.min(hi,-d/rate);
+      else if(d<0)return false;
+      if(lo>=hi)return false;
+      a=u;b=v;
+    }
+    return true;
   }
   function profile(r,x,z,side){
     const id=key(x,z);
@@ -78,16 +104,10 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
       if(q===r)continue;
       // Adjacent cross sections of the same bend share a mitre.
       if((r.a===q.b||r.b===q.a)&&r.dx*q.dx+r.dz*q.dz>.55)continue;
-      const a=x-q.x,b=z-q.z,along=a*q.dx+b*q.dz,t=clamp(along,q.len);
-      // At a T junction the stem ends at the centre, not at the far kerb.
-      if(Math.abs(along-t)>1&&(along-t)*side*(r.dz*q.dx-r.dx*q.dz)>0)continue;
-      const dist=Math.hypot(a-q.dx*t,b-q.dz*t)-q.w;
-      if(dist>r.walk+2)continue;
-      const across=side*(r.dz*(a-q.dx*t)-r.dx*(b-q.dz*t));
-      if(dist<1||across<0&&dist<r.walk+1)return 0;
-      rise=Math.min(rise,dist-1);
+      if(crosses(q.quad,x,z,side*r.dz*r.walk,-side*r.dx*r.walk))return 0;
     }
-    for(const [a,b,w] of gates.get(id)||[]){
+    for(const [a,b,w,road,f] of gates.get(id)||[]){
+      if(side*f*(road.dx*r.dx+road.dz*r.dz)<.9)continue;
       const d=Math.hypot(x-a,z-b);
       if(d<w+1.5)rise=Math.min(rise,.1+.6*Math.max(0,d-w));
     }
@@ -106,6 +126,11 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
       for(let j=0;j<=n;j++){
         const [x,z]=section(r,side,j/n);
         h[j]=profile(r,x,z,side);
+      }
+      // One sample of transition on either side of a real crossing.
+      for(let j=0;j<=n;j++)if(!h[j]){
+        if(j)h[j-1]=Math.min(h[j-1],.0725);
+        if(j<n)h[j+1]=Math.min(h[j+1],.0725);
       }
       (r.heights??={})[side]=h;
       // Split even kilometre-long rural straights into local draw ranges.
