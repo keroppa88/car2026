@@ -1,5 +1,5 @@
 import * as T from '../lib/three.module.js';
-import {entryBay} from './wakkanai-streets.js?v=15';
+import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
 // visible kerb, wheel contacts, pedestrian heights and pole placement.

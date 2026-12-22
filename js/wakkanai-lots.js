@@ -1,5 +1,5 @@
 import * as T from '../lib/three.module.js';
-import {entryBay,streetSide,asphaltGrain,footprintShade} from './wakkanai-streets.js?v=15';
+import {entryBay,streetSide,asphaltGrain,footprintShade} from './wakkanai-streets.js?v=16';
 import {roadsideLandmarks} from './wakkanai-shops.js?v=16';
 
 // Linear albedo. Keep pavement close to the 0x515559 carriageway.

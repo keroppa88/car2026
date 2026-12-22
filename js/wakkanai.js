@@ -1,8 +1,8 @@
-import {curbs} from './wakkanai-curbs.js?v=1';
+import {curbs} from './wakkanai-curbs.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=15';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=3';
+import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=4';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -262,7 +262,7 @@ export async function buildWakkanai(root, config, lights) {
     bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
-  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets,yardMaterial.tiles);
+  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
   const walls=plotWalls(root,yardMaterial.tiles,bankHeight,streets,occupied);
   function unavailable(x,z,r){
     if(!inside(x,z)||walls.blocked(x,z,r)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
@@ -287,6 +287,7 @@ export async function buildWakkanai(root, config, lights) {
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
   return {
     roadAxes: streets.all,
+    overhead: streets.overhead,
     heightAt: streetHeight,
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,

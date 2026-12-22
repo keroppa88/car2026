@@ -270,7 +270,7 @@ export function neighbourhoods(root, clusters, box, roads) {
 }
 
 // Thin roadside details are batched separately from the building silhouettes.
-export function roadside(root, marked, clear, height, blocked, recordPole, streets,tiles) {
+export function roadside(root, marked, clear, height, blocked, recordPole, streets) {
   const lamps=[];
   const concrete = 0x898984, steel = 0x737c81, dark = 0x43494c;
   const white = 0xf2f1e4, red = 0xc93629;
@@ -415,50 +415,25 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
       beam(at(8.84),at(8.84,.72),.14,dark);
     }
   }
-  // Short service drops from the lower arm to a facing house, never
-  // across a carriageway. Reuse the span buffers and distance culling.
-  for(const {x,z,c,s,u,v,home,seed,house} of new Set([...tiles.values()].flat())){
-    if(!home||seed%3===0)continue;
-    const d=seed%2?u*.68:-u*.68;
-    const a=x+c*d-s*v,b=z+s*d+c*v;
-    let pole,best=23;
-    const k=id(a,b);
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
-      const list=nearby.get(k+i*4096+j);
-      if(!list)continue;
-      for(const p of list){
-        if(!p.links.size||p.drops>=3)continue;
-        const dx=p.x-a,dz=p.z-b,len=Math.hypot(dx,dz);
-        if(len<3||len>=best||dz*c-dx*s<.18*len)continue;
-        pole=p;best=len;
-      }
-    }
-    if(!pole)continue;
-    const y=height(x,z)+(house[5]>=2?5.45:3.02);
-    let ok=true;
-    for(let i=1;i<best-.6;i+=1.5){
-      const t=i/best,X=a+(pole.x-a)*t,Z=b+(pole.z-b)*t;
-      if(!clear(X,Z)||blocked(X,Z,.08)||height(X,Z)>y-2){ok=false;break}
-    }
-    if(!ok)continue;
-    pole.drops=(pole.drops||0)+1;
-    const cell=Math.floor(a/160)*4096+Math.floor(b/160);
-    if(!cables.has(cell))cables.set(cell,[]);
-    const data=cables.get(cell);
-    let px=a,py=y,pz=b;
-    for(let i=1;i<=4;i++){
-      const t=i/4,X=a+(pole.x-a)*t,Z=b+(pole.z-b)*t,Y=y+(pole.y+7.23-y)*t-1.8*t*(1-t);
-      data.push(px,py,pz,X,Y,Z);px=X;py=Y;pz=Z;
-    }
-  }
-  const wireMat=new T.LineBasicMaterial({color:0x292f36,transparent:true,opacity:.68,depthWrite:false});
+  // Lines are one device pixel wide. Fade distant spans before the
+  // parallel conductors converge into an opaque band on the horizon.
+  const wireMat=new T.LineBasicMaterial({color:0x30353b,transparent:true,opacity:.50,depthWrite:false});
+  wireMat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>', `
+      float wireDepth=1.0/gl_FragCoord.w;
+      diffuseColor.a*= (1.0-smoothstep(35.0,155.0,wireDepth))/(1.0+.018*wireDepth);
+      #include <output_fragment>
+    `);
+  };
+  const overhead=streets.overhead=new T.Group();
+  root.add(overhead);
   const wires=[];
   for(const data of cables.values()){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(data,3));
     geo.computeBoundingBox();
     const lines=new T.LineSegments(geo,wireMat);
-    root.add(lines);wires.push(lines);
+    overhead.add(lines);wires.push(lines);
   }
   let next=0, seq=0, previous;
   for (const r of marked) {
@@ -549,7 +524,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   root.add(bulbs);
   streets.bakeLights(lamps);
   return (camera,night)=>{
-    for(const line of wires)line.visible=line.geometry.boundingBox.distanceToPoint(camera.position)<225;
+    for(const line of wires)line.visible=line.geometry.boundingBox.distanceToPoint(camera.position)<170;
     bulbs.visible=night;
     streets.lighting(night);
     for(const [group,beams,full,poles] of clusters){

@@ -6894,7 +6894,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261222-wires')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261222-finewires')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -12466,6 +12466,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const drawCar=tilt && player.group.visible && tilt.visible && !selfHiddenInView;
         // Keep the spotlights and ground shadow in the street pass. Render
         // only the body, signals and lamp sprites against its depth afterwards.
+        // A one-pixel cable in the SD image becomes several pixels wide
+        // when enlarged. Composite the spans at display resolution instead.
+        const overhead=tokyoEkiCity?.overhead;
+        const drawWires=overhead?.visible;
+        if(drawWires)overhead.visible=false;
         const hidden=[];
         if(drawCar)tilt.traverse(o=>{
           if((o.isMesh||o.isSprite||o.isLine||o.isPoints)&&o.visible){hidden.push(o);o.visible=false}
@@ -12475,15 +12480,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           renderer.render(scene,camera);
         }finally{
           renderer.setRenderTarget(null);
+          if(drawWires)overhead.visible=true;
           for(const o of hidden)o.visible=true;
         }
         uniforms.frame.value=world.texture;
         uniforms.pixel.value.set(1/w,1/h);
         uniforms.tick8.value=Math.floor(performance.now()*.024)%256;
         renderer.render(pass,lens);
-        if(drawCar){
+        if(drawCar||drawWires){
           // Borrow the already updated world matrices without reparenting.
-          carPass.children.push(hemi,sun,tilt);
+          if(drawCar)carPass.children.push(hemi,sun,tilt);
+          if(drawWires)carPass.children.push(overhead);
           const clear=renderer.autoClear;
           try{renderer.autoClear=false;renderer.render(carPass,camera)}
           finally{renderer.autoClear=clear;carPass.children.length=0}
