@@ -112,6 +112,13 @@ export async function coast(root,cfg){
        Math.abs((q-z)*c-(p-u)*sn)<7+d*.44))continue;
     courts.push({x,u,z,w,d:15,c,sn,a,count});
   }
+  // Reserve the shop footprint behind the parking aisle before placing homes.
+  const brands=new Map([[-7824,0],[-5972,1],[-4424,2],[-2552,0],[-672,2],[1072,1],[2696,0],[4196,2],[6668,1],[9684,0]]);
+  const sites=[];
+  for(const p of courts)if(brands.has(p.x)){
+    p.brand=brands.get(p.x);
+    sites.push({...p,u:p.u+p.sn*13,z:p.z-p.c*13,w:p.w+1,d:12});
+  }
   const lamps=[],crossings=[7308,8508];
   const beach=x=>x>6500?10+2*Math.sin(x*.01):Math.max(18,28+9*Math.sin(x*.004)+7*Math.cos(x*.008));
   // The beach and water use vertical slices so even tight bends cannot fold the horizon.
@@ -351,7 +358,7 @@ export async function coast(root,cfg){
     if(!rear&&setback+reach>35)continue;
     const shift=setback-v,u=cx+Math.sin(a)*shift,z=cz-Math.cos(a)*shift;
     const c=Math.cos(yaw),sn=Math.sin(yaw);
-    const overlap=accepted.concat(courts).some(o=>{
+    const overlap=accepted.concat(courts,sites).some(o=>{
       const dx=u-o.u,dz=z-o.z;
       if(Math.abs(dx)>40)return false;
       const dot=Math.abs(c*o.c+sn*o.sn),cross=Math.abs(c*o.sn-sn*o.c);
@@ -426,12 +433,76 @@ export async function coast(root,cfg){
     }
   }
   flush();
+  // Symbol-only direction boards and pedestrian crossing signs.
+  function stroke(x,y,u,v,z,width,col){
+    const n=Math.hypot(u-x,v-y),a=(v-y)*width/(2*n),b=(u-x)*width/(2*n);
+    face(pt(x-a,y+b,z),pt(u-a,v+b,z),pt(u+a,v-b,z),pt(x+a,y-b,z),col);
+  }
+  major.forEach((t,i)=>{
+    for(const side of [-1,1]){
+      const board=i%2===0&&side===(i%4===0?1:-1);
+      const x=t-side*(board?66:24);
+      if(river(x)||streets.some(j=>Math.abs(j-x)<18)||courts.some(p=>Math.abs(p.x-x)<10))continue;
+      const [u,,z]=at(x,-side*(width(x)+1.5));
+      frame(u,z,direction(x)-side*Math.PI/2);
+      box(0,0,0,.15,board?7.4:3.57,.15,steel);block(0,0,.16,.16);
+      if(board){
+        box(-1.7,6.7,0,3.5,.13,.13,steel);
+        box(-3,5.55,.15,4.9,2.35,.13,white);box(-3,5.61,.23,4.77,2.23,.06,0x175597);
+        const bar=(a,b,c,d)=>stroke(-3+a*side,b,-3+c*side,d,.275,.13,white);
+        bar(0,5.88,0,7.55);bar(-.33,7.18,0,7.55);bar(.33,7.18,0,7.55);
+        bar(0,6.58,1.65,6.58);bar(1.3,6.88,1.65,6.58);bar(1.3,6.28,1.65,6.58);
+      }else{
+        box(0,2.64,.1,.85,.85,.09,white);box(0,2.68,.15,.78,.77,.044,0x145098);
+        const bar=(a,b,c,d)=>stroke(a,3+b,c,3+d,.18,.055,white);
+        bar(.02,.22,.02,.13);bar(.02,.11,-.04,-.05);
+        bar(-.04,-.05,.14,-.2);bar(-.04,-.05,-.17,-.2);bar(-.14,.02,.15,.08);
+        for(let j=-2;j<=2;j++)bar(j*.115,-.26,j*.115,-.21);
+      }
+    }
+  });
   // Roadside parking courts. Keep the asphalt in the terrain batches.
   const sign=document.createElement('canvas');sign.width=sign.height=128;
   const ink=sign.getContext('2d');ink.fillStyle='#184682';ink.fillRect(0,0,128,128);
   ink.fillStyle='white';ink.font='bold 112px sans-serif';ink.textAlign='center';ink.fillText('P',64,105);
   const signMat=new T.MeshLambertMaterial({map:new T.CanvasTexture(sign),side:T.FrontSide});
   const signGeo=new T.PlaneGeometry(1.45,1.45);
+  function convenience(p,pole){
+    const b=p.brand,w=Math.min(23,p.w-1.6);
+    // Colour bands are ordered from bottom to top. No lettering or decals.
+    const stripes=[
+      [[0x00965e,.24],[white,.08],[0xe33225,.22],[white,.08],[0xff8420,.38]],
+      [[0x0067af,.36],[white,.1],[0x138cda,.54]],
+      [[0x0079c6,.24],[white,.43],[0x32b34c,.33]]
+    ][b];
+    box(0,.01,-12.9,w,4.48,9.6,b===0?0xbe967a:0xecebe4);
+    block(0,-12.9,w,9.6);
+    box(0,4.48,-12.9,w+.32,.19,9.94,steel);
+    box(0,.01,-7.55,p.w,.059,2.54,0xc0bfb9);
+    box(0,.34,-8.05,w-1,2.65,.15,0x354957);
+    for(let j=-w/2+1;j<w/2-.5;j+=2.2){
+      box(j,.33,-7.94,.08,2.69,.08,0x232f33);
+      if(Math.abs(j)>2&&j<w/2-2){
+        box(j+.95,2.6,-7.94,1.8,.14,.04,0xfff8e0,true);
+        for(let k=0;k<3;k++)box(j+.95,.6+k*.34,-7.94,1.7,.19,.05,[0x889d9e,0xafa48d,0x808b80][k]);
+      }
+    }
+    box(0,.08,-7.84,2.75,2.84,.15,0x273d46);
+    for(const k of [-1,1]){
+      box(.65*k,.15,-7.75,1.19,2.57,.06,0x60818b);
+      box(.65*k,1.18,-7.7,1.19,.07,.04,white);
+    }
+    box(0,2.98,-7.7,w+.24,1.23,1.18,white);
+    box(pole,3.8,6.45,.19,2.06,.19,steel);
+    box(pole,4.48,6.45,.42,1.95,2.05,white);
+    let y=0;
+    for(const [col,h] of stripes){
+      box(0,3.08+y,-7.06,w+.28,h,.14,col,true);
+      for(const side of [-1,1])box(side*(w/2+.13),3.08+y,-9.3,.08,h,4.54,col,true);
+      box(pole,4.59+1.72*y,6.45,.46,1.72*h,1.89,col,true);
+      y+=h;
+    }
+  }
   for(const p of courts){
     frame(p.u,p.z,p.a);
     box(0,-.055,0,p.w,.09,15.9,0x797c7c);
@@ -454,10 +525,13 @@ export async function coast(root,cfg){
         box(q-.43+j*.214,.91+.3*k,4.48,.13,.21,.05,[white,0x4d88be,0xb24236][(j+k)%3]);
       block(q,4,1.32,.86);
     }
+    if(p.brand!==undefined)convenience(p,pole);
+    else {
     const label=new T.Mesh(signGeo,signMat);
     label.position.set(...pt(pole,3.55,6.45));label.rotation.y=(style===1?0:Math.PI/2+.18)-p.a;root.add(label);
     const reverse=label.clone();reverse.rotation.y+=Math.PI;root.add(reverse);
     box(0,.04,-7.32,p.w,.55,.2,0xacaea8);block(0,-7.32,p.w,.2);
+    }
     for(let i=0;i<=p.count;i++){
       const u=(i-p.count/2)*2.65;
       box(u,.036,-3.78,.1,.012,5.2,white);

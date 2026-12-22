@@ -6875,7 +6875,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = SHONAN2
-        ? await (await import('./shonan2.js?v=2')).coast(wrap,MAP_CONFIG)
+        ? await (await import('./shonan2.js?v=3')).coast(wrap,MAP_CONFIG)
         : WAKKANAI_COURSE
         ? await (await import('./wakkanai.js?v=20261221-nightlane')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
