@@ -262,6 +262,17 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
   mesh.name='Wakkanai people';
   root.add(mesh);
   root.userData.peopleSpots = spots;
-  const nightMask=spots.map(s=>['shop','market','dining'].includes(s[5]));
+  // Shiomi is part of the Route 40 strip, outside the branch list.
+  const stores=businesses.filter(s=>s.branch).concat({x:-2591.8,z:398.7});
+  const homes=[];
+  const nightMask=spots.map(([x,,z,,,type,group],i)=>{
+    if(type==='shop' && stores.some(s=>(s.x-x)**2+(s.z-z)**2<=33**2))return true;
+    // Keep only scattered solo walkers. Pick once so switching lights
+    // or moving the camera never changes who is out at night.
+    if(type!=='home'||group!==i||spots[i+1]?.[6]===group||rand()>.035)return false;
+    if(homes.some(([u,v])=>(x-u)**2+(z-v)**2<300**2))return false;
+    homes.push([x,z]);
+    return true;
+  });
   return nearbyInstances([mesh],150,0,nightMask);
 }
