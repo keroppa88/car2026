@@ -45,8 +45,57 @@ function finish(site,seed){
   return [retail[k],k===3?grass:k===5?gravel:null];
 }
 
-// Bake parcels into the terrain mask once. Densely built tiles get 2 m
-// samples, sparse outskirts retain the original 4 m sampling.
+// Index oriented paved rectangles by 8 m cell. A fragment tests only
+// the plots touching its cell, so diagonal edges keep their true bearing.
+// Pack the cell offsets, plot references and rectangles in one lookup.
+function pavingIndex(plots,x0,z0){
+  const cells=new Map(),records=[];
+  for(const {x,z,u,v,c,s,front,base,home,seed} of plots){
+    if(base!==asphalt&&base!==concrete&&base!==gravel)continue;
+    const pad=home?2.6+(seed%4)*.45:4.5;
+    const id=records.length/4;
+    const gain=.935+(seed%13)*.012;
+    records.push(x-x0,z-z0,c,s,u,v,pad,front,base.r*gain,base.g*gain,base.b*gain,0);
+    const a=u+pad,b=v+(front+pad)/2;
+    const cx=x-x0-s*(front-pad)/2,cz=z-z0+c*(front-pad)/2;
+    const dx=Math.abs(c)*a+Math.abs(s)*b,dz=Math.abs(s)*a+Math.abs(c)*b;
+    for(let j=Math.max(0,Math.floor((cz-dz)/8));j<200&&j*8<cz+dz;j++)
+      for(let i=Math.max(0,Math.floor((cx-dx)/8));i<200&&i*8<cx+dx;i++){
+        const X=8*i+4-cx,Z=8*j+4-cz,r=4*(Math.abs(c)+Math.abs(s));
+        if(Math.abs(X*c+Z*s)>a+r||Math.abs(Z*c-X*s)>b+r)continue;
+        const cell=i+200*j;
+        if(!cells.has(cell))cells.set(cell,[]);
+        cells.get(cell).push(id);
+      }
+  }
+  // Crop each index to the built-up part of the tile.
+  let left=200,top=200,right=-1,bottom=-1;
+  for(const cell of cells.keys()){
+    const x=cell%200,z=Math.floor(cell/200);
+    left=Math.min(left,x);top=Math.min(top,z);
+    right=Math.max(right,x);bottom=Math.max(bottom,z);
+  }
+  const width=Math.max(0,right-left+1),height=Math.max(0,bottom-top+1);
+  const start=width*height,refs=[];
+  for(const list of cells.values()){
+    list.offset=start+(records.length+refs.length)/4;
+    for(const id of list)refs.push(start+id);
+    while(refs.length%4)refs.push(0);
+  }
+  const h=Math.max(1,Math.ceil((start+(records.length+refs.length)/4)/256));
+  const data=new Float32Array(256*h*4);
+  for(const [cell,list] of cells){
+    const k=4*(cell%200-left+(Math.floor(cell/200)-top)*width);
+    data[k]=list.offset;data[k+1]=list.length;
+  }
+  data.set(records,start*4);data.set(refs,start*4+records.length);
+  const tex=new T.DataTexture(data,256,h,T.RGBAFormat,T.FloatType);
+  tex.needsUpdate=true;
+  return {tex,bounds:new T.Vector4(left,top,width,height)};
+}
+
+// Only natural cover uses filtered colour. Hard finishes are resolved
+// independently, even where the grass mask partially covers concrete.
 export function parcelPainter(houses,roads){
   const facing=streetSide(roads),grain=asphaltGrain(),tiles=new Map();
   for(const house of houses){
@@ -78,19 +127,20 @@ export function parcelPainter(houses,roads){
     const x0=(col-600)*16,z0=(row-400)*16;
     footprintShade(plots.map(p=>p.house),shade,col,row);
     let left=N,top=N,right=-1,bottom=-1;
-    function set(i,j,base,second,t,gain){
-      left=Math.min(left,i);top=Math.min(top,j);
-      right=Math.max(right,i);bottom=Math.max(bottom,j);
+    function set(i,j,base,second,t,gain,opacity){
+      if(opacity>0){
+        left=Math.min(left,i);top=Math.min(top,j);
+        right=Math.max(right,i);bottom=Math.max(bottom,j);
+      }
       const k=(i+j*N)*4;
-      gain*=255*(1-.46*shade[4*(Math.floor(i*step/4)+400*Math.floor(j*step/4))+1]/255);
+      gain*=255*opacity;
       pixels[k]=gain*(base.r+(second.r-base.r)*t);
       pixels[k+1]=gain*(base.g+(second.g-base.g)*t);
       pixels[k+2]=gain*(base.b+(second.b-base.b)*t);
-      pixels[k+3]=255;
+      pixels[k+3]=255*opacity;
     }
     for(let n=0;n<runs.length;n+=2)for(let k=runs[n];k<runs[n+1];k++){
-      const i=k%400*4/step,j=Math.floor(k/400)*4/step;
-      for(let a=i;a<i+4/step;a++)for(let b=j;b<j+4/step;b++)set(a,b,asphalt,asphalt,0,1.16);
+      shade[k*4]=255;
     }
     for(const {x,z,u,v,c,s,front,base,mix,home,seed,radius} of plots){
       const pad=home?2.6+(seed%4)*.45:4.5;
@@ -107,11 +157,13 @@ export function parcelPainter(houses,roads){
           // Keep a continuous approach from the street to the entrance.
           const edge=Math.max(side+1,-b-v+1,Math.abs(a-lane)-2.4);
           const amount=mix?T.MathUtils.smoothstep(edge+noise*1.8,-.4,3.6):0;
-          set(i,j,base,mix||base,amount,.9+(seed%13)*.012+noise*.07);
+          const hard=base===asphalt||base===concrete||base===gravel;
+          const natural=hard?(mix===grass?amount:0):1;
+          set(i,j,hard?grass:base,hard?grass:(mix||base),amount,.9+(seed%13)*.012+noise*.07,natural);
         }
     }
     // Upload only occupied texels, with an empty border for clamp-to-edge.
-    if(right<0)return new T.MeshLambertMaterial({vertexColors:true});
+    if(right<0)left=top=right=bottom=0;
     left=Math.max(0,left-1);top=Math.max(0,top-1);
     const width=Math.min(N,right+2)-left,height=Math.min(N,bottom+2)-top;
     const cropped=new Uint8Array(width*height*4);
@@ -121,23 +173,92 @@ export function parcelPainter(houses,roads){
     }
     const mask=new T.DataTexture(cropped,width,height);
     mask.minFilter=mask.magFilter=T.LinearFilter;mask.needsUpdate=true;
+    const {tex:pavement,bounds}=pavingIndex(plots,x0,z0);
+    // Most outer tiles contain only a small patch of inferred pavement.
+    let xMin=399,xMax=0,zMin=399,zMax=0;
+    for(let k=0;k<160000;k++){
+      if(!shade[4*k]&&!shade[4*k+1])continue;
+      const x=k%400,z=Math.floor(k/400);
+      xMin=Math.min(xMin,x);xMax=Math.max(xMax,x);
+      zMin=Math.min(zMin,z);zMax=Math.max(zMax,z);
+    }
+    if(xMin>xMax)xMin=zMin=0;
+    xMin=Math.max(0,xMin-1);zMin=Math.max(0,zMin-1);
+    const cw=Math.min(400,xMax+2)-xMin,ch=Math.min(400,zMax+2)-zMin;
+    const patch=new Uint8Array(cw*ch*4);
+    for(let z=0;z<ch;z++){
+      const from=((z+zMin)*400+xMin)*4;
+      patch.set(shade.subarray(from,from+cw*4),z*cw*4);
+    }
+    const coverage=new T.DataTexture(patch,cw,ch);
+    coverage.magFilter=coverage.minFilter=T.LinearFilter;coverage.needsUpdate=true;
     const mat=new T.MeshLambertMaterial({vertexColors:true});
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.paving={value:pavement};
+      shader.uniforms.pavingBounds={value:bounds};
+      shader.uniforms.coverage={value:coverage};
+      shader.uniforms.coverBounds={value:new T.Vector4(xMin*4,zMin*4,cw*4,ch*4)};
+      shader.uniforms.tileInfo={value:new T.Vector3(x0,z0,1/pavement.image.height)};
+      shader.uniforms.townGround={value:new T.Color(0x858880)};
+      shader.uniforms.quayGround={value:new T.Color(0x75797b)};
+      shader.uniforms.pavedBase={value:asphalt.clone().multiplyScalar(1.16)};
       shader.uniforms.yardMask={value:mask};
       shader.uniforms.yardGrain={value:grain};
       shader.uniforms.yardOrigin={value:new T.Vector4(x0+left*step,z0+top*step,width*step,height*step)};
-      shader.vertexShader='varying vec2 yardPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n yardPos=position.xz;');
-      shader.fragmentShader='varying vec2 yardPos; uniform vec4 yardOrigin; uniform sampler2D yardMask,yardGrain;\n'+
-        shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.vertexShader='attribute vec2 built; varying vec2 vBuilt; varying vec2 yardPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n yardPos=position.xz; vBuilt=built;');
+      shader.fragmentShader=`
+        varying vec2 vBuilt; varying vec2 yardPos;
+        uniform vec4 yardOrigin,pavingBounds,coverBounds;
+        uniform vec3 tileInfo,pavedBase,townGround,quayGround;
+        uniform highp sampler2D paving;
+        uniform sampler2D yardMask,yardGrain,coverage;
+        vec4 recordAt(float i){
+          return texture2D(paving,(vec2(mod(i,256.),floor(i/256.))+.5)*vec2(1./256.,tileInfo.z));
+        }
+        vec3 plotColour(vec2 p,vec3 base,float textureGain){
+          vec2 cell=clamp(floor(p/8.),vec2(0.),vec2(199.))-pavingBounds.xy;
+          if(any(lessThan(cell,vec2(0.)))||any(greaterThanEqual(cell,pavingBounds.zw)))return base;
+          vec2 range=recordAt(cell.x+cell.y*pavingBounds.z).xy;
+          float best=1e5;
+          vec4 ids=vec4(0.);
+          for(int i=0;i<12;i++){
+            if(float(i)>=range.y)break;
+            if(mod(float(i),4.)==0.)ids=recordAt(range.x+floor(float(i)/4.));
+            float id=ids.x;
+            ids=ids.yzwx;
+            vec4 pose=recordAt(id),size=recordAt(id+1.);
+            vec2 d=p-pose.xy;
+            vec2 q=vec2(dot(d,pose.zw),dot(d,vec2(-pose.w,pose.z)));
+            float side=abs(q.x)-size.x;
+            float distanceToHouse=max(side,abs(q.y)-size.y);
+            if(side<=size.z && q.y>=-size.y-size.z && q.y<=size.y+size.w && distanceToHouse<best){
+              best=distanceToHouse;
+              base=recordAt(id+2.).rgb*textureGain;
+            }
+          }
+          return base;
+        }
+        `+shader.fragmentShader.replace('#include <color_fragment>',`
           #include <color_fragment>
-          vec2 texel=(yardPos-yardOrigin.xy)/yardOrigin.zw;
-          vec4 surface=texture2D(yardMask,texel);
+          vec2 p=yardPos-tileInfo.xy;
+          vec2 cover=texture2D(coverage,(p-coverBounds.xy)/coverBounds.zw).rg;
+          vec4 nature=texture2D(yardMask,(yardPos-yardOrigin.xy)/yardOrigin.zw);
           float grain=texture2D(yardGrain,yardPos/11.).r;
-          diffuseColor.rgb=diffuseColor.rgb*(1.-surface.a)+surface.rgb*(1.+1.3*(grain-.875));
+          float textureGain=1.+1.3*(grain-.875);
+          // Remove the interpolated greys, then pick one finish for the
+          // paved fraction. Keep continuous weights for the natural ground.
+          float builtArea=clamp(vBuilt.x+vBuilt.y,0.,1.);
+          vec3 terrain=diffuseColor.rgb-townGround*vBuilt.x-quayGround*vBuilt.y;
+          float fill=(1.-builtArea)*cover.r;
+          vec3 finish=vBuilt.y>vBuilt.x?quayGround:townGround;
+          if(fill>builtArea)finish=pavedBase*textureGain;
+          vec3 groundColour=terrain*(1.-cover.r)+finish*(builtArea+fill);
+          vec3 hard=plotColour(p,groundColour,textureGain);
+          diffuseColor.rgb=(hard*(1.-nature.a)+nature.rgb*textureGain)*(1.-.46*cover.g);
         `);
     };
-    mat.addEventListener('dispose',()=>mask.dispose());
+    mat.addEventListener('dispose',()=>{mask.dispose();coverage.dispose();pavement.dispose()});
     return mat;
   }
   paint.tiles=tiles;

@@ -2,7 +2,7 @@ import {curbs} from './wakkanai-curbs.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=4';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=5';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -152,10 +152,11 @@ export async function buildWakkanai(root, config, lights) {
   const bankColor = new T.Color(0x50763e).toArray();
   const forest = new T.Color(0x254e39), canopy = new T.Color(0x123726);
   const color = new T.Color();
+  const developed=k=>urban[k]&&(cover.ground[k]&15)/15<.48&&!(cover.ground[k]&16);
   function surfaceColor(k, x, z) {
     const mask = cover.ground[k], density = (mask & 15) / 15;
     if (paved[k]) return color.set(0x75797b);
-    if (urban[k] && density < 0.48 && !(mask & 16)) return color.set(0x858880);
+    if (developed(k)) return color.set(0x858880);
     const bank = mask & 16;
     color.set(bank ? 0x62844c : mask & 32 ? 0xb7ad8d : 0x799357);
     color.lerp(forest, Math.min(1, density * 1.6));
@@ -223,6 +224,15 @@ export async function buildWakkanai(root, config, lights) {
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const runs = lots.get(col / 100 + row / 100 * 12);
+      if(runs){
+        const built=new Uint8Array(2*pos.length/3);
+        for(let j=0;j<=100;j++)for(let i=0;i<=100;i++){
+          const k=col+i+(row+j)*1201,idx=2*(i+j*101);
+          if(paved[k])built[idx+1]=1;
+          else if(developed(k))built[idx]=1;
+        }
+        geo.setAttribute('built',new T.BufferAttribute(built,2));
+      }
       const land=mesh(geo, runs ? yardMaterial(runs, col, row) : ground);
       if(runs)woods?.shade(land.material);
       geo.computeBoundingBox();
