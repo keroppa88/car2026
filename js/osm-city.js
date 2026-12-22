@@ -280,6 +280,20 @@ function disc(x, z, r, y, out) {
     out.push(x, y, z, x + Math.sin(b) * r, y, z + Math.cos(b) * r, x + Math.sin(a) * r, y, z + Math.cos(a) * r);
   }
 }
+// 折れ線の i 番目の折れ目の外側のすき間を埋める。ゆるい折れ(25度まで)は両側の帯の縁をのばした交点まで(角が増えない)、急な折れは丸く
+function joint(p, i, r, y, out) {
+  const [x, z] = p[i], ax = x - p[i - 1][0], az = z - p[i - 1][1], bx = p[i + 1][0] - x, bz = p[i + 1][1] - z;
+  const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1, cr = (ax * bz - az * bx) / la / lb, dt = (ax * bx + az * bz) / la / lb;
+  if (dt < 0.906) { disc(x, z, r, y, out); return; }
+  if (Math.abs(cr) < 1e-5) return;
+  const s = cr > 0 ? 1 : -1, nx = az / la * s, nz = -ax / la * s, mx = bz / lb * s, mz = -bx / lb * s;   // 外側の向き
+  const k = r / (1 + dt), tx = x + (nx + mx) * k, tz = z + (nz + mz) * k;
+  const A = [x + nx * r, z + nz * r], B = [x + mx * r, z + mz * r];
+  for (const [u, v] of [[A, [tx, tz]], [[tx, tz], B]]) {
+    const up = (u[1] - z) * (v[0] - x) - (u[0] - x) * (v[1] - z) > 0, [c, d] = up ? [u, v] : [v, u];
+    out.push(x, y, z, c[0], y, c[1], d[0], y, d[1]);
+  }
+}
 const roadWidth = (r) => r.w || (r.lanes === 1 && !r.oneway ? 4.5 : r.lanes * LANE);   // TOKYO: r.w = 東京都の道路データで測った車道の幅
 const laneWidth = (r) => (r.w ? r.w / Math.max(1, r.lanes) : LANE);
 function cumLen(p) { const s = [0]; for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return s; }
@@ -562,16 +576,16 @@ function buildRoads(data, g, surfaceSink = null) {
       } else if (inner) {
         const q = offset(p, -inner * sw / 2);
         ribbon(q, w + sw, 0.012, walk);
-        for (let i = 1; i + 1 < q.length; i++) disc(q[i][0], q[i][1], half + sw / 2, 0.012, walk);
+        for (let i = 1; i + 1 < q.length; i++) joint(q, i, half + sw / 2, 0.012, walk);
         for (const e of [q[0], q.at(-1)]) disc(e[0], e[1], half + sw / 2, 0.012, walk);
       } else {
         ribbon(p, w + sw * 2, 0.012, walk);                                    // 歩道(アスファルト色)
-        for (let i = 1; i + 1 < p.length; i++) disc(p[i][0], p[i][1], half + sw, 0.012, walk);
+        for (let i = 1; i + 1 < p.length; i++) joint(p, i, half + sw, 0.012, walk);
         if (shonanLines) for (const q of [p[0], p.at(-1)]) disc(q[0], q[1], half + sw, 0.012, walk);   // 端・交差点でも歩道を途切れさせない
       }
     }
     ribbon(p, w, r.bridge ? 0.06 : 0.04, asphalt);
-    for (let i = 1; i + 1 < p.length; i++) disc(p[i][0], p[i][1], half, r.bridge ? 0.06 : 0.04, asphalt);   // 折れ目のすき間を埋める
+    for (let i = 1; i + 1 < p.length; i++) joint(p, i, half, r.bridge ? 0.06 : 0.04, asphalt);   // 折れ目のすき間を埋める
     if (shonanLines && !r.bridge) for (const q of [p[0], p.at(-1)]) if ((ENDS.get(q.join(',')) || 0) === 2) disc(q[0], q[1], half, 0.04, asphalt);   // 2本の継ぎ目(カーブ)も車道を途切れさせない
     // 線を引く区間: 交差点の点のまわり(半径 + 1.5m)を除く
     const s = cumLen(p), L = s.at(-1), holes = [];

@@ -31,6 +31,9 @@ RAISED = ('sidewalk', 'strips', 'curb')
 CURB_COLOR = 0x76787a   # 縁石: 前より濃いグレー(アスファルトよりは薄い)
 GRID = 0.0001  # 0.1mm。座標は最終メッシュでもタイル原点からの相対値で保持。
 
+def cross(a, b):                    # まれに buffer の結果が乱れて失敗するので、その時だけ形を整えてやり直す
+    try: return sg.intersection(a, b)
+    except sg.errors.GEOSException: return sg.intersection(sg.make_valid(a), sg.make_valid(b), grid_size=0.001)
 def clean(g):
     g = sg.set_precision(sg.make_valid(g), GRID)
     if isinstance(g, np.ndarray): return np.array([clean(q) for q in g], dtype=object) if any(q.geom_type == 'GeometryCollection' for q in g) else g
@@ -71,7 +74,7 @@ def road_lines(city, layers):
     # 車道の形(js の車道と同じ幅)。曲がりの外側は細かい円弧にして、線に段が出ないようにする
     cnt, parts = {}, []
     for r in city['roads']:
-        parts.append(sg.LineString(r['pts']).buffer(width(r) / 2, cap_style=2, join_style=1, quad_segs=12))
+        parts.append(sg.LineString(r['pts']).buffer(width(r) / 2, cap_style=2, join_style=1, quad_segs=6))
         for q in r['pts']: cnt.setdefault(tuple(q), []).append(width(r) / 2)
     for r in city['roads']:
         for q in (r['pts'][0], r['pts'][-1]):
@@ -79,6 +82,7 @@ def road_lines(city, layers):
     carr = unary_union(parts)
     smooth = clean(carr.buffer(0.12, join_style=2).buffer(-0.24, join_style=2).buffer(0.12, join_style=2))   # 継ぎ目の数 cm の段・すき間をならす
     smooth = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 6]) for p in polys(smooth)])   # 道路どうしの間の小さなすき間は囲まない
+    smooth = smooth.simplify(0.015)
     band = smooth.buffer(-0.175, join_style=2, mitre_limit=2.6).difference(smooth.buffer(-0.325, join_style=2, mitre_limit=2.6))
     skip, ends = [], {}
     for r in city['roads']:
@@ -114,6 +118,7 @@ def road_lines(city, layers):
     keep += [q.buffer(0.075, cap_style=2) for q in mids]
     white = clean(sg.union_all([by['white']['geometry'], *keep]))
     if fix.get('del'): white = clean(white.difference(unary_union([sg.LineString(p).buffer(0.8, cap_style=2) for p in fix['del']])))
+    if fix.get('delArea'): white = clean(white.difference(unary_union([Polygon(p) for p in fix['delArea']])))
     extra = [sg.LineString(p).buffer(0.225, cap_style=2) for p in city.get('railStops', [])]
     by['white']['geometry'] = clean(sg.union_all([white, *extra]))
     print('外側線', round(sum(q.area for q in keep) / 0.15), 'm', flush=True)
@@ -204,7 +209,7 @@ def main():
         qs = []
         for q in polys(thin):
             sl = local(swT, swTree, q)
-            if not sl.is_empty and sg.length(sg.intersection(q.exterior, sl.buffer(0.02))) > 0.8 * q.exterior.length: qs.append(q)
+            if not sl.is_empty and sg.length(cross(q.exterior, sl.buffer(0.02))) > 0.8 * q.exterior.length: qs.append(q)
         if not qs: continue
         u = clean(sg.union_all(qs)); r['geometry'] = clean(g.difference(u)); byname['sidewalk']['geometry'] = clean(byname['sidewalk']['geometry'].union(u))
         print('歩道の中のすき間 →', r['name'], len(qs), [[round(v) for v in q.centroid.coords[0]] for q in qs][:12], flush=True)
@@ -218,8 +223,8 @@ def main():
             ring = q.exterior; L = ring.length
             if L < 1e-6: continue
             cl, ml = local(carrT, carrTree, q), local(medT, medTree, q)
-            fr = sg.length(sg.intersection(ring, cl.buffer(0.05))) / L if not cl.is_empty else 0
-            fm = sg.length(sg.intersection(ring, ml.buffer(0.05))) / L if not ml.is_empty else 0
+            fr = sg.length(cross(ring, cl.buffer(0.05))) / L if not cl.is_empty else 0
+            fm = sg.length(cross(ring, ml.buffer(0.05))) / L if not ml.is_empty else 0
             if fr > 0.6: moved['road'].append(q)
             elif fm > 0.6 or fr + fm > 0.85: moved['medians' if fm >= fr else 'road'].append(q)
     for k, qs in moved.items():
@@ -294,7 +299,7 @@ def main():
     walls = np.round(np.column_stack([segs[:, 0], segs[:, 1], y0, segs[:, 2], segs[:, 3], y1, nx, nz, DROP + up]), 2)
     # 歩道の縁(車道・地面との 20cm の段)
     flat = clean(high.difference(raised))
-    cs_, cnx, cnz, cmx, cmz, cSL = edges(flat, raised, 0.12)
+    cs_, cnx, cnz, cmx, cmz, cSL = edges(flat, raised, 0.02)   # カーブで縁石から離れてすき間が見えないように
     curbs = np.round(np.column_stack([cs_[:, 0], cs_[:, 1], top(cs_[:, 0], cs_[:, 1]) + RAISE, cs_[:, 2], cs_[:, 3], top(cs_[:, 2], cs_[:, 3]) + RAISE, cnx, cnz, np.full(len(cs_), RAISE)]), 2)
     (ROOT / 'map/shonan-walls.json').write_text(json.dumps({'drop': DROP, 'stride': 9, 'w': walls.ravel().tolist(), 'c': curbs.ravel().tolist()}, separators=(',', ':')))
     print('curbs', len(curbs), round(float(cSL.sum())), 'm', flush=True)
