@@ -1140,23 +1140,61 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
   }
   flush();
   // A continuous ridge beyond the playable corridor, including across the seam.
-  const hills=[],nightHill=new T.Color(0x222831);
-  for(const far of [false,true]){
-    const firstHill=chunks.length;
-    const day=new T.Color(far?0x818b95:0x66727d);
-    const material=new T.MeshBasicMaterial({color:day,side:T.DoubleSide,fog:false,toneMapped:false});
-    hills.push({material,day});
-    for(let x=11800;x<14900;x+=8)for(const side of [-1,1]){
-      frame(x,side*(far?435:299));
-      const h=t=>{
-        const fade=T.MathUtils.smoothstep(t,11800,12380)*(1-T.MathUtils.smoothstep(t,14100,14900));
-        const u=t+side*152+(far?358:0);
-        return fade*(far?1.64:1)*(24+7*Math.sin(u*.008)+3.2*Math.sin(u*.015)+1.15*Math.cos(u*.024));
-      };
-      face(point(0,-3,0),point(8,-3,0),point(8,h(x+8),0),point(0,h(x),0),0x66727d);
+  // One shared canopy texture. Soft layers of broadleaf crowns, no tree instances.
+  function canopyMap(){
+    const cv=document.createElement('canvas'),w=cv.width=1024,h=cv.height=128;
+    const ctx=cv.getContext('2d');
+    let state=815;
+    const noise=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+    const crown=(x,y,r,b)=>{
+      ctx.fillStyle='rgb('+b+','+b+','+b+')';
+      ctx.beginPath();ctx.ellipse(x,y,r,r*(.68+noise()*.56),0,0,Math.PI*2);ctx.fill();
+    };
+    ctx.fillStyle='#aaa';ctx.fillRect(0,16,w,h-16);
+    for(let row=0;row<17;row++){
+      const phase=noise()*6.28;
+      for(let i=0;i<w;i+=5){
+        const x=i+noise()*3,t=x*Math.PI*2/w;
+        const y=10+row*8+(row?6:1.7)*Math.sin(t*6+phase)+noise()*3;
+        const b=Math.floor(181-2*row+23*Math.sin(4*t+row*.4)+16*Math.cos(11*t-row*.8)+noise()*40);
+        const size=4+noise()*4;
+        for(const u of [x,x<w/2?x+w:x-w]){
+          if(u < -12 || u>w+12)continue;
+          crown(u,y+3,size+1,b-45);
+          crown(u,y,size,b);
+          crown(u-2,y-size*.54,size*.45,b+23);
+        }
+      }
     }
-    flush();
-    for(const m of chunks.slice(firstHill)){m.material=material;m.userData.ridge=true}
+    const texture=new T.CanvasTexture(cv);
+    texture.wrapS=T.RepeatWrapping;
+    return texture;
+  }
+  const canopy=canopyMap(),hills=[],nightHill=new T.Color(0x222a31);
+  for(const far of [false,true]){
+    const day=new T.Color(far?0x708891:0x496a5d);
+    const material=new T.MeshBasicMaterial({map:canopy,alphaTest:.45,color:day,
+      side:T.DoubleSide,fog:false,toneMapped:false});
+    hills.push({material,day});
+    for(const side of [-1,1]){
+      const pos=[],uv=[],idx=[];
+      for(let x=11800;x<=14904;x+=8){
+        const fade=T.MathUtils.smoothstep(x,11800,12380)*(1-T.MathUtils.smoothstep(x,14100,14900));
+        const u=x+side*152+(far?358:0);
+        const h=fade*(far?1.64:1)*(24+7*Math.sin(u*.008)+3.2*Math.sin(u*.015)+1.15*Math.cos(u*.024));
+        const z=side*(far?435:299),i=pos.length/3;
+        pos.push(x,-3,z,x,h+fade*1.6,z);
+        const s=u/(far?621:474)+.07*Math.sin(u*.012);
+        uv.push(s,0,s,1);
+        if(i)idx.push(i-2,i,i+1,i-2,i+1,i-1);
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setIndex(idx);g.computeBoundingSphere();
+      const m=new T.Mesh(g,material);m.userData.ridge=true;
+      chunks.push(m);group.add(m);
+    }
   }
   // Share Akagi's atlas; split only its instance buffers into local clusters.
   for(const source of treeBillboards(trees,'tokyo-street-trees')){

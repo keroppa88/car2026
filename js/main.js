@@ -27,7 +27,7 @@ import { buildAkagiMap } from './akagi-map.js?v=20261219-106';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
-import { createNeoCity } from './neo-city.js?v=20261222-hi8';
+import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
 import { createMoorFog } from './moor-fog.js?v=20261216-lake-2';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
