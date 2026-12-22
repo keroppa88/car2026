@@ -3,7 +3,7 @@ import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
 // visible kerb, wheel contacts, pedestrian heights and pole placement.
-export function curbs(root,roads,tiles,lots,height,width,grain,ramps){
+export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistance){
   const grid=new Map(),gates=new Map(),blocks=new Map(),town=new Set();
   const key=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
   function add(map,id,item){
@@ -67,6 +67,14 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps){
   function profile(r,x,z,side){
     const id=key(x,z);
     let rise=1;
+    // Lower the whole section, including the back edge at skew crossings.
+    const d=railDistance(x,z);
+    if(d<r.walk+3.6){
+      const at=w=>railDistance(x+r.dz*side*w,z-r.dx*side*w);
+      const nearest=Math.min(d,at(r.walk*.5),at(r.walk));
+      if(nearest<=2.4)return 0;
+      rise=Math.min(1,(nearest-2.4)/1.2);
+    }
     for(const q of grid.get(id)||[]){
       if(q===r)continue;
       // Adjacent cross sections of the same bend share a mitre.

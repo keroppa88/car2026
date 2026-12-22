@@ -1,10 +1,10 @@
-import {curbs} from './wakkanai-curbs.js?v=2';
+import {curbs} from './wakkanai-curbs.js?v=3';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=3';
-import { soyaLine } from './wakkanai-rail.js?v=5';
+import { soyaLine, railCorridor } from './wakkanai-rail.js?v=6';
 import { people } from './wakkanai-people.js?v=10';
 import { parkedCars } from './wakkanai-parking.js?v=4';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=16';
@@ -253,9 +253,10 @@ export async function buildWakkanai(root, config, lights) {
   }, water);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
-  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles);
+  const railDistance=railCorridor(tracks);
+  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles,railDistance);
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
-  const railway = soyaLine(root, tracks, heightAt, streets.clear);
+  const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
   const {blocked:atStore,update:updateShops} = retailStrip(root, heightAt);
   const facilityStart=root.children.length;
@@ -696,7 +697,7 @@ function sidewalkWidth(w,kind){
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
-function buildRoads(mesh, roads, height, parking,root,tiles) {
+function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
   const yards = [], finishes=[],outlines=parking.slice();
   let currentLot=null;
   const asphalt = [],
@@ -853,7 +854,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles) {
   }
   markings.draw(drape, paint);
   const grain = asphaltGrain();
-  markings.curb=curbs(root,markings.all,tiles,lots,height,sidewalkWidth,grain,markings.ramps);
+  markings.curb=curbs(root,markings.all,tiles,lots,height,sidewalkWidth,grain,markings.ramps,railDistance);
   // Ignore internal seams between contiguous pieces of one parking area.
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [

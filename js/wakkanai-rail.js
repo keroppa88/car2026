@@ -26,7 +26,38 @@ function alignment(path) {
   return { point, length };
 }
 
-export function soyaLine(root, tracks, height, streetClear) {
+// Sample the same smoothed track as the rendered rails. Exclude the
+// viaduct so streets underneath keep their normal pavement.
+export function railCorridor(tracks){
+  const cells=new Map();
+  tracks.forEach(({path},index)=>{
+    const {point,length}=alignment(path);
+    for(let s=0;s<length;s+=4){
+      if(!index&&s>=332&&s<1108)continue;
+      const [x,z]=point(s),[u,v]=point(Math.min(s+4,length));
+      const dx=u-x,dz=v-z,seg={x,z,dx,dz,len2:dx*dx+dz*dz||1,index};
+      for(let i=Math.floor((Math.min(x,u)-7)/16);i<=Math.floor((Math.max(x,u)+7)/16);i++)
+        for(let j=Math.floor((Math.min(z,v)-7)/16);j<=Math.floor((Math.max(z,v)+7)/16);j++){
+          const key=i*4096+j;
+          if(!cells.has(key))cells.set(key,[]);
+          cells.get(key).push(seg);
+        }
+    }
+  });
+  return (x,z,except=-1)=>{
+    const list=cells.get(Math.floor(x/16)*4096+Math.floor(z/16));
+    if(!list)return Infinity;
+    let best=Infinity;
+    for(const r of list){
+      if(r.index===except)continue;
+      const a=x-r.x,b=z-r.z,t=Math.max(0,Math.min(1,(a*r.dx+b*r.dz)/r.len2));
+      best=Math.min(best,(a-t*r.dx)**2+(b-t*r.dz)**2);
+    }
+    return Math.sqrt(best);
+  };
+}
+
+export function soyaLine(root, tracks, height, streetClear, railDistance) {
   const clear = new Set(), columns = [];
   const cube = new T.BoxGeometry(), material = new T.MeshLambertMaterial();
   const obj = new T.Object3D(), color = new T.Color();
@@ -43,6 +74,7 @@ export function soyaLine(root, tracks, height, streetClear) {
     const tier = w>=1.5 && (d>1 || h>.7) ? (h>.4 ? 0 : 1) : 2;
     batches.get(key).push([obj.matrix.clone(), tint,tier]);
   }
+  const fence=chainLink(root);
   const roadBridge = lo => (lo > 1170 && lo < 1190) || lo > 3900;
   tracks.forEach(({path, crossings, piers}, index) => {
     const main = index === 0;
@@ -114,8 +146,29 @@ export function soyaLine(root, tracks, height, streetClear) {
       start = end;
       a = b;
     }
+    // Leave the station, bridge decks, adjoining tracks and road approaches open.
+    for(const side of [-1,1]){
+      let prev;
+      for(let s=main?16:0;s<length;s+=2.5){
+        if((main&&((s>=331&&s<=1109)||(s>=3977&&s<=3992)))||
+            crossings.some(([lo,hi])=>s>=lo-3&&s<=hi+3)){prev=null;continue}
+        const [a,b]=point(s),[u,v]=point(Math.min(length,s+1));
+        const yaw=Math.atan2(u-a,v-b);
+        const x=a+side*2.7*Math.cos(yaw),z=b-side*2.7*Math.sin(yaw);
+        const open=(x,z)=>streetClear(x,z,true)&&railDistance(x,z,index)>2.65;
+        if(!open(x,z)){prev=null;continue}
+        const y=height(x,z);
+        box(x,y+.77,z,.066,1.76,.066,0x55595a,yaw);
+        if(prev&&open((prev[0]+x)/2,(prev[2]+z)/2)){
+          const [X,Y,Z]=prev,dx=x-X,dz=z-Z,dy=y-Y;
+          box((X+x)/2,(Y+y)/2+1.55,(Z+z)/2,.042,.045,Math.hypot(dx,dz,dy),0x676a69,
+            Math.atan2(dx,dz),Math.atan2(dy,Math.hypot(dx,dz)));
+          fence.panel(X,Y,Z,x,y,z);
+        }
+        prev=[x,y,z];
+      }
+    }
     if (!main) return;
-    minatoFence(root,point,height,streetClear,box);
     for (const s of piers) {
       const {x,z,level,ground} = profile(s);
       const [u,v] = point(s+1);
@@ -149,6 +202,7 @@ export function soyaLine(root, tracks, height, streetClear) {
       }
     }
   });
+  fence.finish();
   const spans=[];
   for (const entries of batches.values()) {
     entries.sort((a,b)=>a[2]-b[2]);
@@ -164,6 +218,7 @@ export function soyaLine(root, tracks, height, streetClear) {
     root.add(batch);
   }
   function update(camera,aerial){
+    fence.update(camera.position);
     for(const [batch,full,bed,deck] of spans){
       const d=batch.boundingBox.distanceToPoint(camera.position);
       batch.count=d<150?full:(d<850||aerial)?bed:deck;
@@ -175,42 +230,41 @@ export function soyaLine(root, tracks, height, streetClear) {
 }
 // The mesh pattern is a repeating texture on one strip per side, not
 // individual wires. Leave the service roads and bridge openings clear.
-function minatoFence(root,point,height,clear,box){
+function chainLink(root){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=32;
   const ctx=canvas.getContext('2d');
-  ctx.strokeStyle='#493d34';ctx.lineWidth=1.55;
+  ctx.strokeStyle='#464e50';ctx.lineWidth=1.55;
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(32,32);
   ctx.moveTo(32,0);ctx.lineTo(0,32);ctx.stroke();
   const map=new T.CanvasTexture(canvas);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.colorSpace=T.SRGBColorSpace;
-  const pos=[],uv=[];
-  for(const side of [-1,1]){
-    let prev;
-    for(let s=1109;s<=1329;s+=2.5){
-      const [a,b]=point(s),[u,v]=point(s+1);
-      const yaw=Math.atan2(u-a,v-b);
-      const x=a+side*3.45*Math.cos(yaw),z=b-side*3.45*Math.sin(yaw);
-      if(!clear(x,z)){prev=null;continue}
-      const y=height(x,z);
-      box(x,y+.77,z,.066,1.76,.066,0x553b2c,yaw);
-      if(prev){
-        const [X,Y,Z]=prev,dx=x-X,dz=z-Z,dy=y-Y;
-        const len=Math.hypot(dx,dz);
-        box((X+x)/2,(Y+y)/2+1.55,(Z+z)/2,.042,.045,Math.hypot(len,dy),0x634939,
-          Math.atan2(dx,dz),Math.atan2(dy,len));
-        pos.push(X,Y,Z,x,y,z,x,y+1.55,z,x,y+1.55,z,X,Y+1.55,Z,X,Y,Z);
-        uv.push(0,0,18,0,18,11,18,11,0,11,0,0);
-      }
-      prev=[x,y,z];
-    }
+  const cells=new Map(),meshes=[];
+  const mat=new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,depthWrite:false});
+  mat.forceSinglePass=true;
+  function panel(X,Y,Z,x,y,z){
+    const key=Math.floor(x/160)+256*Math.floor(z/160);
+    if(!cells.has(key))cells.set(key,{pos:[],uv:[]});
+    const {pos,uv}=cells.get(key);
+    pos.push(X,Y,Z,x,y,z,x,y+1.55,z,x,y+1.55,z,X,Y+1.55,Z,X,Y,Z);
+    uv.push(0,0,18,0,18,11,18,11,0,11,0,0);
   }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,depthWrite:false}));
-  mesh.material.forceSinglePass=true;
-  mesh.name='Minato chain link';
-  root.add(mesh);
+  function finish(){
+    for(const {pos,uv} of cells.values()){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.computeBoundingBox();
+      const mesh=new T.Mesh(g,mat);
+      mesh.name='Soya chain link';
+      root.add(mesh);
+      meshes.push(mesh);
+    }
+    cells.clear();
+  }
+  function update(position){
+    for(const m of meshes)m.visible=m.geometry.boundingBox.distanceToPoint(position)<150;
+  }
+  return {panel,finish,update};
 }
