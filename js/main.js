@@ -12398,6 +12398,60 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   // F: 画面上部のバックミラー。メイン描画の後に後方視点を小窓へ描く。
   const mirrorCam = new THREE.PerspectiveCamera(55, 3.4, 0.5, TOUGE_COURSE ? 2200 : 1200);
+  // Wakkanai: recycle snow in world space. The two ranges share one
+  // point buffer, so the nearby flakes stay distinct even when stopped.
+  function powderSnow(){
+    const count=7200, positions=new Float32Array(count*3),seeds=new Float32Array(count*4);
+    let seed=1222;
+    const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+    for(let i=0;i<count;i++){
+      for(let k=0;k<3;k++)positions[3*i+k]=random()-.5;
+      seeds.set([random(),random(),random(),i<2000?10:30],4*i);
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
+    geometry.setAttribute('flake',new THREE.BufferAttribute(seeds,4));
+    const uniforms={seconds:{value:0},pixels:{value:1},night:{value:0}};
+    const material=new THREE.ShaderMaterial({
+      uniforms,transparent:true,depthTest:true,depthWrite:false,toneMapped:false,
+      vertexShader:`
+        attribute vec4 flake;
+        uniform float seconds,pixels,night;
+        varying float opacity;
+        void main(){
+          float t=seconds,phase=flake.x*6.283185;
+          float sway=t*(.72+flake.y*.8)+phase;
+          vec3 motion=vec3(.42*t+.23*sin(sway)+.48*sin(.53*t+phase),
+                           -(.47+.54*flake.y)*t+.07*sin(1.37*sway),
+                           .16*t+.28*cos(.83*sway+phase));
+          float radius=flake.w;
+          vec3 local=mod(position*(2.*radius)+motion-cameraPosition+radius,2.*radius)-radius;
+          float d=length(local);
+          float fade=smoothstep(1.1,2.1,d)*(1.-smoothstep(.72*radius,radius,d));
+          opacity=fade*(.56+.39*flake.z)*mix(1.,.72,night);
+          gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*local,1.);
+          gl_PointSize=clamp((.8+14./(d+2.))*(.74+.64*flake.z)*pixels,1.,4.*pixels);
+        }`,
+      fragmentShader:`
+        varying float opacity;
+        void main(){
+          vec2 p=gl_PointCoord-.5;
+          float coverage=1.-smoothstep(.14,.25,dot(p,p));
+          gl_FragColor=vec4(.95,.98,1.,opacity*coverage);
+        }`
+    });
+    const points=new THREE.Points(geometry,material);
+    points.frustumCulled=false;
+    points.renderOrder=1000;
+    if(!sharpCar)scene.add(points);
+    return {points,update(dt){
+      if(!pauseMode&&!musicMode)uniforms.seconds.value+=dt;
+      uniforms.pixels.value=Math.max(.8,renderer.domElement.height/720);
+      uniforms.night.value=nightMode?1:0;
+    }};
+  }
+  const powder=WAKKANAI_COURSE?powderSnow():null;
+
   // Optional Video8 look. Filter the finished, display-encoded image so the
   // sky and fog keep their colours. Only the low-resolution preset runs this pass.
   function createVideo8Filter() {
@@ -12510,10 +12564,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         uniforms.pixel.value.set(1/w,1/h);
         uniforms.tick8.value=Math.floor(performance.now()*.024)%256;
         renderer.render(pass,lens);
-        if(drawCar||drawWires){
+        if(drawCar||drawWires||powder){
           // Borrow the already updated world matrices without reparenting.
           if(drawCar)carPass.children.push(hemi,sun,tilt);
           if(drawWires)carPass.children.push(overhead);
+          // Draw after the video filter, against the street and car depth.
+          if(powder)carPass.children.push(powder.points);
           const clear=renderer.autoClear;
           try{renderer.autoClear=false;renderer.render(carPass,camera)}
           finally{renderer.autoClear=clear;carPass.children.length=0}
@@ -12716,6 +12772,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
+      powder?.update(dt);
       if (!sharpCar) renderer.render(scene, camera);
       filterVideo8?.();
       if(!pedestrian?.active)renderMirror();
