@@ -1,9 +1,9 @@
-import {curbs} from './wakkanai-curbs.js?v=3';
+import {curbs} from './wakkanai-curbs.js?v=4';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
-import { minato } from './wakkanai-minato.js?v=3';
+import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=6';
 import { people } from './wakkanai-people.js?v=10';
 import { parkedCars } from './wakkanai-parking.js?v=4';
@@ -520,6 +520,7 @@ function markingMask() {
     previous = b;
     all.push(road);
     if (kind) marked.push(road);
+    return road;
   }
   // Clip the marking axis against each pavement triangle. A small margin
   // covers the width of the stripe and handles coincident T-junction ends.
@@ -682,12 +683,72 @@ function markingMask() {
       for (const r of cells.get(key) || []) {
         const t = Math.max(0, Math.min(Math.hypot(r.u-r.x,r.v-r.z),
           (x-r.x)*r.dx+(z-r.z)*r.dz));
-        if (Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz) < r.w+(parking ? sidewalkWidth(r.w,r.kind)+.12 : .88)) ok = false;
+        if (Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz) < r.w+(parking ? (r.walkSide&&((x-r.x)*r.dz-(z-r.z)*r.dx)*r.walkSide<0?0:r.walk)+.12 : .88)) ok = false;
       }
     });
     return ok;
   }
   return {add,draw,clear,marked,all,ramps};
+}
+
+const countryWalks=[
+  [
+    [5882.75,247.25],[5911.5,258.5],[6137,524.5],[6547.75,519.5],[6675.5,301.25],
+    [6694.5,298.75],[6778.5,317.25],[6870.25,352.75],[7210.75,891.5],[7861.5,-113.25],
+    [8049.5,-267.5],[8338,-6.5],[8537.75,646.25],[8079,1926],[6929.5,2441],
+    [6122,2166.75],[4577.5,1409.75],[4823,3090],[4727.5,3037],[4536.25,2587.75],
+    [4098.75,1496.5],[3783.75,758],[3635.5,407.5],[3566.25,350],[3337.75,216.25],
+    [3314.75,102.5],[3332.5,90.25],[3329.25,66.25],[3681.25,-33],[4024.25,-36.5],
+    [4051.25,-11.5],[4308.5,263.5],[4723.25,604.75],[5163.5,876.5],[5186.5,846.5],
+    [5265.25,586.75],
+  ],
+  [
+    [3121.5,149.25],[3092.75,101.5],[3010.5,95],[2872.75,96.25],[2519.5,99],
+    [2444,99.75],[2337.5,101.25],[2057.25,105.25],[1541.5,294.25],[1401.75,472.75],
+    [1185.5,439.5],[930.25,616.25],[887,676.75],[674,962],[49.25,1774.25],
+    [52.25,1796.5],[87.25,1863.25],[122.75,2123.75],[500.75,2317],[1003,2224],
+    [1633.5,1177.75],[3422.5,1280.5],[4620.5,3234.25],[4714,3180.25],[4317.5,2283.5],
+    [3741,878.5],
+  ],
+  [
+    [-4710.5,-2582],[-4686.75,-2505.75],[-4614.25,-2307.75],[-4608,-2152.5],[-4536.5,-1313.25],
+    [-4553,-996.75],[-5334.5,-364],[-6364.75,-352.25],[-7342.25,-945.5],[-7349.5,-1080.75],
+    [-7373.75,-1425.75],[-7374.5,-1476.25],[-7334,-1586.5],[-7293.25,-1680.75],[-7244.75,-1815.75],
+    [-7214.25,-1953.25],[-7213.75,-2048.25],[-7223.75,-2110.5],[-7260.75,-2216.5],[-7268,-2442.5],
+    [-7283.5,-2688.75],[-7212.75,-2896.5],[-7153.75,-2990],[-7179.5,-3196.25],[-7115.25,-3439.25],
+    [-7064.5,-3532],[-7042.25,-3634],[-6987,-3961.25],[-6973,-3997.25],[-6806.75,-4275.75],
+    [-6612.5,-4579.75],[-6613,-4616.75],[-6538.5,-4810.75],[-6207,-4928.5],[-6118,-4838.75],
+    [-6097.5,-4815.25],[-5884.5,-4554],[-5803.75,-4447.5],[-5975.25,-4281.5],[-6037,-4136.75],
+    [-5485.25,-3171.5],
+  ],
+];
+
+// Cut long survey links at the three boundaries, preserving the original axis.
+function splitWalks(pts){
+  const out=[pts[0]];
+  for(let i=1;i<pts.length;i++){
+    const [x,z]=pts[i-1],dx=pts[i][0]-x,dz=pts[i][1]-z;
+    const cuts=[];
+    for(const ring of countryWalks){
+      let [a,b]=ring.at(-1);
+      for(const [c,d] of ring){
+        const ux=c-a,uz=d-b,det=dx*uz-dz*ux;
+        if(Math.abs(det)>1e-8){
+          const t=((a-x)*uz-(b-z)*ux)/det,u=((a-x)*dz-(b-z)*dx)/det;
+          if(t>0&&t<1&&u>=0&&u<1)cuts.push(t);
+        }
+        a=c;b=d;
+      }
+    }
+    const len=Math.hypot(dx,dz);
+    let last=0;
+    for(const t of cuts.sort((a,b)=>a-b)){
+      if((t-last)*len<.1||(1-t)*len<.1)continue;
+      out.push([x+dx*t,z+dz*t]);last=t;
+    }
+    out.push(pts[i]);
+  }
+  return out;
 }
 
 // Metres outside the carriageway. Leave only a narrow verge on service lanes.
@@ -821,13 +882,23 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
       );
     }
   const pavement=[];
+  const homes=new Set();
+  const block=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
+  for(const p of new Set([...tiles.values()].flat()))if(p.home){
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)homes.add(block(p.x,p.z)+4096*i+j);
+  }
   const markings = markingMask();
   for (const [width, kind, ref, ...flat] of roads) {
     // Stop the short service road at the inside edge of the quay.
     if (flat.length === 4 && flat[2] === -36207 && flat[3] === -15879) flat[3] = -15912;
-    const w = width / 20,
-      pts = [];
+    const w = width / 20;
+    let pts = [];
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i] / 10, flat[i + 1] / 10]);
+    const landing=width===122&&flat.at(-2)===-42237&&flat.at(-1)===-4948;
+    if(w<=12)pts=splitWalks(pts);
+    const [x0,z0]=pts[0],[x1,z1]=pts.at(-1);
+    const side=Math.abs(x1-x0)>Math.abs(z1-z0)?(x1>x0?1:-1):(z1>z0?1:-1);
+
     const dirs = pts.slice(1).map(([x, z], i) => {
       const dx = x - pts[i][0],
         dz = z - pts[i][1],
@@ -838,6 +909,17 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
       const a = dirs[i - 1] || dirs[0],
         b = dirs[i] || a,
         d = Math.max(0.65, 1 + a[0] * b[0] + a[1] * b[1]);
+      if(landing){
+        const t=Math.min(1,Math.hypot(x-x1,z-z1)/38);
+        const blend=1-t*t*(3-2*t);
+        // The edge stripe sits 0.88 m inside the bridge parapet.
+        return v=>{
+          const d0=Math.abs(v);
+          const target=d0>=w?4.48:(d0<1?d0:3.6+d0-(w-.395));
+          const offset=v+blend*Math.sign(v)*(target-d0);
+          return [x+offset*(a[0]+b[0])/d,z+offset*(a[1]+b[1])/d];
+        };
+      }
       return (v) => [x + (v * (a[0] + b[0])) / d, z + (v * (a[1] + b[1])) / d];
     });
     for (let i = 1; i < pts.length; i++) {
@@ -845,16 +927,26 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
         b = cross[i];
       const strip = (l, r, out) => drape([a(l), a(r), b(r), b(l)], out);
       strip(-w, w, asphalt);
-      markings.add(a, b, w, kind);
-      // A continuous underlay follows the same mitres as the road.
-      // Cross streets cover it, while lawns and forecourts remain below it.
-      const edge=w+sidewalkWidth(w,kind);
-      strip(-edge,edge,sidewalks);
+      const x=(pts[i-1][0]+pts[i][0])/2,z=(pts[i-1][1]+pts[i][1])/2;
+      const rural=w<=12&&countryWalks.some(ring=>inside(x,z,ring));
+      const bare=!rural&&kind!==2&&!ref&&width<=74&&
+        (homes.has(block(x,z))||homes.has(block(...pts[i-1]))||homes.has(block(...pts[i])));
+      const r=markings.add(a,b,w,bare?0:kind);
+      if(!r)continue;
+      r.walk=bare?0:rural?2.05:sidewalkWidth(w,kind);
+      r.walkSide=rural?side:0;
+      if(landing){
+        const edge=p=>Math.hypot(p(w)[0]-p(0)[0],p(w)[1]-p(0)[1]);
+        r.landing=[edge(a),edge(b)];
+      }
+      if(!r.walk)continue;
+      if(rural)strip(side*w,side*(w+r.walk),sidewalks);
+      else strip(-w-r.walk,w+r.walk,sidewalks);
     }
   }
   markings.draw(drape, paint);
   const grain = asphaltGrain();
-  markings.curb=curbs(root,markings.all,tiles,lots,height,sidewalkWidth,grain,markings.ramps,railDistance);
+  markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance);
   // Ignore internal seams between contiguous pieces of one parking area.
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [

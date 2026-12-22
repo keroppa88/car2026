@@ -3,7 +3,7 @@ import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
 // visible kerb, wheel contacts, pedestrian heights and pole placement.
-export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistance){
+export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
   const grid=new Map(),gates=new Map(),blocks=new Map(),town=new Set();
   const key=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
   function add(map,id,item){
@@ -12,7 +12,6 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistanc
   }
   for(const r of roads){
     r.len=Math.hypot(r.u-r.x,r.v-r.z);
-    r.walk=width(r.w,r.kind);
     const pad=r.w+6;
     for(let i=Math.floor((Math.min(r.x,r.u)-pad)/32);i<=Math.floor((Math.max(r.x,r.u)+pad)/32);i++)
       for(let j=Math.floor((Math.min(r.z,r.v)-pad)/32);j<=Math.floor((Math.max(r.z,r.v)+pad)/32);j++)
@@ -66,7 +65,7 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistanc
   }
   function profile(r,x,z,side){
     const id=key(x,z);
-    let rise=1;
+    let rise=r.landing?Math.min(1,Math.max(0,(Math.hypot(x+4223.7,z+494.8)-5)/5)):1;
     // Lower the whole section, including the back edge at skew crossings.
     const d=railDistance(x,z);
     if(d<r.walk+3.6){
@@ -99,9 +98,10 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistanc
     return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   }
   for(const r of roads){
-    if(r.w>12||r.w<2.75&&!r.kind)continue;
+    if(!r.walk||r.w>12||(!r.walkSide&&r.w<2.75&&!r.kind))continue;
     const n=Math.ceil(r.len/1.1);
     for(const side of [-1,1]){
+      if(r.walkSide&&r.walkSide!==side)continue;
       const h=new Float32Array(n+1);
       for(let j=0;j<=n;j++){
         const [x,z]=section(r,side,j/n);
@@ -120,10 +120,12 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistanc
     let y=0;
     for(const r of grid.get(key(x,z))||[]){
       if(!r.heights)continue;
-      const a=x-r.x,b=z-r.z,d=a*r.dz-b*r.dx,offset=Math.abs(d)-r.w;
-      if(offset<0||offset>r.walk)continue;
-      const t=a*r.dx+b*r.dz;
+      const a=x-r.x,b=z-r.z,d=a*r.dz-b*r.dx,t=a*r.dx+b*r.dz;
       if(t<0||t>r.len)continue;
+      const taper=r.landing?(r.w-r.landing[0]+(r.landing[0]-r.landing[1])*t/r.len)/(r.w-4.48):0;
+      const offset=Math.abs(d)-r.w+taper*1.62;
+      if(r.walkSide&&d*r.walkSide<0)continue;
+      if(offset<0||offset>r.walk*(1-taper))continue;
       const h=r.heights[Math.sign(d)],f=t/r.len*(h.length-1),i=Math.min(h.length-2,Math.floor(f));
       y=Math.max(y,h[i]+(h[i+1]-h[i])*(f-i));
     }
@@ -141,7 +143,7 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistanc
       let prev=-1,prior=first;
       const lines=[0,.18,.18+Math.min(.54,r.walk*.18),r.walk].map(w=>[r.a(side*(r.w+w)),r.b(side*(r.w+w))]);
       for(let i=first;i<=end;i++){
-        if(i<end&&i-prior<4&&i>first&&h[i-1]===h[i]&&h[i]===h[i+1])continue;
+        if(!r.walkSide&&i<end&&i-prior<4&&i>first&&h[i-1]===h[i]&&h[i]===h[i+1])continue;
         const t=i/n,start=pos.length/3;
         const points=lines.map(([[a,b],[c,d]])=>{
           const x=a+(c-a)*t,z=b+(d-b)*t;
@@ -156,7 +158,11 @@ export function curbs(root,roads,tiles,lots,height,width,grain,ramps,railDistanc
         // existing ribbon and grain texture, with breaks at every driveway.
         const [x,,z]=points[0];
         const band=Math.sin(.034*x+.052*z+side*1.9)+.35*Math.sin(.097*z-.061*x);
-        const planted=r.walk>=2.4&&band>.72&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14;
+        const planted=(r.walkSide?band+.5*Math.sin(.52*x+.79*z)>-.48:r.walk>=2.4&&band>.72)&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14;
+        if(r.walkSide){
+          const t=.45+.32*Math.sin(x*1.28+z*.91)+.22*Math.sin(z*.13-x*.31);
+          for(const k of [0,1,2])points[2][k]=points[1][k]+(.08+.32*t)*(points[3][k]-points[1][k]);
+        }
         const verge=planted?grass[i%3]:grey;
         vertex(0,edge,.24);vertex(0,edge);
         vertex(0,stone);vertex(1,stone);

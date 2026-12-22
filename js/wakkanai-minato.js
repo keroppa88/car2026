@@ -42,10 +42,29 @@ export function minato(mesh,roads,h,ground,grain) {
     h[k]=3.85;
     h[k+1]=4.35;
   }
+  // Level the terrain triangles that straddle the east landing. The
+  // asphalt, the suspension surface and the end of the deck share this plane.
+  for(let x=-4240;x<=-4208;x+=16)for(let z=-512;z<=-480;z+=16)
+    h[600+x/16+1201*(400+z/16)]=2.15;
   const path=[[-4427.5,-628.1]];
   for(const start of [-43290,-42930,-42237]){
     const r=links.find(a=>a[3]===start);
     for(let i=start===-43290?3:r.length-4;i>=3;i-=2)path.push([r[i]/10,r[i+1]/10]);
+  }
+  // Match the approach tangent to the last span, keeping the graph node.
+  const landing=surface.find(r=>r[0]===122&&r.at(-2)===-42237&&r.at(-1)===-4948);
+  if(landing){
+    const approach=landing.slice();
+    const curve=[];
+    for(let j=1;j<10;j++){
+      const t=j/10,u=1-t;
+      const cubic=(a,b,c,d)=>u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;
+      curve.push(cubic(-42017.8,-42097,-42178.8,-42237),
+                 cubic(-4640.3,-4745,-4840.6,-4948));
+    }
+    approach.splice(-6,4,...curve);
+    surface[surface.indexOf(landing)]=approach;
+    routes[routes.indexOf(landing)]=approach;
   }
   const points=[];
   let length=0;
