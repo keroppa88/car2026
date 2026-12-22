@@ -270,7 +270,7 @@ export function neighbourhoods(root, clusters, box, roads) {
 }
 
 // Thin roadside details are batched separately from the building silhouettes.
-export function roadside(root, marked, clear, height, blocked, recordPole, streets) {
+export function roadside(root, marked, clear, height, blocked, recordPole, streets,tiles) {
   const lamps=[];
   const concrete = 0x898984, steel = 0x737c81, dark = 0x43494c;
   const white = 0xf2f1e4, red = 0xc93629;
@@ -292,55 +292,197 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     dummy.quaternion.setFromUnitVectors(up,delta.normalize());
     put(0,color);
   }
-  function open(x,z) {
+  function open(x,z,gap=10) {
     if (!clear(x,z) || blocked(x,z,.65)) return false;
     for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) {
       const list=occupied.get(id(x,z)+4096*i+j);
-      if (list?.some(([u,v])=>(x-u)**2+(z-v)**2<100)) return false;
+      if (list?.some(([u,v])=>(x-u)**2+(z-v)**2<gap*gap)) return false;
     }
     return true;
   }
-  function connect(a,b) {
-    if (a.distanceTo(b)>58) return;
-    for (let i=1; i<9; i++) {
-      const p = a.clone().lerp(b,i/9);
-      if (blocked(p.x,p.z,.25) || height(p.x,p.z)>p.y-6) return;
+  const poles=[],nearby=new Map(),cables=new Map(),curb=streets.curb;
+  function reserve(u,v,candidate=false){
+    const key=id(u,v);
+    if(!occupied.has(key))occupied.set(key,[]);
+    occupied.get(key).push([u,v]);
+    if(candidate)return;
+    recordPole(u,v);
+    const k=Math.floor(u/256)*4096+Math.floor(v/256);
+    if(!bins.has(k))bins.set(k,[[],[],[]]);
+    bin=bins.get(k);
+  }
+  function link(a,b,cross=false){
+    if(a.links.has(b))return false;
+    const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
+    if(dist>59||dist<6)return false;
+    for(let i=1;i<dist/3;i++){
+      const t=i*3/dist,x=a.x+dx*t,z=a.z+dz*t;
+      if(blocked(x,z,.35)||height(x,z)>a.y+(b.y-a.y)*t+1.1)return false;
     }
-    for (const offset of [0,-.77]) {
-      const p = a.clone(), q = a.clone();
-      p.y += offset;
-      for (let i=1; i<=5; i++) {
-        q.lerpVectors(a,b,i/5);
-        q.y += offset - .65*Math.sin(i*Math.PI/5);
-        beam(p,q,.034,dark);
-        p.copy(q);
+    a.links.add(b);b.links.add(a);
+    const k=Math.floor((a.x+b.x)/320)*4096+Math.floor((a.z+b.z)/320);
+    if(!cables.has(k))cables.set(k,[]);
+    const data=cables.get(k);
+    const flip=a.nx*b.nx+a.nz*b.nz<0?-1:1;
+    // Conductor, secondary and communication bundles have distinct sags.
+    const strands=cross?[[0,8.62,.42],[0,7.35,.74]]:
+      [[-.87,10.35,.48],[0,10.35,.51],[.87,10.35,.48],[-.48,8.62,.59],[.48,8.62,.59],
+       [-.17,7.35,.78],[.17,7.12,.76]];
+    for(const [offset,h,sag] of strands){
+      const x=a.x+offset*a.nx,z=a.z+offset*a.nz;
+      const u=b.x+offset*b.nx*flip,v=b.z+offset*b.nz*flip;
+      let px=x,py=a.y+h,pz=z;
+      for(let j=1;j<=6;j++){
+        const t=j/6,qx=x+(u-x)*t,qz=z+(v-z)*t;
+        const qy=a.y+h+(b.y-a.y)*t-4*t*(1-t)*sag*dist/36;
+        data.push(px,py,pz,qx,qy,qz);
+        px=qx;py=qy;pz=qz;
       }
     }
+    return true;
   }
-  let next=0, last=null, seq=0, previous;
+  // Follow each polyline continuously, including unmarked residential lanes.
+  // The second run on wide arterials is staggered by half a span.
+  for(const row of [0,1]){
+    let prev,side,last,next;
+    for(const r of streets.all){
+      if(r.w>12||r.w<1.95||row&&r.w<5){prev=null;continue}
+      const step=r.kind?32:29;
+      if(prev!==r.a){
+        next=row?24:8;
+        last=null;
+        side=(Math.abs(r.dx)>Math.abs(r.dz)?Math.sign(r.dx):Math.sign(r.dz))*(row?-1:1);
+      }
+      prev=r.b;
+      const nx=r.dz*side,nz=-r.dx*side;
+      for(;next<r.len;next+=step){
+        const cx=r.x+r.dx*next,cz=r.z+r.dz*next;
+        if(!curb.urban(cx,cz)){last=null;continue}
+        for(const shift of [0,3,-3,6,-6]){
+          if(next+shift<0||next+shift>r.len)continue;
+          const offset=r.w+Math.max(1.03,r.walk-.38);
+          const x=cx+nx*offset+r.dx*shift,z=cz+nz*offset+r.dz*shift;
+          if(!open(x,z)||curb.drive(x,z))continue;
+          const y=height(x,z);
+          if(y<.55||Math.abs(y-height(cx,cz))>1.2)continue;
+          const p={x,z,y,nx,nz,links:new Set()};
+          poles.push(p);
+          const k=id(x,z);
+          if(!nearby.has(k))nearby.set(k,[]);
+          nearby.get(k).push(p);
+          if(last)link(last,p);
+          last=p;
+          reserve(x,z,true);
+          break;
+        }
+      }
+      next-=r.len;
+    }
+  }
+  // Join gaps at map-data seams and occasional branches across the road.
+  for(const [i,p] of poles.entries()){
+    const branch=p.links.size>=2;
+    if(branch&&i%5!==0)continue;
+    let target,best=branch?32:48;
+    const k=id(p.x,p.z);
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      const list=nearby.get(k+a*4096+b);
+      if(!list)continue;
+      for(const q of list){
+        if(p===q||q.links.size>=3||p.links.has(q))continue;
+        const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
+        if(d>=best||branch&&Math.abs(dx*p.nx+dz*p.nz)<d*.68)continue;
+        let duplicate=false;
+        for(const n of p.links)if((n.x-p.x)*dx+(n.z-p.z)*dz>d*Math.hypot(n.x-p.x,n.z-p.z)*.62)duplicate=true;
+        if(!duplicate){best=d;target=q}
+      }
+    }
+    if(target)link(p,target,branch||Math.abs((target.x-p.x)*p.nx+(target.z-p.z)*p.nz)>best*.65);
+  }
+  for(const [i,p] of poles.entries()){
+    if(!p.links.size)continue;
+    const {x,z,y,nx,nz}=p;
+    recordPole(x,z);
+    const cell=Math.floor(x/256)*4096+Math.floor(z/256);
+    if(!bins.has(cell))bins.set(cell,[[],[],[]]);
+    bin=bins.get(cell);
+    const at=(h,d=0)=>new T.Vector3(x+nx*d,y+h,z+nz*d);
+    beam(at(-.25),at(10.65),.265,concrete);
+    for(const [h,w] of [[10.16,1.05],[8.53,.62],[7.23,.28]])beam(at(h,-w),at(h,w),.115,dark);
+    for(const d of [-.87,0,.87])beam(at(10.16,d),at(10.4,d),.14,0xc2c6c4);
+    if(i%4===0){
+      beam(at(8.87,.48),at(9.7,.48),.54,0x929999);
+      beam(at(8.84),at(8.84,.72),.14,dark);
+    }
+  }
+  // Short service drops from the lower arm to a facing house, never
+  // across a carriageway. Reuse the span buffers and distance culling.
+  for(const {x,z,c,s,u,v,home,seed,house} of new Set([...tiles.values()].flat())){
+    if(!home||seed%3===0)continue;
+    const d=seed%2?u*.68:-u*.68;
+    const a=x+c*d-s*v,b=z+s*d+c*v;
+    let pole,best=23;
+    const k=id(a,b);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const list=nearby.get(k+i*4096+j);
+      if(!list)continue;
+      for(const p of list){
+        if(!p.links.size||p.drops>=3)continue;
+        const dx=p.x-a,dz=p.z-b,len=Math.hypot(dx,dz);
+        if(len<3||len>=best||dz*c-dx*s<.18*len)continue;
+        pole=p;best=len;
+      }
+    }
+    if(!pole)continue;
+    const y=height(x,z)+(house[5]>=2?5.45:3.02);
+    let ok=true;
+    for(let i=1;i<best-.6;i+=1.5){
+      const t=i/best,X=a+(pole.x-a)*t,Z=b+(pole.z-b)*t;
+      if(!clear(X,Z)||blocked(X,Z,.08)||height(X,Z)>y-2){ok=false;break}
+    }
+    if(!ok)continue;
+    pole.drops=(pole.drops||0)+1;
+    const cell=Math.floor(a/160)*4096+Math.floor(b/160);
+    if(!cables.has(cell))cables.set(cell,[]);
+    const data=cables.get(cell);
+    let px=a,py=y,pz=b;
+    for(let i=1;i<=4;i++){
+      const t=i/4,X=a+(pole.x-a)*t,Z=b+(pole.z-b)*t,Y=y+(pole.y+7.23-y)*t-1.8*t*(1-t);
+      data.push(px,py,pz,X,Y,Z);px=X;py=Y;pz=Z;
+    }
+  }
+  const wireMat=new T.LineBasicMaterial({color:0x292f36,transparent:true,opacity:.68,depthWrite:false});
+  const wires=[];
+  for(const data of cables.values()){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(data,3));
+    geo.computeBoundingBox();
+    const lines=new T.LineSegments(geo,wireMat);
+    root.add(lines);wires.push(lines);
+  }
+  let next=0, seq=0, previous;
   for (const r of marked) {
     if (r.w>12 || r.w<3) continue;
-    if (previous !== r.a) {next=13; last=null; seq=0;}
+    if (previous !== r.a) {next=13; seq=0;}
     previous=r.b;
     const length=Math.hypot(r.u-r.x,r.v-r.z);
     const city = (r.x< -950 && r.x> -4650 && r.z<1460 && r.z> -2490) ||
       (r.x< -4650 && r.z< -2450) || (r.x>=-950 && r.x<1950 && r.z<950);
-    const spacing=city ? 39 : 54;
+    const spacing=city ? 43 : 54;
     for (;next<length;next+=spacing,seq++) {
       const x=r.x+r.dx*next, z=r.z+r.dz*next;
       const dir = Math.abs(r.dx)>Math.abs(r.dz) ? Math.sign(r.dx) : Math.sign(r.dz);
       const side = city ? dir : seq%2 ? -1 : 1;
-      const nx=r.dz*side,nz=-r.dx*side;
-      const u=x+nx*(r.w+1.18),v=z+nz*(r.w+1.18);
-      const y=height(u,v);
-      if (y<.6 || Math.abs(y-height(x,z))>1 || !open(u,v)) {last=null;continue;}
-      const key=id(u,v);
-      if (!occupied.has(key)) occupied.set(key,[]);
-      occupied.get(key).push([u,v]);
-      recordPole(u,v);
-      const k=Math.floor(u/256)*4096+Math.floor(v/256);
-      if (!bins.has(k)) bins.set(k,[[],[],[]]);
-      bin=bins.get(k);
+      let nx,nz,u,v,y,ok=false;
+      search: for(const sign of [side,-side])for(const move of [0,4,-4,8,-8,12,-12]){
+        nx=r.dz*sign;nz=-r.dx*sign;
+        if(next+move<0||next+move>length)continue;
+        u=x+nx*(r.w+1.04)+r.dx*move;v=z+nz*(r.w+1.04)+r.dz*move;
+        y=height(u,v);
+        if(y>.6&&Math.abs(y-height(x,z))<1&&open(u,v,3.6)&&!curb.drive(u,v)){ok=true;break search}
+      }
+      if(!ok)continue;
+      reserve(u,v);
       const point=(h,inset=0)=>new T.Vector3(u-nx*inset,y+h,v-nz*inset);
       const block=(h,inset,w,dy,d,color,type=1)=>{
         dummy.position.copy(point(h,inset));
@@ -348,21 +490,15 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
         dummy.scale.set(w,dy,d);
         put(type,color);
       };
-      if (city) {
-        beam(point(-.25),point(10.5),.27,concrete);
-        for (const h of [9.4,10.17]) {
-          block(h,0,1.55,.115,.1,dark);
-          for (const side of [-.54,.54]) block(h+.13,side,.12,.21,.12,0xb7bfc1);
-        }
-        const top=point(10.37);
-        if (last) connect(last,top);
-        last=top;
-        if (seq%2===0 && r.w>=3.4) {
-          beam(point(7.3),point(8.15,2.25),.096,steel);
-          block(8.14,2.4,.98,.17,.4,steel);
-          block(8.04,2.4,.84,.06,.32,white);
-          lamps.push(point(7.99,2.4));
-        }
+      if (city||curb.urban(x,z)) {
+        // Dedicated lighting standard with swept neck on the carriageway side.
+        beam(point(-.25),point(7.2),.155,steel);
+        beam(point(7.16),point(7.85,.27),.13,steel);
+        beam(point(7.81,.24),point(8.37,1.08),.12,steel);
+        beam(point(8.34,1.04),point(8.66,2.42),.105,steel);
+        block(8.65,2.65,.96,.19,.44,steel);
+        block(8.54,2.65,.84,.065,.34,white);
+        lamps.push(point(8.5,2.65));
       } else {
         if(r.kind===2&&r.w>=3.4){
           beam(point(5.9),point(8.1,2.25),.105,steel);
@@ -384,6 +520,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   const tint=new T.Color();
   for (const bucket of bins.values()) {
     const group=new T.Group();
+    if(!bucket[0].length)continue;
     let poles=0;
     bucket.forEach((items,j)=>{
       if (!items.length) return;
@@ -412,13 +549,14 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   root.add(bulbs);
   streets.bakeLights(lamps);
   return (camera,night)=>{
+    for(const line of wires)line.visible=line.geometry.boundingBox.distanceToPoint(camera.position)<225;
     bulbs.visible=night;
     streets.lighting(night);
     for(const [group,beams,full,poles] of clusters){
       const d=beams.boundingBox.distanceToPoint(camera.position);
       group.visible=d<660;
       beams.geometry=d<120?parts[0]:square;
-      beams.count=d<120?full:poles;
+      beams.count=d<230?full:poles;
       for(let i=1;i<group.children.length;i++)group.children[i].visible=d<200;
     }
   };

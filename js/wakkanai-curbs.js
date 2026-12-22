@@ -1,0 +1,196 @@
+import * as T from '../lib/three.module.js';
+import {entryBay} from './wakkanai-streets.js?v=15';
+
+// Project entrances onto one street only. The same profile drives the
+// visible kerb, wheel contacts, pedestrian heights and pole placement.
+export function curbs(root,roads,tiles,lots,height,width,grain,ramps){
+  const grid=new Map(),gates=new Map(),blocks=new Map(),town=new Set();
+  const key=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
+  function add(map,id,item){
+    if(!map.has(id))map.set(id,[]);
+    map.get(id).push(item);
+  }
+  for(const r of roads){
+    r.len=Math.hypot(r.u-r.x,r.v-r.z);
+    r.walk=width(r.w,r.kind);
+    const pad=r.w+6;
+    for(let i=Math.floor((Math.min(r.x,r.u)-pad)/32);i<=Math.floor((Math.max(r.x,r.u)+pad)/32);i++)
+      for(let j=Math.floor((Math.min(r.z,r.v)-pad)/32);j<=Math.floor((Math.max(r.z,r.v)+pad)/32);j++)
+        add(grid,i*4096+j,r);
+  }
+  const clamp=(t,n)=>Math.max(0,Math.min(n,t));
+  function entrance(x,z,half,max,nx=0,nz=0){
+    let best=max,gate;
+    const id=key(x,z);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const list=grid.get(id+i*4096+j);
+      if(!list)continue;
+      for(const r of list){
+        const t=clamp((x-r.x)*r.dx+(z-r.z)*r.dz,r.len);
+        const a=r.x+t*r.dx-x,b=r.z+t*r.dz-z,d=Math.hypot(a,b);
+        if(d-r.w>=best||(nx||nz)&&a*nx+b*nz<.6*d)continue;
+        best=d-r.w;
+        const side=a*r.dz-b*r.dx>0?-1:1;
+        gate=[x+a+r.dz*side*r.w,z+b-r.dx*side*r.w,half];
+      }
+    }
+    if(!gate)return;
+    const k=key(gate[0],gate[1]);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)add(gates,k+i*4096+j,gate);
+  }
+  for(const [x,z] of ramps)entrance(x,z,2.15,2);
+  for(const p of new Set([...tiles.values()].flat())){
+    const {x,z,u,v,c,s,home}=p;
+    const id=key(x,z);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)town.add(id+i*4096+j);
+    const seed=(Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
+    const door=home?entryBay(seed,2*u,u*v>44&&Math.max(u,v)>7.5).entry:0;
+    entrance(x+c*door-s*v,z+s*door+c*v,home?1.95:3.2,home?13:24,-s,c);
+  }
+  for(const lot of lots){
+    let nearest=12,front;
+    for(let i=0;i<lot.length;i++){
+      const [a,b]=lot[i],[c,d]=lot[(i+1)%lot.length],span=Math.hypot(c-a,d-b);
+      if(span<5)continue;
+      const x=(a+c)/2,z=(b+d)/2;
+      for(const r of grid.get(key(x,z))||[]){
+        if(Math.abs((c-a)*r.dx+(d-b)*r.dz)<span*.7)continue;
+        const t=clamp((x-r.x)*r.dx+(z-r.z)*r.dz,r.len);
+        const dist=Math.abs(Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz)-r.w);
+        if(dist<nearest){nearest=dist;front=[x,z,c-a,d-b,span]}
+      }
+    }
+    if(!front)continue;
+    const [x,z,a,b,span]=front;
+    for(const t of span>21?[-.27,.27]:[0])entrance(x+a*t,z+b*t,Math.min(4,span*.4),13);
+  }
+  function profile(r,x,z,side){
+    const id=key(x,z);
+    let rise=1;
+    for(const q of grid.get(id)||[]){
+      if(q===r)continue;
+      // Adjacent cross sections of the same bend share a mitre.
+      if((r.a===q.b||r.b===q.a)&&r.dx*q.dx+r.dz*q.dz>.55)continue;
+      const a=x-q.x,b=z-q.z,along=a*q.dx+b*q.dz,t=clamp(along,q.len);
+      // At a T junction the stem ends at the centre, not at the far kerb.
+      if(Math.abs(along-t)>1&&(along-t)*side*(r.dz*q.dx-r.dx*q.dz)>0)continue;
+      const dist=Math.hypot(a-q.dx*t,b-q.dz*t)-q.w;
+      if(dist>r.walk+2)continue;
+      const across=side*(r.dz*(a-q.dx*t)-r.dx*(b-q.dz*t));
+      if(dist<1||across<0&&dist<r.walk+1)return 0;
+      rise=Math.min(rise,dist-1);
+    }
+    for(const [a,b,w] of gates.get(id)||[]){
+      const d=Math.hypot(x-a,z-b);
+      if(d<w+1.5)rise=Math.min(rise,.1+.6*Math.max(0,d-w));
+    }
+    return rise*.145;
+  }
+  function section(r,side,t){
+    const a=r.a(side*r.w),b=r.b(side*r.w);
+    return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  }
+  for(const r of roads){
+    if(r.w>12||r.w<2.75&&!r.kind)continue;
+    const n=Math.ceil(r.len/1.1);
+    for(const side of [-1,1]){
+      const h=new Float32Array(n+1);
+      for(let j=0;j<=n;j++){
+        const [x,z]=section(r,side,j/n);
+        h[j]=profile(r,x,z,side);
+      }
+      (r.heights??={})[side]=h;
+      // Split even kilometre-long rural straights into local draw ranges.
+      for(let start=0;start<n;start+=72){
+        const x=r.x+(r.u-r.x)*start/n,z=r.z+(r.v-r.z)*start/n;
+        const id=Math.floor(x/160)*4096+Math.floor(z/160);
+        add(blocks,id,[r,side,h,start,Math.min(n,start+72)]);
+      }
+    }
+  }
+  function lift(x,z){
+    let y=0;
+    for(const r of grid.get(key(x,z))||[]){
+      if(!r.heights)continue;
+      const a=x-r.x,b=z-r.z,d=a*r.dz-b*r.dx,offset=Math.abs(d)-r.w;
+      if(offset<0||offset>r.walk)continue;
+      const t=a*r.dx+b*r.dz;
+      if(t<0||t>r.len)continue;
+      const h=r.heights[Math.sign(d)],f=t/r.len*(h.length-1),i=Math.min(h.length-2,Math.floor(f));
+      y=Math.max(y,h[i]+(h[i+1]-h[i])*(f-i));
+    }
+    return y;
+  }
+  // Build indexed ribbons only for nearby cells. The flat pavement underlay
+  // stays visible at a distance and through intersecting road openings.
+  const material=new T.MeshLambertMaterial({map:grain,vertexColors:true,side:T.DoubleSide});
+  const grey=new T.Color(0x808588),stone=new T.Color(0xa7a59f),edge=new T.Color(0x85837e);
+  const grass=[0x82934b,0x939e54,0x87934c].map(c=>new T.Color(c));
+  function build(list){
+    const pos=[],uv=[],rgb=[],index=[];
+    for(const [r,side,h,first,end] of list){
+      const n=h.length-1;
+      let prev=-1,prior=first;
+      const lines=[0,.18,.18+Math.min(.54,r.walk*.18),r.walk].map(w=>[r.a(side*(r.w+w)),r.b(side*(r.w+w))]);
+      for(let i=first;i<=end;i++){
+        if(i<end&&i-prior<4&&i>first&&h[i-1]===h[i]&&h[i]===h[i+1])continue;
+        const t=i/n,start=pos.length/3;
+        const points=lines.map(([[a,b],[c,d]])=>{
+          const x=a+(c-a)*t,z=b+(d-b)*t;
+          return [x,height(x,z)+.025+h[i],z];
+        });
+        function vertex(k,color,drop=0){
+          const [x,y,z]=points[k];
+          pos.push(x,y-drop,z);uv.push(x/7,z/7);
+          rgb.push(color.r,color.g,color.b);
+        }
+        // Keep the thin planted verge separate from the asphalt. Use the
+        // existing ribbon and grain texture, with breaks at every driveway.
+        const [x,,z]=points[0];
+        const band=Math.sin(.034*x+.052*z+side*1.9)+.35*Math.sin(.097*z-.061*x);
+        const planted=r.walk>=2.4&&band>.72&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14;
+        const verge=planted?grass[i%3]:grey;
+        vertex(0,edge,.24);vertex(0,edge);
+        vertex(0,stone);vertex(1,stone);
+        vertex(1,verge);vertex(2,verge);
+        vertex(2,grey);vertex(3,grey);
+        vertex(3,edge);vertex(3,edge,.24);
+        if(prev>=0&&(h[i]||h[prior]))for(let k=0;k<10;k+=2){
+          const a=prev+k,b=start+k;
+          if(side>0)index.push(a,b,a+1,b,b+1,a+1);
+          else index.push(a,a+1,b,b,a+1,b+1);
+        }
+        prev=start;prior=i;
+      }
+    }
+    const geo=new T.BufferGeometry();
+    for(const [name,data,size] of [['position',pos,3],['color',rgb,3],['uv',uv,2]])
+      geo.setAttribute(name,new T.Float32BufferAttribute(data,size));
+    geo.setIndex(index);geo.computeVertexNormals();
+    const uv1=new Float32Array(pos.length/3*2);
+    for(let i=0,j=0;i<pos.length;i+=3){
+      uv1[j++]=.5+pos[i]/20480;uv1[j++]=.5-pos[i+2]/15360;
+    }
+    geo.setAttribute('uv1',new T.BufferAttribute(uv1,2));
+    const mesh=new T.Mesh(geo,material);root.add(mesh);
+    return mesh;
+  }
+  const active=new Map();
+  function update({x,z}){
+    const a=Math.floor(x/160),b=Math.floor(z/160);
+    for(const [id,obj] of active){
+      if(Math.abs(obj.i-a)>3||Math.abs(obj.j-b)>3){
+        root.remove(obj.mesh);obj.mesh.geometry.dispose();active.delete(id);
+      }
+    }
+    for(let i=a-3;i<=a+3;i++)for(let j=b-3;j<=b+3;j++){
+      const id=i*4096+j;
+      if(!blocks.has(id))continue;
+      const near=Math.hypot(Math.max(0,Math.abs(x-160*i-80)-80),Math.max(0,Math.abs(z-160*j-80)-80))<265;
+      if(near&&!active.has(id))active.set(id,{i,j,mesh:build(blocks.get(id))});
+      if(active.has(id))active.get(id).mesh.visible=near;
+    }
+  }
+  return {material,update,lift,urban:(x,z)=>town.has(key(x,z)),drive:(x,z)=>
+    gates.get(key(x,z))?.some(([a,b,w])=>(x-a)**2+(z-b)**2<(w+.55)**2)};
+}

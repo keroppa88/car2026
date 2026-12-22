@@ -1,7 +1,8 @@
+import {curbs} from './wakkanai-curbs.js?v=1';
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=14';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=2';
+import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=15';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=3';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -116,7 +117,7 @@ export async function buildWakkanai(root, config, lights) {
     if (ray.direction.y > -0.99999) return;
     const { x, y, z } = ray.origin,
       normal = new T.Vector3(),
-      level = bridge.height(x, z, normal) + 0.025;
+      level = streetHeight(x, z, normal) + 0.025;
     if (y - level >= near && y - level <= far)
       hits.push({ distance: y - level, point: new T.Vector3(x, level, z), face: { normal }, object: floor });
   };
@@ -242,7 +243,8 @@ export async function buildWakkanai(root, config, lights) {
   }, water);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
-  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking);
+  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles);
+  function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
   const railway = soyaLine(root, tracks, heightAt, streets.clear);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
   const {blocked:atStore,update:updateShops} = retailStrip(root, heightAt);
@@ -260,7 +262,7 @@ export async function buildWakkanai(root, config, lights) {
     bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
-  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
+  const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets,yardMaterial.tiles);
   const walls=plotWalls(root,yardMaterial.tiles,bankHeight,streets,occupied);
   function unavailable(x,z,r){
     if(!inside(x,z)||walls.blocked(x,z,r)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
@@ -274,7 +276,7 @@ export async function buildWakkanai(root, config, lights) {
     return false;
   }
   const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22),cover.parking,inside,paved);
-  const updatePeople=people(root,streets.all,streets.clear,bankHeight,
+  const updatePeople=people(root,streets.all,streets.clear,streetHeight,
     (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
   credit.style.cssText =
@@ -285,7 +287,7 @@ export async function buildWakkanai(root, config, lights) {
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
   return {
     roadAxes: streets.all,
-    heightAt: bridge.height,
+    heightAt: streetHeight,
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
     // Independent of driving frustum, daylight and animated ocean.
@@ -377,6 +379,7 @@ export async function buildWakkanai(root, config, lights) {
       }
       updateShops(camera,aerial);
       railway.update(camera,aerial);
+      streets.curb.update(eye);
       streets.update(camera,aerial,visible);
       updateStreets(camera,night.on);
       updateHomes(camera,aerial,visible,night.on);
@@ -525,6 +528,7 @@ function markingMask() {
     }
     cuts.push([lo,hi]);
   }
+  const ramps=[];
   function draw(drape, paint) {
     // Crossing centres along the station approach and the Route 40 shopping strip.
     const crossings = [[-4373,-1913],[-4216,-1914],[-4382,-1903],[-4384,-1923],
@@ -541,6 +545,7 @@ function markingMask() {
       const {dx,dz,w}=match;
       const u=match.x+dx*along,v=match.z+dz*along;
       const at=(t,b)=>[u+t*dx+b*dz,v+t*dz-b*dx];
+      ramps.push(at(0,w),at(0,-w));
       const n=Math.floor(w-.6);
       for (let i=-n;i<=n;i++)
         drape([at(-1.65,i-.22),at(-1.65,i+.22),at(1.65,i+.22),at(1.65,i-.22)],paint);
@@ -635,7 +640,7 @@ function markingMask() {
     });
     return ok;
   }
-  return {add,draw,clear,marked,all};
+  return {add,draw,clear,marked,all,ramps};
 }
 
 // Metres outside the carriageway. Leave only a narrow verge on service lanes.
@@ -645,7 +650,7 @@ function sidewalkWidth(w,kind){
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
-function buildRoads(mesh, roads, height, parking) {
+function buildRoads(mesh, roads, height, parking,root,tiles) {
   const yards = [], finishes=[];
   let currentLot=null;
   const asphalt = [],
@@ -722,7 +727,8 @@ function buildRoads(mesh, roads, height, parking) {
     ],
     yards,
   );
-  shopPaving(drape, yards, paint);
+  const lots=parking.slice();
+  shopPaving((poly,out)=>{if(out===yards)lots.push(poly);drape(poly,out)}, yards, paint);
   // Hospital forecourt and parking on the north side. Follow the DEM.
   drape(
     [
@@ -798,6 +804,7 @@ function buildRoads(mesh, roads, height, parking) {
   }
   markings.draw(drape, paint);
   const grain = asphaltGrain();
+  markings.curb=curbs(root,markings.all,tiles,lots,height,sidewalkWidth,grain,markings.ramps);
   for (const [arr, tint, n] of [
     [sidewalks, 0x808588, 1.75],
     [yards, 0x696e72, 1.5],
@@ -858,6 +865,9 @@ function buildRoads(mesh, roads, height, parking) {
     }
     const tex=new T.CanvasTexture(canvas);
     tex.channel=1;
+    const walk=markings.curb.material;
+    walk.emissiveMap=tex;walk.emissive.set(0xffda97);walk.emissiveIntensity=0;
+    litRoads.push(walk);
     for(const [part] of pavement){
       if(part.renderOrder<1.75)continue;
       const g=part.geometry,p=g.attributes.position,uv=new Float32Array(p.count*2);
