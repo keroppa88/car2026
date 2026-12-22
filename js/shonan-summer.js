@@ -152,7 +152,8 @@ export function coastPlan(data,width) {
     erase.add(footprint(x,z,tx,tz,.28,w+.08));
     stripe(x,z,tx,tz,.21,w-.07);
   }
-  return {ramps,gaps,erase,paint,signals,drives,counts:{major:majorCount,single:id-majorCount,drives:drives.length},
+  data.barriers=data.barriers.filter(b=>b.src!=='6134');
+  return {onDeck,ramps,gaps,erase,paint,signals,drives,counts:{major:majorCount,single:id-majorCount,drives:drives.length},
     open:(x,z,pad)=>gaps.at(x,z).some(q=>q.contains(x,z,pad))};
 }
 
@@ -200,6 +201,7 @@ function drop(ramps,x,z){
   return .183*blend;
 }
 export function lowerCurbs(w,plan){
+  w=trimShore(w);
   const result=[];
   for(let i=0;i<w.length;i+=9){
     const [x,z,y,u,v,h,nx,nz,H]=w.slice(i,i+9);
@@ -237,6 +239,18 @@ export function partition(plan,chunk,P,C,K) {
     const median=!K[i]&&r===41&&g===70&&b===11;
     const walk=K[i]===1&&(r===46||r===15)&&P[a+1]>.19;
     const road=K[i]===1&&(r===12||r===208||r===177);
+    if((X===5888||X===6144)&&Z===256&&K[i]!==3&&
+       X+Math.max(P[a],P[a+3],P[a+6])>=6058&&X+Math.min(P[a],P[a+3],P[a+6])<=6291&&
+       Z+Math.min(P[a+2],P[a+5],P[a+8])<324){
+      const face=[0,3,6].map(j=>[X+P[a+j],P[a+j+1],Z+P[a+j+2]]);
+      for(const poly of cutDeck(face))for(let j=2;j<poly.length;j++){
+        for(const [x,y,z] of [poly[0],poly[j-1],poly[j]]){
+          p.push(x-X,y,z-Z);c.push(r,g,b);
+        }
+        k.push(K[i]);
+      }
+      continue;
+    }
     if(!median&&!walk&&!road){
       for(let j=a;j<a+9;j++){p.push(P[j]);c.push(C[j])}k.push(K[i]);continue;
     }
@@ -281,6 +295,7 @@ export function partition(plan,chunk,P,C,K) {
       k.push(K[i]);
     }
   }
+  addDeck(X,Z,p,c,k);
   return [new Float32Array(p),new Uint8Array(c),new Uint8Array(k)];
 }
 export function installCoast(plan,native,city) {
@@ -299,7 +314,7 @@ export function installCoast(plan,native,city) {
 
 // Project static silhouettes once. A single texture lookup per fragment keeps the
 // long coast independent of the camera shadow range and leaves the sea untouched.
-export function sunlight(data,native,city,walls){
+export function sunlight(data,native,city,walls,canopies){
   const canvas=document.createElement('canvas');
   canvas.width=8192;canvas.height=1280;
   const ctx=canvas.getContext('2d');
@@ -319,9 +334,10 @@ export function sunlight(data,native,city,walls){
     }
   }
   ctx.fillStyle='#818181';
-  for(const o of city.children)if(o.name==='woods'){
-    const p=o.geometry.attributes.position.array;
-    for(let j=0;j<p.length;j+=36)shade([[p[j],p[j+2]],[p[j+3],p[j+5]],[p[j+3]+1,p[j+5]+1]],p[j+7]);
+  for(const [x,z,h,w] of canopies){
+    ctx.beginPath();
+    ctx.ellipse(x+h*.16,z-h*.35,w*.39,w*.32,0,0,Math.PI*2);
+    ctx.fill();
   }
   ctx.fillStyle='#727272';
   for(const b of data.buildings)shade(b.p,b.coastHeight||7);
@@ -365,5 +381,98 @@ export function clearEntrances(plan,lights) {
       if(plan.open(u,v,.3))continue;
       p[0]=u;p[1]=v;break;
     }
+  }
+}
+
+// Katase bridge. Replace only the inner shoulders; retain the mapped lane
+// centres, outside sidewalks, traffic paths and the water below the deck.
+// Easting, centre z and half span of the replacement strip in a z section.
+const deckStations=[
+  [6058,259.41,2.95],[6075,265.86,2.95],[6085,269.73,2.95],
+  [6144,292.67,2.95],[6180,306.66,2.95],[6193,311.69,2.95],
+  [6201,314.36,2.93],[6210,316.93,2.88],[6217,318.37,2.78],
+  [6224,319.44,2.68],[6232,320.01,2.5],[6244,319.94,2.36],
+  [6254,319.02,2.18],[6264,316.98,2.08],[6274,314.49,2.04],
+  [6291,309.91,2.04]
+];
+const east=x=>x;
+const sections=deckStations.slice(1).map(([b,v,h],i)=>{
+  const [a,u,w]=deckStations[i];
+  const distance=(x,z)=>z-u-(x-a)*(v-u)/(b-a);
+  const width=x=>w+(h-w)*(x-a)/(b-a);
+  return {a,b,u,v,w,h,distance,width,planes:[
+    [east,a,1],[east,b,0],[(x,z)=>distance(x,z)+width(x),0,1],[(x,z)=>distance(x,z)-width(x),0,0]
+  ]};
+});
+function onDeck(x,z){
+  if(x<6058||x>6291||z<254||z>324)return false;
+  const s=sections.find(s=>x<=s.b);
+  return Math.abs(s.distance(x,z))<s.width(x);
+}
+// Clip old kerb and retaining wall segments where the channel is spanned.
+export function trimShore(w){
+  const result=[];
+  for(let i=0;i<w.length;i+=9){
+    const [x,z,y,u,v,h,nx,nz,H]=w.slice(i,i+9);
+    if(Math.max(x,u)<6058||Math.min(x,u)>6291||Math.max(z,v)<254||Math.min(z,v)>324){
+      result.push(x,z,y,u,v,h,nx,nz,H);continue;
+    }
+    const cuts=[0,1];
+    for(const s of sections){
+      if(s.b<Math.min(x,u)||s.a>Math.max(x,u))continue;
+      for(const [fn,d] of s.planes){
+        const t=(d-fn(x,z))/(fn(u,v)-fn(x,z));
+        if(t>0&&t<1)cuts.push(t);
+      }
+    }
+    const at=t=>[x+(u-x)*t,z+(v-z)*t,y+(h-y)*t];
+    cuts.sort((a,b)=>a-b);
+    for(let j=1;j<cuts.length;j++){
+      const a=cuts[j-1],b=cuts[j];
+      if(b-a>1e-7&&!onDeck(...at((a+b)/2)))result.push(...at(a),...at(b),nx,nz,H);
+    }
+  }
+  return result;
+}
+function cutDeck(face){
+  const xs=face.map(p=>p[0]),lo=Math.min(...xs),hi=Math.max(...xs);
+  let pieces=[face];
+  for(const s of sections){
+    if(hi<=s.a||lo>=s.b)continue;
+    pieces=pieces.flatMap(poly=>{
+      if(s.planes.some(([fn,d,side])=>poly.every(([x,,z])=>side?fn(x,z)<=d:fn(x,z)>=d)))return [poly];
+      const outside=[];
+      for(const [fn,d,side] of s.planes){
+        const halves=split(poly,fn,d);
+        if(halves[1-side].length>=3)outside.push(halves[1-side]);
+        poly=halves[side];
+        if(poly.length<3)break;
+      }
+      return outside;
+    });
+  }
+  return pieces;
+}
+function addDeck(X,Z,p,c,k){
+  // Shore tiles are 256 m wide. Split at x=6144 to keep the local origins.
+  for(const {a,b,u,v,w,h} of sections){
+    if(X!==Math.floor(a/256)*256||Z!==256)continue;
+    const quad=(A,B,C,D,rgb)=>{
+      for(const [x,y,z] of [A,B,C,A,C,D]){p.push(x-X,y,z-Z);c.push(...rgb)}
+      k.push(1,1);
+    };
+    const open=a>=6210&&a<6232; // 江ノ島入口
+    const top=.20,wall=[67,69,71],asphalt=[12,13,14],line=[208,208,202];
+    const offsets=open?[0]:[-.95,-.8,-.49,.49,.8,.95];
+    const left=[-w,...offsets,w],right=[-h,...offsets,h];
+    for(let j=1;j<left.length;j++){
+      const r=left[j-1],s=left[j],y=!open&&j===4?top:0;
+      const rgb=y?wall:!open&&(j===2||j===6)?line:asphalt;
+      quad([a,y,u+r],[a,y,u+s],[b,y,v+right[j]],[b,y,v+right[j-1]],rgb);
+    }
+    if(open)continue;
+    for(const d of [-.49,.49])quad([a,0,u+d],[a,top,u+d],[b,top,v+d],[b,0,v+d],wall);
+    for(const [x,z] of [[a,u],[b,v]])if([6058,6210,6232,6291].includes(x))
+      quad([x,0,z-.49],[x,top,z-.49],[x,top,z+.49],[x,0,z+.49],wall);
   }
 }

@@ -203,7 +203,7 @@ export async function loadFoam(url, group) {
 }
 
 // 道路・陸と、2m 下の砂浜・水面の境目のグレーの垂直な護岸(build_surfaces.py が作る map/shonan-walls.json)。
-export async function loadWalls(url, group, lower = null) {
+export async function loadWalls(url, group, lower = null, trim = null) {
   const res = await fetch(url);
   if (!res.ok) return null;
   const data = await res.json(), D = data.drop ?? SEA_DROP, S = data.stride ?? 8;
@@ -224,6 +224,7 @@ export async function loadWalls(url, group, lower = null) {
     mesh.name = name; mesh.userData.noLift = true; mesh.frustumCulled = false;
     group.add(mesh);
   };
+  if (trim) data.w = trim(data.w);
   faces(data.w, 0x9a9b98, 'shonan-seawalls');
   faces(lower ? lower(data.c) : data.c, 0x76787a, 'shonan-curbs');   // 縁石と同じ色
   return data;
@@ -231,6 +232,19 @@ export async function loadWalls(url, group, lower = null) {
 
 // 国道134号の街灯・電柱・電線(tools/shonan/make_lamps.py が作る map/shonan-lamps.json)。寸法は街並みマップと同じ。
 // 向き a: 道路の方を向く角度(sin a, cos a)。
+// Same subpixel coverage and distance falloff as the Wakkanai overhead lines.
+function fineWireMaterial() {
+  const mat = new THREE.LineBasicMaterial({color:0x30353b, transparent:true, opacity:.50, depthWrite:false});
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `
+      float wireDepth = 1.0 / gl_FragCoord.w;
+      diffuseColor.a *= (1.0 - smoothstep(35.0, 155.0, wireDepth)) / (1.0 + .018 * wireDepth);
+      #include <output_fragment>
+    `);
+  };
+  return mat;
+}
+
 export async function loadLamps(url, group, native, relocate = null) {
   const res = await fetch(url);
   if (!res.ok) return null;
@@ -322,7 +336,7 @@ export async function loadLamps(url, group, native, relocate = null) {
     }
   }
   if (W.length) {
-    const wires = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(W), new THREE.LineBasicMaterial({ color: 0x2a2a2a }));
+    const wires = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(W), fineWireMaterial());
     wires.name = 'shonan-wires'; wires.userData.noLift = true; wires.frustumCulled = false; group.add(wires);
   }
   // 明るさのピークは街並みマップ(0.7)の2割減
@@ -402,7 +416,7 @@ export function buildEnoden(data, group, native, onRoad = null) {
     merged.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); merged.computeVertexNormals();
     const m = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color: 0x8a8d90 })); m.name = 'enoden-poles'; m.userData.noLift = true; m.frustumCulled = false; group.add(m);
   }
-  if (wire.length) { const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: 0x2a2a2a })); l.name = 'enoden-wire'; l.frustumCulled = false; group.add(l); }
+  if (wire.length) { const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), fineWireMaterial()); l.name = 'enoden-wire'; l.frustumCulled = false; group.add(l); }
   // 歩道・道路と線路のあいだの低い柵(コンクリートの柱 2.4m ごと、横木 2本、高さ 0.85m)。踏切はあける
   if (onRoad) {
     const fp = [], fb = [];
