@@ -785,6 +785,58 @@ function placeCrosswalks(data, shared, J, white) {
   }
   for (const c of keep) { c.draw(c.sh); c.cx += c.tx * c.sh; c.cz += c.tz * c.sh; }
   data._crosswalks = keep.map(({ cx, cz, ang, tx, tz, nx, nz, W }) => ({ cx, cz, ang, tx, tz, nx, nz, W }));
+  if (data.outlineEdges) crosswalkStops(data, J, white);
+}
+
+// 湘南: 横断歩道の手前の停止線。横断歩道の縁から 2m 手前、交差点の向こう側の横断歩道なら交差点に入る手前。左側通行
+function crosswalkStops(data, J, white) {
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), W = roadWidth, out = [], cws = data._crosswalks;
+  const arms = new Map();   // その点から出る道の数。3 本以上だけを交差点とみなす(消した脇道の跡は数えない)
+  for (const r of data.roads) r.pts.forEach((q, i) => { const k = q.join(','); arms.set(k, (arms.get(k) || 0) + (i && i < r.pts.length - 1 ? 2 : 1)); });
+  const before = (r, rev) => {   // 進む向きの線。手前の道路(まっすぐつながる同じ名前の道)を 60m 以上つなげる
+    let p = rev ? r.pts.slice().reverse() : r.pts.slice(), len = 0;
+    for (let n = 0; n < 6 && len < 60; n++) {
+      const [a, b] = p, dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1; let best = null;
+      for (const o of data.roads) {
+        if (o === r || W(o) < 6) continue;
+        for (const e of [0, 1]) {
+          if (o.oneway && e === 0) continue;                                  // 一方通行は終わりの端だけがこちらへ来る
+          const q = e ? o.pts : o.pts.slice().reverse(); if (near(q.at(-1), a) > 0.02) continue;
+          const [u, v] = [q.at(-2), q.at(-1)], l = near(u, v) || 1, c = ((v[0] - u[0]) * dx + (v[1] - u[1]) * dz) / l / d + (o.name === r.name ? 0.1 : 0);
+          if (c > 0.85 && (!best || c > best.c)) best = { c, q };
+        }
+      }
+      if (!best) break;
+      len += cumLen(best.q).at(-1); p = [...best.q, ...p.slice(1)];
+    }
+    return p;
+  };
+  for (const c of cws) for (const r of data.roads) {
+    if (r.bridge || r.longBridge || !(r.oneway ? r.lanes >= 2 : r.lanes >= 4)) continue;
+    for (let i = 0; i + 1 < r.pts.length; i++) {   // 横断歩道の線と道路の中心線の交点
+      const [a, b] = [r.pts[i], r.pts[i + 1]], f = (q) => (q[0] - c.cx) * c.tx + (q[1] - c.cz) * c.tz, fa = f(a), fb = f(b);
+      if ((fa > 0) === (fb > 0)) continue;
+      const t = fa / (fa - fb), x = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (Math.abs((x[0] - c.cx) * c.nx + (x[1] - c.cz) * c.nz) > c.W / 2) continue;
+      for (const rev of r.oneway ? [false] : [false, true]) {
+        const p = before(r, rev), s = cumLen(p); let k = 0, best = 1e9, sc = 0;
+        for (; k + 1 < p.length; k++) { const d = near(p[k], x) + near(p[k + 1], x) - near(p[k], p[k + 1]); if (d < best) { best = d; sc = s[k] + near(p[k], x); } }
+        let at = sc - 4;
+        for (let n = 0; n < 3; n++) for (let j = 0; j < p.length; j++) {     // 交差点の中になるなら、その手前へ
+          const k1 = p[j].join(','), R = arms.get(k1) > 2 && J.get(k1); if (R && s[j] < sc && at > s[j] - R - 1.2 && at < s[j] + R + 4) at = s[j] - R - 1.5;
+        }
+        if (at < 1 || sc - at > 45) continue;
+        const seg = cut(p, s, at - 0.5, at + 0.5); if (seg.length < 2) continue;
+        const [u, v] = [seg[0], seg.at(-1)], l = near(u, v) || 1, tx = (v[0] - u[0]) / l, tz = (v[1] - u[1]) / l, m = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+        // 手前にもう1本横断歩道があれば、その停止線にまかせる
+        if (cws.some((q) => q !== c && Math.abs((q.cx - m[0]) * tx + (q.cz - m[1]) * tz) < 7 && Math.abs((q.cx - m[0]) * tz - (q.cz - m[1]) * tx) < q.W / 2)) continue;
+        const h = W(r) / 2, o0 = r.oneway ? -h + 0.3 : 0.1, o1 = h - 0.3, o = (o0 + o1) / 2, X = m[0] + tz * o, Z = m[1] - tx * o;
+        if (out.some((q) => near(q, [X, Z]) < 6)) continue;
+        out.push([X, Z]); rect(X, Z, Math.atan2(tx, tz), 0.45, o1 - o0, 0.085, white);
+      }
+    }
+  }
+  data._stops = out;
 }
 
 // ---- 橋のアーチ(飾り。道路の両わきに弓なりの桁と吊り材) ----

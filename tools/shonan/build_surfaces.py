@@ -203,13 +203,19 @@ def main():
         return clean(sg.union_all(T[idx])) if len(idx) else Polygon()
     # 歩道の中に残った、幅 40cm 未満の砂浜・水のすき間は歩道にする(そのままだと護岸と柵が立って、歩道の上の白い線に見える)
     swT = tiles(byname['sidewalk']['geometry']); swTree = sg.STRtree(swT)
+    lowT = tiles(clean(sg.union_all([r['geometry'] for r in regions if r['kind'] in LOW]))); lowTree = sg.STRtree(lowT)
     for r in regions:
         if r['kind'] not in LOW: continue
         g = r['geometry']; thin = clean(g.difference(g.buffer(-0.2, join_style=2).buffer(0.21, join_style=2)))
-        qs = []
+        qs, qg = [], []             # 歩道の中 / それ以外の陸(中央分離帯の地面など)の中
         for q in polys(thin):
             sl = local(swT, swTree, q)
             if not sl.is_empty and sg.length(cross(q.exterior, sl.buffer(0.02))) > 0.8 * q.exterior.length: qs.append(q)
+            elif q.area > 1e-4 and sg.length(cross(q.exterior, local(lowT, lowTree, q).difference(q.buffer(0.005)).buffer(0.02))) < 0.1 * q.exterior.length: qg.append(q)
+        if qg:
+            u = clean(sg.union_all(qg)); r['geometry'] = clean(r['geometry'].difference(u)); byname['ground']['geometry'] = clean(byname['ground']['geometry'].union(u))
+            print('陸の中のすき間 →', r['name'], len(qg), [[round(v) for v in q.centroid.coords[0]] for q in qg][:20], flush=True)
+        g = r['geometry']
         if not qs: continue
         u = clean(sg.union_all(qs)); r['geometry'] = clean(g.difference(u)); byname['sidewalk']['geometry'] = clean(byname['sidewalk']['geometry'].union(u))
         print('歩道の中のすき間 →', r['name'], len(qs), [[round(v) for v in q.centroid.coords[0]] for q in qs][:12], flush=True)
