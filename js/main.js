@@ -27,7 +27,7 @@ import { buildAkagiMap } from './akagi-map.js?v=20261219-106';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
-import { createNeoCity } from './neo-city.js?v=20261222-lamps';
+import { createNeoCity } from './neo-city.js?v=20261222-hi8';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
 import { createMoorFog } from './moor-fog.js?v=20261216-lake-2';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
@@ -575,9 +575,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // ------------------------------------------------------------- scene ----
+  const tapeTown = COURSE_KEY === 'neo' && pageQuery.get('hi8') !== '0';
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   // 街並みは建物が多くて重いので、画面の細かさの上限を1倍(高解像度画面でも等倍)にする。
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE || OSAKA_COURSE ? 1 : 2));   // 大阪も等倍(建物が多くて重い)
+  if (tapeTown) renderer.setPixelRatio(Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = MAP_CONFIG.renderShadows !== false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -592,6 +594,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     Number.isFinite(MAP_CONFIG.drivableSeamAssistRatio)
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
+  // Soften only the video, leaving instruments, map and menus sharp.
+  if (tapeTown) renderer.domElement.style.filter =
+    'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -605,7 +610,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   scene.fog = ROUTE66_COURSE
     ? new THREE.FogExp2(0xc0aa8a, 0.003)
     // 街並みは前方約400mまで街を組み立てるので、そこで見えなくなるよう霞ませる。
-    : NEO_COURSE ? new THREE.Fog(SKY, 150, 400)
+    : NEO_COURSE ? new THREE.Fog(SKY, tapeTown ? 42 : 150, 400)
       : new THREE.Fog(SKY, 130, 480);
 
   // near=0.5 keeps enough depth precision at 300 m for the thin road layers
@@ -628,7 +633,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   scene.add(sun);
   scene.add(sun.target);
   // 秋名湖: 3 月の 14 時ごろの榛名湖の太陽(高さ約 43°、南西)。湖のきらめきもこの向き(map の sun と同じ値)。ほかのコースは今まで通り
-  const SUN_DIR = COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : new THREE.Vector3(28, 90, 18).normalize();
+  const SUN_DIR = COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
 
   // ------------------------------------------------------------ weather ---
   // コントロールパネルから変更する上空色・地平線色。昼夜照明とは独立して保持し、
@@ -1581,6 +1586,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       hemi.groundColor.copy(DAY_HEMI_GROUND).lerp(DUSK_HEMI_GROUND, dusk);
       sun.intensity = 0.85 + (0.18 - 0.85) * dusk;
       sun.color.copy(DAY_SUN).lerp(DUSK_SUN, dusk);
+    }
+    if (tapeTown && !nightMode) {
+      const daylight = 1 - dusk;
+      hemi.color.lerp(new THREE.Color(0xc2d9ff), daylight);
+      sun.color.lerp(new THREE.Color(0xffefd8), daylight);
+      sun.intensity += .18 * daylight;
     }
     document.body.dataset.weatherDuskLevel = dusk.toFixed(2);
     refreshLampVisibility();
@@ -2895,6 +2906,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    if (tapeTown) renderer.setPixelRatio(Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth));
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
@@ -5440,6 +5452,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const shadow = bike ? BIKE_SHADOW : CAR_SHADOW;
     const shadowSize = { w: shadow.w * widthRatio, h: shadow.h * lengthRatio };
     group.userData.bodyRadius = shadowSize.w / 2;
+    if (tapeTown) { shadowSize.w *= 1.35; shadowSize.h *= 1.24; }
     group.add(makeBlobShadow(shadowSize));
     // 灯火を車体傾斜グループへ入れ、坂・バンク・荷重移動へ追随させる。
     addCarLights(tilt, bike, lightProfile, mesh.userData.lampLayout);
@@ -7460,7 +7473,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         if (ORIGINAL_TOWN) {
           neoCity = createOriginalCity(scene, gunmaCourse, MAP_CONFIG.spawnReferenceX ?? 0);
         } else {
-          neoCity = createNeoCity(scene, gunmaCourse);
+          neoCity = createNeoCity(scene, gunmaCourse, tapeTown, renderer.capabilities.maxTextureSize);
           // Select the starting district once. Respawns keep that selection.
           const district = Math.floor(Math.random()*12);
           const x = district*1200 + 165;

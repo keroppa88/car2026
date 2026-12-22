@@ -134,7 +134,7 @@ function frontage(){
   return new T.MeshLambertMaterial({map,emissiveMap,emissive:0xffe4b3,emissiveIntensity:0,vertexColors:true,side:T.DoubleSide});
 }
 
-export function createNeoCity(scene,course){
+export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
   const {axis,seam}=course,P=seam.offset.x,start=seam.startX;
   const group=new T.Group();scene.add(group);
   const wrap=x=>x-P*Math.floor((x-start)/P);
@@ -156,6 +156,78 @@ export function createNeoCity(scene,course){
         'mix(fogColor, min(fogColor, vec3(0.68,0.70,0.73)), smoothstep(0.1,1.6,cityHeight)), fogFactor');
       shader.fragmentShader='varying float cityHeight;\n'+shader.fragmentShader.replace('#include <fog_fragment>',haze);
     };
+  }
+  // Bake the fixed afternoon sun once. Repeat in route space across the loop seam.
+  const daylight={value:1}, fieldTime={value:0};
+  let shade;
+  if(tape){
+    const cv=document.createElement('canvas');
+    cv.width=Math.min(maxTextureSize,7200);cv.height=384;
+    shade=cv.getContext('2d');
+    shade.fillStyle='#fff';shade.fillRect(0,0,cv.width,cv.height);
+    shade.setTransform(cv.width/P,0,0,.75,-start*cv.width/P,192);
+    shade.fillStyle='#242424';
+    const shadow=new T.CanvasTexture(cv);
+    shadow.flipY=false;shadow.wrapS=T.RepeatWrapping;
+    // Mipmapped, world-anchored aggregate and weathering, independent of district RNG.
+    const pixels=new Uint8Array(256*256);
+    let state=17;
+    for(let i=0;i<pixels.length;i++)pixels[i]=(state=Math.imul(state,1664525)+1013904223|0)>>>24;
+    const grit=new T.DataTexture(pixels,256,256,T.RedFormat);
+    grit.wrapS=grit.wrapT=T.RepeatWrapping;
+    grit.generateMipmaps=true;grit.minFilter=T.LinearMipMapLinearFilter;grit.magFilter=T.LinearFilter;grit.needsUpdate=true;
+    for(const mat of [plain,atlas]){
+      const base=mat.onBeforeCompile;
+      mat.onBeforeCompile=shader=>{
+        base(shader);
+        Object.assign(shader.uniforms,{townShade:{value:shadow},grit:{value:grit},daylight,
+          loopUV:{value:new T.Vector2(start,P)}});
+        shader.vertexShader='varying vec3 townPos;\n'+shader.vertexShader.replace('cityHeight = position.y;', 'cityHeight = position.y; townPos = position;');
+        shader.fragmentShader=`
+          varying vec3 townPos;
+          uniform sampler2D townShade, grit;
+          uniform vec2 loopUV;
+          uniform float daylight;
+        `+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec2 uvTown=townPos.xz;
+          if(townPos.y<.12){
+            float light=texture2D(townShade,vec2((uvTown.x-loopUV.x)/loopUV.y,.5+uvTown.y/512.)).r;
+            diffuseColor.rgb*=mix(vec3(1.),vec3(.41,.51,.64),daylight*(1.-light));
+            float aggregate=texture2D(grit,uvTown/9.).r-.5;
+            float wear=texture2D(grit,uvTown/288.).r-.5;
+            diffuseColor.rgb*=.92+.44*aggregate+.24*wear;
+          }else{
+            float stain=texture2D(grit,(uvTown+vec2(0.,townPos.y))/144.).r;
+            diffuseColor.rgb*=(.7+.3*smoothstep(.1,3.7,townPos.y))*(.955+.09*stain);
+          }
+        `);
+      };
+    }
+    // A single transparent layer for subtle video noise and lens falloff.
+    const veil=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+      transparent:true,depthTest:false,depthWrite:false,
+      uniforms:{fieldTime,grit:{value:grit}},
+      vertexShader:`varying vec2 p;void main(){p=position.xy;gl_Position=vec4(p,0.,1.);}`,
+      fragmentShader:`varying vec2 p;uniform sampler2D grit;uniform float fieldTime;
+        void main(){
+          float n=texture2D(grit,(gl_FragCoord.xy+vec2(73.,47.)*fieldTime)/256.).r;
+          float edge=.072*dot(p,p);
+          float a=.026*abs(n-.5)*2.+edge;
+          gl_FragColor=vec4(vec3(.026*max(0.,2.*n-1.)/max(.001,a)),a);
+        }`
+    }));
+    veil.frustumCulled=false;veil.renderOrder=10000;group.add(veil);
+  }
+  function castFootprint(corners,h){
+    const dx=-h*.5,dz=-h*66/68;
+    for(const off of [0,...(X<start+100?[P]:X>start+P-100?[-P]:[])]){
+      for(let i=0;i<4;i++){
+        const [x,,z]=corners[i], [u,,v]=corners[(i+1)%4];
+        shade.beginPath();shade.moveTo(x+off,z);shade.lineTo(u+off,v);
+        shade.lineTo(u+off+dx,v+dz);shade.lineTo(x+off+dx,z+dz);shade.closePath();shade.fill();
+      }
+    }
   }
   let X,Z,C,S;
   function frame(x,z,a=0){X=x;Z=z;C=Math.cos(a);S=Math.sin(a)}
@@ -187,6 +259,7 @@ export function createNeoCity(scene,course){
     const l=x-w/2,r=x+w/2,f=z-d/2,b=z+d/2;
     const a=point(l,y,f),e=point(r,y,f),j=point(r,y,b),k=point(l,y,b);
     const A=point(l,y+h,f),E=point(r,y+h,f),J=point(r,y+h,b),K=point(l,y+h,b);
+    if(shade&&y<.4&&h>1&&w>1&&d>1)castFootprint([a,e,j,k],h);
     face(e,a,A,E,col);face(k,j,J,K,col);face(a,k,K,A,col);face(j,e,E,J,col);face(A,K,J,E,col);
   }
   function cells(map,x,z,r,fn){
@@ -389,6 +462,9 @@ export function createNeoCity(scene,course){
   const trees=[];
   function tree(x,z,h=5){
     const [u,,v]=point(x,0,z);
+    if(shade){
+      shade.beginPath();shade.ellipse(u-.34*h,v-.68*h,h*.39,h*.44,0,0,2*Math.PI);shade.fill();
+    }
     trees.push([u,.04,v,h]);record(x,z,.32,.32);
   }
   // Shared mesh batches, no separate objects or light sources per parked vehicle.
@@ -1119,6 +1195,8 @@ export function createNeoCity(scene,course){
     },
     update(camera,hidden,night,dt,dusk=night?1:0){
       for(const {material,day} of hills)material.color.copy(day).lerp(nightHill,T.MathUtils.clamp(dusk,0,1));
+      daylight.value=night?0:1-dusk;
+      fieldTime.value=Math.floor(performance.now()*.024)%256;
       atlas.emissiveIntensity=night ? .94 : 0;
       const p=camera.position;
       pools.visible=night&&!hidden;
