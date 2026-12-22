@@ -1,4 +1,5 @@
-import {curbs} from './wakkanai-curbs.js?v=5';
+import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=1';
+import {curbs} from './wakkanai-curbs.js?v=6';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
@@ -393,6 +394,7 @@ export async function buildWakkanai(root, config, lights) {
       railway.update(camera,aerial);
       streets.curb.update(eye);
       streets.update(camera,aerial,visible);
+      streets.signals(dt,camera);
       updateStreets(camera,night.on);
       updateHomes(camera,aerial,visible,night.on);
       walls.update(eye);
@@ -543,33 +545,11 @@ function markingMask() {
   }
   const ramps=[];
   function draw(drape, paint) {
-    // Crossing centres along the station approach and the Route 40 shopping strip.
-    const crossings = [[-4373,-1913],[-4216,-1914],[-4382,-1903],[-4384,-1923],
-      [-2686,400],[-2533,428],[-2515,431]];
-    for (const [x,z] of crossings) {
-      let best=1.3, match=null, along;
-      for (const r of marked) {
-        const t=(x-r.x)*r.dx+(z-r.z)*r.dz;
-        if (t<0 || t>Math.hypot(r.u-r.x,r.v-r.z)) continue;
-        const d=Math.abs((x-r.x)*r.dz-(z-r.z)*r.dx);
-        if (d<best) { best=d; match=r; along=t; }
-      }
-      if (!match) continue;
-      const {dx,dz,w}=match;
-      const u=match.x+dx*along,v=match.z+dz*along;
-      const at=(t,b)=>[u+t*dx+b*dz,v+t*dz-b*dx];
-      ramps.push(at(0,w),at(0,-w));
-      const n=Math.floor(w-.6);
-      for (let i=-n;i<=n;i++)
-        drape([at(-1.65,i-.22),at(-1.65,i+.22),at(1.65,i+.22),at(1.65,i-.22)],paint);
-      for (const r of marked) {
-        if (Math.abs(dx*r.dx+dz*r.dz)<.98 || Math.abs((u-r.x)*r.dz-(v-r.z)*r.dx)>1) continue;
-        const t=(u-r.x)*r.dx+(v-r.z)*r.dz;
-        const len=Math.hypot(r.u-r.x,r.v-r.z);
-        if (t> -2.2 && t<len+2.2)
-          (r.gaps ||= []).push([Math.max(0,(t-2.2)/len),Math.min(1,(t+2.2)/len)]);
-      }
-    }
+    const arms=paintCrossings(marked,ramps,drape,paint);
+    // Clip the real stripe, including its mitres at bends, to each zebra.
+    for(const {mask} of arms)visit(mask,key=>{
+      for(const road of cells.get(key)||[])if(road.kind)(road.zebras??=new Set()).add(mask);
+    });
     // Keep short pieces on curves if they connect to the next stripe.
     const ends = new Map(), pieces = [];
     const keyOf = ([x,z]) => Math.round(x*100) + ',' + Math.round(z*100);
@@ -590,7 +570,12 @@ function markingMask() {
         const dx = end[0]-p[0], dz = end[1]-p[1];
         const length = Math.hypot(dx,dz);
         if (dx*r.dx + dz*r.dz <= 0) return;
-        const cuts = r.gaps ? r.gaps.slice() : [];
+        const cuts=[];
+        if(r.zebras)for(const [a,b,c,d] of r.zebras){
+          clip(p,dx,dz,a,b,c,cuts);
+          clip(p,dx,dz,a,c,d,cuts);
+        }
+        const gaps=cuts.length?cuts.slice():null;
         for (const q of others) {
           // An unmarked side street ending on the centreline opens only
           // the near edge. Keep the main road centreline through that T.
@@ -613,8 +598,8 @@ function markingMask() {
           ends.set(to, (ends.get(to) || 0) + 1);
           // Only pavement cuts on solid edges can form a corner.
           const edge=offset!==0&&!dashed;
-          const joinStart=edge&&lo>0&&!r.gaps?.some(g=>g[1]===lo);
-          const joinEnd=edge&&hi<1&&!r.gaps?.some(g=>g[0]===hi);
+          const joinStart=edge&&lo>0&&!gaps?.some(g=>g[1]===lo);
+          const joinEnd=edge&&hi<1&&!gaps?.some(g=>g[0]===hi);
           pieces.push({from,to,joinStart,joinEnd,length:(hi-lo)*length,quad:[
             mix(left,farLeft,lo),mix(right,farRight,lo),
             mix(right,farRight,hi),mix(left,farLeft,hi)]});
@@ -676,6 +661,7 @@ function markingMask() {
       if(p.joinEnd&&ends.get(p.to)===1)join(p.quad,2,3,0,1);
     }
     for(const p of visible)drape(p.quad,paint);
+    return arms;
   }
   function clear(x,z,parking=false) {
     let ok = true;
@@ -944,9 +930,10 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
       else strip(-w-r.walk,w+r.walk,sidewalks);
     }
   }
-  markings.draw(drape, paint);
+  const arms=markings.draw(drape,paint);
   const grain = asphaltGrain();
   markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance);
+  markings.signals=trafficLights(root,arms,(x,z)=>height(x,z)+markings.curb.lift(x,z));
   // Ignore internal seams between contiguous pieces of one parking area.
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [

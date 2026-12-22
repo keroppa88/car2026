@@ -43,7 +43,12 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
     const k=key(gate[0],gate[1]);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)add(gates,k+i*4096+j,gate);
   }
-  for(const [x,z] of ramps)entrance(x,z,2.15,2);
+  // Surveyed zebra ends already lie on the kerb. Re-projecting onto
+  // the nearest street can pick the side street at a corner.
+  for(const [x,z] of ramps){
+    const k=key(x,z),ramp=[x,z,2.15,null,0];
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)add(gates,k+i*4096+j,ramp);
+  }
   for(const p of new Set([...tiles.values()].flat())){
     const {x,z,u,v,c,s,home}=p;
     const id=key(x,z);
@@ -107,7 +112,7 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
       if(crosses(q.quad,x,z,side*r.dz*r.walk,-side*r.dx*r.walk))return 0;
     }
     for(const [a,b,w,road,f] of gates.get(id)||[]){
-      if(side*f*(road.dx*r.dx+road.dz*r.dz)<.9)continue;
+      if(road&&side*f*(road.dx*r.dx+road.dz*r.dz)<.9)continue;
       const d=Math.hypot(x-a,z-b);
       if(d<w+1.5)rise=Math.min(rise,.1+.6*Math.max(0,d-w));
     }
