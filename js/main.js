@@ -576,10 +576,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   // ------------------------------------------------------------- scene ----
   const tapeTown = COURSE_KEY === 'neo' && pageQuery.get('hi8') !== '0';
+  const video8 = tapeTown && pageQuery.get('hi8') === 'sd';
+  const tapeScale = () => video8
+    ? Math.min(1, 432 / window.innerHeight, 768 / window.innerWidth)
+    : Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   // 街並みは建物が多くて重いので、画面の細かさの上限を1倍(高解像度画面でも等倍)にする。
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE || OSAKA_COURSE ? 1 : 2));   // 大阪も等倍(建物が多くて重い)
-  if (tapeTown) renderer.setPixelRatio(Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth));
+  if (tapeTown) renderer.setPixelRatio(tapeScale());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = MAP_CONFIG.renderShadows !== false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2906,7 +2910,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    if (tapeTown) renderer.setPixelRatio(Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth));
+    if (tapeTown) renderer.setPixelRatio(tapeScale());
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
@@ -12397,6 +12401,53 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   // F: 画面上部のバックミラー。メイン描画の後に後方視点を小窓へ描く。
   const mirrorCam = new THREE.PerspectiveCamera(55, 3.4, 0.5, TOUGE_COURSE ? 2200 : 1200);
+  // Optional Video8 look. Filter the finished, display-encoded image so the
+  // sky and fog keep their colours. Only the low-resolution preset runs this pass.
+  function createVideo8Filter() {
+    const pass = new THREE.Scene(), lens = new THREE.Camera();
+    const origin = new THREE.Vector2();
+    const uniforms = { frame: { value: null }, pixel: { value: new THREE.Vector2() } };
+    const material = new THREE.ShaderMaterial({
+      uniforms, depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 st;
+        void main(){ st = uv; gl_Position = vec4(position.xy,0.,1.); }`,
+      fragmentShader: `varying vec2 st;
+        uniform sampler2D frame;
+        uniform vec2 pixel;
+        float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+        void main(){
+          vec2 dx=vec2(pixel.x,0.);
+          vec3 c=texture2D(frame,st).rgb;
+          vec3 l=texture2D(frame,st-dx).rgb, r=texture2D(frame,st+dx).rgb;
+          // Luminance retains detail. Colour spreads further to the right.
+          float y=luma(.60*c+.20*(l+r));
+          vec3 colour=.26*c+.23*l+.17*r
+            +.17*texture2D(frame,st-2.6*dx).rgb
+            +.11*texture2D(frame,st+2.6*dx).rgb
+            +.06*texture2D(frame,st-4.5*dx).rgb;
+          gl_FragColor=vec4(vec3(y)+colour-vec3(luma(colour)),1.);
+        }`
+    });
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+    screen.frustumCulled = false;
+    pass.add(screen);
+    return () => {
+      const {width,height} = renderer.domElement;
+      if (!width || !height) return;
+      let tex = uniforms.frame.value;
+      if (!tex || tex.image.width !== width || tex.image.height !== height) {
+        tex?.dispose();
+        tex = new THREE.FramebufferTexture(width,height,THREE.RGBAFormat);
+        tex.magFilter = tex.minFilter = THREE.LinearFilter;
+        uniforms.frame.value = tex;
+        uniforms.pixel.value.set(1/width,1/height);
+      }
+      renderer.copyFramebufferToTexture(origin,tex);
+      renderer.render(pass,lens);
+    };
+  }
+  const filterVideo8 = video8 ? createVideo8Filter() : null;
+
   function renderMirror() {
     if (!mirrorView || topView) return;
     const W = window.innerWidth, H = window.innerHeight;
@@ -12579,6 +12630,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       renderer.render(scene, camera);
+      filterVideo8?.();
       if(!pedestrian?.active)renderMirror();
       drawMiniMap();
     } catch (err) {
