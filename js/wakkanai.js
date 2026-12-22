@@ -2,7 +2,7 @@ import {curbs} from './wakkanai-curbs.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=5';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=6';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -662,14 +662,17 @@ function sidewalkWidth(w,kind){
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
 function buildRoads(mesh, roads, height, parking,root,tiles) {
-  const yards = [], finishes=[];
+  const yards = [], finishes=[],outlines=parking.slice();
   let currentLot=null;
   const asphalt = [],
     paint = [],
     sidewalks = [];
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
   function drape(poly, out, axis = 0, clipped=false) {
-    if(out===yards && !clipped)currentLot=lotFinish(poly,false);
+    if(out===yards && !clipped){
+      outlines.push(poly);
+      currentLot=lotFinish(poly,false);
+    }
     for (; axis < 3; axis++) {
       const coord = axes[axis],
         vals = poly.map(coord);
@@ -816,6 +819,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles) {
   markings.draw(drape, paint);
   const grain = asphaltGrain();
   markings.curb=curbs(root,markings.all,tiles,lots,height,sidewalkWidth,grain,markings.ramps);
+  // Ignore internal seams between contiguous pieces of one parking area.
+  const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [
     [sidewalks, 0x808588, 1.75],
     [yards, 0x696e72, 1.5],
@@ -854,7 +859,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles) {
           polygonOffsetUnits: -n,
         }),
       );
-      if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes);
+      if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes,markings,adjoining);
       part.renderOrder=n;
       geo.computeBoundingBox();
       pavement.push([part,n===3?350:700]);
