@@ -1,6 +1,7 @@
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, footprintShade } from './wakkanai-streets.js?v=13';
+import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=14';
+import { parcelPainter, lotFinish, parkingFinish } from './wakkanai-lots.js?v=1';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -135,7 +136,9 @@ export async function buildWakkanai(root, config, lights) {
   const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
     !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
+  const yardMaterial=parcelPainter(shadeHouses,roads);
   const lots = new Map(cover.surfaces.map(([i,j,runs]) => [i + j*12, runs]));
+  for(const id of yardMaterial.tiles.keys())if(!lots.has(id))lots.set(id,[]);
   const urban = new Uint8Array(h.length);
   for (const [x, z, w] of houses) {
     if (!w) continue;
@@ -219,7 +222,7 @@ export async function buildWakkanai(root, config, lights) {
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const runs = lots.get(col / 100 + row / 100 * 12);
-      const land=mesh(geo, runs ? yardMaterial(runs, col, row, shadeHouses) : ground);
+      const land=mesh(geo, runs ? yardMaterial(runs, col, row) : ground);
       if(runs)woods?.shade(land.material);
       geo.computeBoundingBox();
       boundMeshes.push(land);
@@ -390,34 +393,6 @@ export async function buildWakkanai(root, config, lights) {
       for (const obj of [rishiri, rishiri.children[0]]) obj.material.uniforms.shade.value = on ? 0.035 : 1;
     },
   };
-}
-
-// Inferred paved yards. Share one shader across occupied 1.6 km terrain tiles.
-// The 4 m coverage mask is only a colour layer, never a drivable road or collider.
-function yardMaterial(runs, col, row, houses) {
-  const pixels = new Uint8Array(400 * 400 * 4);
-  for (let i = 0; i < runs.length; i += 2) pixels.fill(255, runs[i]*4, runs[i+1]*4);
-  for (let i=1;i<pixels.length;i+=4) pixels[i]=0;
-  footprintShade(houses,pixels,col,row);
-  const mask = new T.DataTexture(pixels, 400, 400);
-  mask.minFilter = mask.magFilter = T.LinearFilter;
-  mask.needsUpdate = true;
-  const mat = new T.MeshLambertMaterial({ vertexColors: true });
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.yardMask = {value: mask};
-    shader.uniforms.yardOrigin = {value: new T.Vector2((col-600)*16, (row-400)*16)};
-    shader.vertexShader = 'varying vec2 yardUv; uniform vec2 yardOrigin;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n yardUv = (position.xz-yardOrigin)/1600.0;');
-    shader.fragmentShader = 'varying vec2 yardUv; uniform sampler2D yardMask;\n' +
-      shader.fragmentShader.replace('#include <color_fragment>', `
-        #include <color_fragment>
-        vec2 coverage = texture2D(yardMask,yardUv).rg;
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.141,.156,.168),coverage.r)*(1.-.46*coverage.g);
-      `);
-  };
-  mat.addEventListener('dispose', () => mask.dispose());
-  return mat;
 }
 
 // Water triangles are clipped to the same 16 m terrain grid and diagonal as heightAt.
@@ -663,12 +638,14 @@ function markingMask() {
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
 function buildRoads(mesh, roads, height, parking) {
-  const yards = [];
+  const yards = [], finishes=[];
+  let currentLot=null;
   const asphalt = [],
     paint = [],
     shoulders = [];
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
-  function drape(poly, out, axis = 0) {
+  function drape(poly, out, axis = 0, clipped=false) {
+    if(out===yards && !clipped)currentLot=lotFinish(poly,false);
     for (; axis < 3; axis++) {
       const coord = axes[axis],
         vals = poly.map(coord);
@@ -693,19 +670,21 @@ function buildRoads(mesh, roads, height, parking) {
         a = b;
         u = v;
       }
-      drape(left, out, axis);
-      drape(right, out, axis);
+      drape(left, out, axis, true);
+      drape(right, out, axis, true);
       return;
     }
+    if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
     const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.012;
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
   }
   // Triangulate concave parking outlines before clipping them to the terrain.
   for (const lot of parking) {
+    currentLot=lotFinish(lot,true);
     const outline = lot.map(([x,z]) => new T.Vector2(x,z));
     for (const tri of T.ShapeUtils.triangulateShape(outline, []))
-      drape(tri.map(i => lot[i]), yards);
+      drape(tri.map(i => lot[i]), yards,0,true);
   }
   drape(
     [
@@ -820,6 +799,7 @@ function buildRoads(mesh, roads, height, parking) {
       const id = Math.floor(arr[i] / 512) * 256 + Math.floor(arr[i + 2] / 512);
       if (!cells.has(id)) cells.set(id, []);
       const cell = cells.get(id);
+      if(arr===yards)(cell.finishes??=[]).push(finishes[i/9]);
       for (let j = 0; j < 9; j++) cell.push(arr[i + j]);
     }
     arr.length = 0;
@@ -846,6 +826,7 @@ function buildRoads(mesh, roads, height, parking) {
           polygonOffsetUnits: -n,
         }),
       );
+      if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes);
       part.renderOrder=n;
       geo.computeBoundingBox();
       pavement.push([part,n===3?350:n===1?450:700]);

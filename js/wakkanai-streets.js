@@ -16,7 +16,7 @@ function gable() {
 
 // Find the nearest street from the outline, so entrances face the road even on
 // narrow lots. Keep the original footprint and the town's collision grid.
-function streetSide(roads) {
+export function streetSide(roads) {
   const bins=new Map(), key=(i,j)=>i*4096+j;
   for(const road of roads){
     for(let k=5;k<road.length;k+=2){
@@ -48,6 +48,16 @@ function streetSide(roads) {
     }
     return [face,clear,roadWidth];
   };
+}
+
+// Share the door location between facade panels and garden approaches.
+export function entryBay(seed,width,multi=false,street=true){
+  const dense=(seed>>>8)%6===0;
+  const spacing=dense?3.7:(multi?5.1:4.75)+((seed>>>15)%5)*.13;
+  const bays=Math.max(street?2:1,Math.round(width/spacing)),bw=width/bays;
+  const ratio=[.5,.28,.68,.5,.5][(seed>>>4)%5];
+  const door=multi?Math.floor(bays*ratio):seed%bays;
+  return {bays,bw,door,entry:(door+.5)*bw-width/2};
 }
 
 // One atlas of neutral glazing, siding, foundations and storm doors. The
@@ -144,7 +154,6 @@ function residentialDetails(root,clusters,box,roads){
       const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
       // Stable for each building and independent of the town height RNG.
       const dense=(seed>>>8)%6===0;
-      const spacing=dense?3.7:(multi?5.1:4.75)+((seed>>>15)%5)*.13;
       const style=(seed>>>20)%5;
       // One in five buildings on wider streets, independent of the window style.
       const balcony=multi&&roadWidth>6&&clear>1.6&&(seed>>>10)%5===0;
@@ -152,9 +161,7 @@ function residentialDetails(root,clusters,box,roads){
         const angle=-a+side*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
         const width=side%2?d:w,depth=(side%2?w:d)/2;
         const street=side===front;
-        const bays=Math.max(street?2:1,Math.round(width/spacing)),bw=width/bays;
-        const entranceRatio=[.5,.28,.68,.5,.5][(seed>>>4)%5];
-        const door=multi?Math.floor(bays*entranceRatio):seed%bays;
+        const {bays,bw,door,entry}=entryBay(seed,width,multi,street);
         const part=(u,Y,v,W,H,D,color)=>detail.push([x+c*u+s*v,y+Y,z-s*u+c*v,angle,W,H,D,color]);
         for(let k=0;k<floors;k++)for(let b=0;b<bays;b++){
           // Tile 7 is a solid wall. Keep apartment entrances clear across
@@ -178,7 +185,6 @@ function residentialDetails(root,clusters,box,roads){
           quad(x,y+k*3.05,z,c,s,u,depth+.022,bw,3.05,kind+(k?8:0));
         }
         if(!street)continue;
-        const entry=(door+.5)*bw-width/2;
         if(clear>.7)part(entry,2.64,depth+.17,Math.min(3,bw*.88),.16,.44,0xa8a8a8);
       }
     }

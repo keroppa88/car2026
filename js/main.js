@@ -6895,7 +6895,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       tokyoEkiCity = SHONAN2
         ? await (await import('./shonan2.js?v=3')).coast(wrap,MAP_CONFIG)
         : WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261222-wakcam')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261222-parcels')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
