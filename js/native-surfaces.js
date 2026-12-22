@@ -2,7 +2,7 @@ import * as THREE from '../lib/three.module.js';
 
 // 地表を区分して作った実メッシュ。色を付けるための重ね面・深度マスクは使わない。
 // 表示、支持面、路面種別の判定がすべて同じ三角形を参照する。
-export async function loadNativeSurfaces(url, group) {
+export async function loadNativeSurfaces(url, group, partition = null) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`地表データ: ${response.status}`);
   const data = await response.json();
@@ -18,9 +18,10 @@ export async function loadNativeSurfaces(url, group) {
   const waterMaterial = makeWaterMaterial();
   const meshes = [], support = [], grid = new Map(), cell = 25;
   for (const chunk of data.chunks) {
-    const positions = new Float32Array(buffer, chunk.positions, chunk.count * 3);
-    const colors = new Uint8Array(buffer, chunk.colors, chunk.count * 3);
-    const kinds = new Uint8Array(buffer, chunk.kinds, chunk.count / 3);
+    let positions = new Float32Array(buffer, chunk.positions, chunk.count * 3);
+    let colors = new Uint8Array(buffer, chunk.colors, chunk.count * 3);
+    let kinds = new Uint8Array(buffer, chunk.kinds, chunk.count / 3);
+    if (partition) [positions, colors, kinds] = partition(chunk, positions, colors, kinds);
     // 表示用は陸→水の順に並べ替え、水の三角形だけ海面の材質で描く(判定は元の配列を使う)。
     const order = [], wet = [];
     for (let t = 0; t < kinds.length; t++) (kinds[t] === 3 ? wet : order).push(t);
@@ -202,7 +203,7 @@ export async function loadFoam(url, group) {
 }
 
 // 道路・陸と、2m 下の砂浜・水面の境目のグレーの垂直な護岸(build_surfaces.py が作る map/shonan-walls.json)。
-export async function loadWalls(url, group) {
+export async function loadWalls(url, group, lower = null) {
   const res = await fetch(url);
   if (!res.ok) return null;
   const data = await res.json(), D = data.drop ?? SEA_DROP, S = data.stride ?? 8;
@@ -224,16 +225,17 @@ export async function loadWalls(url, group) {
     group.add(mesh);
   };
   faces(data.w, 0x9a9b98, 'shonan-seawalls');
-  faces(data.c, 0x76787a, 'shonan-curbs');   // 縁石と同じ色
+  faces(lower ? lower(data.c) : data.c, 0x76787a, 'shonan-curbs');   // 縁石と同じ色
   return data;
 }
 
 // 国道134号の街灯・電柱・電線(tools/shonan/make_lamps.py が作る map/shonan-lamps.json)。寸法は街並みマップと同じ。
 // 向き a: 道路の方を向く角度(sin a, cos a)。
-export async function loadLamps(url, group, native) {
+export async function loadLamps(url, group, native, relocate = null) {
   const res = await fetch(url);
   if (!res.ok) return null;
   const data = await res.json();
+  relocate?.(data);
   const parts = new Map();   // 色ごとに箱をまとめる
   const box = (color, x, z, a, lx, y, lz, sx, sy, sz) => {   // (lx, lz): 向きに沿った位置、y: 下端
     if (!parts.has(color)) parts.set(color, { p: [], n: [] });

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261223-3';
+import { decorateOsmCity } from './osm-city.js?v=20261223-summer';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261221-effects2';
@@ -576,6 +576,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // ------------------------------------------------------------- scene ----
+  const summer = COURSE_KEY === 'shonan';
   const tapeTown = (COURSE_KEY === 'neo' || WAKKANAI_COURSE) && pageQuery.get('hi8') !== '0';
   const video8 = tapeTown && (pageQuery.get('hi8') === 'sd' || (WAKKANAI_COURSE && !pageQuery.has('hi8')));
   const tapeScale = () => video8
@@ -602,6 +603,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
   // Soften only the video, leaving instruments, map and menus sharp.
+  if (summer && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
   if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
     ? 'saturate(.79) contrast(1.02) brightness(1.04) sepia(.045)'
     : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
@@ -641,7 +643,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   scene.add(sun);
   scene.add(sun.target);
   // 秋名湖: 3 月の 14 時ごろの榛名湖の太陽(高さ約 43°、南西)。湖のきらめきもこの向き(map の sun と同じ値)。ほかのコースは今まで通り
-  const SUN_DIR = COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
+  const SUN_DIR = summer ? new THREE.Vector3(-.18,.906,.38).normalize() : COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
 
   // ------------------------------------------------------------ weather ---
   // コントロールパネルから変更する上空色・地平線色。昼夜照明とは独立して保持し、
@@ -1595,11 +1597,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       sun.intensity = 0.85 + (0.18 - 0.85) * dusk;
       sun.color.copy(DAY_SUN).lerp(DUSK_SUN, dusk);
     }
-    if (tapeTown && !nightMode) {
+    if ((summer || tapeTown) && !nightMode) {
       const daylight = 1 - dusk;
       hemi.color.lerp(new THREE.Color(0xc2d9ff), daylight);
       sun.color.lerp(new THREE.Color(0xffefd8), daylight);
-      sun.intensity += .18 * daylight;
+      sun.intensity += (summer ? .32 : .18) * daylight;
     }
     document.body.dataset.weatherDuskLevel = dusk.toFixed(2);
     refreshLampVisibility();

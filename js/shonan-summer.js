@@ -1,0 +1,369 @@
+import * as T from '../lib/three.module.js';
+import { trafficLights } from './wakkanai-crossings.js?v=coast1';
+
+// All footprints use local coordinates along (t) and across (n) the road.
+function footprint(x,z,tx,tz,l,w) {
+  return {x,z,tx,tz,l,w, along:(a,b)=>(a-x)*tx+(b-z)*tz,
+    across:(a,b)=>(a-x)*tz-(b-z)*tx,
+    contains(a,b,pad=0){return Math.abs(this.along(a,b))<=l+pad && Math.abs(this.across(a,b))<=w+pad}};
+}
+function index() {
+  const cells=new Map(), key=(x,z)=>Math.floor(x/32)*1024+Math.floor(z/32);
+  return {
+    add(q) {
+      const r=Math.ceil(Math.hypot(q.l,q.w))+2;
+      for(let i=Math.floor((q.x-r)/32);i<=Math.floor((q.x+r)/32);i++)
+        for(let j=Math.floor((q.z-r)/32);j<=Math.floor((q.z+r)/32);j++){
+          const k=i*1024+j;
+          if(!cells.has(k))cells.set(k,[]);
+          cells.get(k).push(q);
+        }
+    },
+    at:(x,z)=>cells.get(key(x,z))||[],
+    over(x,z,u,v){
+      const found=new Set();
+      for(let i=Math.floor(x/32);i<=Math.floor(u/32);i++)
+        for(let j=Math.floor(z/32);j<=Math.floor(v/32);j++)
+          for(const q of cells.get(i*1024+j)||[])found.add(q);
+      return found;
+    }
+  };
+}
+export function coastPlan(data,width) {
+  const roads=[],nodes=new Map(), ramps=index(), gaps=index(), erase=index(), signals=[], paint=[];
+  for(const r of data.roads){
+    if(r.bridge||r.longBridge||r.name==='西湘バイパス')continue;
+    r.pts.slice(1).forEach(([u,v],i)=>{
+      const [x,z]=r.pts[i],len=Math.hypot(u-x,v-z);
+      if(len<.01)return;
+      const tx=(u-x)/len,tz=(v-z)/len,w=width(r)/2;
+      const seg={...footprint((x+u)/2,(z+v)/2,tx,tz,len/2,w),r};
+      roads.push(seg);
+      for(const [a,b,f] of [[x,z,1],[u,v,-1]]){
+        const key=a+','+b;
+        if(!nodes.has(key))nodes.set(key,{x:a,z:b,arms:[]});
+        nodes.get(key).arms.push({r,tx:tx*f,tz:tz*f,w,f});
+      }
+    });
+  }
+  const junctions=[...nodes.values()].filter(n=>n.arms.length>2&&n.arms.some(a=>a.r.name==='国道134号'));
+  const near=(x,z)=>junctions.reduce((p,n)=>Math.hypot(n.x-x,n.z-z)<Math.hypot(p.x-x,p.z-z)?n:p);
+  const drives=[];
+  function driveway(x,z,tx,tz,l,w) {
+    const q=footprint(x,z,tx,tz,l+1.2,w+1);
+    drives.push(q);ramps.add(q);gaps.add(q);
+  }
+  // Only mapped parking frontage, never a generic house or shop door.
+  for(const {o} of data.parking){
+    let best;
+    o.forEach(([x,z],i)=>{
+      const [a,b]=o[(i+1)%o.length],len=Math.hypot(a-x,b-z);
+      if(len<4)return;
+      const u=(x+a)/2,v=(z+b)/2;
+      for(const s of roads){
+        if(Math.abs(s.along(u,v))>s.l || Math.abs((a-x)*s.tx+(b-z)*s.tz)<.86*len)continue;
+        const d=s.across(u,v),gap=Math.abs(d)-s.w;
+        if(gap<.4||gap>6.5)continue;
+        const off=Math.sign(d)*gap*.5, X=u-s.tz*off,Z=v+s.tx*off;
+        const score=Math.min(9,len)-gap;
+        if((!best||best.score<score)&&!junctions.some(n=>Math.hypot(n.x-X,n.z-Z)<9))
+          best={score,args:[X,Z,s.tx,s.tz,Math.min(3,len*.4),gap*.5+.18]};
+      }
+    });
+    if(best)driveway(...best.args);
+  }
+  for(const {o} of data.aprons){
+    const [x,z]=o[0],[a,b]=o.at(-1),l=Math.hypot(x-a,z-b);
+    if(l>1)driveway((x+a)/2,(z+b)/2,(a-x)/l,(b-z)/l,l/2,3);
+  }
+  const crossings=data._crosswalks;
+  // Surveyed Route 134 junctions, identified by approximate easting.
+  const major=[-6485,-5623,-4882,-3353,-2333,-1821,-709,-58,1599,3396,4170,5077,5446,6409];
+  const singles=[-7150,-6892,-6170,-5859,-5391,-5159,-3078,-2745,-2097,-1415,-1016,-393,198,1250,1861,3657,3959,4360,4588,5287,5676,5847];
+  const targets=new Map();
+  for(const [kind,list] of [['main',major],['single',singles]])for(const x of list){
+    const c=crossings.find(c=>Math.abs(c.cx-x)<2);
+    if(c)targets.set(c,kind);
+  }
+  // Two-way, undivided stretch east of Koshigoe.
+  for(const x of [6700,7070,7470,7816,8222,8585,8906,9321,9630]){
+    const s=roads.find(s=>s.r.name==='国道134号'&&!s.r.oneway&&Math.abs(x-s.x)<=Math.abs(s.tx)*s.l);
+    if(!s)continue;
+    const {tx,tz}=s, z=s.z+(x-s.x)*tz/tx,n=near(x,z);
+    const d=Math.abs(s.along(n.x,n.z)-s.along(x,z))<10 ? (x<n.x?-1:1)*Math.sign(tx)*10 : 0;
+    const c={cx:x+tx*d,cz:z+tz*d,tx,tz,nx:tz,nz:-tx,W:2*s.w,ang:Math.atan2(tx,tz),added:true};
+    crossings.push(c);targets.set(c,[7816,8585,9321].includes(x)?'main':'single');
+  }
+  function stripe(x,z,tx,tz,l,w){paint.push(footprint(x,z,tx,tz,l,w))}
+  function zebra(x,z,tx,tz,w){
+    const count=Math.max(2,Math.round((2*w-.6)/.9));
+    for(let i=0;i<count;i++){
+      const d=(i-(count-1)/2)*(2*w-.6)/count;
+      stripe(x+tz*d,z-tx*d,tx,tz,1.95,.225);
+    }
+    gaps.add(footprint(x,z,tx,tz,2.6,w+3));
+    erase.add(footprint(x,z,tx,tz,2.08,w+1));
+  }
+  function stop(x,z,tx,tz,w,one){
+    const d=one?0:w/2;
+    stripe(x+tz*d,z-tx*d,tx,tz,.21,one?w-.32:w/2-.18);
+  }
+  let id=0,majorCount=0;
+  for(const c of crossings){
+    const {cx:x,cz:z,tx,tz,W}=c;
+    const spans=[];
+    for(const s of roads){
+      const dot=s.tx*tx+s.tz*tz;
+      if(Math.abs(dot)<.86||s.w<2.8)continue;
+      const t=((x-s.x)*tx+(z-s.z)*tz)/dot;
+      if(Math.abs(t)>s.l+.001)continue;
+      const a=s.x+s.tx*t,b=s.z+s.tz*t,d=(a-x)*tz-(b-z)*tx;
+      if(Math.abs(d)>W/2||spans.some(q=>Math.abs(q.d-d)<1))continue;
+      spans.push({a,b,d,w:s.w/Math.abs(dot)});
+    }
+    if(!spans.length)continue;
+    erase.add(footprint(x,z,tx,tz,2.1,W/2+1));
+    for(const {a,b,w} of spans)zebra(a,b,tx,tz,w);
+    const lo=Math.min(...spans.map(q=>q.d-q.w)),hi=Math.max(...spans.map(q=>q.d+q.w)),mid=(lo+hi)/2;
+    const kind=targets.get(c),n=near(x,z);
+    if(c.added)for(const f of [-1,1]){
+      const dist=(n.x-x)*tx*f+(n.z-z)*tz*f;
+      const l=dist>0&&dist<15?dist+6:4.1;
+      stop(x+l*tx*f,z+l*tz*f,-tx*f,-tz*f,W/2,false);
+    }
+    if(!kind)continue;
+    ++id;
+    signals.push({id,x:x+tz*mid,z:z-tx*mid,dx:tx,dz:tz,w:(hi-lo)/2,phase:0,pair:true});
+    if(kind!=='main')continue;
+    let side=0;
+    for(const a of n.arms){
+      if(a.r.name==='国道134号'||Math.abs(a.tx*tx+a.tz*tz)>.82||a.r.oneway&&a.f>0)continue;
+      const dx=a.tx,dz=a.tz,w=a.w;
+      const l=Math.max(...n.arms.map(b=>b.w))+3.1;
+      const u=n.x+dx*l,v=n.z+dz*l;
+      if(crossings.some(q=>Math.hypot(q.cx-u,q.cz-v)<10))continue;
+      zebra(u,v,dx,dz,w);
+      stop(u+dx*4.1,v+dz*4.1,-dx,-dz,w,a.r.oneway);
+      signals.push({id,x:u,z:v,dx,dz,w,phase:1,pair:false});side++;
+    }
+    if(side)majorCount++;
+  }
+  for(const [x,z,tx,tz,w] of data._coastStops){
+    erase.add(footprint(x,z,tx,tz,.28,w+.08));
+    stripe(x,z,tx,tz,.21,w-.07);
+  }
+  return {ramps,gaps,erase,paint,signals,drives,counts:{major:majorCount,single:id-majorCount,drives:drives.length},
+    open:(x,z,pad)=>gaps.at(x,z).some(q=>q.contains(x,z,pad))};
+}
+
+// Cut the existing surface in place, including the triangles used for wheel contact.
+// Split at both ends of each transition so long triangles cannot flatten a whole block.
+function split(poly,axis,d) {
+  const low=[],high=[];
+  let a=poly.at(-1),u=axis(a[0],a[2])-d;
+  for(const b of poly){
+    const v=axis(b[0],b[2])-d;
+    if(u*v<0){
+      const t=u/(u-v),p=a.map((n,i)=>n+t*(b[i]-n));
+      low.push(p);high.push(p);
+    }
+    if(v<=0)low.push(b);
+    if(v>=0)high.push(b);
+    a=b;u=v;
+  }
+  return [low,high];
+}
+function subdivide(polys,axis,levels){
+  for(const d of levels)polys=polys.flatMap(p=>{
+    const vals=p.map(a=>axis(a[0],a[2]));
+    return Math.min(...vals)<d-1e-6&&Math.max(...vals)>d+1e-6?split(p,axis,d):[p];
+  });
+  return polys;
+}
+function intersects(q,p){
+  for(const [axis,r] of [[q.along,q.l],[q.across,q.w]]){
+    const values=p.map(a=>axis(a[0],a[2]));
+    if(Math.min(...values)>=r||Math.max(...values)<=-r)return false;
+  }
+  return true;
+}
+function rampCut(pieces,q) {
+  return pieces.flatMap(p=>{
+    if(!intersects(q,p))return [p];
+    const rows=subdivide([p],q.across,[-q.w,1-q.w,q.w-1,q.w]);
+    return subdivide(rows,q.along,[-q.l,1.2-q.l,q.l-1.2,q.l]);
+  });
+}
+function drop(ramps,x,z){
+  let blend=0;
+  for(const q of ramps.at(x,z))blend=Math.max(blend,Math.min(1,(q.l-Math.abs(q.along(x,z)))/1.2,q.w-Math.abs(q.across(x,z))));
+  return .183*blend;
+}
+export function lowerCurbs(w,plan){
+  const result=[];
+  for(let i=0;i<w.length;i+=9){
+    const [x,z,y,u,v,h,nx,nz,H]=w.slice(i,i+9);
+    const cuts=[0,1];
+    for(const q of plan.ramps.over(Math.min(x,u),Math.min(z,v),Math.max(x,u),Math.max(z,v))){
+      // A segment is an open line, unlike the closed polygons used above.
+      if(!intersects(q,[[x,y,z],[u,h,v]]))continue;
+      for(const [axis,r,b] of [[q.along,q.l,1.2],[q.across,q.w,1]]){
+        const a=axis(x,z),d=axis(u,v)-a;
+        for(const k of [-r,b-r,r-b,r]){
+          const t=(k-a)/d;if(t>0&&t<1)cuts.push(t);
+        }
+      }
+    }
+    const points=cuts.sort((a,b)=>a-b).map(t=>[x+(u-x)*t,y+(h-y)*t,z+(v-z)*t]);
+    for(let j=1;j<points.length;j++){
+      if(cuts[j]-cuts[j-1]<1e-7)continue;
+      const [a,b,c]=points[j-1],[d,e,f]=points[j];
+      result.push(a,c,b-drop(plan.ramps,a,c),d,f,e-drop(plan.ramps,d,f),nx,nz,H);
+    }
+  }
+  return result;
+}
+export function partition(plan,chunk,P,C,K) {
+  if(chunk.water)return [P,C,K];
+  const X=chunk.x,Z=chunk.z,p=[],c=[],k=[];
+  // Linear RGB bytes from the partition palette in tools/shonan/build_surfaces.py.
+  if(!plan.markings){
+    plan.markings=index();
+    for(const m of plan.paint)plan.markings.add(m);
+    plan.edges=new Map();
+  }
+  for(let i=0;i<K.length;i++){
+    const a=i*9,r=C[a],g=C[a+1],b=C[a+2];
+    const median=!K[i]&&r===41&&g===70&&b===11;
+    const walk=K[i]===1&&(r===46||r===15)&&P[a+1]>.19;
+    const road=K[i]===1&&(r===12||r===208||r===177);
+    if(!median&&!walk&&!road){
+      for(let j=a;j<a+9;j++){p.push(P[j]);c.push(C[j])}k.push(K[i]);continue;
+    }
+    const face=[0,3,6].map(j=>[X+P[a+j],P[a+j+1],Z+P[a+j+2]]);
+    if(median){
+      const key=([x,,z])=>Math.round(x*1000)+','+Math.round(z*1000);
+      face.forEach((v,j)=>{
+        const u=face[(j+1)%3],A=key(v),B=key(u),e=A<B?A+'/'+B:B+'/'+A;
+        if(!plan.edges.delete(e))plan.edges.set(e,[v,u]);
+      });
+    }
+    let pieces=[{poly:face,rgb:[r,g,b]}];
+    const [[x,,z],[u,,v],[s,,t]]=face,bounds=[Math.min(x,u,s),Math.min(z,v,t),Math.max(x,u,s),Math.max(z,v,t)];
+    if(walk){
+      let rows=[face];
+      for(const q of plan.ramps.over(...bounds))rows=rampCut(rows,q);
+      pieces=rows.map(poly=>({poly,rgb:[r,g,b]}));
+    }
+    if(road)for(const grid of [plan.erase,plan.markings]){
+      if(grid===plan.erase&&r===12)continue;
+      for(const q of grid.over(...bounds)){
+        if(!intersects(q,face))continue;
+        pieces=pieces.flatMap(piece=>{
+          if(!intersects(q,piece.poly))return [piece];
+          let inside=piece.poly;
+          const out=[];
+          for(const [axis,d,sign] of [[q.along,q.l,0],[q.along,-q.l,1],[q.across,q.w,0],[q.across,-q.w,1]]){
+            const halves=split(inside,axis,d);
+            if(halves[1-sign].length>=3)out.push({poly:halves[1-sign],rgb:piece.rgb});
+            inside=halves[sign];
+            if(inside.length<3)return out;
+          }
+          out.push({poly:inside,rgb:grid===plan.erase?[12,13,14]:[208,208,202]});
+          return out;
+        });
+      }
+    }
+    for(const {poly,rgb} of pieces)for(let j=2;j<poly.length;j++){
+      for(const [x,y,z] of [poly[0],poly[j-1],poly[j]]){
+        p.push(x-X,y+(median ? .16 : walk ? -drop(plan.ramps,x,z):0),z-Z);c.push(...rgb);
+      }
+      k.push(K[i]);
+    }
+  }
+  return [new Float32Array(p),new Uint8Array(c),new Uint8Array(k)];
+}
+export function installCoast(plan,native,city) {
+  const sides=[];
+  for(const [[x,y,z],[u,v,w]] of plan.edges.values())
+    sides.push(x,y,z,u,v,w,x,y+.16,z,u,v,w,u,v+.16,w,x,y+.16,z);
+  plan.edges.clear();
+  const geom=new T.BufferGeometry();
+  geom.setAttribute('position',new T.Float32BufferAttribute(sides,3));
+  geom.computeVertexNormals();
+  const mesh=new T.Mesh(geom,new T.MeshLambertMaterial({color:0x94958f,side:T.DoubleSide}));
+  mesh.userData.noLift=true;city.add(mesh);
+  document.body.dataset.shonanJunctions=JSON.stringify(plan.counts);
+  return trafficLights(city,plan.signals,(x,z)=>native.at(x,z)?.y??0,true);
+}
+
+// Project static silhouettes once. A single texture lookup per fragment keeps the
+// long coast independent of the camera shadow range and leaves the sea untouched.
+export function sunlight(data,native,city,walls){
+  const canvas=document.createElement('canvas');
+  canvas.width=8192;canvas.height=1280;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,8192,1280);
+  ctx.setTransform(.4,0,0,.4,4096,640);
+  function shade(points,h){
+    const dx=h*.18/.906,dz=-h*.38/.906;
+    ctx.beginPath();
+    points.forEach(([x,z],i)=>{
+      const [u,v]=points[(i+1)%points.length];
+      ctx.moveTo(x,z);ctx.lineTo(u,v);ctx.lineTo(u+dx,v+dz);ctx.lineTo(x+dx,z+dz);ctx.closePath();
+    });
+    ctx.fill();
+    if(points.length>2){
+      ctx.beginPath();for(const [x,z] of points)ctx.lineTo(x+dx,z+dz);
+      ctx.closePath();ctx.fill();
+    }
+  }
+  ctx.fillStyle='#818181';
+  for(const o of city.children)if(o.name==='woods'){
+    const p=o.geometry.attributes.position.array;
+    for(let j=0;j<p.length;j+=36)shade([[p[j],p[j+2]],[p[j+3],p[j+5]],[p[j+3]+1,p[j+5]+1]],p[j+7]);
+  }
+  ctx.fillStyle='#727272';
+  for(const b of data.buildings)shade(b.p,b.coastHeight||7);
+  const texture=new T.CanvasTexture(canvas);
+  const daylight={value:1};
+  city.userData.coastDay=daylight;
+  texture.flipY=false;
+  const land=native.support[0].material[0];
+  for(const m of [land,...walls]){
+    const base=m.onBeforeCompile,ground=m===land;
+    const key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>key+'-coast-'+ground;
+    m.onBeforeCompile=function(shader,renderer){
+      base.call(this,shader,renderer);
+      shader.uniforms.coastDaylight=daylight;
+      shader.uniforms.coastShade={value:texture};
+      shader.vertexShader='varying vec3 coastWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n coastWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 coastWorld;\nuniform sampler2D coastShade; uniform float coastDaylight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 rnd=fract(floor(coastWorld*7.)*.1031);
+        rnd+=dot(rnd,rnd.yzx+33.33);
+        float fleck=fract((rnd.x+rnd.y)*rnd.z)-.5;
+        diffuseColor.rgb*=1.+fleck*.09*(1.-smoothstep(12.,44.,distance(coastWorld,cameraPosition)));
+        ${ground?`
+        float shade=texture2D(coastShade,coastWorld.xz/vec2(20480.,3200.)+.5).r;
+        diffuseColor.rgb*=mix(vec3(.04,.10,.24),vec3(1.),mix(1.,shade,coastDaylight));`:`
+        diffuseColor.rgb*=.69+.31*smoothstep(.0,1.55,coastWorld.y);`}`);
+    };
+  }
+}
+
+// Move the source positions before the lamp pools and indexed wires are built.
+export function clearEntrances(plan,lights) {
+  for(const p of [...lights.lamps,...lights.poles]){
+    const [x,z]=p;
+    const q=plan.ramps.at(x,z).find(r=>r.contains(x,z,.15));
+    if(!q)continue;
+    const t=q.along(x,z),side=Math.sign(t)||1;
+    for(const f of [side,-side]){
+      const d=f*(q.l+.6)-t,u=x+d*q.tx,v=z+d*q.tz;
+      if(plan.open(u,v,.3))continue;
+      p[0]=u;p[1]=v;break;
+    }
+  }
+}

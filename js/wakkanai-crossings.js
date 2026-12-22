@@ -173,7 +173,7 @@ function personIcon(walk){
   return new T.CanvasTexture(canvas);
 }
 
-export function trafficLights(root,arms,height){
+export function trafficLights(root,arms,height,coastal=false){
   const pole=0x929597,caseColor=0x656969,black=0x202729;
   const bulb=[0xff3325,0xffbd19,0x06ffbd];
   const box=new T.BoxGeometry(),disc=new T.CircleGeometry(1,14),plane=new T.PlaneGeometry();
@@ -185,7 +185,7 @@ export function trafficLights(root,arms,height){
     const key=Math.floor(x/256)*1024+Math.floor(z/256);
     if(!tiles.has(key))tiles.set(key,[[],[],[],[]]);
     const groups=tiles.get(key);
-    const vertical=id%4!==3,offset=((id===83?82:id)*17)%68;
+    const vertical=coastal ? false : id%4!==3,offset=((id===83?82:id)*17)%68;
     for(const f of pair?[1,-1]:[1]){
       const a=dx*f,b=dz*f,yaw=Math.atan2(a,b);
       const X=x+2.4*a-(w+.75)*b,Z=z+2.4*b+(w+.75)*a;
@@ -216,7 +216,7 @@ export function trafficLights(root,arms,height){
   const batches=[];
   for(const groups of tiles.values())groups.forEach((parts,k)=>{
     const mesh=new T.InstancedMesh([box,disc,plane,plane][k],[metal,glow,...icons][k],parts.length);
-    mesh.name=['Wakkanai signal posts','Vehicle lights','Pedestrian red','Pedestrian green'][k];
+    mesh.name=[coastal?'Shonan signal posts':'Wakkanai signal posts','Vehicle lights','Pedestrian red','Pedestrian green'][k];
     parts.forEach(({matrix,tint},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color.setHex(tint))});
     mesh.computeBoundingBox();
     root.add(mesh);
