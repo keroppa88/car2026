@@ -12401,6 +12401,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // Optional Video8 look. Filter the finished, display-encoded image so the
   // sky and fog keep their colours. Only the low-resolution preset runs this pass.
   function createVideo8Filter() {
+    // Keep ?hi8=sd as the original 432p preset. Reuse the car pass depth
+    // rather than rendering a second copy of the city for nearby details.
+    const nearDetail=sharpCar && !pageQuery.has('hi8');
     const pass = new THREE.Scene(), lens = new THREE.Camera();
     const origin = new THREE.Vector2();
     const world = sharpCar ? new THREE.WebGLRenderTarget(1,1,{
@@ -12415,13 +12418,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       world.texture.internalFormat="RGBA8";
       carPass.matrixWorldAutoUpdate=false;
     }
-    const uniforms = { worldDepth:{value:world?.depthTexture}, tick8: { value: 0 }, frame: { value: null }, pixel: { value: new THREE.Vector2() } };
+    const uniforms = { viewParams:{value:new THREE.Vector4()}, worldDepth:{value:world?.depthTexture}, tick8: { value: 0 }, frame: { value: null }, pixel: { value: new THREE.Vector2() } };
     const material = new THREE.ShaderMaterial({
       uniforms, depthTest: sharpCar, depthWrite: sharpCar, depthFunc: THREE.AlwaysDepth,
       vertexShader: `varying vec2 st;
         void main(){ st = uv; gl_Position = vec4(position.xy,0.,1.); }`,
       fragmentShader: `varying vec2 st;
-        uniform sampler2D frame, worldDepth; uniform float tick8;
+        uniform sampler2D frame;
+        uniform highp sampler2D worldDepth;
+        uniform vec4 viewParams;
+        uniform float tick8;
         uniform vec2 pixel;
         float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
         void main(){
@@ -12429,9 +12435,20 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           vec3 c=texture2D(frame,st).rgb;
           vec3 l=texture2D(frame,st-dx).rgb, r=texture2D(frame,st+dx).rgb;
           ${WAKKANAI_COURSE ? `
-          // Keep SD sampling. Narrow the chroma bleed and restore luma edges.
+          ${nearDetail ? `
+          float depth=texture2D(worldDepth,st).x;
+          float viewZ=1./mix(viewParams.x,viewParams.y,depth);
+          float metres=viewZ*length(vec3((st*2.-1.)*viewParams.zw,1.));
+          float detail=1.-smoothstep(20.,36.,metres);
+          vec2 dy=vec2(0.,pixel.y);
+          vec3 vertical=texture2D(frame,st-dy).rgb+texture2D(frame,st+dy).rgb;
+          float edge=luma(4.*c-l-r-vertical);
+          float y=luma(c)+clamp(.09*luma(2.*c-l-r)+mix(-.048,.16,detail)*edge,-.062,.062);
+          vec3 colour=mix(.73*c+.16*l+.11*r,c,.86*detail);
+          ` : `
           float y=luma(c)+clamp(.09*luma(2.*c-l-r),-.035,.035);
           vec3 colour=.73*c+.16*l+.11*r;
+          `}
           // Increase midtone contrast while preserving the night shadow floor.
           y+=.024*(1.-smoothstep(.04,.28,y))+.76*y*(1.-y)*(y-.48)*smoothstep(.08,.34,y);
           ` : `
@@ -12444,13 +12461,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           ${WAKKANAI_COURSE ? `
           vec3 h=fract(vec3(gl_FragCoord.xy,tick8)*.1031);
           h+=dot(h,h.yzx+33.33);
-          y+=.031*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
+          y+=${nearDetail?'(.031-.015*detail)':'.031'}*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
           gl_FragColor=vec4(vec3(y)+colour-vec3(luma(colour)),1.);
           ${sharpCar ? `
           vec3 rgb=gl_FragColor.rgb;
           rgb=mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,.79);
           gl_FragColor.rgb=(rgb*1.02-.01)*vec3(1.055,1.047,1.029);
-          gl_FragDepthEXT=texture2D(worldDepth,st).x;` : ''}
+          gl_FragDepthEXT=${nearDetail?'depth':'texture2D(worldDepth,st).x'};` : ''}
         }`
     });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
@@ -12460,7 +12477,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const {width,height} = renderer.domElement;
       if (!width || !height) return;
       if(world){
-        const scale=tapeScale(),w=Math.max(1,Math.floor(innerWidth*scale)),h=Math.max(1,Math.floor(innerHeight*scale));
+        const scale=nearDetail?Math.min(1,928/width,522/height):tapeScale();
+        const w=Math.max(1,Math.floor((nearDetail?width:innerWidth)*scale));
+        const h=Math.max(1,Math.floor((nearDetail?height:innerHeight)*scale));
+        if(nearDetail){
+          const m=camera.projectionMatrix.elements;
+          uniforms.viewParams.value.set(1/camera.near,1/camera.far,1/m[0],1/m[5]);
+        }
         world.setSize(w,h);
         const tilt=player.tilt;
         const drawCar=tilt && player.group.visible && tilt.visible && !selfHiddenInView;
