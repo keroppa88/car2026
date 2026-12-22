@@ -1700,7 +1700,7 @@ function buildBuildings(data, g, wallMats, roofMat, opts = {}) {
   const shop = { p: [], u: [], c: [], n: [], f: [], r: [], w: [] };   // 湘南: 海側・幹線道路沿いの窓なしだった建物。大きな窓、1階は地面までのガラス(入口・ショーウインドウ)
   const roofShapes = [];
   data.buildings.forEach((b, i) => {
-    const R = seeded(i * 131 + 17);
+    const R = seeded((b.n ?? i) * 131 + 17);   // n: 建物を減らす前の番号(壁や窓の柄が変わらないように)
     const pts = b.p; let a = 0;
     for (let k = 0; k < pts.length; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % pts.length]; a += x0 * z1 - x1 * z0; }
     const area = Math.abs(a) / 2;
