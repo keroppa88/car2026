@@ -575,8 +575,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // ------------------------------------------------------------- scene ----
-  const tapeTown = COURSE_KEY === 'neo' && pageQuery.get('hi8') !== '0';
-  const video8 = tapeTown && pageQuery.get('hi8') === 'sd';
+  const tapeTown = (COURSE_KEY === 'neo' || WAKKANAI_COURSE) && pageQuery.get('hi8') !== '0';
+  const video8 = tapeTown && (pageQuery.get('hi8') === 'sd' || (WAKKANAI_COURSE && !pageQuery.has('hi8')));
   const tapeScale = () => video8
     ? Math.min(1, 432 / window.innerHeight, 768 / window.innerWidth)
     : Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth);
@@ -6894,8 +6894,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       tokyoEkiCity = SHONAN2
         ? await (await import('./shonan2.js?v=3')).coast(wrap,MAP_CONFIG)
         : WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261221-nightlane')).buildWakkanai(wrap, MAP_CONFIG, {
-            hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel,
+        ? await (await import('./wakkanai.js?v=20261222-wakcam')).buildWakkanai(wrap, MAP_CONFIG, {
+            hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       if(SHONAN2) shonanRoutes=tokyoEkiCity.routes;
@@ -12406,13 +12406,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   function createVideo8Filter() {
     const pass = new THREE.Scene(), lens = new THREE.Camera();
     const origin = new THREE.Vector2();
-    const uniforms = { frame: { value: null }, pixel: { value: new THREE.Vector2() } };
+    const uniforms = { tick8: { value: 0 }, frame: { value: null }, pixel: { value: new THREE.Vector2() } };
     const material = new THREE.ShaderMaterial({
       uniforms, depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 st;
         void main(){ st = uv; gl_Position = vec4(position.xy,0.,1.); }`,
       fragmentShader: `varying vec2 st;
-        uniform sampler2D frame;
+        uniform sampler2D frame; uniform float tick8;
         uniform vec2 pixel;
         float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
         void main(){
@@ -12425,6 +12425,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
             +.17*texture2D(frame,st-2.6*dx).rgb
             +.11*texture2D(frame,st+2.6*dx).rgb
             +.06*texture2D(frame,st-4.5*dx).rgb;
+          ${WAKKANAI_COURSE ? `
+          vec3 h=fract(vec3(gl_FragCoord.xy,tick8)*.1031);
+          h+=dot(h,h.yzx+33.33);
+          y+=.031*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
           gl_FragColor=vec4(vec3(y)+colour-vec3(luma(colour)),1.);
         }`
     });
@@ -12442,6 +12446,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         uniforms.frame.value = tex;
         uniforms.pixel.value.set(1/width,1/height);
       }
+      uniforms.tick8.value = Math.floor(performance.now()*.024)%256;
       renderer.copyFramebufferToTexture(origin,tex);
       renderer.render(pass,lens);
     };

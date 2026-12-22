@@ -130,6 +130,8 @@ export async function buildWakkanai(root, config, lights) {
   const view=new T.Frustum(),projection=new T.Matrix4();
   const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
+  const woods=lights?.tapeTown ? hillCover(mesh,h,cover.ground) : null;
+  woods?.shade(ground);
   const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
     !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
@@ -218,6 +220,7 @@ export async function buildWakkanai(root, config, lights) {
       geo.computeVertexNormals();
       const runs = lots.get(col / 100 + row / 100 * 12);
       const land=mesh(geo, runs ? yardMaterial(runs, col, row, shadeHouses) : ground);
+      if(runs)woods?.shade(land.material);
       geo.computeBoundingBox();
       boundMeshes.push(land);
       terrainTiles.push({geo,originX:pos[0],originZ:pos[2],full:geo.index,low:coarseLand(idx)});
@@ -339,6 +342,7 @@ export async function buildWakkanai(root, config, lights) {
         camera.updateProjectionMatrix();
       }
       lightSky?.();
+      if(woods)woods.update(lights.dusk(),camera.position);
       const eye=camera.position;
       const aerial=eye.y-heightAt(eye.x,eye.z)>180;
       // Mirror rendering needs both directions. Keep Three's normal culling for it.
@@ -1240,4 +1244,104 @@ function coarseLand(indices,cx=Infinity,cz=Infinity){
     }
   }
   return new T.BufferAttribute(new ((indices instanceof Uint32Array || (Array.isArray(indices)&&indices.some(i=>i>=65535)))?Uint32Array:Uint16Array)(out),1);
+}
+
+// Retain the surveyed DEM, its LOD and collision triangles. One canopy atlas
+// supplies both the slopes and small skyline cutouts on high ground.
+function hillCover(mesh,heights,cover){
+  const cv=document.createElement('canvas');
+  cv.width=512;cv.height=256;
+  const ctx=cv.getContext('2d');
+  let seed=1771;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  ctx.fillStyle='#888';ctx.fillRect(0,14,512,242);
+  for(let y=9;y<270;y+=6)for(let x=0;x<512;x+=4){
+    const r=3+rnd()*5,v=y+rnd()*5;
+    const b=Math.floor(100+75*rnd()+21*Math.cos(.06136*x+.05*y)+19*Math.sin(.09817*x-.09*y));
+    for(const u of [x,x+512,x-512]){
+      if(u < -10 || u>522)continue;
+      for(const [dy,t,k] of [[3,b-51,1.15],[0,b,1],[-.59*r,b+45,.53]]){
+        ctx.fillStyle='rgb('+t+','+t+','+t+')';
+        ctx.beginPath();ctx.ellipse(u+dy*.38,v+dy,r*k,r*k*.92,0,0,Math.PI*2);ctx.fill();
+      }
+    }
+  }
+  const map=new T.CanvasTexture(cv);
+  map.wrapS=T.RepeatWrapping;
+  const sunlit={value:1};
+  // Anchor strips on vertices common to both the 16 m and 64 m grids.
+  const tiles=new Map();
+  for(let j=4;j<796;j+=4)for(let i=4;i<1196;i+=4){
+    const a=j*1201+i;
+    if(heights[a]<38)continue;
+    for(const step of [1,1201]){
+      const across=step===1?1201:1,b=a+step*4;
+      if(heights[b]<38)continue;
+      const shoulder=k=>heights[k]+2>=Math.max(heights[k-across*4],heights[k+across*4]);
+      if(!shoulder(a)&&!shoulder(b))continue;
+      if(Math.abs(heights[b]-heights[a])>14)continue;
+      const id=Math.floor(i/100)+Math.floor(j/100)*12;
+      if(!tiles.has(id))tiles.set(id,{pos:[],uv:[],idx:[]});
+      const {pos,uv,idx}=tiles.get(id);
+      const x=16*(i-600),z=16*(j-400),s=rnd(),n=pos.length/3;
+      for(let t=0;t<=4;t++){
+        const k=a+t*step;
+        const y=Math.min(heights[k],heights[a]+(heights[b]-heights[a])*t/4);
+        const crown=7+(cover[k]&15)*.29+rnd()*3.5;
+        const u=x+(step===1?t*16:0),v=z+(step===1?0:t*16);
+        pos.push(u,y-6,v,u,y+crown,v);
+        uv.push(s+t*.045,.84,s+t*.045,1);
+        const p=n+t*2;
+        if(t)idx.push(p-2,p,p+1,p-2,p+1,p-1);
+      }
+    }
+  }
+  const mat=new T.MeshBasicMaterial({map,alphaTest:.45,color:0x63816c,side:T.DoubleSide});
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float range=distance(cameraPosition,position);
+      transformed.y-=19.*(1.-smoothstep(130.,300.,range)+smoothstep(1600.,2600.,range));`);
+  };
+  const crowns=[];
+  for(const {pos,uv,idx} of tiles.values()){
+    const geom=new T.BufferGeometry();
+    geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geom.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geom.setIndex(idx);
+    geom.computeBoundingBox();
+    crowns.push(mesh(geom,mat));
+  }
+  const day=new T.Color(0x63816c),night=new T.Color(0x101820);
+  return {
+    update(dusk,eye){
+      for(const m of crowns)m.visible=m.geometry.boundingBox.distanceToPoint(eye)<2600;
+      sunlit.value=1-dusk;
+      mat.color.copy(day).lerp(night,dusk);
+    },
+    shade(material){
+      const previous=material.onBeforeCompile;
+      const key=material.customProgramCacheKey();
+      material.customProgramCacheKey=()=>key+'-wood';
+      material.onBeforeCompile=shader=>{
+        previous.call(material,shader);
+        shader.uniforms.canopy={value:map};shader.uniforms.daylight=sunlit;
+        shader.vertexShader='varying vec3 landPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n landPos=position;');
+        shader.fragmentShader='varying vec3 landPos; uniform sampler2D canopy; uniform float daylight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          float d=distance(cameraPosition,landPos);
+          float trees=smoothstep(13.,46.,landPos.y)*smoothstep(50.,230.,d);
+          if(trees>0.){
+            vec2 p=vec2(landPos.x+.86*landPos.z,-landPos.y+.05*landPos.z);
+            vec2 leafUV=p/vec2(755.,338.);
+            leafUV.y=.03+.87*abs(fract(leafUV.y*.5)*2.-1.);
+            float leaves=texture2D(canopy,leafUV,-1.1).r;
+            float grove=texture2D(canopy,vec2((landPos.x-.73*landPos.z)/1210.,.12+landPos.y/550.),-1.).r;
+            vec3 woods=vec3(.052,.116,.074)*clamp(-1.52+2.38*leaves+2.43*grove,.29,1.88);
+            woods=mix(woods,vec3(.15,.21,.23),.65*daylight*smoothstep(680.,3100.,d));
+            diffuseColor.rgb=mix(diffuseColor.rgb,woods,.94*trees);
+          }`);
+      };
+    }
+  };
 }
