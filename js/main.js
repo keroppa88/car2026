@@ -599,8 +599,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
   // Soften only the video, leaving instruments, map and menus sharp.
-  if (tapeTown) renderer.domElement.style.filter =
-    'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
+  if (tapeTown) renderer.domElement.style.filter = WAKKANAI_COURSE
+    ? 'saturate(.79) contrast(1.02) brightness(1.04) sepia(.045)'
+    : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -12419,12 +12420,19 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           vec2 dx=vec2(pixel.x,0.);
           vec3 c=texture2D(frame,st).rgb;
           vec3 l=texture2D(frame,st-dx).rgb, r=texture2D(frame,st+dx).rgb;
+          ${WAKKANAI_COURSE ? `
+          // Keep SD sampling. Narrow the chroma bleed and restore luma edges.
+          float y=luma(c)+clamp(.09*luma(2.*c-l-r),-.035,.035);
+          vec3 colour=.73*c+.16*l+.11*r;
+          // Increase midtone contrast while preserving the night shadow floor.
+          y+=.024*(1.-smoothstep(.04,.28,y))+.76*y*(1.-y)*(y-.48)*smoothstep(.08,.34,y);
+          ` : `
           // Luminance retains detail. Colour spreads further to the right.
           float y=luma(.60*c+.20*(l+r));
           vec3 colour=.26*c+.23*l+.17*r
             +.17*texture2D(frame,st-2.6*dx).rgb
             +.11*texture2D(frame,st+2.6*dx).rgb
-            +.06*texture2D(frame,st-4.5*dx).rgb;
+            +.06*texture2D(frame,st-4.5*dx).rgb;`}
           ${WAKKANAI_COURSE ? `
           vec3 h=fract(vec3(gl_FragCoord.xy,tick8)*.1031);
           h+=dot(h,h.yzx+33.33);
