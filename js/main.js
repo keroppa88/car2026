@@ -393,6 +393,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   let shiftUp = false, shiftDown = false;
   window.addEventListener('keydown', (e) => {
+    // 通常・強制再読み込みは降車中もブラウザに渡す。
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyR' || e.key.toLowerCase() === 'r')) return;
     AUDIO.unlock();
     const k = e.key;
     // 4コースデモは何かキーを押すとタイトルへ戻る。
