@@ -1,7 +1,7 @@
 import { localTraffic } from './wakkanai-traffic.js?v=2';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=14';
-import { parcelPainter, lotFinish, parkingFinish } from './wakkanai-lots.js?v=1';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=2';
 import { minato } from './wakkanai-minato.js?v=3';
 import { soyaLine } from './wakkanai-rail.js?v=5';
 import { people } from './wakkanai-people.js?v=9';
@@ -261,8 +261,9 @@ export async function buildWakkanai(root, config, lights) {
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
+  const walls=plotWalls(root,yardMaterial.tiles,bankHeight,streets,occupied);
   function unavailable(x,z,r){
-    if(!inside(x,z)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
+    if(!inside(x,z)||walls.blocked(x,z,r)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
     if(railway.clear.has(Math.round(x/16+600)+1201*Math.round(z/16+400))){
       for(const {path} of tracks)for(let i=1;i<path.length;i++){
         const [a,b]=path[i-1],[u,v]=path[i],dx=u-a,dz=v-b;
@@ -327,7 +328,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -379,6 +380,7 @@ export async function buildWakkanai(root, config, lights) {
       streets.update(camera,aerial,visible);
       updateStreets(camera,night.on);
       updateHomes(camera,aerial,visible,night.on);
+      walls.update(eye);
       updatePeople(playerPosition,night.on);
       updateParking(playerPosition);
       if (!rishiri) return;

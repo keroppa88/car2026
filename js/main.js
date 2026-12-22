@@ -580,9 +580,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     ? Math.min(1, 432 / window.innerHeight, 768 / window.innerWidth)
     : Math.min(1, 810 / window.innerHeight, 1440 / window.innerWidth);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const sharpCar = WAKKANAI_COURSE && video8 && renderer.capabilities.isWebGL2;
+  const carScale = () => Math.min(window.devicePixelRatio,2,1920/window.innerWidth,1080/window.innerHeight);
   // 街並みは建物が多くて重いので、画面の細かさの上限を1倍(高解像度画面でも等倍)にする。
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, NEO_COURSE || OSAKA_COURSE ? 1 : 2));   // 大阪も等倍(建物が多くて重い)
-  if (tapeTown) renderer.setPixelRatio(tapeScale());
+  if (tapeTown) renderer.setPixelRatio(sharpCar ? carScale() : tapeScale());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = MAP_CONFIG.renderShadows !== false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -598,7 +600,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
   // Soften only the video, leaving instruments, map and menus sharp.
-  if (tapeTown) renderer.domElement.style.filter = WAKKANAI_COURSE
+  if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
     ? 'saturate(.79) contrast(1.02) brightness(1.04) sepia(.045)'
     : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
   document.body.appendChild(renderer.domElement);
@@ -2910,7 +2912,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    if (tapeTown) renderer.setPixelRatio(tapeScale());
+    if (tapeTown) renderer.setPixelRatio(sharpCar ? carScale() : tapeScale());
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
@@ -6892,7 +6894,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261222-walkway')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261222-plotwalls')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -12401,13 +12403,25 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   function createVideo8Filter() {
     const pass = new THREE.Scene(), lens = new THREE.Camera();
     const origin = new THREE.Vector2();
-    const uniforms = { tick8: { value: 0 }, frame: { value: null }, pixel: { value: new THREE.Vector2() } };
+    const world = sharpCar ? new THREE.WebGLRenderTarget(1,1,{
+      depthTexture:new THREE.DepthTexture(1,1),samples:Math.min(4,renderer.capabilities.maxSamples),
+    }) : null;
+    const carPass = new THREE.Scene();
+    if(world){
+      // Three r152 display-target path: write screen-encoded colour to RGBA8,
+      // including the custom sky, exactly as in the original framebuffer pass.
+      world.isXRRenderTarget=true;
+      world.texture.colorSpace=renderer.outputColorSpace;
+      world.texture.internalFormat="RGBA8";
+      carPass.matrixWorldAutoUpdate=false;
+    }
+    const uniforms = { worldDepth:{value:world?.depthTexture}, tick8: { value: 0 }, frame: { value: null }, pixel: { value: new THREE.Vector2() } };
     const material = new THREE.ShaderMaterial({
-      uniforms, depthTest: false, depthWrite: false,
+      uniforms, depthTest: sharpCar, depthWrite: sharpCar, depthFunc: THREE.AlwaysDepth,
       vertexShader: `varying vec2 st;
         void main(){ st = uv; gl_Position = vec4(position.xy,0.,1.); }`,
       fragmentShader: `varying vec2 st;
-        uniform sampler2D frame; uniform float tick8;
+        uniform sampler2D frame, worldDepth; uniform float tick8;
         uniform vec2 pixel;
         float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
         void main(){
@@ -12432,6 +12446,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           h+=dot(h,h.yzx+33.33);
           y+=.031*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
           gl_FragColor=vec4(vec3(y)+colour-vec3(luma(colour)),1.);
+          ${sharpCar ? `
+          vec3 rgb=gl_FragColor.rgb;
+          rgb=mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,.79);
+          gl_FragColor.rgb=(rgb*1.02-.01)*vec3(1.055,1.047,1.029);
+          gl_FragDepthEXT=texture2D(worldDepth,st).x;` : ''}
         }`
     });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
@@ -12440,6 +12459,37 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return () => {
       const {width,height} = renderer.domElement;
       if (!width || !height) return;
+      if(world){
+        const scale=tapeScale(),w=Math.max(1,Math.floor(innerWidth*scale)),h=Math.max(1,Math.floor(innerHeight*scale));
+        world.setSize(w,h);
+        const tilt=player.tilt;
+        const drawCar=tilt && player.group.visible && tilt.visible && !selfHiddenInView;
+        // Keep the spotlights and ground shadow in the street pass. Render
+        // only the body, signals and lamp sprites against its depth afterwards.
+        const hidden=[];
+        if(drawCar)tilt.traverse(o=>{
+          if((o.isMesh||o.isSprite||o.isLine||o.isPoints)&&o.visible){hidden.push(o);o.visible=false}
+        });
+        try{
+          renderer.setRenderTarget(world);
+          renderer.render(scene,camera);
+        }finally{
+          renderer.setRenderTarget(null);
+          for(const o of hidden)o.visible=true;
+        }
+        uniforms.frame.value=world.texture;
+        uniforms.pixel.value.set(1/w,1/h);
+        uniforms.tick8.value=Math.floor(performance.now()*.024)%256;
+        renderer.render(pass,lens);
+        if(drawCar){
+          // Borrow the already updated world matrices without reparenting.
+          carPass.children.push(hemi,sun,tilt);
+          const clear=renderer.autoClear;
+          try{renderer.autoClear=false;renderer.render(carPass,camera)}
+          finally{renderer.autoClear=clear;carPass.children.length=0}
+        }
+        return;
+      }
       let tex = uniforms.frame.value;
       if (!tex || tex.image.width !== width || tex.image.height !== height) {
         tex?.dispose();
@@ -12636,7 +12686,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
-      renderer.render(scene, camera);
+      if (!sharpCar) renderer.render(scene, camera);
       filterVideo8?.();
       if(!pedestrian?.active)renderMirror();
       drawMiniMap();

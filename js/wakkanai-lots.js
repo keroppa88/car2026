@@ -195,3 +195,112 @@ export function parkingFinish(geo,mat,cell,finishes){
     `);
   };
 }
+
+// Surveyed shared boundaries. Breaks in the frontage are driveways.
+const boundaries=[
+  [[-3467.25,133.25],[-3462.5,121.5],[-3481.75,113.25],[-3504,169],[-3507.5,178],[-3488.5,185.75]],
+  [[-3494.25,146.25],[-3475.25,154],[-3469.75,140.5]],
+  [[-3475.25,154],[-3483.25,173.5]],
+  [[-3485.75,180.5],[-3488.5,185.75]],
+  [[-3319.5,220.75],[-3338,213],[-3351.5,245]],
+  [[-3344,248.25],[-3331.25,253.5],[-3319.5,220.75]],
+  [[-3377,233.5],[-3363.75,202.25],[-3383,194],[-3396.75,225.5],[-3393.75,226.5]],
+  [[-3389.5,229],[-3377,233.5]]
+];
+
+export function plotWalls(root,tiles,ground,streets,occupied){
+  const bins=new Map(),groups=new Map();
+  const key=(i,j)=>i+4096*j;
+  function blocked(x,z,r=0){
+    const pad=r+.12;
+    for(let i=Math.floor((x-pad)/16);i<=Math.floor((x+pad)/16);i++)
+      for(let j=Math.floor((z-pad)/16);j<=Math.floor((z+pad)/16);j++){
+        const lines=bins.get(key(i,j));
+        if(!lines)continue;
+        for(const line of lines){
+          const a=x-line.x,b=z-line.z;
+          const t=Math.max(0,Math.min(line.len,a*line.c+b*line.s));
+          if((a-t*line.c)**2+(b-t*line.s)**2<pad*pad)return true;
+        }
+      }
+    return false;
+  }
+  function add([x,z],[X,Z],height){
+    const len=Math.hypot(X-x,Z-z),c=(X-x)/len,s=(Z-z)/len;
+    const line={x,z,len,c,s};
+    for(let i=Math.floor(Math.min(x,X)/16);i<=Math.floor(Math.max(x,X)/16);i++)
+      for(let j=Math.floor(Math.min(z,Z)/16);j<=Math.floor(Math.max(z,Z)/16);j++){
+        const id=key(i,j);
+        if(!bins.has(id))bins.set(id,[]);
+        bins.get(id).push(line);
+      }
+    const id=key(Math.floor(x/256),Math.floor(z/256));
+    if(!groups.has(id))groups.set(id,[]);
+    const list=groups.get(id),n=Math.ceil(len/4),w=len/n;
+    let y=ground(x,z);
+    for(let i=0;i<n;i++){
+      const a=x+c*w*(i+.5),b=z+s*w*(i+.5),end=ground(x+c*w*(i+1),z+s*w*(i+1));
+      const top=(y+end)/2+height;
+      // Shear the coping and blockwork together along sloping lots.
+      for(const [h,d,mid] of [[height+.32,.16,top-(height+.32)/2],[.085,.22,top+.04]]){
+        list.push(new T.Matrix4().set(c*(w+.06),0,-s*d,a,end-y,h,0,mid,s*(w+.06),0,c*d,b,0,0,0,1));
+      }
+      y=end;
+    }
+  }
+  const free=(x,z)=>streets.clear(x,z,true)&&!occupied(x,z,.24);
+  function fence(path,manual,height){
+    const spans=[];
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],[X,Z]=path[i],len=Math.hypot(X-x,Z-z);
+      const n=Math.ceil(len/.65);
+      let start=null,last=null;
+      for(let j=0;j<=n;j++){
+        const a=x+(X-x)*j/n,b=z+(Z-z)*j/n;
+        const ok=free(a,b)&&(manual||!blocked(a,b,1.3));
+        if(!ok&&!manual)return false;
+        if(ok){start??=[a,b];last=[a,b]}
+        if(start&&(!ok||j===n)){
+          if(Math.hypot(last[0]-start[0],last[1]-start[1])>=1.25)spans.push([start,last]);
+          start=null;
+        }
+      }
+    }
+    for(const [a,b] of spans)add(a,b,height);
+    return spans.length>0;
+  }
+  for(const path of boundaries)fence(path,true,1.12);
+  const plots=[...new Set([...tiles.values()].flat())];
+  const shops=[...anchors,...plots.filter(p=>!p.home&&p.u*p.v>=100)];
+  for(const {x,z,u,v,c,s,home,front,seed} of plots){
+    if(!home||front<4.8||u*v<11||blocked(x,z,12))continue;
+    const nearby=shops.some(p=>{
+      const dx=p.x-x,dz=p.z-z;
+      if(dx*dx+dz*dz>(p.r?78:50)**2)return false;
+      const steps=Math.ceil(Math.hypot(dx,dz)/2);
+      for(let j=1;j<steps;j++)if(!streets.clear(x+dx*j/steps,z+dz*j/steps))return false;
+      return true;
+    });
+    if(!nearby)continue;
+    const door=entryBay(buildingSeed(x,z),2*u,u*v>44&&Math.max(u,v)>7.5).entry;
+    const point=(a,b)=>[x+c*a-s*b,z+s*a+c*b];
+    const side=u+2.6,back=-v-2.4,face=v+front-1.65;
+    fence([point(door-2.2,face),point(-side,face),point(-side,back),
+      point(side,back),point(side,face),point(door+2.2,face)],false,.94+.1*(seed%4));
+  }
+  const box=new T.BoxGeometry(),material=new T.MeshLambertMaterial();
+  const colours=[new T.Color(0x999792),new T.Color(0x696b69)],meshes=[];
+  for(const list of groups.values()){
+    const mesh=new T.InstancedMesh(box,material,list.length);
+    list.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,colours[i%2])});
+    mesh.computeBoundingSphere();
+    root.add(mesh);
+    meshes.push(mesh);
+  }
+  return {blocked,update(eye){
+    for(const mesh of meshes){
+      const {center,radius}=mesh.boundingSphere;
+      mesh.visible=center.distanceToSquared(eye)<(radius+240)**2;
+    }
+  }};
+}
