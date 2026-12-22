@@ -1,5 +1,5 @@
 import {curbs} from './wakkanai-curbs.js?v=2';
-import { localTraffic } from './wakkanai-traffic.js?v=2';
+import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=16';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
@@ -609,7 +609,11 @@ function markingMask() {
           const from = keyOf(mix(p,end,lo)), to = keyOf(mix(p,end,hi));
           ends.set(from, (ends.get(from) || 0) + 1);
           ends.set(to, (ends.get(to) || 0) + 1);
-          pieces.push({from,to,length:(hi-lo)*length,quad:[
+          // Only pavement cuts on solid edges can form a corner.
+          const edge=offset!==0&&!dashed;
+          const joinStart=edge&&lo>0&&!r.gaps?.some(g=>g[1]===lo);
+          const joinEnd=edge&&hi<1&&!r.gaps?.some(g=>g[0]===hi);
+          pieces.push({from,to,joinStart,joinEnd,length:(hi-lo)*length,quad:[
             mix(left,farLeft,lo),mix(right,farRight,lo),
             mix(right,farRight,hi),mix(left,farLeft,hi)]});
         }
@@ -635,10 +639,41 @@ function markingMask() {
         stripe((.395-r.w)/2,true);
       }
     }
-    for (const {from,to,length,quad} of pieces) {
-      if (length < 3 && ends.get(from) === 1 && ends.get(to) === 1) continue;
-      drape(quad,paint);
+    // The pavement mask stops each edge 0.395 + 0.1 m short of
+    // the other stripe. Match nearby facing ends, then mitre both caps.
+    const tips=new Map();
+    function join(quad,i,j,k,l){
+      const x=(quad[i][0]+quad[j][0])/2,z=(quad[i][1]+quad[j][1])/2;
+      const dx=x-(quad[k][0]+quad[l][0])/2,dz=z-(quad[k][1]+quad[l][1])/2;
+      const len=Math.hypot(dx,dz),u=dx/len,v=dz/len;
+      const cell=Math.floor(x)*32768+Math.floor(z);
+      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+        for(const t of tips.get(cell+a*32768+b)||[]){
+          if(t.used||t.quad===quad)continue;
+          const X=t.x-x,Z=t.z-z,cross=u*t.v-v*t.u;
+          if(Math.abs(cross)<.1||X*X+Z*Z>1)continue;
+          const d=(X*t.v-Z*t.u)/cross,e=(X*v-Z*u)/cross;
+          if(d<=0||e<=0||Math.max(d,e)>4.9)continue;
+          // Both rays must be clipped by the opposite road boundary.
+          if(Math.abs(d*Math.abs(cross)-.495)>.13||Math.abs(e*Math.abs(cross)-.495)>.13)continue;
+          const scale=.075/(1-u*t.u-v*t.v);
+          const mx=(v-t.v)*scale,mz=(t.u-u)*scale;
+          const cx=x+d*u,cz=z+d*v;
+          quad[i]=t.quad[t.j]=[cx+mx,cz+mz];
+          quad[j]=t.quad[t.i]=[cx-mx,cz-mz];
+          t.used=true;
+          return;
+        }
+      }
+      if(!tips.has(cell))tips.set(cell,[]);
+      tips.get(cell).push({x,z,u,v,quad,i,j});
     }
+    const visible=pieces.filter(p=>p.length>=3||ends.get(p.from)>1||ends.get(p.to)>1);
+    for(const p of visible){
+      if(p.joinStart&&ends.get(p.from)===1)join(p.quad,0,1,2,3);
+      if(p.joinEnd&&ends.get(p.to)===1)join(p.quad,2,3,0,1);
+    }
+    for(const p of visible)drape(p.quad,paint);
   }
   function clear(x,z,parking=false) {
     let ok = true;

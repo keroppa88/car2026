@@ -226,79 +226,22 @@ export function localTraffic(root,roads,ground,deck,links=[]){
     if(best===Infinity)old.stop=true;
     else car.path=next;
   }
-  function advance(car,dt,player){
+  function advance(car,dt){
     if(!car.path.stop&&car.path.end-car.s<75)extend(car);
     const {path,s}=car,p=at(path,s),ahead=at(path,s+16);
     const wide=p.e.wide&&ahead.e.wide;
     let goal=Math.min(car.cruise,p.e.wide?21:p.e.w>=7?14:8);
     if(dot(p,ahead)<.87||dot(p,at(path,s+6))<.88)goal=Math.min(goal,5);
-    if(path.stop)goal=Math.min(goal,Math.sqrt(5*Math.max(0,path.end-4-s)));
-    let gap=60,leader=0,rightFree=true,leftFree=true,approaching=0;
-    function check(x,y,z,dx,dz,speed,id){
-      if(Math.abs(y-car.y)>3)return;
-      const X=x-car.x,Z=z-car.z;
-      const along=X*p.dx+Z*p.dz,side=X*p.dz-Z*p.dx;
-      const forward=dx*p.dx+dz*p.dz;
-      if(id===-1&&forward>.9&&Math.abs(side)<1.95&&along< -3&&along> -48&&speed>car.v)
-        approaching=speed;
-      if(forward>.6&&along>-24&&along<26){
-        if(side<-1.65&&side>-6)rightFree=false;
-        if(side>1.65&&side<6)leftFree=false;
-      }
-      if(along>0&&along<gap&&Math.abs(side)<2.1&&forward>-.55){gap=along;leader=Math.max(0,speed*forward)}
-      if(Math.abs(forward)<.55&&along>1&&along<18&&speed>1&&id<car.id){
-        const t=along/Math.max(car.v,3);
-        if(Math.abs(side+(dx*p.dz-dz*p.dx)*speed*t)<4)goal=Math.min(goal,Math.max(0,(along-5)*.48));
-      }
-    }
-    // Distant drivers can reuse their traffic decisions for at most 200 ms.
-    // Continue integrating motion and checking swept collisions every frame.
-    const distance2=(player.pos.x-car.x)**2+(player.pos.z-car.z)**2;
-    if(distance2>220**2&&car.nextCheck>0){
-      car.nextCheck-=dt;
-      gap=Math.max(0,car.lastGap-Math.max(0,car.v-car.lastLeader)*dt);
-      car.lastGap=gap;
-      leader=car.lastLeader;
-      rightFree=leftFree=true;
-      goal=Math.min(goal,car.lastGoal);
-    }else{
-      if(distance2<80**2)check(player.pos.x,player.pos.y,player.pos.z,Math.sin(player.heading),Math.cos(player.heading),Math.hypot(player.vel.x,player.vel.z),-1);
-      for(const b of cars)if(b!==car)check(b.x,b.y,b.z,b.dx,b.dz,b.v,b.id);
-      car.nextCheck=distance2>220**2&&gap>25&&rightFree&&leftFree ? .2-dt : 0;
-      car.lastGap=gap;car.lastLeader=leader;car.lastGoal=goal;
-    }
-    if(approaching&&wide&&rightFree&&!car.lane)car.yieldFor=6;
-    // Until the passing lane opens, avoid braking directly in front of a
-    // faster player on a clear straight.
-    if(approaching&&wide&&!rightFree&&gap>32&&dot(p,ahead)>.98)
-      goal=Math.max(goal,Math.min(21,approaching+1));
-    car.yieldFor=Math.max(0,(car.yieldFor||0)-dt);
-    if(!wide)car.lane=0;
-    else if(!car.lane&&((gap<39&&leader+1<goal)||car.yieldFor>0)&&rightFree)car.lane=1;
-    else if(car.lane&&leftFree&&gap>40&&!car.yieldFor&&car.mode!=='fast')car.lane=0;
+    // Ghost traffic follows its route independently, even through stopped cars.
+    car.lane=wide&&car.mode==='fast'?1:0;
     const shift=car.lane*p.e.w*.24;
-    const previousShift=car.shift;
     const lateral=clamp(shift-car.shift,-dt*2.1,dt*2.1);
     car.shift+=lateral;
-    goal=Math.min(goal,Math.max(0,leader+(gap-6-car.v*.68)*.68));
-    if(gap<5.4)goal=0;
     car.v+=clamp(goal-car.v,-dt*6,dt*2.6);
-    car.s+=Math.min(car.v*dt,Math.max(0,gap-4.9),Math.max(0,path.end-4-car.s));
+    car.s+=car.v*dt;
+    if(car.s>=path.end-4)return false;
     const q=at(path,car.s);
     const x=q.x-q.dz*car.shift,z=q.z+q.dx*car.shift;
-    // Check the swept lane change as well as the centreline gap. Keep a
-    // stopped or crossing vehicle clear even when the two paths converge.
-    for(const other of cars){
-      if(car===other||Math.abs(car.y-other.y)>3)continue;
-      const X=other.x-x,Z=other.z-z;
-      if(Math.abs(X)>5||Math.abs(Z)>5)continue;
-      const front=X*q.dx+Z*q.dz,side=X*q.dz-Z*q.dx;
-      const parallel=Math.abs(dot(q,other));
-      if(Math.abs(front)>3.3+1.2*parallel||Math.abs(side)>3.2-1.35*parallel)continue;
-      if(X*X+Z*Z>=(other.x-car.x)**2+(other.z-car.z)**2)continue;
-      car.s=s;car.shift=previousShift;car.v=0;
-      return;
-    }
     const a=at(path,car.s-1.7),b=at(path,car.s+1.7);
     const targetYaw=Math.atan2(b.x-a.x,b.z-a.z)-Math.atan2(lateral,Math.max(.1,dt*car.v));
     const delta=targetYaw-car.yaw;
@@ -307,6 +250,7 @@ export function localTraffic(root,roads,ground,deck,links=[]){
     car.x=x;car.z=z;car.y=roadY({x,z,e:q.e});
     car.pitch=-Math.atan2(roadY(b)-roadY(a),3.4);
     car.yaw=yaw;
+    return true;
   }
   function update(dt,player){
     clock-=dt;
@@ -326,7 +270,7 @@ export function localTraffic(root,roads,ground,deck,links=[]){
     let n=0;
     for(let i=cars.length-1;i>=0;i--){
       const a=cars[i];
-      advance(a,dt,player);
+      if(!advance(a,dt)){cars.splice(i,1);continue}
       dummy.position.set(a.x,a.y+.03,a.z);
       dummy.rotation.set(a.pitch,a.yaw,0,'YXZ');
       dummy.updateMatrix();
