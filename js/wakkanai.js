@@ -78,8 +78,20 @@ export async function buildWakkanai(root, config, lights) {
     const r=roads[i];
     if(!r[1]&&spurs.has([r[3],r[4],r.at(-2),r.at(-1)].join(',')))roads.splice(i,1);
   }
-  for(const house of houses)if(onPad(house[0]/10,house[1]/10))house[2]=0;
-  cover.parking=cover.parking.filter(lot=>!lot.some(([x,z])=>onPad(x,z)));
+  const ferrySite=(x,z)=>x>=-3860&&x<=-3599&&z>=-1780&&z<=-1647&&
+    (inside(x,z,siloYard)||inside(x,z,ferryLot));
+  // Extend the existing decimetre centrelines, sharing their end cross-sections.
+  for(const road of roads){
+    if(road[3]===-39201&&road[4]===-18083)
+      road.splice(3,2,-38065,-17874,-39174,-18069.8,-39190,-18072.5,-39205,-18045);
+    if(road[3]===-36020&&road[4]===-17067)
+      road.push(-35955,-17452.5,-35975,-17477.5,-36005,-17507.5,-37718,-17820);
+  }
+  for(const house of houses){
+    const x=house[0]/10,z=house[1]/10;
+    if(onPad(x,z)||ferrySite(x,z))house[2]=0;
+  }
+  cover.parking=cover.parking.filter(lot=>!lot.some(([x,z])=>onPad(x,z)||ferrySite(x,z)));
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
@@ -320,8 +332,9 @@ export async function buildWakkanai(root, config, lights) {
   function recordPole(x,z){
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
+  const atFerry=ferryBuildings(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) => onPad(x,z) ||
+  const occupied=(x,z,r) => ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     atCrossing(x,z,r) || towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -395,7 +408,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atFerry(x,z,r) || atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -871,7 +884,9 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     }
     return pieces;
   }
+  const terminalPaving=[],terminalLawns=[];
   const patches=[
+    [terminalPaving,ferryLot],...ferryGrass.map(poly=>[terminalLawns,poly]),
     [asphalt,roadMouth],
     [forecourt,entrance],
     [islands,raisedLawns[0]],
@@ -924,7 +939,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     }
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
     const dy = out===cornerTops ? .025+WALK_RISE : (out===islands||out===walkExtension||out===forecourt) ? .031 :
-      out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
+      out === paint ? 0.043 : out === asphalt ? 0.025 : (out===terminalPaving||out===terminalLawns) ? .013 : out === yards ? 0.016 : 0.021;
     let pieces=[poly],up=false;
     if(out===islands||out===walkExtension){
       let x=0,z=0;
@@ -952,7 +967,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     if(z>lo&&z<hi)levels.add(z);
   }
   const rows=[...levels].sort((a,b)=>a-b);
-  const priority=[islands,walkExtension,forecourt];
+  const priority=[terminalLawns,terminalPaving,islands,walkExtension,forecourt];
   for(let i=1;i<rows.length;i++){
     const lo=rows[i-1],hi=rows[i],z=(lo+hi)/2;
     if(hi-lo<1e-6)continue;
@@ -1201,6 +1216,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [
     [sidewalks, 0x808588, 1.75],
+    [terminalPaving, 0x62676b, 1.35],
+    [terminalLawns, 0x799357, 1.35],
     [yards, 0x696e72, 1.5],
     [asphalt, 0x515559, 2],
     [forecourt, 0x585c60, 2.2],
@@ -1951,4 +1968,63 @@ function daikokuHall(mesh,height){
   return (x,z,r=0)=>Math.abs(x+3020)<54+r && Math.abs(z-340)<38+r &&
     solids.some(p=>Math.abs((x-p.x)*p.c+(z-p.z)*p.s)<p.a+r &&
       Math.abs((z-p.z)*p.c-(x-p.x)*p.s)<p.b+r);
+}
+
+const siloYard=[[-3775,-1752.25],[-3776,-1759.75],[-3855,-1779.75],[-3859.75,-1732.75],[-3781,-1717.25],[-3776.75,-1720.25]];
+const ferryLot=[[-3612.25,-1647.5],[-3599.25,-1742.5],[-3601.5,-1747],[-3766.75,-1777.5],[-3768.75,-1777],[-3769.25,-1672]];
+const ferryGrass=[
+  [[-3768.25,-1719.75],[-3761.25,-1718.5],[-3761.25,-1695.25],[-3759.25,-1687.5],[-3756.75,-1683.5],[-3749,-1680.75],[-3720.5,-1676.25],[-3722.25,-1665.25],[-3769.5,-1673.75]],
+  [[-3689.25,-1662],[-3648.25,-1654.75],[-3645,-1658.5],[-3644.75,-1661],[-3689,-1668.75],[-3689.75,-1666.25]]
+];
+function ferryBuildings(root,height){
+  const cx=-3680.75,cz=-1712.25,angle=.185,c=Math.cos(angle),s=Math.sin(angle);
+  const base=height(cx,cz),cream=0xd9cdb6,trim=0xb9b8b0,glass=0x52636b;
+  const dummy=new T.Object3D(),blocks=[],rings=[];
+  function part(list,x,y,z,w,h,d,color){
+    dummy.position.set(x,y,z);
+    dummy.rotation.y=list===blocks?-angle:0;
+    dummy.scale.set(w,h,d);
+    dummy.updateMatrix();
+    list.push([dummy.matrix.clone(),color]);
+  }
+  function box(u,y,v,w,h,d,color){
+    part(blocks,cx+c*u-s*v,base+y+h/2,cz+s*u+c*v,w,h,d,color);
+  }
+  box(0,-2,-1,102,12,34,cream);
+  box(0,10,-1,102,.35,34,0x969791);
+  for(const f of [-1,1]){
+    box(f*32,-1,16,38,4.6,1,0x63524c);
+    box(f*32,3.6,17,38,7,3,cream);
+    box(f*32,10.6,17,38,.22,3,trim);
+    box(f*32,6.35,18.52,17,.92,.1,0x303538);
+    for(let i=-1;i<=1;i++)box(f*32+i*4.25,6.32,18.6,.2,1,.1,trim);
+    for(let i=0;i<=5;i++)box(f*(13.3+i*7.45),-.7,18,.32,4.3,.32,trim);
+  }
+  for(const y of [0,4.65]){
+    box(0,y,16.06,26,3.45,.14,glass);
+    for(let i=-6;i<=6;i++)box(i*2,y,16.17,.12,3.45,.12,trim);
+    box(0,y+2.65,16.17,26,.1,.12,trim);
+  }
+  box(0,3.6,16.9,26,.34,2.3,cream);
+  const tanks=[[-3790.8,-1741.5,9,23],[-3813.8,-1744.4,9.6,24],[-3841.6,-1757.5,10.4,21]];
+  for(const [x,z,r,h] of tanks){
+    const y=height(x,z);
+    const drum=(bottom,high,radius,tint)=>part(rings,x,y+bottom+high/2,z,radius,high,radius,tint);
+    drum(-1,h+1,r,0x9d9586);
+    for(let i=4;i<h;i+=4)drum(i,.1,r+.035,0x847e73);
+    drum(h,.5,r+.35,0x747570);
+    drum(h+.5,2.2,2.25,0xaca99e);
+    drum(h+2.7,.25,2.6,0x777974);
+  }
+  for(const [geo,list] of [[new T.BoxGeometry(),blocks],[new T.CylinderGeometry(1,1,1,24),rings]]){
+    const obj=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),list.length);
+    list.forEach(([m,col],i)=>{obj.setMatrixAt(i,m);obj.setColorAt(i,new T.Color(col));});
+    root.add(obj);
+  }
+  return (x,z,r=0)=>{
+    if(x< -3860-r||x> -3620+r||z< -1770-r||z> -1680+r)return false;
+    const u=(x-cx)*c+(z-cz)*s,v=(z-cz)*c-(x-cx)*s;
+    return (Math.abs(u)<51+r&&v> -18-r&&v<18.5+r)||
+      tanks.some(([a,b,d])=>Math.hypot(x-a,z-b)<d+r);
+  };
 }
