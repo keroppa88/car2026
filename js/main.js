@@ -8663,7 +8663,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if(!placeEl && name){
       if(!nowPlayingEl)setNowPlaying('');
       placeEl=nowPlayingEl.cloneNode(false);
-      placeEl.style.fontSize=(parseFloat(nowPlayingEl.style.fontSize)*1.5)+'px';
       placeEl.style.bottom='42px';
       document.body.appendChild(placeEl);
     }
