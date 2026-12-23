@@ -75,6 +75,28 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
     batches.get(key).push([obj.matrix.clone(), tint,tier]);
   }
   const fence=chainLink(root);
+  const green=chainLink(root,'#228451');
+  const stationLines=[
+    [[-4138.25,-1852.75],[-4136.25,-1852.75],[-4137,-1783.25],[-4138.25,-1745.5],[-4140.75,-1715],[-4146.5,-1652.25]],
+    [[-4140.5,-1651],[-4129.75,-1765.25],[-4129.75,-1770],[-4130,-1781.25],[-4118.25,-1780.75],[-4117.25,-1835.75],[-4124.5,-1835.75],[-4123.25,-1908]]
+  ];
+  for(const line of stationLines){
+    let [x,z]=line[0],y=height(x,z);
+    box(x,y+.77,z,.075,1.76,.075,0x227447);
+    for(const [u,v] of line.slice(1)){
+      const a=x,b=z,dx=u-a,dz=v-b,yaw=Math.atan2(dx,dz);
+      const n=Math.ceil(Math.hypot(dx,dz)/2.5);
+      for(let i=1;i<=n;i++){
+        const X=a+dx*i/n,Z=b+dz*i/n,Y=height(X,Z);
+        const span=Math.hypot(X-x,Z-z),rise=Y-y;
+        box(X,Y+.77,Z,.075,1.76,.075,0x227447,yaw);
+        box((X+x)/2,(Y+y)/2+1.55,(Z+z)/2,.05,.05,Math.hypot(span,rise),0x288651,yaw,Math.atan2(rise,span));
+        green.panel(x,y,z,X,Y,Z,Math.max(1,Math.round(span*7.2)));
+        x=X;y=Y;z=Z;
+      }
+    }
+  }
+  green.finish();
   const roadBridge = lo => (lo > 1170 && lo < 1190) || lo > 3900;
   tracks.forEach(({path, crossings, piers}, index) => {
     const main = index === 0;
@@ -148,8 +170,10 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
     }
     // Leave the station, bridge decks, adjoining tracks and road approaches open.
     for(const side of [-1,1]){
-      let prev;
-      for(let s=main?16:0;s<length;s+=2.5){
+      // Resume automatic fencing beyond the two surveyed station runs.
+      const end=stationLines[side<0?0:1].at(-1);
+      let prev=main?[end[0],height(...end),end[1]]:null;
+      for(let s=main?136:0;s<length;s+=2.5){
         if((main&&((s>=331&&s<=1109)||(s>=3977&&s<=3992)))||
             crossings.some(([lo,hi])=>s>=lo-3&&s<=hi+3)){prev=null;continue}
         const [a,b]=point(s),[u,v]=point(Math.min(length,s+1));
@@ -219,6 +243,7 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
   }
   function update(camera,aerial){
     fence.update(camera.position);
+    green.update(camera.position);
     for(const [batch,full,bed,deck] of spans){
       const d=batch.boundingBox.distanceToPoint(camera.position);
       batch.count=d<150?full:(d<850||aerial)?bed:deck;
@@ -230,11 +255,11 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
 }
 // The mesh pattern is a repeating texture on one strip per side, not
 // individual wires. Leave the service roads and bridge openings clear.
-function chainLink(root){
+function chainLink(root,tint='#464e50'){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=32;
   const ctx=canvas.getContext('2d');
-  ctx.strokeStyle='#464e50';ctx.lineWidth=1.55;
+  ctx.strokeStyle=tint;ctx.lineWidth=1.55;
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(32,32);
   ctx.moveTo(32,0);ctx.lineTo(0,32);ctx.stroke();
   const map=new T.CanvasTexture(canvas);
@@ -243,12 +268,12 @@ function chainLink(root){
   const cells=new Map(),meshes=[];
   const mat=new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,depthWrite:false});
   mat.forceSinglePass=true;
-  function panel(X,Y,Z,x,y,z){
+  function panel(X,Y,Z,x,y,z,repeats=18){
     const key=Math.floor(x/160)+256*Math.floor(z/160);
     if(!cells.has(key))cells.set(key,{pos:[],uv:[]});
     const {pos,uv}=cells.get(key);
     pos.push(X,Y,Z,x,y,z,x,y+1.55,z,x,y+1.55,z,X,Y+1.55,Z,X,Y,Z);
-    uv.push(0,0,18,0,18,11,18,11,0,11,0,0);
+    uv.push(0,0,repeats,0,repeats,11,repeats,11,0,11,0,0);
   }
   function finish(){
     for(const {pos,uv} of cells.values()){
