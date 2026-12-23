@@ -60,6 +60,9 @@ export async function buildWakkanai(root, config, lights) {
   quay.edits.forEach((k, i) => {
     h[k] = quay.levels[i] / 10;
   });
+  const paths=extractPaths(roads);
+  // Suppress the original tower footprint without shifting the town height RNG.
+  for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
   prepareStation(roads, h);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
@@ -255,7 +258,7 @@ export async function buildWakkanai(root, config, lights) {
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const railDistance=railCorridor(tracks);
-  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles,railDistance);
+  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles,railDistance,paths);
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
@@ -271,7 +274,7 @@ export async function buildWakkanai(root, config, lights) {
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
   const occupied=(x,z,r) =>
-    bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
+    towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
@@ -343,7 +346,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -744,7 +747,7 @@ function sidewalkWidth(w,kind){
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
-function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
+function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) {
   const yards = [], finishes=[],outlines=parking.slice();
   let currentLot=null;
   const asphalt = [],
@@ -789,6 +792,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance) {
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
   }
+  cemeterySurface(mesh,drape,paths);
   // Triangulate concave parking outlines before clipping them to the terrain.
   for (const lot of parking) {
     currentLot=lotFinish(lot,true);
@@ -1135,6 +1139,127 @@ function buildTown(root, houses, height, rand, roads) {
   return {blocked,updateHomes};
 }
 
+const cemeteryBoundary=[[-4835.25,-1703.5],[-4778.5,-1600.75],[-4724,-1555.75],[-4687,-1524.5],[-4622.75,-1558.25],[-4628,-1703.75],[-4669.75,-1792.5],[-4711.5,-1830.25],[-4786.5,-1835.5],[-4793,-1821.5],[-4822.25,-1802]];
+function cemetery(x,z){
+  if(x< -4836||x> -4622||z< -1836||z> -1524)return false;
+  let hit=false;
+  for(let i=0,j=cemeteryBoundary.length-1;i<cemeteryBoundary.length;j=i++){
+    const [a,b]=cemeteryBoundary[i],[c,d]=cemeteryBoundary[j];
+    if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))hit=!hit;
+  }
+  return hit;
+}
+
+// Keep the seven surveyed paths out of traffic, road markings and kerbs.
+function extractPaths(roads){
+  const paths=[];
+  for(let i=roads.length-1;i>=0;i--){
+    const road=roads[i];
+    if(road[0]!==40||road[1]!==0)continue;
+    const points=[];
+    for(let j=3;j<road.length;j+=2)points.push([road[j]/10,road[j+1]/10]);
+    if(points.filter(([x,z])=>cemetery(x,z)).length>points.length/2){
+      paths.push(points);
+      roads.splice(i,1);
+    }
+  }
+  return paths;
+}
+
+function cemeterySurface(mesh,drape,paths){
+  const segments=[],walk=[],plots=[],colors=[];
+  for(const path of paths)for(let i=1;i<path.length;i++){
+    const [x,z]=path[i-1],[a,b]=path[i],dx=a-x,dz=b-z,len=Math.hypot(dx,dz);
+    if(!len)continue;
+    segments.push([x,z,dx,dz,len*len]);
+    const u=dx/len,v=dz/len;
+    const point=(s,t)=>[x+s*u-t*v,z+s*v+t*u];
+    drape([point(-.25,-.92),point(-.25,.92),point(len+.25,.92),point(len+.25,-.92)],walk);
+  }
+  const gray=[0x898b89,0x969895,0x818583,0xa2a3a0].map(n=>new T.Color(n));
+  // Flat 2.4 m squares with wider aisles between groups of rows.
+  const angle=-.36,c=Math.cos(angle),s=Math.sin(angle);
+  for(let i=-58;i<=58;i++)for(let j=-65;j<=65;j++){
+    const u=i*2.85+Math.floor(i/8)*1.6,v=j*2.85+Math.floor(j/4)*1.35;
+    const x=-4729+c*u-s*v,z=-1680+s*u+c*v;
+    if(!cemetery(x,z))continue;
+    const quad=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([a,b])=>[x+1.2*(a*c-b*s),z+1.2*(a*s+b*c)]);
+    if(!quad.every(p=>cemetery(...p)))continue;
+    if(segments.some(([a,b,dx,dz,l])=>{
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/l));
+      return (x-a-t*dx)**2+(z-b-t*dz)**2<2.85**2;
+    }))continue;
+    drape(quad,plots);
+    const tint=gray[Math.abs((i*73)^(j*37)^(i*j*11))%4];
+    while(colors.length<plots.length)colors.push(tint.r,tint.g,tint.b);
+  }
+  for(const data of [walk,plots]){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(data,3));
+    if(data===plots)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.computeVertexNormals();
+    mesh(g,new T.MeshLambertMaterial({color:data===walk?0xc1bcb0:0xffffff,vertexColors:data===plots,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  }
+}
+
+// Midpoint and bearing of the supplied line.
+const tx=-5208.25,tz=-1862.875,bearing=-Math.atan2(48.5,79.25);
+function towerBase(x,z,r=0){
+  const a=x-tx,b=z-tz;
+  if(Math.abs(a)>13+r||Math.abs(b)>13+r)return false;
+  const c=Math.cos(bearing),s=Math.sin(bearing);
+  return Math.max(Math.abs(c*a-s*b),Math.abs(s*a+c*b))<8.5+r;
+}
+function squareTower(mesh,height){
+  const pos=[],rgb=[];
+  const concrete=0xb4ac9f,orange=0xc35c39,trim=0x99402e,steel=0x443f40;
+  function quad(a,b,c,d,col){
+    const tint=new T.Color(col);
+    for(const p of [a,b,c,a,c,d]){pos.push(...p);rgb.push(tint.r,tint.g,tint.b)}
+  }
+  function ring(y,w,r){
+    const points=[];
+    for(let i=0;i<4;i++)for(let j=0;j<=5;j++){
+      const t=(i+j/5)*Math.PI/2;
+      points.push([(i===0||i===3?w-r:r-w)+r*Math.cos(t),y,(i<2?w-r:r-w)+r*Math.sin(t)]);
+    }
+    return points;
+  }
+  function band(y,h,w,v,r,col){
+    const lo=ring(y,w,r),hi=ring(h,v,r);
+    for(let i=0;i<lo.length;i++){
+      const k=(i+1)%lo.length;
+      quad(lo[i],hi[i],hi[k],lo[k],typeof col==='function'?col(i):col);
+    }
+  }
+  band(-6,0,8.5,8.5,.12,steel);
+  band(0,6,8.5,5,.12,0x624d47);
+  band(6,9,5,4.3,.12,0x514646);
+  band(9,10,4.3,4.2,.12,trim);
+  band(10,61,4.2,3.85,.12,i=>i%12===5?concrete:orange);
+  band(61,62.8,3.85,7.4,1.35,trim);
+  band(62.8,64,7.4,7.4,1.35,orange);
+  band(64,66.5,7.4,7.4,1.35,i=>i%6===5?0x45617a:0x526c82);
+  for(let side=0;side<4;side++){
+    const t=side*Math.PI/2,c=Math.cos(t),s=Math.sin(t);
+    const p=(u,y)=>[u*c-7.42*s,y,u*s+7.42*c];
+    for(let j=-5;j<=5;j++){
+      const u=j*1.2;
+      quad(p(u-.06,64),p(u-.06,66.5),p(u+.06,66.5),p(u+.06,64),steel);
+    }
+  }
+  band(66.5,68.3,7.4,7.4,1.35,orange);
+  band(68.3,68.3,7.4,2.4,1.35,concrete);
+  band(68.3,71,2.4,2.4,1.35,concrete);
+  const cap=ring(71,2.4,1.35);
+  for(let i=0;i<cap.length;i+=2)quad(cap[i], [0,71,0], cap[(i+2)%cap.length],cap[i+1],steel);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.computeVertexNormals();
+  mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),tx,height(tx,tz),tz).rotation.y=bearing;
+}
+
 function landmarks(mesh, height) {
   function tower(x, z, parts) {
     let y = height(x, z);
@@ -1160,12 +1285,7 @@ function landmarks(mesh, height) {
     [1.7, 1.7, 3, 0x606060],
     [2, 0, 2, stripe],
   ]);
-  tower(-5218, -1847, [
-    [6, 4, 43, 0xdadada],
-    [8, 8, 5, 0x777777],
-    [8, 6, 2, ROOF],
-    [1, 0.4, 29, white],
-  ]);
+  squareTower(mesh,height);
 }
 
 // Keep the true bearing, elevation and parallax. Only remap depth into the
