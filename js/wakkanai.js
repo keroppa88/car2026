@@ -758,7 +758,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const patches=[
     [islands,[[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]]],
     [islands,[[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]]],
-    // One continuous apron below the three islands, including the old loop.
+    // Outer edge of the paved rotary.
     [forecourt,[[-4197.4,-1916.6],[-4190.75,-1921.75],[-4181.5,-1933.75],
       [-4182.75,-1945],[-4194.75,-1974.25],[-4163.5,-1974.75],[-4155,-1974.75],
       [-4148.5,-1970.25],[-4140.75,-1959.25],[-4140.5,-1954.75],[-4148.25,-1931.25],
@@ -803,15 +803,39 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       return;
     }
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
-    const dy = out===islands ? .039 : out===walkExtension ? .035 : out===forecourt ? .031 :
+    const dy = (out===islands||out===walkExtension||out===forecourt) ? .031 :
       out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
   }
-  for(const [surface,poly] of patches){
-    const outline=poly.map(([x,z])=>new T.Vector2(x,z));
-    for(const tri of T.ShapeUtils.triangulateShape(outline,[]))
-      drape(tri.map(i=>poly[i]),surface);
+  // Split the station surface at corners and edge intersections. Each
+  // trapezoid belongs to exactly one finish, all at the same elevation.
+  const edges=[],levels=new Set();
+  for(const [,poly] of patches)for(let i=0;i<poly.length;i++){
+    const [x,z]=poly[i],[u,v]=poly[(i+1)%poly.length];
+    levels.add(z);
+    if(z===v)continue;
+    const slope=(u-x)/(v-z);
+    edges.push({lo:Math.min(z,v),hi:Math.max(z,v),slope,at:h=>x+(h-z)*slope});
+  }
+  for(let i=0;i<edges.length;i++)for(let j=0;j<i;j++){
+    const a=edges[i],b=edges[j],lo=Math.max(a.lo,b.lo),hi=Math.min(a.hi,b.hi);
+    if(lo>=hi||a.slope===b.slope)continue;
+    const z=lo+(b.at(lo)-a.at(lo))/(a.slope-b.slope);
+    if(z>lo&&z<hi)levels.add(z);
+  }
+  const rows=[...levels].sort((a,b)=>a-b);
+  const priority=[islands,walkExtension,forecourt];
+  for(let i=1;i<rows.length;i++){
+    const lo=rows[i-1],hi=rows[i],z=(lo+hi)/2;
+    if(hi-lo<1e-6)continue;
+    const active=edges.filter(e=>e.lo<z&&z<e.hi).sort((a,b)=>a.at(z)-b.at(z));
+    for(let j=1;j<active.length;j++){
+      const a=active[j-1],b=active[j],x=(a.at(z)+b.at(z))/2;
+      if(b.at(z)-a.at(z)<1e-6)continue;
+      const surface=priority.find(s=>patches.some(([t,p])=>s===t&&inside(x,z,p)));
+      if(surface)drape([[a.at(lo),lo],[a.at(hi),hi],[b.at(hi),hi],[b.at(lo),lo]],surface);
+    }
   }
   cemeterySurface(mesh,drape,paths);
   // Triangulate concave parking outlines before clipping them to the terrain.
@@ -974,7 +998,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     [sidewalks, 0x808588, 1.75],
     [yards, 0x696e72, 1.5],
     [asphalt, 0x515559, 2],
-
+    [forecourt, 0x585c60, 2.2],
     [walkExtension, 0x808588, 2.4],
     [islands, 0x557944, 2.6],
     [paint, 0xeeeadd, 3],
