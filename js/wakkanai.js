@@ -62,6 +62,24 @@ export async function buildWakkanai(root, config, lights) {
   quay.edits.forEach((k, i) => {
     h[k] = quay.levels[i] / 10;
   });
+  // Clear the three harbour work areas before deriving kerbs, routes and parking.
+  const harbourPads=[
+    [[-3590.5,-1746.75],[-3625.5,-1758],[-3635.5,-1754],[-3633.75,-1725.25],[-3591,-1719]],
+    [[-3768.75,-1737.75],[-3768.75,-1675],[-3701.5,-1663.5],[-3640.75,-1652.75],
+     [-3611.25,-1678.75],[-3607.5,-1713.75],[-3707.75,-1731]],
+    [[-3764,-1784.75],[-3781,-1787.75],[-3786.25,-1797.25],[-3785.5,-1823.5],
+     [-3755.25,-1819.75],[-3754.5,-1792.75]]
+  ];
+  const onPad=(x,z)=>x>=-3787&&x<=-3590&&z>=-1824&&z<=-1652&&harbourPads.some(p=>inside(x,z,p));
+  // Identify complete service spurs by their surveyed endpoints in decimetres.
+  const spurs=new Set(['-36999,-16592,-36570,-16521','-37121,-16615,-37098,-16753',
+    '-37559,-17242,-37722,-17310','-37623,-18097,-37718,-17820','-36014,-17101,-36172,-17507']);
+  for(let i=roads.length-1;i>=0;i--){
+    const r=roads[i];
+    if(!r[1]&&spurs.has([r[3],r[4],r.at(-2),r.at(-1)].join(',')))roads.splice(i,1);
+  }
+  for(const house of houses)if(onPad(house[0]/10,house[1]/10))house[2]=0;
+  cover.parking=cover.parking.filter(lot=>!lot.some(([x,z])=>onPad(x,z)));
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
@@ -161,7 +179,7 @@ export async function buildWakkanai(root, config, lights) {
   // Harbour yards use the existing quay colour on the 16 m terrain grid.
   // Keep the original paved mask for traffic, parking and scenery placement.
   const apronNodes=new Set();
-  const aprons=[
+  const aprons=[...harbourPads,
     [[-3384,-474.5],[-3029,-477.75],[-3033,-739.5],[-3286,-738.75]],
     // Follow the frontage once, omitting the retraced closing stroke.
     [[-2799.5,-479],[-2748.5,-477],[-2623.25,-472.25],[-2574,-471.75],[-2606,-579],[-2780.5,-573]],
@@ -303,7 +321,7 @@ export async function buildWakkanai(root, config, lights) {
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) =>
+  const occupied=(x,z,r) => onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     atCrossing(x,z,r) || towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
