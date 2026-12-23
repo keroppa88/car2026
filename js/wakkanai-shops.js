@@ -11,14 +11,14 @@ const stores = new Map([
   ['-23078,4889', ['aoyama', 29.9, 32, -1]],
   ['-21341,5117', ['burger', 17.4, 19.6, -1]],
 ]);
-const red = 0xa5393e,
-  blue = 0x314878,
-  pink = 0xe52676,
-  white = 0xf3f3f3,
-  zinc = 0xa9a9a9,
-  black = 0x2e2e2e,
-  orange = 0xef6123;
-const eneos = 0xe34520, tsuruha = 0xa20e2a, sukiya = 0xc2192a;
+const red = 0xb42134,
+  blue = 0x203987,
+  pink = 0xd32461,
+  white = 0xf3f4ee,
+  zinc = 0xa8a9a9,
+  black = 0x2b2e34,
+  orange = 0xea4927;
+const eneos = orange, tsuruha = 0xa20e2a, sukiya = 0xc2192a;
 const cache = new Map();
 function signFace(style) {
   if (cache.has(style)) return cache.get(style);
@@ -65,15 +65,15 @@ function signFace(style) {
       break;
     case 'SHOES':
       fill(white);
-      label('TOKYO', 512, 148, 164, 780, '#b33137');
-      label('SHOES', 512, 352, 184, 855, '#b33137');
+      label('TOKYO', 512, 148, 164, 780, '#ae2332');
+      label('SHOES', 512, 352, 184, 855, '#ae2332');
       break;
     case '青山':
       fill(blue);
       label('洋服の', 512, 107, 145, 850);
       label('青山', 512, 306, 262, 900);
       fill(white, 0, 445);
-      fill(0xd72941, 0, 467);
+      fill(0xc4344a, 0, 467);
       break;
     case '洋服の青山':
       fill(blue);
@@ -99,11 +99,11 @@ function signFace(style) {
       break;
     case 'drive':
       fill(black);
-      fill(0xd61e31, 0, 0, 1024, 203);
+      fill(0xc52127, 0, 0, 1024, 203);
       label('ドライブスルー', 512, 358, 151, 940);
       break;
     case 'au':
-      fill(0xf5741d);
+      fill(0xf36321);
       c.fillStyle = '#fff';
       c.font = 'italic bold 363px sans-serif';
       c.textAlign = 'center';
@@ -169,11 +169,11 @@ function signFace(style) {
       label('MACHI café',512,469,56,876);
       break;
     case 'Seicomart':
-      fill(orange);
+      fill(0xe55125);
       label(style, 512, 260, 327, 984);
       break;
     case 'Seico pole':
-      fill(0xe85e2d);
+      fill(0xdd4123);
       c.fillStyle = '#fff';
       c.beginPath();
       c.moveTo(130, 61);
@@ -184,15 +184,14 @@ function signFace(style) {
       c.fill();
       label('Seicomart', 512, 250, 69, 941);
       fill(white, 0, 297, 1024, 6);
-      fill(0xbd2923,0,305,1024,100);
       label('HOT CHEF',512,356,82,921);
       label('酒・たばこ',512,455,84,923);
       break;
     case 'COROLLA':
-      fill(0xed8228);
+      fill(0xe97129);
       label(style, 377, 268, 241, 699);
       fill(white, 752, 0, 272, 512);
-      c.strokeStyle = '#465961';
+      c.strokeStyle = '#4a5360';
       c.lineWidth = 10;
       for (const [cy, rx, ry] of [
         [256, 112, 134],
@@ -318,12 +317,7 @@ function signFace(style) {
       label(style,512,256,304,922,'#177449');
       break;
     case 'ENEOS':
-      fill(eneos);
-      c.fillStyle='#fc8725';
-      c.beginPath();
-      c.ellipse(512,256,506,240,-.09,0,Math.PI*2);
-      c.fill();
-      fill(0xda3019,0,95,1024,322);
+      fill(orange);
       label(style, 512, 264, 304, 922);
       break;
     case 'P':
@@ -780,7 +774,7 @@ function buildRoadsideLandmark(site,height,box,face) {
     return;
   }
   if(site.branch){
-    const lawson=name==='LAWSON', wall=lawson?0xe5e6e4:0xf2ecde;
+    const lawson=name==='LAWSON', wall=lawson?0xe5e6e4:black;
     const floor=height(...world(site,0,front))-base;
     if(d){
       part(0,1.4,0,w,6.5,d,wall,true);
@@ -960,11 +954,11 @@ function civicBuildings(height,box,face){
   }
   beam(point(0,30,0),point(0,37.8,0),.24);
   // Cultural centre: staggered auditorium roofs, recessed lobby and plaza.
-  block(-4467,-1669.9,-4431.8,-1607,20,0x804d48);
-  block(-4467,-1623,-4432,-1607,25,0x814e49);
-  block(-4463,-1659,-4435,-1629,22.7,0x84534e);
-  block(-4431.8,-1679.8,-4413.7,-1610.6,16.27,0x784540);
-  block(-4413.7,-1645.5,-4395.8,-1613.4,15.75,0x804b45);
+  block(-4467,-1669.9,-4431.8,-1607,20,0x805537);
+  block(-4467,-1623,-4432,-1607,25,0x805537);
+  block(-4463,-1659,-4435,-1629,22.7,0x805537);
+  block(-4431.8,-1679.8,-4413.7,-1610.6,16.27,0x805537);
+  block(-4413.7,-1645.5,-4395.8,-1613.4,15.75,0x805537);
   pane(-4395.8,10.4,-1637,6.1,4.2,5,east,[0x8899ad,0x72839a]);
   pane(-4395.8,8.12,-1626,3.3,1.28,3,east,[0x788695,0x617080]);
   pane(-4413.7,12.67,-1662.4,33,1.96,24,east,[0x8da5c0,0x7d96b5]);
@@ -1140,7 +1134,7 @@ export function retailStrip(root, height) {
   const boxes = [],
     blocks = [],
     dummy = new T.Object3D();
-  const glass = 0x47575e;
+  const glass = 0x527084;
   function box(x, y, z, w, h, d, color, solid = false, yaw = 0, pitch = 0) {
     dummy.rotation.set(pitch,yaw,0,'YXZ');
     dummy.position.set(x + 2300, y, z - 450);
@@ -1184,7 +1178,7 @@ export function retailStrip(root, height) {
     }
     const m = new T.Mesh(
       new T.TubeGeometry(path, 40, size * 0.046, 6, false),
-      new T.MeshLambertMaterial({ color: 0xffce16 }),
+      new T.MeshBasicMaterial({ color: 0xffc525 }),
     );
     m.rotation.y = angle;
     m.position.set(x + 2300, y, z - 450);
@@ -1198,9 +1192,17 @@ export function retailStrip(root, height) {
     const h = { shoes: 6.9, aoyama: 8.1, daiso: 9, burger: 5.4, au: 6.5, Seicomart: 4.25, COROLLA: 6.2 }[
       type
     ];
-    const tint = type === 'burger' ? 0x383638 : type === 'Seicomart' ? 0xf2ecde : 0xe5e5e5;
+    const tint = {
+      shoes: 0xd6d7d7,
+      aoyama: 0xe8e7e2,
+      daiso: 0xd6cabb,
+      burger: 0xb89e89,
+      au: white,
+      Seicomart: black,
+      COROLLA: 0xd8d9d8,
+    }[type];
     box(x, y + h / 2 - 0.5, z, w, h + 1, d, tint, true, yaw);
-    box(x, y + h, z, w + 0.3, 0.27, d + 0.3, type === 'burger' ? black : ROOF, false, yaw);
+    box(x, y + h, z, w + 0.3, 0.27, d + 0.3, zinc, false, yaw);
     const cs = f * Math.cos(yaw),
       sn = f * Math.sin(yaw);
     const point = (u, v) => [x + u * cs + (v + d / 2) * sn, z - u * sn + (v + d / 2) * cs];
@@ -1219,13 +1221,13 @@ export function retailStrip(root, height) {
         else local(side * (w / 2 + 0.09), a, cx + u, depth, b, width, c);
       }
       bar(0, bottom + gh / 2, len, gh, glass, 0.16);
-      bar(0, bottom + gh * 0.78, len, gh * 0.4, 0xa6a6a6, 0.19);
+      bar(0, bottom + gh * 0.78, len, gh * 0.4, 0x91acb8, 0.19);
       for (let i = 0; i <= n; i++) bar((i / n - 0.5) * len, bottom + gh / 2, 0.085, gh, white, 0.26);
       bar(0, bottom + gh * 0.72, len, 0.095, white, 0.27);
     }
     if (type === 'au') {
       glazing(0, 7.7, 0.15, 2.55);
-      local(0, 3.14, 0.13, w, 0.87, 0.35, 0xf5741d);
+      local(0, 3.14, 0.13, w, 0.87, 0.35, 0xf36321);
       frontSign(0, 3.14, 0.32, 1.85, 0.87, 'au');
       local(-w / 2, 4.65, -4.5, 0.12, 1, 2.2, glass);
       pylon(-2604, 429, 2.9, 2.85, 8.5, 'au', orange);
@@ -1244,8 +1246,8 @@ export function retailStrip(root, height) {
       glazing(0, 22.9, 0.22, 4.32);
       glazing(-7, 12.6, 0.22, 4.32, -1);
       for (const [dy, tone] of [
-        [5.12, 0xe97621],
-        [5.53, white],
+        [5.12, 0xf57a29],
+        [5.53, 0xe05223],
       ]) {
         local(0, dy, 0.18, w, 0.27, 0.46, tone);
         local(-12, dy, -6, 0.35, 0.27, 12, tone);
@@ -1263,8 +1265,8 @@ export function retailStrip(root, height) {
       frontSign(0, 5.23, 0.32, w, 3.36, '東京靴流通センター');
       local(w / 2 + 0.1, 5.23, -d / 2, 0.4, 3.37, d, red);
       face(x + w / 2 + 0.32, y + 5.23, z, Math.PI / 2, d, 3.36, '東京靴流通センター');
-      local(0, 3.47, 0.44, w + 0.85, 0.52, 1.55, 0x5a5a5a);
-      local(w / 2 + 0.4, 3.47, -d / 2, 1.5, 0.52, d + 0.9, 0x5a5a5a);
+      local(0, 3.47, 0.44, w + 0.85, 0.52, 1.55, 0x555967);
+      local(w / 2 + 0.4, 3.47, -d / 2, 1.5, 0.52, d + 0.9, 0x555967);
       frontSign(w / 2 - 1.6, 5.24, 0.36, 3.1, 3.3, 'SHOES');
       boards(x + w / 2 - 3.33, y + 10.68, front - 3.34, 6.9, 7.48, 6.9, '靴', red);
     } else if (type === 'aoyama') {
@@ -1287,9 +1289,9 @@ export function retailStrip(root, height) {
       pylon(-2340, 469.5, 6.5, 4.05, 11.8, 'DAISO', pink);
       pylon(-2335.5, 470, 1.7, 1.65, 6.6, 'P', blue);
     } else {
-      local(1, 2.71, 0.1, w - 2, 5.62, 0.5, 0x514a44);
+      local(1, 2.71, 0.1, w - 2, 5.62, 0.5, black);
       local(0, 3.14, 0.72, w - 2, 0.41, 1.65, white);
-      local(7.6, 2.8, 0.45, 1.7, 5.94, 0.6, 0xcf2032);
+      local(7.6, 2.8, 0.45, 1.7, 5.94, 0.6, red);
       local(0, 5.52, -d / 2, 3.3, 1.3, 4, zinc);
       local(-5, 5.56, -1.4, 1.47, 1.48, 3.4, black);
       local(0.3, 1.7, 0.44, 9.5, 2.13, 0.17, glass);
@@ -1334,7 +1336,7 @@ export function retailStrip(root, height) {
     base = height(-2257, 418);
   box(-2257, base + 2.24, 418, 24, 5.48, 12, white, true);
   box(-2257, base + 5.04, 418, 24.2, 0.15, 12.2, ROOF);
-  box(-2257, base + 4.58, 424, 24, 0.84, 0.28, eneos);
+  box(-2257, base + 4.58, 424, 24, 0.84, 0.28, blue);
   box(-2257, base + 4.08, 424, 24, 0.16, 0.28, orange);
   for (const bay of [-2266, -2260, -2254]) {
     box(bay, base + 1.92, 424.05, 5.1, 3.9, 0.18, black);

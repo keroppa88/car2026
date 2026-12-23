@@ -1,9 +1,23 @@
 import * as T from '../lib/three.module.js';
 
-import { homeWalls, shedWalls, roofColours } from './wakkanai-palette.js?v=2';
+import { homeWalls, shedWalls, greyRoofs, roofColours } from './wakkanai-palette.js?v=3';
 
 const swatches = values => values.map(value => new T.Color(value));
 const homes = swatches(homeWalls), sheds = swatches(shedWalls), roofs = swatches(roofColours);
+// Survey centres in decimetres inside the designated light-blue area.
+const blueGables = [[-41411,-3197],[-41415,-3537],[-41474,-3631],[-41245,-3202]];
+const skyRoof = new T.Color(0x82bad5);
+function roofColour(seed, area, special) {
+  if (special) return skyRoof;
+  // Preserve existing assignments outside the reduced colour groups.
+  const slot = (seed & 4095) % roofs.length;
+  const blue = (slot >= 11 && slot <= 14) || slot >= 18;
+  const pink = slot === 17;
+  const variant = seed >>> 16;
+  if (area > 340 || (blue && variant % 2 === 0) || (pink && variant % 3 === 0))
+    return roofs[(seed >>> 12) % greyRoofs.length];
+  return roofs[slot];
+}
 function wallColour(seed, shed) {
   const palette = shed ? sheds : homes;
   return palette[(seed >>> 12) % palette.length];
@@ -246,8 +260,9 @@ export function neighbourhoods(root, clusters, box, roads) {
       const [x,,z,w,d,,h] = item;
       const seed = (Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
       const warehouse = w*d > 420 && h < 10 && (z < -500 || x > -1500 || seed%3 === 0);
-      item.push(seed,warehouse);
-      const ridge = h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
+      const special = x > -4200 && x < -4080 && blueGables.some(([X,Z])=>x===X/10 && z===Z/10);
+      item.push(seed,warehouse,special);
+      const ridge = special || h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
       batches[0].push(item);
       batches[ridge ? 2 : 1].push(item);
     }
@@ -255,16 +270,15 @@ export function neighbourhoods(root, clusters, box, roads) {
       if (!items.length) return;
       const top = j!==0, ridge = j===2;
       const batch = new T.InstancedMesh(ridge ? pitched : top ? box : shell, top ? metal : house,items.length);
-      items.forEach(([x,y,z,w,d,a,h],i) => {
+      items.forEach(([x,y,z,w,d,a,h,seed,shed,special],i) => {
         const swap = ridge && d>w;
         dummy.rotation.y = -a + (swap ? Math.PI/2 : 0);
-        dummy.position.set(x,top ? y+h+(ridge ? -.03 : .14) : y+(h-2)/2,z);
-        if (ridge) dummy.scale.set(Math.max(w,d)+.54,Math.min(2.25,Math.min(w,d)*.21),Math.min(w,d)+.54);
+        dummy.position.set(x,top ? y+h+(special ? 0 : ridge ? -.03 : .14) : y+(h-2)/2,z);
+        if (ridge) dummy.scale.set(Math.max(w,d)+.54,special ? h/2 : Math.min(2.25,Math.min(w,d)*.21),Math.min(w,d)+.54);
         else dummy.scale.set(top ? w+.45 : w,top ? .34 : h+2,top ? d+.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
-        const seed=items[i][7];
-        batch.setColorAt(i,top ? roofs[(seed & 4095) % roofs.length] : wallColour(seed,items[i][8]));
+        batch.setColorAt(i,top ? roofColour(seed,w*d,special) : wallColour(seed,shed));
       });
       batch.computeBoundingBox();
       silhouettes.push([batch,top]);
