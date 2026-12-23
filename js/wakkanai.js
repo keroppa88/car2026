@@ -10,7 +10,7 @@ import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=5';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=18';
 import { hospital } from './wakkanai-hospital.js?v=4';
-import { addStationShops, stationShops } from './wakkanai-station-shops.js?v=2';
+import { addStationShops, stationShops } from './wakkanai-station-shops.js?v=4';
 import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
 import * as T from '../lib/three.module.js';
 
