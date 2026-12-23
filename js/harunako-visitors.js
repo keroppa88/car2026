@@ -25,7 +25,7 @@ const poses = {
   senior:[1.66,25,26,27],aqua:[1.6,28],rose:[1.58,29]
 };
 
-// Survey areas 1–25 in order. Coordinates checked against the shore,
+// Survey areas 1–26 in order. Coordinates checked against the shore,
 // buildings, parked cars, trees and rails. Heading in degrees from +Z.
 const sites = [
   [[346.5,-1525.75,'father',45],[353.5,-1525.75,'mother',55]],
@@ -52,7 +52,8 @@ const sites = [
   [[-561.75,-683,'selfie',-70]],
   [[-598,-712.75,'aqua',110],[-596,-717.25,'senior',125]],
   [[-546.25,-899.75,'child',-100]],
-  [[618,-46,'mother',180],[622,-49,'buggy',165]]
+  [[618,-46,'mother',180],[622,-49,'buggy',165]],
+  [[-555.25,-941.5,'father',-100]]
 ];
 
 export function visitors(course,walk){
