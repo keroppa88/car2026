@@ -158,6 +158,26 @@ export async function buildWakkanai(root, config, lights) {
   }
   const paved = new Uint8Array(h.length);
   for (const k of quay.paved) paved[k] = 1;
+  // Harbour yards use the existing quay colour on the 16 m terrain grid.
+  // Keep the original paved mask for traffic, parking and scenery placement.
+  const apronNodes=new Set();
+  const aprons=[
+    [[-3384,-474.5],[-3029,-477.75],[-3033,-739.5],[-3286,-738.75]],
+    // Follow the frontage once, omitting the retraced closing stroke.
+    [[-2799.5,-479],[-2748.5,-477],[-2623.25,-472.25],[-2574,-471.75],[-2606,-579],[-2780.5,-573]],
+    [[-2330.5,-305],[-2228,-304.5],[-2228,-440.5],[-2144.5,-440.25],[-2144.75,-589.5],[-2333.75,-585.5]],
+    [[-3936.5,-1602.75],[-3769.75,-1576],[-3746.5,-1614.75],[-3638.75,-1576.5],[-3623.25,-1590.75],
+     [-3493.25,-1576.5],[-3459.25,-1715.5],[-3590.75,-1740],[-3592,-1760],[-3740.5,-1781.75],
+     [-3759.5,-1831.25],[-3913.75,-1839.5],[-3935.5,-1702.25],[-3975,-1685],[-3973.25,-1622.5],[-3931.5,-1625]]
+  ];
+  for(const ring of aprons){
+    const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+    for(let j=Math.ceil(Math.min(...zs)/16);j<=Math.max(...zs)/16;j++)
+      for(let i=Math.ceil(Math.min(...xs)/16);i<=Math.max(...xs)/16;i++){
+        const k=i+600+(j+400)*1201;
+        if(h[k]>0 && inside(i*16,j*16,ring))apronNodes.add(k);
+      }
+  }
   // Low four bits encode canopy density. Flags mark river margins and natural beaches.
   const bankColor = new T.Color(0x50763e).toArray();
   const forest = new T.Color(0x254e39), canopy = new T.Color(0x123726);
@@ -189,6 +209,7 @@ export async function buildWakkanai(root, config, lights) {
           dry ||= y > 0;
           pos.push(x, y, z);
           surfaceColor(k, x, z);
+          if(apronNodes.has(k))color.set(0x75797b);
           rgb.push(color.r, color.g, color.b);
           const a = i + j * 101;
           if (i < 100 && j < 100 && !cut[k]) {
@@ -238,7 +259,7 @@ export async function buildWakkanai(root, config, lights) {
         const built=new Uint8Array(2*pos.length/3);
         for(let j=0;j<=100;j++)for(let i=0;i<=100;i++){
           const k=col+i+(row+j)*1201,idx=2*(i+j*101);
-          if(paved[k])built[idx+1]=1;
+          if(paved[k]||apronNodes.has(k))built[idx+1]=1;
           else if(developed(k))built[idx]=1;
         }
         geo.setAttribute('built',new T.BufferAttribute(built,2));
