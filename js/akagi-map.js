@@ -11,7 +11,7 @@ const RAIL = AKAGI_ROAD_HALF + SHOULDER + 0.35;   // ガードレールの位置
 // 木陰のある所(1)とない所(0)。道の木陰の模様(createCanopyShade の grove)と同じ式で、木の並びもこれに合わせる
 export const akagiGrove = (x, z) => THREE.MathUtils.smoothstep(Math.sin(x * 0.035 + Math.sin(z * 0.048)), -0.4, 0.65);
 
-export function buildAkagiMap(data, { akagi = true } = {}) {
+export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   const nightSwap = [];   // 夜(N)だけ、粗い作りに入れかえる物: [昼の物, 夜の物](夜は暗くて細かさが見えない。軽くするため。利用者の指示)
   const nightHide = [];   // 夜は描かない物
   const lakes = [];   // 湖 [{ pts, y }]
@@ -78,6 +78,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   // 高さの表が「となりとの差(10cm 単位)」で書いてあれば(秋名湖)、元の高さに戻す
   // 高さはちょうど -300m(-3000)の所は「コースから見えないので捨てた所」(榛名湖)。sunk に印を付け、その三角形は作らない
   for (const T of [data.ground, data.mid, data.far]) if (T && T.hd && !T.h) { const h = new Float32Array(T.nx * T.nz), sk = new Uint8Array(T.nx * T.nz); let any = false; for (let j = 0; j < T.nz; j++) { let a = 0; for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; a += T.hd[k]; h[k] = a / 10; if (a === -3000) { sk[k] = 1; any = true; } } } T.h = h; if (any) T.sunk = sk; delete T.hd; }
+  lake?.softenHills(data,route);
   const dropSunk = (idx, sk) => { if (!sk) return idx; const out = []; for (let t = 0; t + 2 < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!sk[a] && !sk[b] && !sk[c]) out.push(a, b, c); } return out; };
   const G = data.ground, cols = G.nx - 1, lines = G.nz - 1;
   const minX = G.x0, minZ = G.z0, maxX = G.x0 + cols * G.cell, maxZ = G.z0 + lines * G.cell;
@@ -1773,6 +1774,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
   if (data.bldgs?.length) {
     const bgrp = new THREE.Group();   // いったんここに作って、あとで色ごとにまとめる(描く回数を減らす)
     const wallM = new THREE.MeshLambertMaterial({ color: 0xe2e2de }), capM = new THREE.MeshLambertMaterial({ color: 0xb9b9b4 });
+    const accents = lake?.roofAccents(data.bldgs);
     const roofMs = {}, roofM = (c) => (roofMs[c] ||= new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
     const gableM = new THREE.MeshLambertMaterial({ color: 0xe2e2de, side: THREE.DoubleSide });
     for (const B of data.bldgs) {
@@ -1800,7 +1802,7 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
           for (const s of [-1, 1]) { const A = [-ex, yE, s * ez], Bq = [ex, yE, s * ez], C = [r1, yR, 0], D = [r0, yR, 0]; tri(rv, A, Bq, C); tri(rv, A, C, D); }   // 両側の流れ
           if (P.roof.t0 != null) tri(rv, [-ex, yE, -ez], [-ex, yE, ez], [r0, yR, 0]); else tri(wv, [-hl, yW, -hw], [-hl, yW, hw], [-hl, yR, 0]);   // 端: 寄棟は屋根、切妻は妻壁
           if (P.roof.t1 != null) tri(rv, [ex, yE, -ez], [ex, yE, ez], [r1, yR, 0]); else tri(wv, [hl, yW, -hw], [hl, yW, hw], [hl, yR, 0]);
-          const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3)); rg.computeVertexNormals(); g.add(new THREE.Mesh(rg, roofM(B.roofC)));
+          const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3)); rg.computeVertexNormals(); g.add(new THREE.Mesh(rg, roofM(accents?.get(B) ?? B.roofC)));
           if (wv.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.computeVertexNormals(); g.add(new THREE.Mesh(wg, gM)); }
         }
         bgrp.add(g); g.updateMatrixWorld(true); colliders.push(body);
@@ -2519,7 +2521,8 @@ export function buildAkagiMap(data, { akagi = true } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
-  return { closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
+  return { lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
