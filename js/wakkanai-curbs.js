@@ -118,6 +118,10 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
     }
     return rise*.145;
   }
+  // North of the station: end this kerb square with the side street instead
+  // of letting its last sloping section run into the carriageway.
+  const streetEdge=x=>-1996.63-.0116*(x+4201.7);
+  const overrun=(x,z)=>x>-4206&&x<-4200.5&&z>streetEdge(x)&&z<-1994.8;
   function section(r,side,t){
     const a=r.a(side*r.w),b=r.b(side*r.w);
     return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
@@ -154,6 +158,7 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
   }
   function lift(x,z){
     let y=0;
+    if(overrun(x,z))return 0;
     for(const r of grid.get(key(x,z))||[]){
       if(!r.heights)continue;
       const a=x-r.x,b=z-r.z,d=a*r.dz-b*r.dx,t=a*r.dx+b*r.dz;
@@ -182,7 +187,7 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
         if(!r.walkSide&&i<end&&i-prior<4&&i>first&&h[i-1]===h[i]&&h[i]===h[i+1])continue;
         const t=i/n,start=pos.length/3;
         const points=lines.map(([[a,b],[c,d]])=>{
-          const x=a+(c-a)*t,z=b+(d-b)*t;
+          const x=a+(c-a)*t,along=b+(d-b)*t,z=overrun(x,along)?streetEdge(x):along;
           return [x,height(x,z)+.025+h[i],z];
         });
         function vertex(k,color,drop=0){
