@@ -192,7 +192,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return { box, body };
   }
   let gunmaRoadsideForest = null;
-  let gunmaCanopy = null;
+  let gunmaCanopy = null, lakeLight = null;
   const CAR2_MODE = COURSE_KEY === 'tokyo';
   const SUZUKA_MODE = false;
   let mapRoot = null;              // set when a custom map is loaded (ground raycasts)
@@ -577,6 +577,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   // ------------------------------------------------------------- scene ----
   const summer = COURSE_KEY === 'shonan';
+  const lakePhoto = COURSE_KEY === 'harunako' && pageQuery.get('hi8') !== '0';
   const tapeTown = (COURSE_KEY === 'neo' || WAKKANAI_COURSE) && pageQuery.get('hi8') !== '0';
   const video8 = tapeTown && (pageQuery.get('hi8') === 'sd' || (WAKKANAI_COURSE && !pageQuery.has('hi8')));
   const tapeScale = () => video8
@@ -1597,11 +1598,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       sun.intensity = 0.85 + (0.18 - 0.85) * dusk;
       sun.color.copy(DAY_SUN).lerp(DUSK_SUN, dusk);
     }
-    if ((summer || tapeTown) && !nightMode) {
+    if ((summer || tapeTown || lakePhoto) && !nightMode) {
       const daylight = 1 - dusk;
       hemi.color.lerp(new THREE.Color(0xc2d9ff), daylight);
       sun.color.lerp(new THREE.Color(0xffefd8), daylight);
       sun.intensity += (summer ? .32 : .18) * daylight;
+    }
+    if (lakePhoto) {
+      hemi.intensity += .032 * dusk;
+      sun.intensity += .025 * dusk;
+      renderer.domElement.style.filter = dusk > .65
+        ? 'saturate(.87) brightness(1.045)' : 'saturate(.84) contrast(1.045) brightness(1.02)';
     }
     document.body.dataset.weatherDuskLevel = dusk.toFixed(2);
     refreshLampVisibility();
@@ -7550,6 +7557,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         });
         if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
+        if (lakePhoto) {
+          const { lightLake } = await import('./harunako-light.js?v=1');
+          lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog);
+        }
         document.body.dataset.mapFog = 'akagi-roadside-mist';
       }
       if (COURSE_KEY === 'gunma') {
@@ -12773,6 +12784,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
       }
       moorFog?.update(dt, camera, gunmaCourse?.mistColor, topView);
+      if (lakeLight) {
+        const dusk = weatherDuskLevel();
+        gunmaCanopy.update(dt, dusk);
+        lakeLight(dusk);
+      }
       gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
