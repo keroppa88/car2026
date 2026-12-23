@@ -114,30 +114,6 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
-    case 'ラーメン山岡家':
-      fill(0xd8303a);
-      label('ラーメン',512,150,176,860,'#f7f5f0');
-      label('山岡家',512,362,204,860,'#f7f5f0');
-      break;
-    case '山岡家の帯':
-      // Drawn for a 13 m by 1.35 m band, so squeeze the lettering sideways.
-      fill(0xe0323c);
-      c.save();
-      c.translate(512,262);
-      c.scale(.208,1);
-      label('ラーメン山岡家',0,0,410,4600,'#f7f5f0');
-      c.restore();
-      break;
-    case '営業中P':
-      // A narrow upright panel, so stretch the lettering sideways.
-      fill(0xd8303a);
-      c.save();
-      c.translate(512,0);
-      c.scale(3.6,1);
-      label('営業中',0,104,78,260,'#f7f5f0');
-      label('P',0,318,300,260,'#f7f5f0');
-      c.restore();
-      break;
     case 'ベストホーム':
       fill(0xc8402f);
       c.strokeStyle='#f6f3ec';c.lineWidth=13;
@@ -924,7 +900,7 @@ function buildTwinSign(height,box){
 // just clear of the side street.
 export const ramenLot=[[-1870.5,1665],[-1830.3,1649.2],[-1828.6,1654.4],[-1825.3,1663.2],[-1823.4,1667.9],
   [-1827.7,1672.6],[-1830.4,1673.7],[-1826.9,1682.1],[-1857.1,1695.1],[-1861.9,1685.2]];
-function buildRamen(height,box,face){
+function buildRamen(height,box){
   const site={x:-1843,z:1682.9,yaw:.41-Math.PI},w=29.9,d=10.5,side=w/2,front=d/2,top=4.35;
   const white=0xeceeec,red=0xe0323c,black=0x26292d,glass=0x4c5f68,pale=0x6f848c;
   const base=Math.min(...[-side,0,side].flatMap(u=>[-front,front].map(v=>height(...world(site,u,v)))));
@@ -952,11 +928,6 @@ function buildRamen(height,box,face){
   // Black entrance bay with a glazed door.
   part(-1.6,1.45,front+.5,4.6,2.9,1,black);
   part(-1.6,1.2,front+1.03,1.9,2.2,.08,pale);
-  // Name on the band: the front, and the end towards Route 40.
-  let [bx,bz]=world(site,0,front+.1);
-  face(bx,base+top*5/6,bz,site.yaw,13,1.35,'山岡家の帯');
-  [bx,bz]=world(site,-side-.1,0);
-  face(bx,base+top*5/6,bz,site.yaw-Math.PI/2,10,1.04,'山岡家の帯');
   // Pole sign.
   const sign={x:-1831.8,z:1650.9,yaw:.41-Math.PI},foot=height(sign.x,sign.z);
   const post=(u,y,v,wide,high,deep,color,solid=false)=>{
@@ -964,13 +935,10 @@ function buildRamen(height,box,face){
     box(px,foot+y,pz,wide,high,deep,color,solid,sign.yaw);
   };
   post(0,5,0,.5,10.4,.5,0x2f343a,true);
-  post(0,10.6,0,4.8,3,.8,0x3a2226);
-  post(1.15,6,0,1.75,3.1,.6,0x3a2226);
-  for(const f of [-1,1]){
-    let [px,pz]=world(sign,0,f*.41);
-    face(px,foot+10.6,pz,sign.yaw+(f<0?Math.PI:0),4.7,2.9,'ラーメン山岡家');
-    [px,pz]=world(sign,1.15,f*.31);
-    face(px,foot+6,pz,sign.yaw+(f<0?Math.PI:0),1.65,3,'営業中P');
+  // Plain red boxes in dark frames.
+  for(const [u,y,wide,high,deep] of [[0,10.6,4.8,3,.8],[1.15,6,1.75,3.1,.6]]){
+    post(u,y,0,wide,high,deep,0x3a2226);
+    post(u,y,0,wide-.12,high-.12,deep+.04,red);
   }
 }
 
@@ -1781,7 +1749,7 @@ export function retailStrip(root, height) {
   buildDealer(height,box,face);
   buildSubaru(height,box,face,group);
   buildBestHome(height,box,face);
-  buildRamen(height,box,face);
+  buildRamen(height,box);
   buildTwinSign(height,box);
   for(const site of roadsideLandmarks){
     const start=blocks.length;
