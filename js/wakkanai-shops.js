@@ -212,7 +212,6 @@ function signFace(style) {
       c.fillStyle = '#cc2820';
       c.fill();
       break;
-    case 'COSMO':
     case 'モダ':
     case 'ホクレン':
     case 'KYGNUS':
@@ -335,7 +334,7 @@ function signFace(style) {
 // Local u runs along the frontage, v points from the building towards the road.
 // Dimensions are approximate. Keep the drive aisles between pump islands clear.
 const forecourts = [
-  { name:'大黒4丁目', brand:'COSMO', x:-2877.1,z:370.1,yaw:2.854,left:-14,right:10,curb:16, span:16,depth:13, posts:[-6,5], replace:[[-28771,3701]] },
+  { name:'大黒4丁目', x:-2877.1,z:370.1,yaw:2.854,left:-14,right:10,curb:16, span:16,depth:13, replace:[[-28771,3701]] },
   { name:'潮見', brand:'KYGNUS', x:-2446.7,z:581.9,yaw:2.356,left:-12,right:12,curb:16,span:20,depth:10,posts:[-6,5],replace:[[-24467,5819],[-24582,5940]] },
   { name:'朝日', brand:'モダ', x:-1850.6,z:1624.1,yaw:1.31,left:-23,right:23,curb:16,span:39,depth:11,posts:[-16,-8,0,8,16],replace:[[-18506,16241],[-18695,16344]] },
   { name:'チセキ', brand:'ENEOS', x:-1906,z:527.6,yaw:1.57,left:-23,right:15,curb:19,span:13,depth:12,posts:[-4,4],replace:[[-19060,5276],[-19166,5314]] },
@@ -376,10 +375,59 @@ function buildForecourt(site,height,box,face) {
     part(u,y,v,.32,h,w,0x565656);
     for (const f of [-1,1]) sign(u+f*.16,y,v,w,h,title,f*Math.PI/2);
   }
+  if (site.name==='大黒4丁目') {
+    // White two-storey service station under a deep yellow canopy, after the
+    // supplied photo. No lettering and no pole sign.
+    // The road side faces north, so its yellow is lighter to stay bright in shade.
+    const yellow=0xf4b01a, shaded=0xffc02c, navy=0x2a3f78, dark=0x23272c, stair=0x4b2a28;
+    const {span,depth}=site, top=6.7, front=depth/2, back=-3.2, width=15;
+    // Canopy: grey deck, white soffit, yellow fascia with a navy top line.
+    part(0,top+.5,0,span-.1,1.12,depth-.1,ROOF);
+    part(0,top-.08,0,span-.3,.1,depth-.3,white);
+    for (const f of [-1,1]) {
+      part(0,top+.44,f*front,span+.1,1,.12,f>0?shaded:yellow);
+      part(0,top+1.03,f*front,span+.16,.18,.16,navy);
+      part(f*span/2,top+.44,0,.12,1,depth+.1,yellow);
+      part(f*span/2,top+1.03,0,.16,.18,depth+.16,navy);
+    }
+    for (const u of [-5,0,5]) for (const v of [-.6,3.4]) part(u,top-.15,v,1.1,.09,.46,0xdfe3e4);
+    // Twin columns in front of the fascia, tied by a short beam.
+    for (const u of [5.05,6.15]) {
+      const foot=height(...world(site,u,front+.55))-base-.15;
+      part(u,(8.35+foot)/2,front+.55,.6,8.35-foot,.6,white,true);
+    }
+    part(4.75,top+.62,front+.5,4.1,.42,.42,white);
+    // Building with a yellow belt between the floors.
+    const wall=0xe9eaea, y0=back+.02;
+    part(0,2.98,back-3.6,width,6.93,7.2,wall,true);
+    part(0,6.5,back-3.6,width+.2,.18,7.4,ROOF);
+    for (const [u,w] of [[-4.7,5.6],[4,7]]) {
+      part(u,3.42,y0+.06,w,.6,.16,shaded);
+      part(u,3.78,y0+.07,w,.13,.18,navy);
+    }
+    for (const f of [-1,1]) {
+      part(f*(width/2+.05),3.42,back-3.6,.14,.6,7.24,yellow);
+      part(f*(width/2+.06),3.78,back-3.6,.16,.13,7.26,navy);
+      part(f*(width/2+.04),5,back-3.2,.1,1.4,2.4,dark);
+    }
+    ribbon(-4.7,1.55,y0+.05,4.8,2.75,5);
+    ribbon(-4.5,5.05,y0+.05,2.9,1.55,2);
+    ribbon(4.3,5.05,y0+.05,4.9,1.55,3);
+    part(4.6,1.5,y0+.03,4.1,3,.1,dark);
+    part(-1.15,4.75,y0+.03,1.2,2.3,.1,dark);
+    // Outside stair down to the right, over a white side wall.
+    for (let i=0;i<16;i++) {
+      const u=-.95+i*.19, y=3.42-i*.2;
+      part(u,y/2-.1,y0+.72,.2,Math.max(.1,y),1.2,wall,true);
+      part(u,y+.5,y0+1.3,.21,.95,.07,stair);
+      part(u,y+.02,y0+.72,.21,.08,1.22,stair);
+    }
+    return;
+  }
   if (site.brand) {
     const {span,depth,posts,brand}=site;
-    const corner=brand==='COSMO', wide=brand==='モダ';
-    const top=corner ? 6.7 : 5.3, front=depth/2;
+    const wide=brand==='モダ';
+    const top=5.3, front=depth/2;
     part(0,top+.42,0,span,.84,depth,brand==='ENEOS'?eneos:ROOF);
     part(0,top-.06,0,span-.16,.13,depth-.16,white);
     part(0,top+.26,front,span,.17,.05,brand==='ENEOS'?orange:0x777777);
@@ -390,7 +438,7 @@ function buildForecourt(site,height,box,face) {
     }
     for (const u of posts) {
       const foot=height(...world(site,u,0))-base;
-      column(u,2,top,corner ? .84 : .56);
+      column(u,2,top,.56);
       if (depth>14) column(u,-6,top,.56);
       part(u,foot+.04,0,1.52,.34,5.45,zinc,true);
       part(u,foot+1.18,-.5,1,2,1.42,white);
@@ -422,8 +470,8 @@ function buildForecourt(site,height,box,face) {
       sign(u,3.43,v+.49,4.2,.8,brand);
       return;
     }
-    const width=wide?32:corner?15:span+1, h=corner?6.45:4.2;
-    const back=corner?-3.2:-front-.7;
+    const width=wide?32:span+1, h=4.2;
+    const back=-front-.7;
     part(0,h/2-.24,back-3.6,width,h+.48,7.2,0xdadada,true);
     part(0,h+.09,back-3.6,width+.2,.18,7.4,ROOF);
     part(0,3.3,back,width,.38,.25,brand==='ENEOS'?eneos:0x858585);
@@ -431,10 +479,6 @@ function buildForecourt(site,height,box,face) {
     ribbon(.15,1.38,back+.09,2,2.84,2);
     ribbon(width*.29,1.56,back+.09,width*.29,3,2);
     sign(-width*.27,3.34,back+.16,4,.72,brand);
-    if (corner) {
-      ribbon(1,5,back+.1,10,1.6,6);
-      for (let i=0;i<17;i++) part(-4+i*.27,3.45-i*.195,back+.81,.29,.21,1.22,black,true);
-    }
     return;
   }
   if (site.name==='大黒') {
