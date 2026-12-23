@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=fz4';
+import { decorateOsmCity } from './osm-city.js?v=20261223-shonanfix1';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261221-effects2';
@@ -7988,9 +7988,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           interiorUrl: AUDIO.interiorPlaying(),
         }),
       };
-      if (summer || COURSE_KEY === 'harunako') {
+      if (COURSE_KEY === 'harunako') {
         const { limitMapDrawing } = await import('./map-visibility.js?v=1');
-        limitMapDrawing(scene, summer, () => topView);
+        limitMapDrawing(scene, false, () => topView);
       }
       window.__mapDebug = {
         gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player, getOsakaMob: () => osakaMob, aiCars,

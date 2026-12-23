@@ -3148,9 +3148,8 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       }); });
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
-      coast.sunlight(data, native, city, [...wallMats, shopMat], forest.canopies);
+      // Keep native land and facade materials on their standard Lambert shaders.
       forest.canopies = null;
-      city.userData.coastDay.value = night ? 0 : 1;
       const carriage = makeCarriageTest(data);
       T('buildFences', () => buildFences(data, city, carriage, 0.2, 1, enoden?.onRail, plan, native));
       T('buildSeaFences', () => buildSeaFences(wallData, city, native, carriage, enoden?.onRail, plan));
