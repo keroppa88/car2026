@@ -10,6 +10,7 @@ import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=5';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=18';
 import { hospital } from './wakkanai-hospital.js?v=4';
+import { addStationShops, stationShops } from './wakkanai-station-shops.js?v=2';
 import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
 import * as T from '../lib/three.module.js';
 
@@ -266,6 +267,7 @@ export async function buildWakkanai(root, config, lights) {
   const facilityStart=root.children.length;
   const atHospital = hospital(root, heightAt, inside);
   const inStation = addStation(root, inside), atRailing = addStationRailings(root, streetHeight);
+  addStationShops(root, heightAt);
   const atStation = (x, z, r) => inStation(x, z, r) || atRailing(x, z, r);
   const facilities=root.children.slice(facilityStart);
   landmarks(mesh, heightAt);
@@ -1289,6 +1291,10 @@ function buildTown(root, houses, height, rand, roads) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
+    if (stationShops.some((shop) => shop.key === X + ',' + Z)) {
+      if (!levels) rand();   // drawn by addStationShops; the footprint above still blocks
+      continue;
+    }
     const style = featured.get(X + ',' + Z);
     if (style && levels) {
       featuredBuilding(root, box, roof, style, levels, x, y, z, w, d, a);
