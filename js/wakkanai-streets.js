@@ -1,9 +1,9 @@
 import * as T from '../lib/three.module.js';
 
-import { homeWalls, shedWalls, greyRoofs, roofColours } from './wakkanai-palette.js?v=3';
+import { homeWalls, shedWalls, greyRoofs, flatRoofs, roofColours } from './wakkanai-palette.js?v=5';
 
 const swatches = values => values.map(value => new T.Color(value));
-const homes = swatches(homeWalls), sheds = swatches(shedWalls), roofs = swatches(roofColours);
+const homes = swatches(homeWalls), sheds = swatches(shedWalls), roofs = swatches(roofColours), flats = swatches(flatRoofs);
 // Survey centres in decimetres inside the designated light-blue area.
 const blueGables = [[-41411,-3197],[-41415,-3537],[-41474,-3631],[-41245,-3202]];
 // Ordinary town buildings facing the station: cream walls, flat grey roof,
@@ -13,7 +13,7 @@ const cream = new T.Color(0xe7ddc9), shopRoof = new T.Color(0x959ca0);
 const isPlainShop = (x, z) => x > -4184 && x < -4167 && z > -1985 && z < -1983
   && plainShops.has(Math.round(x*10)+','+Math.round(z*10));
 const skyRoof = new T.Color(0x82bad5);
-function roofColour(seed, area, special) {
+function roofColour(seed, area, special, ridge) {
   if (special) return skyRoof;
   // Preserve existing assignments outside the reduced colour groups.
   const slot = (seed & 4095) % roofs.length;
@@ -22,6 +22,7 @@ function roofColour(seed, area, special) {
   const variant = seed >>> 16;
   if (area > 340 || (blue && variant % 2 === 0) || (pink && variant % 3 === 0))
     return roofs[(seed >>> 12) % greyRoofs.length];
+  if (!ridge && slot >= greyRoofs.length) return flats[(seed >>> 12) % flats.length];
   return roofs[slot];
 }
 function wallColour(seed, shed) {
@@ -286,7 +287,7 @@ export function neighbourhoods(root, clusters, box, roads) {
         else dummy.scale.set(top ? w+.45 : w,top ? .34 : h+2,top ? d+.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
-        batch.setColorAt(i,isPlainShop(x,z) ? (top ? shopRoof : cream) : top ? roofColour(seed,w*d,special) : wallColour(seed,shed));
+        batch.setColorAt(i,isPlainShop(x,z) ? (top ? shopRoof : cream) : top ? roofColour(seed,w*d,special,ridge) : wallColour(seed,shed));
       });
       batch.computeBoundingBox();
       silhouettes.push([batch,top]);

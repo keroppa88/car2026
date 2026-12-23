@@ -1,8 +1,9 @@
-import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station10';
-import {curbs} from './wakkanai-curbs.js?v=8';
+import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
+import {curbs} from './wakkanai-curbs.js?v=11';
+import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=21';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=23';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
@@ -760,7 +761,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const roadMouth=[[-4195.5,-1917.75],[-4193.75,-1910.5],[-4195.25,-1910],[-4195.75,-1912.25],[-4198.75,-1911.75],[-4198.5,-1917.5],[-4196.25,-1919.25]];
   // Two lawns and the pavement around the station blocks stand 15 cm above
   // the carriageway, edged with kerb stones.
-  const LAWN_RISE=.15,kerbs=[];
+  const LAWN_RISE=.15,kerbs=[],cornerTops=[],cornerFaces=[];
   const raisedLawns=[
     [[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]],
     [[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]],
@@ -783,7 +784,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     const [a,b,c,d]=raisedBounds[i];
     return x>=a&&x<=b&&z>=c&&z<=d&&inside(x,z,poly);
   });
-  const lawnRise=(x,z)=>isRaised(x,z)?riseAt(x,z):0;
+  const lawnRise=(x,z)=>isRaised(x,z)?riseAt(x,z):
+    nearCorner(x,z)&&cornerWalks.some(w=>inside(x,z,w.poly))?WALK_RISE:0;
   // Cut a piece along the folds of the dropped kerbs so its height stays exact.
   function foldPieces(poly){
     let pieces=[poly];
@@ -866,7 +868,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       return;
     }
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
-    const dy = (out===islands||out===walkExtension||out===forecourt) ? .031 :
+    const dy = out===cornerTops ? .025+WALK_RISE : (out===islands||out===walkExtension||out===forecourt) ? .031 :
       out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
     let pieces=[poly],up=false;
     if(out===islands||out===walkExtension){
@@ -945,6 +947,41 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
         quad(point(p,-.05),point(q,-.05),point(q,top(q)),point(p,top(p)));
       }
     }
+  }
+  // Pavements that round the corners of the lane north of the station.
+  for(const quad of cornerPaving)drape(quad,asphalt);
+  for(const {kerb,back,poly} of cornerWalks){
+    const outline=poly.map(([x,z])=>new T.Vector2(x,z));
+    for(const tri of T.ShapeUtils.triangulateShape(outline,[]))drape(tri.map(i=>poly[i]),cornerTops);
+    const top=.03+WALK_RISE,point=([x,z],y)=>[x,height(x,z)+y,z];
+    const quad=(out,a,b,c,d)=>out.push(...a,...b,...c,...a,...c,...d);
+    // Mitred normals towards the pavement, for the 18 cm kerb stones.
+    const step=kerb.slice(1).map(([x,z],i)=>{
+      const [a,b]=kerb[i],len=Math.hypot(x-a,z-b);
+      return [-(z-b)/len,(x-a)/len];
+    });
+    const [ex,ez]=[back.at(-1)[0]-kerb[0][0],back.at(-1)[1]-kerb[0][1]];
+    const turn=Math.sign(ex*step[0][0]+ez*step[0][1])*.18;
+    const inner=kerb.map(([x,z],i)=>{
+      const a=step[Math.max(0,i-1)],b=step[Math.min(i,step.length-1)],d=1+a[0]*b[0]+a[1]*b[1];
+      return [x+turn*(a[0]+b[0])/d,z+turn*(a[1]+b[1])/d];
+    });
+    const along=(line,fn)=>{
+      for(let i=1;i<line.length;i++){
+        const n=Math.ceil(Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])/2.5);
+        for(let j=0;j<n;j++)fn(i,j/n,(j+1)/n);
+      }
+    };
+    const mix=(line,i,t)=>[0,1].map(k=>line[i-1][k]+(line[i][k]-line[i-1][k])*t);
+    along(kerb,(i,s,t)=>{
+      const a=mix(kerb,i,s),b=mix(kerb,i,t);
+      quad(kerbs,point(a,top),point(b,top),point(mix(inner,i,t),top),point(mix(inner,i,s),top));
+      quad(cornerFaces,point(a,-.06),point(b,-.06),point(b,top),point(a,top));
+    });
+    along(back,(i,s,t)=>{
+      const a=mix(back,i,s),b=mix(back,i,t),y=.025+WALK_RISE;
+      quad(cornerFaces,point(a,-.06),point(b,-.06),point(b,y),point(a,y));
+    });
   }
   cemeterySurface(mesh,drape,paths);
   // Triangulate concave parking outlines before clipping them to the terrain.
@@ -1115,6 +1152,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     [walkExtension, 0x808588, 2.4],
     [islands, 0x557944, 2.6],
     [kerbs, 0xa7a59f, 2.7],
+    [cornerTops, 0x808588, 2.41],
+    [cornerFaces, 0x85837e, 2.42],
     [paint, 0xeeeadd, 3],
   ]) {
     const cells = new Map();

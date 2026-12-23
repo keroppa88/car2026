@@ -1,4 +1,5 @@
 import * as T from '../lib/three.module.js';
+import {cornerTrim} from './wakkanai-corner-walks.js?v=2';
 import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
@@ -140,6 +141,7 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
           const u=a[0]+(b[0]-a[0])*t,v=a[1]+(b[1]-a[1])*t;
           if(inPatch(x,z)||inPatch((x+u)/2,(z+v)/2)||inPatch(u,v))continue;
         }
+        if(cornerTrim(x,z))continue;
         h[j]=profile(r,x,z,side);
       }
       // One sample of transition on either side of a real crossing.
@@ -246,6 +248,9 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
       if(active.has(id))active.get(id).mesh.visible=near;
     }
   }
+  // The zebra taken out at the lane mouth still keeps poles off its old ramps,
+  // so every pole stays where it was.
+  const oldRamp=(x,z)=>x>-4193&&x<-4187&&[-1835.97,-1841.47].some(b=>(x+4190)**2+(z-b)**2<2.7**2);
   return {material,update,lift,urban:(x,z)=>town.has(key(x,z)),drive:(x,z)=>
-    gates.get(key(x,z))?.some(([a,b,w])=>(x-a)**2+(z-b)**2<(w+.55)**2)};
+    oldRamp(x,z)||gates.get(key(x,z))?.some(([a,b,w])=>(x-a)**2+(z-b)**2<(w+.55)**2)};
 }

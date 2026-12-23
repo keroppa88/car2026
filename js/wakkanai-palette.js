@@ -15,6 +15,8 @@ export const greyRoofs = [
   0x41474e, 0x41474e, 0x535960, 0x535960, 0x61666b, 0x61666b,
   ROOF, ROOF, 0xa7adb2, 0xa7adb2, 0x959ca0
 ];
+// Flat roofs stay grey or white. Blue and the other colours go to gables only.
+export const flatRoofs = [0xd3d5d3, 0xd3d5d3, 0xcaccca, ROOF, 0xb4b8ba, 0xa7adb2, 0x959ca0];
 export const roofColours = [
   ...greyRoofs,
   0x314e72, 0x314e72, 0x416389, 0x416389,
