@@ -116,7 +116,22 @@ function signFace(style) {
       break;
     case 'モダ屋上':
       fill(0xb24c45);
-      label('モダ',512,270,430,900,'#e6cf86');
+      label('モダ',512,270,400,860,'#e6cf86');
+      // Outline in the same colour to make the strokes heavier than the font.
+      c.strokeStyle='#e6cf86';
+      c.lineWidth=36;
+      c.lineJoin='miter';
+      c.strokeText('モダ',512,270,860);
+      break;
+    case '車検・クルマ買取':
+      // Drawn for a 10.3 m by 1.85 m strip, so squeeze the lettering sideways.
+      fill(0xb24c45);
+      fill(0xf1efe9,16,44,992,424);
+      c.save();
+      c.translate(512,268);
+      c.scale(.359,1);
+      label('車検・クルマ買取',0,0,282,2620,'#22201f');
+      c.restore();
       break;
     case '駐車場P':
       // A narrow upright panel, so stretch the lettering sideways.
@@ -506,10 +521,12 @@ function buildForecourt(site,height,box,face) {
       // モダ carries its sign on the canopy roof, along the drawn rectangle.
       const x=-1848.1,z=1616.9,yaw=.49,roofTop=base+top+.84;
       for (const f of [-3.4,3.4])
-        box(x+f*Math.cos(yaw),roofTop+.9,z-f*Math.sin(yaw),.5,2.2,.5,0xeceeee,false,yaw);
-      box(x,roofTop+3.6,z,10.4,4.4,.8,0x9a4540,false,yaw);
-      for (const f of [-1,1])
-        face(x+f*.42*Math.sin(yaw),roofTop+3.6,z+f*.42*Math.cos(yaw),yaw+(f<0?Math.PI:0),10.3,4.3,'モダ屋上');
+        box(x+f*Math.cos(yaw),roofTop+1.6,z-f*Math.sin(yaw),.5,3.6,.5,0xeceeee,false,yaw);
+      for (const [name,y,high] of [['モダ屋上',5.3,4.4],['車検・クルマ買取',1.95,1.9]]) {
+        box(x,roofTop+y,z,10.4,high,.8,0x9a4540,false,yaw);
+        for (const f of [-1,1])
+          face(x+f*.42*Math.sin(yaw),roofTop+y,z+f*.42*Math.cos(yaw),yaw+(f<0?Math.PI:0),10.3,high-.05,name);
+      }
     } else {
       const pole=site.left+1.6, v=site.curb-3.5;
       column(pole,v,8,.42);
