@@ -57,6 +57,25 @@ export function railCorridor(tracks){
   };
 }
 
+// Drawn areas where the line has no trackside fence.
+const unfenced=[
+  [[-3050.5,1500.75],[-2982.75,1504],[-2931,1776.25]],
+  [[-2932.25,1768.75],[-3029,2240.5],[-3173.75,2401],[-3573.25,2548],[-3615.5,2802],[-3778.5,3101],
+   [-4152.25,3264],[-4246.75,3431],[-4238.5,3657],[-4513,4092.25],[-4724.25,4209.5],[-5136.5,4329.75],
+   [-5163.75,4660.25],[-4994.5,4883.75],[-4980.5,5186],[-5185.5,5234.5],[-5184.5,4908.5],[-5333.25,4649],
+   [-5292.25,4371.75],[-5194,4182.25],[-4888.5,4113],[-4461.25,3818],[-4347.75,3625.25],[-4380.75,3289.25],
+   [-4176.5,3067],[-3762.25,2864.25],[-3636.5,2503.5],[-3377.5,2255.5],[-3177.25,2243],[-3040,1807.25],
+   [-3034.25,1620.5],[-3050.5,1500]]
+];
+const bare=(x,z)=>unfenced.some(ring=>{
+  let hit=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const [a,b]=ring[i],[c,d]=ring[j];
+    if((b>z)!==(d>z) && x<(c-a)*(z-b)/(d-b)+a)hit=!hit;
+  }
+  return hit;
+});
+
 export function soyaLine(root, tracks, height, streetClear, railDistance) {
   const clear = new Set(), columns = [];
   const cube = new T.BoxGeometry(), material = new T.MeshLambertMaterial();
@@ -180,7 +199,7 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
         const yaw=Math.atan2(u-a,v-b);
         const x=a+side*2.7*Math.cos(yaw),z=b-side*2.7*Math.sin(yaw);
         const open=(x,z)=>streetClear(x,z,true)&&railDistance(x,z,index)>2.65;
-        if(!open(x,z)){prev=null;continue}
+        if(bare(x,z)||!open(x,z)){prev=null;continue}
         const y=height(x,z);
         box(x,y+.77,z,.066,1.76,.066,0x55595a,yaw);
         if(prev&&open((prev[0]+x)/2,(prev[2]+z)/2)){
