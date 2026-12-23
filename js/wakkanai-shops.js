@@ -116,12 +116,16 @@ function signFace(style) {
       break;
     case 'モダ屋上':
       fill(0xb24c45);
-      label('モダ',512,270,400,860,'#e6cf86');
-      // Outline in the same colour to make the strokes heavier than the font.
-      c.strokeStyle='#e6cf86';
-      c.lineWidth=36;
+      // Black outline first, then heavy yellow strokes on top.
+      label('モダ',512,268,385,820,'#e6cf86');
       c.lineJoin='miter';
-      c.strokeText('モダ',512,270,860);
+      c.miterLimit=3;
+      for(const [color,width] of [['#241f1e',74],['#e6cf86',34]]){
+        c.strokeStyle=color;
+        c.lineWidth=width;
+        c.strokeText('モダ',512,268,820);
+      }
+      label('モダ',512,268,385,820,'#e6cf86');
       break;
     case '車検・クルマ買取':
       // Drawn for a 10.3 m by 1.85 m strip, so squeeze the lettering sideways.
