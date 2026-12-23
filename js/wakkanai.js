@@ -356,7 +356,7 @@ export async function buildWakkanai(root, config, lights) {
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
   const atCrossing=crossingRails(root,streets,streetHeight,bankHeight,wet,bridge);
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
-  const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
+  const {blocked,updateHomes,namedBuildings} = buildTown(root, houses, heightAt, rand, roads);
   const {blocked:atStore,update:updateShops,places} = retailStrip(root, heightAt);
   const facilityStart=root.children.length;
   const atHospital = hospital(root, heightAt, inside);
@@ -405,7 +405,7 @@ export async function buildWakkanai(root, config, lights) {
     roadAxes: streets.all,
     overhead: streets.overhead,
     heightAt: streetHeight,
-    nearbyPlace: placeLookup(places),
+    nearbyPlace: placeLookup([...places,...namedBuildings]),
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
     // Independent of driving frustum, daylight and animated ocean.
@@ -1407,7 +1407,25 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
   root.add(group);
 }
 
+// Existing town footprints keyed in decimetres. See docs/wakkanai-landmarks.md.
+const addressPlaces=new Map([
+  ['-43101,-23087','ホテルサハリン'],
+  ['-43148,-20412','ドーミーイン稚内'],
+  ['-43093,-22809','HOTEL TRUNK WAKKANAI'],
+  ['-72223,-23480','稚内温泉 童夢'],
+  ['-41410,-4443','稚内消防署'],
+  ['-26386,443','稚内市終末処理場'],
+  ['-14353,31564','稚内リサイクルセンター'],
+  ['-25091,16366','DCM稚内店'],
+  ['-25589,5327','JA北宗谷 稚内支所'],
+  ['-40682,-15427','稚内漁業協同組合'],
+  ['-42990,-18274','稚内信用金庫 本店'],
+  ['-59830,-44952','稚内分屯地'],
+  ['-44169,-17997','北海道銀行 稚内支店'],
+  ['-42902,-19337','北洋銀行 稚内支店'],
+]);
 function buildTown(root, houses, height, rand, roads) {
+  const namedBuildings=[];
   const blocks = new Map(),
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
@@ -1442,6 +1460,8 @@ function buildTown(root, houses, height, rand, roads) {
       c = Math.cos(a),
       s = Math.sin(a);
     const rect = [x, z, w / 2, d / 2, c, s];
+    const name=addressPlaces.get(X+','+Z);
+    if(name)namedBuildings.push([name,...rect]);
     for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++)
       for (let j = Math.floor((z - r) / 40); j <= Math.floor((z + r) / 40); j++) {
         const id = key(i, j);
@@ -1472,7 +1492,7 @@ function buildTown(root, houses, height, rand, roads) {
         ([u, v, w, d, c, s]) =>
           Math.abs((x - u) * c + (z - v) * s) < w + r && Math.abs((z - v) * c - (x - u) * s) < d + r,
       ) ?? false;
-  return {blocked,updateHomes};
+  return {blocked,updateHomes,namedBuildings};
 }
 
 const cemeteryBoundary=[[-4835.25,-1703.5],[-4778.5,-1600.75],[-4724,-1555.75],[-4687,-1524.5],[-4622.75,-1558.25],[-4628,-1703.75],[-4669.75,-1792.5],[-4711.5,-1830.25],[-4786.5,-1835.5],[-4793,-1821.5],[-4822.25,-1802]];
@@ -2151,6 +2171,11 @@ function placeLookup(places){
   }
   rect('三菱自動車',-2742.5,353.9,8.7,28,-.2793);
   rect('スバル',-2117.5,438.5,23.6,48.7,-.0316);
+  const hotel='サフィールホテル稚内';
+  rect(hotel,-4011,-2154,40,31);
+  rect(hotel,-4028,-2150,18,19);
+  rect(hotel,-3993,-2153,15,17);
+  const tower=Array.from({length:32},(_,i)=>[-4015+16*Math.cos(i*Math.PI/16),-2117+26*Math.sin(i*Math.PI/16)]);
   rect('水夢館',-4003,-2032,44,33);
   rect('水夢館',-3958,-2032,42,33);
   rect('稚内市役所',-4405,-1749,36,42);
@@ -2167,7 +2192,7 @@ function placeLookup(places){
   rect('開基百年記念塔',tx,tz,12,12,bearing);
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   const outlines=[];
-  for(const [name,rings] of [['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+  for(const [name,rings] of [[hotel,[tower]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
@@ -2192,6 +2217,6 @@ function placeLookup(places){
         if(d<=best){best=d;label=name;}
       }
     }
-    return label;
+    return label==='モスバーガー'?'モスバーガー稚内店':label;
   };
 }
