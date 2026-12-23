@@ -904,6 +904,21 @@ function buildSubaru(height,box,face,group){
     face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,6,3.9,'SUBARU');
 }
 
+// Shared 15 m sign: two square white posts carrying two thick plain
+// boxes, blue over orange. Its width
+// and heading follow the drawn quadrilateral.
+function buildTwinSign(height,box){
+  const site={x:-1808.2,z:1621.4,yaw:.2765},w=10.2,thick=2.4;
+  const foot=Math.min(...[-2.6,2.6].map(u=>height(...world(site,u,0))));
+  function part(u,y,wide,high,deep,color,solid=false){
+    const [px,pz]=world(site,u,0);
+    box(px,foot+y,pz,wide,high,deep,color,solid,site.yaw);
+  }
+  for(const u of [-2.6,2.6])part(u,7,1.1,15,1.1,0xeceeee,true);
+  part(0,13.05,w,3.9,thick,0x00a2e8);
+  part(0,8.2,w,3.6,thick,0xff7f27);
+}
+
 // Ramen shop on Route 40: one white storey whose top third is red. The front
 // faces its car park to the north. The pole sign stands on the drawn corner,
 // just clear of the side street.
@@ -1767,6 +1782,7 @@ export function retailStrip(root, height) {
   buildSubaru(height,box,face,group);
   buildBestHome(height,box,face);
   buildRamen(height,box,face);
+  buildTwinSign(height,box);
   for(const site of roadsideLandmarks){
     const start=blocks.length;
     buildRoadsideLandmark(site,height,box,face,group);
