@@ -762,7 +762,17 @@ function placeCrosswalks(data, shared, J, white) {
       const n = Math.max(2, Math.round((b - a - 0.5) / 0.9) + 1), pitch = (b - a - 0.5) / (n - 1);
       for (let k = 0; k < n; k++) even.push(a + 0.25 + pitch * k);
     }
-    cws.push({ cx, cz, ang, tx, tz, nx, nz, W, median, sh: 0, draw: (sh) => { for (const o of even) rect(ax + nx * o + tx * sh, az + nz * o + tz * sh, ang, 4, 0.45, 0.085, white); } });
+    const gone = (data.noZebras || []).some((o) => {   // 横断歩道の中心が指示の形から 2.5m 以内
+      let inn = false, best = 1e9;
+      for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+        const [ax, az] = o[j], [bx, bz] = o[i];
+        if ((az > cz) !== (bz > cz) && cx < (bx - ax) * (cz - az) / (bz - az) + ax) inn = !inn;
+        const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, Math.hypot(ax + dx * t - cx, az + dz * t - cz));
+      }
+      return inn || best <= 2.5;
+    });   // 指示で消す横断歩道(信号・停止線の扱いはそのまま、白線だけ描かない)
+    cws.push({ cx, cz, ang, tx, tz, nx, nz, W, median, sh: 0, draw: (sh) => { if (gone) return; for (const o of even) rect(ax + nx * o + tx * sh, az + nz * o + tz * sh, ang, 4, 0.45, 0.085, white); } });
     break;
   }
   // 歩道から反対側の歩道までつながる横断歩道だけ残す: 中央分離帯の側には、向こうの車道にも横断歩道が並んでいること
@@ -2168,6 +2178,34 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = 
     const [x,z]=section.at(-1);
     boxInto(post,x,.425,z,.078,.59,.078,0);
   }
+  // 指示の柵(湘南 fences): 線のとおりに途切れずに立てる。線が車道の上にかかる所は、すぐ外の歩道側へ出す。この近くには自動の柵を立てない
+  const FC = new Map(), fkey = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
+  for (const line of data.fences || []) for (let i = 1; i < line.length; i++) {
+    const [x, z] = line[i - 1], [u, v] = line[i], len = Math.hypot(u - x, v - z); if (len < 0.05) continue;
+    for (let d = 0; d <= len; d += 1) { const px = x + (u - x) * d / len, pz = z + (v - z) * d / len, k = fkey(px, pz); if (!FC.has(k)) FC.set(k, []); FC.get(k).push([px, pz]); }
+  }
+  // 線を 2.5m ごとに区切り、各点を車道の縁のすぐ外(歩道側 0.35m)へ寄せてから、その点どうしを柵でつなぐ
+  if (plan && native) for (const line of data.fences || []) {
+    const P = [];
+    for (let i = 1; i < line.length; i++) {
+      const [x, z] = line[i - 1], [u, v] = line[i], len = Math.hypot(u - x, v - z); if (len < 0.05) continue;
+      const n = Math.max(1, Math.round(len / 2.5)), nx = (v - z) / len, nz = -(u - x) / len;
+      for (let j = i === 1 ? 0 : 1; j <= n; j++) {
+        let px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
+        if (onRoad(px, pz)) for (let t = .1; t <= 1.2; t += .1) {
+          if (!onRoad(px + nx * t, pz + nz * t)) { px += nx * (t + .3); pz += nz * (t + .3); break; }
+          if (!onRoad(px - nx * t, pz - nz * t)) { px -= nx * (t + .3); pz -= nz * (t + .3); break; }
+        }
+        P.push([px, pz]);
+      }
+    }
+    for (let i = 1; i < P.length; i++) {
+      const [x, z] = P[i - 1], [u, v] = P[i], len = Math.hypot(u - x, v - z); if (len < 0.05 || len > 3.6) continue;   // 縁へ寄せた向きが食い違って飛んだ所はつながない
+      const mx = (x + u) / 2, mz = (z + v) / 2;
+      coastRail(post, bar, mx, mz, native.at(mx, mz)?.y ?? .2, Math.atan2(u - x, v - z), len, false);
+    }
+  }
+  const nearFence = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of FC.get((Math.floor(x / 4) + i) + ',' + (Math.floor(z / 4) + j)) || []) if ((a - x) ** 2 + (b - z) ** 2 < 6.25) return true; return false; };
   const CNT = new Map(), AT = new Map();
   for (const r of data.roads) r.pts.forEach((q, i) => { const k = q.join(','); CNT.set(k, (CNT.get(k) || 0) + 1); if (!AT.has(k)) AT.set(k, []); AT.get(k).push([r, i]); });
   // 向き(その点の前後の線分)
@@ -2218,7 +2256,7 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = 
             const n=Math.ceil(len/3),size=len/n;
             for(let j=0;j<n;j++){
               const d=(j+.5)*size,x=x0+tx*d,z=z0+tz*d;
-              if(plan.fence.replaces(x,z)||plan.onDeck(x,z)||plan.open(x,z,size/2)||onRoad(x,z))continue;
+              if(plan.fence.replaces(x,z)||plan.onDeck(x,z)||plan.open(x,z,size/2)||onRoad(x,z)||nearFence(x,z))continue;
               const hit=native.at(x,z),outside=native.at(x+nx*2.6,z+nz*2.6);
               const cliff=outside && outside.y<(hit?.y??0)-.95;
               const curve=i>0 && Math.abs((x0-e[i-1][0])*tz-(z0-e[i-1][1])*tx)>.14*Math.hypot(x0-e[i-1][0],z0-e[i-1][1]);
@@ -2986,6 +3024,7 @@ export function snapshotCitySurfaceLayers(data) {
   if (cwg.length) triangles('cwgap', cwg, ASPHALT, 'road');
   for (const name of ['curb', 'road', 'white', 'yellow']) {
     const q = roadLayers.get(name); triangles(name, q.p, q.color, 'road');
+    if (name === 'road') rings('roadPatches', data.roadPatches || [], ASPHALT, 'road');   // 道路の段を埋める車道の面(指示の黒)。外側線は build_surfaces.py がこの形も含めた輪郭に引く
   }
   rings('aprons', data.aprons || [], ASPHALT, 'road');   // 駐車場の入口(歩道・縁石を切り下げる所)
   const pl = [];   // 駐車場のマスの線
@@ -3039,7 +3078,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     step('街を組み立て中…');
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));   // 文字を先に描かせる
     const [X0, Z0, X1, Z1] = data.bounds;
-    const coast = surfaceUrl ? await import('./shonan-summer.js?v=coast23') : null;
+    const coast = surfaceUrl ? await import('./shonan-summer.js?v=fz3') : null;
     if (coast) buildRoads(data, city, () => {});
     const plan = coast?.coastPlan(data, roadWidth);
     const native = surfaceUrl ? await loadNativeSurfaces(surfaceUrl, city, coast.partition.bind(null, plan)) : null;

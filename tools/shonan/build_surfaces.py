@@ -79,6 +79,7 @@ def road_lines(city, layers):
     for r in city['roads']:
         for q in (r['pts'][0], r['pts'][-1]):
             if len(cnt[tuple(q)]) == 2: parts.append(sg.Point(q).buffer(min(cnt[tuple(q)]), quad_segs=12))   # 2本の継ぎ目
+    parts += [Polygon(q['o']).buffer(0) for q in city.get('roadPatches', [])]   # 道路の段を埋める面(指示の黒)
     carr = unary_union(parts)
     smooth = clean(carr.buffer(0.12, join_style=2).buffer(-0.24, join_style=2).buffer(0.12, join_style=2))   # 継ぎ目の数 cm の段・すき間をならす
     smooth = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 6]) for p in polys(smooth)])   # 道路どうしの間の小さなすき間は囲まない

@@ -2,6 +2,17 @@ import * as T from '../lib/three.module.js';
 import { trafficLights } from './wakkanai-crossings.js?v=coast1';
 
 // All footprints use local coordinates along (t) and across (n) the road.
+// 点から多角形までの距離(中なら 0)
+export function polyDist(o,x,z){
+  let inside=false,best=1e9;
+  for(let i=0,j=o.length-1;i<o.length;j=i++){
+    const [ax,az]=o[j],[bx,bz]=o[i];
+    if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;
+    const dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/l2));
+    best=Math.min(best,Math.hypot(ax+dx*t-x,az+dz*t-z));
+  }
+  return inside?0:best;
+}
 function footprint(x,z,tx,tz,l,w) {
   return {x,z,tx,tz,l,w, along:(a,b)=>(a-x)*tx+(b-z)*tz,
     across:(a,b)=>(a-x)*tz-(b-z)*tx,
@@ -154,7 +165,10 @@ export function coastPlan(data,width) {
     crossings.push(c);targets.set(c,[7816,8585,9321].includes(x)?'main':'single');
   }
   function stripe(x,z,tx,tz,l,w){paint.push(footprint(x,z,tx,tz,l,w))}
+  // 指示で消す横断歩道(湘南 noZebras): その所には白線を描かない
+  const noZ=(x,z)=>(data.noZebras||[]).some(o=>polyDist(o,x,z)<=2.5);
   function zebra(x,z,tx,tz,w){
+    if(noZ(x,z,tx,tz,w))return;
     const count=Math.max(2,Math.round((2*w-.6)/.9));
     for(let i=0;i<count;i++){
       const d=(i-(count-1)/2)*(2*w-.6)/count;
@@ -182,7 +196,7 @@ export function coastPlan(data,width) {
       spans.push({a,b,d,w:s.w/Math.abs(dot)});
     }
     if(!spans.length)continue;
-    erase.add(footprint(x,z,tx,tz,2.1,W/2+1));
+    if(!noZ(x,z,tx,tz,W/2))erase.add(footprint(x,z,tx,tz,2.1,W/2+1));
     for(const {a,b,w} of spans)zebra(a,b,tx,tz,w);
     const lo=Math.min(...spans.map(q=>q.d-q.w)),hi=Math.max(...spans.map(q=>q.d+q.w)),mid=(lo+hi)/2;
     const kind=targets.get(c),n=near(x,z);
@@ -207,6 +221,22 @@ export function coastPlan(data,width) {
       signals.push({id,x:u,z:v,dx,dz,w,phase:1,pair:false});side++;
     }
     if(side)majorCount++;
+  }
+  // 指示の横断歩道(湘南 sideZebras): 国道134号から入る脇道の入口。脇道の向きに渡し、134 へ向かう側に停止線
+  const segDist=(s,x,z)=>{const a=Math.max(-s.l,Math.min(s.l,s.along(x,z)));return Math.hypot(s.x+s.tx*a-x,s.z+s.tz*a-z)};
+  const to134=(x,z)=>Math.min(...roads.filter(s=>s.r.name==='国道134号'&&Math.abs(s.x-x)<80&&Math.abs(s.z-z)<80).map(s=>segDist(s,x,z)),1e9);
+  for(const [px,pz] of data.sideZebras||[]){
+    let best=null;
+    for(const s of roads){
+      if(s.r.name==='国道134号'||Math.abs(s.along(px,pz))>s.l+2)continue;
+      const d=Math.abs(s.across(px,pz));
+      if(d<s.w+3&&(!best||d<best.d))best={s,d};
+    }
+    if(!best)continue;
+    const s=best.s,a=s.along(px,pz),u=s.x+s.tx*a,v=s.z+s.tz*a;
+    const f=to134(u+s.tx*5,v+s.tz*5)>to134(u-s.tx*5,v-s.tz*5)?1:-1,dx=s.tx*f,dz=s.tz*f;
+    zebra(u,v,dx,dz,s.w);
+    if(!(s.r.oneway&&f>0))stop(u+dx*4.1,v+dz*4.1,-dx,-dz,s.w,s.r.oneway);
   }
   for(const [x,z,tx,tz,w] of data._coastStops){
     erase.add(footprint(x,z,tx,tz,.28,w+.08));
