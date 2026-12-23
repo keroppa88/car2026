@@ -19,6 +19,11 @@ const red = 0xb42134,
   black = 0x2b2e34,
   orange = 0xea4927;
 const eneos = orange, tsuruha = 0xa20e2a, sukiya = 0xc2192a;
+const signImages = new Map([
+  ['ベストホーム', 'besthome.png'],
+  ['SUBARU', 'subaru.png'],
+  ['三菱自動車', 'mitsubishi.png'],
+]);
 const cache = new Map();
 function signFace(style) {
   if (cache.has(style)) return cache.get(style);
@@ -348,6 +353,20 @@ function signFace(style) {
   tex.colorSpace = T.SRGBColorSpace;
   const mat = new T.MeshLambertMaterial({ map: tex });
   cache.set(style, mat);
+  // Both faces share this material. Keep the painted fallback until the PNG loads.
+  const file = signImages.get(style);
+  if (file) {
+    new T.ImageLoader().load(new URL('../picture/' + file + '?v=51c2cf2', import.meta.url).href, image => {
+      canvas.width = image.width;
+      canvas.height = image.height;
+      c.fillStyle = '#fff';
+      c.fillRect(0, 0, image.width, image.height);
+      c.drawImage(image, 0, 0);
+      mat.map = new T.CanvasTexture(canvas);
+      mat.map.colorSpace = T.SRGBColorSpace;
+      tex.dispose();
+    });
+  }
   return mat;
 }
 
@@ -784,7 +803,7 @@ function buildDealer(height,box,face){
   part(su,sy-2.5,sv,3.24,.12,9.44,red);
   for(const f of [-1,1]){
     const [px,pz]=world(site,su+f*1.61,sv);
-    face(px,base+sy,pz,site.yaw+f*Math.PI/2,9.2,4.7,'三菱自動車');
+    face(px,base+sy,pz,site.yaw+f*Math.PI/2,9.4,4.9,'三菱自動車');
   }
 }
 
@@ -858,7 +877,7 @@ function buildSubaru(height,box,face,group){
   box(sx,foot+6.42,sz,.99,.12,5.24,0xb8343a,false,yaw);
   box(sx,foot+5.5,sz,.95,1,5.2,0x3d8ccb,false,yaw);
   for(const f of [-1,1])
-    face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,5.9,3.8,'SUBARU');
+    face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,6,3.9,'SUBARU');
 }
 
 // ベストホーム: tall red box sign on two white posts with a lattice deck. The
@@ -885,7 +904,7 @@ function buildBestHome(height,box,face){
   part(0,mid,0,2.3,5.9,5.2,0xb23a2b);
   for(const f of [-1,1]){
     const [x,z]=world(site,f*1.16,0);
-    face(x,foot+mid,z,site.yaw+f*Math.PI/2,5.1,5.8,'ベストホーム');
+    face(x,foot+mid,z,site.yaw+f*Math.PI/2,5.2,5.9,'ベストホーム');
   }
 }
 
