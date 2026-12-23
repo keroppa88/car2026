@@ -226,6 +226,9 @@ export function parkedCars(root,height,free,lots,inside,paved){
   // between rows and leave interrupted stretches at the entrances.
   const fixed=cars.slice();
   lots.forEach((lot,index)=>{
+    // Replaced by the car park in wakkanai-hill-sites.js. Resume the sequence
+    // where this lot used to leave it, so every other car keeps its place.
+    if(lot[0][0]===-969.6&&lot[0][1]===1869.1){seed=135866518;return}
     let yaw=0,longest=0;
     for(let i=0;i<lot.length;i++){
       const [x,z]=lot[i],[u,v]=lot[(i+1)%lot.length],len=Math.hypot(u-x,v-z);

@@ -1,0 +1,50 @@
+// Two drawn sites on the eastern hills: car parks at the end of existing
+// lanes, and a pair of joined five-storey brown buildings.
+// Each car park is a true rectangle: [origin axis, u range, v range].
+const frame=(c,s)=>(u,v)=>[u*c-v*s,u*s+v*c];
+
+// West site beside the long shed. n runs across the slope, d along the shed.
+const west={c:.9805,s:.1964,u:[-946,-899],v:[3346,3471]};
+// East site. The buildings share its axes.
+const east={c:.9888,s:-.1494,u:[-1241.5,-1097.5],v:[1715.5,1812.3]};
+const wing={c:.9888,s:-.1494,u:[-1274.5,-1237],v:[1722.5,1786]};
+
+export const hillCarParks=[west,east].map(({c,s,u,v})=>{
+  const at=frame(c,s);
+  return [at(u[0],v[0]),at(u[1],v[0]),at(u[1],v[1]),at(u[0],v[1])];
+});
+
+// Town rows in decimetres: x, z, length, depth, angle, storeys.
+export const hillBuildings=[[-8888,19417,1363,418,-15,5],[-9796,19222,375,635,-15,5]];
+export const hillBrown=0x8f634a;
+
+// Grade the ground under each site before anything samples it.
+export function gradeHillSites(h){
+  const level=({c,s,u,v},grow,height)=>{
+    const [x,z]=frame(c,s)((u[0]+u[1])/2,(v[0]+v[1])/2),r=Math.hypot(u[1]-u[0],v[1]-v[0])/2+grow;
+    for(let j=Math.ceil((z-r)/16);j<=(z+r)/16;j++)for(let i=Math.ceil((x-r)/16);i<=(x+r)/16;i++){
+      const a=i*16*c+j*16*s,b=j*16*c-i*16*s;
+      if(a>u[0]-grow&&a<u[1]+grow&&b>v[0]-grow&&b<v[1]+grow)h[i+600+(j+400)*1201]=height(a,b);
+    }
+  };
+  level(west,5,(a,b)=>20.43+.0575*(a+922.5)+.017*(b-3408.5));
+  level(east,8,()=>31);
+  level(wing,8,()=>31);
+}
+
+// Continue the two dead-end lanes along the drawn strips, square to the car parks.
+export function extendHillLanes(roads){
+  for(const r of roads){
+    const x=r.at(-2),z=r.at(-1);
+    if(x===-16420&&z===31550)
+      r.push(-16335,31612,-16285,31642,-16230,31668,-16170,31689,-16110,31704,-15998,31727);
+    if(x===-8865&&z===18475)r.push(-8862,18530,-8854,18600,-8842,18689);
+  }
+}
+
+// The added lane pieces carry no pedestrians, so the walkers placed along every
+// other street keep their positions.
+export const isHillLane=({x,z,u,v})=>{
+  const a=(x+u)/2,b=(z+v)/2;
+  return (a>-890&&a<-880&&b>1847.6&&b<1870)||(a>-1642&&a<-1599&&b>3155&&b<3174);
+};

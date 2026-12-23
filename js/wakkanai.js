@@ -8,7 +8,8 @@ import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-l
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-bare1';
 import { people } from './wakkanai-people.js?v=20261223-front';
-import { parkedCars } from './wakkanai-parking.js?v=7';
+import { parkedCars } from './wakkanai-parking.js?v=8';
+import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=3';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=20261223-place1';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
@@ -61,6 +62,8 @@ export async function buildWakkanai(root, config, lights) {
   quay.edits.forEach((k, i) => {
     h[k] = quay.levels[i] / 10;
   });
+  gradeHillSites(h);
+  extendHillLanes(roads);
   // Clear the three harbour work areas before deriving kerbs, routes and parking.
   const harbourPads=[
     [[-3590.5,-1746.75],[-3625.5,-1758],[-3635.5,-1754],[-3633.75,-1725.25],[-3591,-1719]],
@@ -127,8 +130,7 @@ export async function buildWakkanai(root, config, lights) {
   const hillPlot=[[-942,1839.75],[-851.5,1817],[-735.5,1848.5],[-739.75,1934.5],[-886,2000.5],[-991,1979.25],[-1003.75,1882.25],[-968.25,1833.5]];
   for(const house of houses)if(house[0]>-10040&&house[0]<-7350&&house[1]>18170&&house[1]<20010&&
     inside(house[0]/10,house[1]/10,hillPlot))house[2]=0;
-  // Its old footprint stays free of parked cars.
-  const hillFloor=[[-962.7,1891.4],[-795.8,1862.7],[-787.5,1911],[-954.4,1939.7]];
+  houses.push(...hillBuildings);
   prepareStation(roads, h);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
@@ -204,7 +206,7 @@ export async function buildWakkanai(root, config, lights) {
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
   const woods=lights?.tapeTown ? hillCover() : null;
   woods?.shade(ground);
-  const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
+  const shadeHouses = houses.filter(house => !hillBuildings.includes(house)).filter(([x,z,w]) => w && !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
     !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
   const yardMaterial=parcelPainter(shadeHouses,roads);
@@ -357,7 +359,7 @@ export async function buildWakkanai(root, config, lights) {
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const railDistance=railCorridor(tracks);
-  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles,railDistance,paths);
+  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking.filter(lot=>lot[0][0]!==-969.6||lot[0][1]!==1869.1),root,yardMaterial.tiles,railDistance,paths);
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes,namedBuildings} = buildTown(root, houses, heightAt, rand, roads);
@@ -379,7 +381,6 @@ export async function buildWakkanai(root, config, lights) {
   const atHall=daikokuHall(mesh,heightAt);
   const occupied=(x,z,r) => atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
-    (x>-963&&x<-787&&z>1862&&z<1940&&inside(x,z,hillFloor)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
@@ -397,7 +398,7 @@ export async function buildWakkanai(root, config, lights) {
     return false;
   }
   const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22),cover.parking,inside,paved);
-  const updatePeople=people(root,streets.all,streets.clear,streetHeight,
+  const updatePeople=people(root,streets.all.filter(r=>!isHillLane(r)),streets.clear,streetHeight,
     (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
   credit.style.cssText =
@@ -1057,6 +1058,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   }
   // Pavements that round the corners of the lane north of the station.
   for(const quad of cornerPaving)drape(quad,asphalt);
+  for(const lot of hillCarParks)drape(lot,asphalt);
   for(const {kerb,back,poly} of cornerWalks){
     const outline=poly.map(([x,z])=>new T.Vector2(x,z));
     for(const tri of T.ShapeUtils.triangulateShape(outline,[]))drape(tri.map(i=>poly[i]),cornerTops);
@@ -1361,6 +1363,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
 const featured = new Map([
   ['-43148,-20412', [3.15, 0xd5d5d5]], // ドーミーイン稚内
   ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
+  ...hillBuildings.map(([x,z])=>[x+','+z,[3.3,hillBrown]]),
 ]);
 
 function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
