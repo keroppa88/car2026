@@ -7988,6 +7988,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           interiorUrl: AUDIO.interiorPlaying(),
         }),
       };
+      if (summer || COURSE_KEY === 'harunako') {
+        const { limitMapDrawing } = await import('./map-visibility.js?v=1');
+        limitMapDrawing(scene, summer, () => topView);
+      }
       window.__mapDebug = {
         gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player, getOsakaMob: () => osakaMob, aiCars,
         freeze: () => { __debugFreezeCam = true; },
@@ -9828,6 +9832,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       for (let i = 0; i < TRAFFIC_PER_LANE; i++) {
         const v = pickCpuVehicle(shonanTrafficVehicles, li * TRAFFIC_PER_LANE + i);
         const g = makeCarGroup(v.mesh.clone(), false, isKabuVoxUrl(v.url));
+        addFarProxy(g.group);
         cars.push({ group: g.group, lane, s: -1, v: 0, cruise: (60 + Math.random() * 20) / 3.6, idx: 0 });
       }
     });
@@ -12514,7 +12519,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           float depth=texture2D(worldDepth,st).x;
           float viewZ=1./mix(viewParams.x,viewParams.y,depth);
           float metres=viewZ*length(vec3((st*2.-1.)*viewParams.zw,1.));
-          float detail=1.-smoothstep(20.,36.,metres);
+          float detail=1.-smoothstep(32.,60.,metres);
           vec2 dy=vec2(0.,pixel.y);
           vec3 vertical=texture2D(frame,st-dy).rgb+texture2D(frame,st+dy).rgb;
           float edge=luma(4.*c-l-r-vertical);
@@ -12536,7 +12541,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           ${WAKKANAI_COURSE ? `
           vec3 h=fract(vec3(gl_FragCoord.xy,tick8)*.1031);
           h+=dot(h,h.yzx+33.33);
-          y+=${nearDetail?'(.031-.015*detail)':'.031'}*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
+          y+=${nearDetail?'(.025-.015*detail)':'.031'}*(fract((h.x+h.y)*h.z)-.5)-.038*dot(st-.5,st-.5);` : ''}
           gl_FragColor=vec4(vec3(y)+colour-vec3(luma(colour)),1.);
           ${sharpCar ? `
           vec3 rgb=gl_FragColor.rgb;
@@ -12552,7 +12557,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const {width,height} = renderer.domElement;
       if (!width || !height) return;
       if(world){
-        const scale=nearDetail?Math.min(1,928/width,522/height):tapeScale();
+        const scale=nearDetail?Math.min(1,1366/width,768/height):tapeScale();
         const w=Math.max(1,Math.floor((nearDetail?width:innerWidth)*scale));
         const h=Math.max(1,Math.floor((nearDetail?height:innerHeight)*scale));
         if(nearDetail){
