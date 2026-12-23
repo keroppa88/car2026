@@ -11,13 +11,14 @@ const stores = new Map([
   ['-23078,4889', ['aoyama', 29.9, 32, -1]],
   ['-21341,5117', ['burger', 17.4, 19.6, -1]],
 ]);
-const red = 0x4b4b4b,
-  blue = 0x3d3d3d,
-  pink = 0x5c5c5c,
+const red = 0xa5393e,
+  blue = 0x314878,
+  pink = 0xe52676,
   white = 0xf3f3f3,
   zinc = 0xa9a9a9,
   black = 0x2e2e2e,
-  orange = 0x707070;
+  orange = 0xef6123;
+const eneos = 0xe34520, tsuruha = 0xa20e2a, sukiya = 0xc2192a;
 const cache = new Map();
 function signFace(style) {
   if (cache.has(style)) return cache.get(style);
@@ -41,7 +42,7 @@ function signFace(style) {
     label(style,512,256,271,910);
   }else switch (style) {
     case '〒':
-      fill(0x555555);
+      fill(0xd83229);
       label('〒',512,73,107,864);
       for(let i=0;i<3;i++)label('郵便局'[i],512,181+i*104,86,806);
       break;
@@ -51,7 +52,7 @@ function signFace(style) {
     case '稚内市役所':
     case '稚内郵便局':
     case '稚内総合文化センター':
-      fill(0x555555);
+      fill(style==='稚内総合文化センター'?0x352e36:0x555555);
       label(style,512,260,311,915);
       break;
     case '靴':
@@ -64,15 +65,15 @@ function signFace(style) {
       break;
     case 'SHOES':
       fill(white);
-      label('TOKYO', 512, 148, 164, 780, '#4b4b4b');
-      label('SHOES', 512, 352, 184, 855, '#4b4b4b');
+      label('TOKYO', 512, 148, 164, 780, '#b33137');
+      label('SHOES', 512, 352, 184, 855, '#b33137');
       break;
     case '青山':
       fill(blue);
       label('洋服の', 512, 107, 145, 850);
       label('青山', 512, 306, 262, 900);
       fill(white, 0, 445);
-      fill(0x5e5e5e, 0, 467);
+      fill(0xd72941, 0, 467);
       break;
     case '洋服の青山':
       fill(blue);
@@ -98,11 +99,11 @@ function signFace(style) {
       break;
     case 'drive':
       fill(black);
-      fill(0x4e4e4e, 0, 0, 1024, 203);
+      fill(0xd61e31, 0, 0, 1024, 203);
       label('ドライブスルー', 512, 358, 151, 940);
       break;
     case 'au':
-      fill(0x818181);
+      fill(0xf5741d);
       c.fillStyle = '#fff';
       c.font = 'italic bold 363px sans-serif';
       c.textAlign = 'center';
@@ -123,7 +124,7 @@ function signFace(style) {
       label('HANAICHIMONME',512,340,215,976);
       break;
     case 'D emblem':
-      fill(0x606060);
+      fill(0xd71932);
       c.fillStyle='white';
       c.beginPath();
       for(const [x,y] of [[104,94],[831,170],[938,223],[880,306],[227,426],[324,337],[710,268],[381,205],[494,305],[348,328]])c.lineTo(x,y);
@@ -131,22 +132,22 @@ function signFace(style) {
       break;
     case 'DAIHATSU':
       fill(0xe7e7e7);
-      label(style,512,260,303,970,'#545454');
+      label(style,512,260,303,970,'#ce1831');
       break;
     case '稚内店':
       fill(0xebebeb);
-      label('DAIHATSU',512,157,129,941,'#545454');
-      fill(0x888888,0,315,1024,100);
+      label('DAIHATSU',512,157,129,941,'#ce1831');
+      fill(0xe4383e,0,315,1024,100);
       label('北北海道ダイハツ 稚内店',512,363,72,964);
       label('土・日 営業中',512,463,69,845,'#4b4b4b');
       break;
     case 'LAWSON':
-      fill(0x484848);
+      fill(0x087bc2);
       label(style,512,262,340,954);
       break;
     case 'FIGHTERS':
       fill(white);
-      label(style,512,265,353,955,'#363636');
+      label(style,512,265,353,955,'#0078bc');
       break;
     case 'Lawson pole':
       fill(white);
@@ -154,7 +155,7 @@ function signFace(style) {
       c.moveTo(72,31);c.quadraticCurveTo(512,-6,952,31);
       c.lineTo(823,178);c.lineTo(949,324);c.quadraticCurveTo(512,359,75,324);
       c.lineTo(201,178);c.closePath();
-      c.fillStyle='#464646';c.fill();
+      c.fillStyle='#087bc2';c.fill();
       label('LAWSON',512,70,75,726);
       label('STATION',512,287,75,752);
       fill(white,426,114,172,14);
@@ -162,17 +163,17 @@ function signFace(style) {
       c.fillStyle='#ffffff';c.beginPath();
       c.moveTo(383,235);c.lineTo(383,178);c.quadraticCurveTo(383,140,512,140);
       c.quadraticCurveTo(641,140,641,178);c.lineTo(641,235);c.fill();
-      fill(0x707070,41,358,942,68);
+      fill(0x087bc2,41,358,942,68);
       label('たばこ 酒 ATM',512,391,58,898);
-      fill(0x383838,41,434,942,66);
+      fill(0xcb293d,41,434,942,66);
       label('MACHI café',512,469,56,876);
       break;
     case 'Seicomart':
-      fill(0x737373);
+      fill(orange);
       label(style, 512, 260, 327, 984);
       break;
     case 'Seico pole':
-      fill(0x676767);
+      fill(0xe85e2d);
       c.fillStyle = '#fff';
       c.beginPath();
       c.moveTo(130, 61);
@@ -183,14 +184,15 @@ function signFace(style) {
       c.fill();
       label('Seicomart', 512, 250, 69, 941);
       fill(white, 0, 297, 1024, 6);
+      fill(0xbd2923,0,305,1024,100);
       label('HOT CHEF',512,356,82,921);
       label('酒・たばこ',512,455,84,923);
       break;
     case 'COROLLA':
-      fill(0x878787);
+      fill(0xed8228);
       label(style, 377, 268, 241, 699);
       fill(white, 752, 0, 272, 512);
-      c.strokeStyle = '#525252';
+      c.strokeStyle = '#465961';
       c.lineWidth = 10;
       for (const [cy, rx, ry] of [
         [256, 112, 134],
@@ -204,11 +206,11 @@ function signFace(style) {
       break;
     case 'apollo':
       fill(white);
-      fill(0x707070,36,173,952,309);
+      fill(0xee6428,36,173,952,309);
       c.beginPath();
       for (const [x,y] of [[260,270],[374,148],[854,62],[792,113],[593,157],[765,134],[717,179],[561,206],[697,196],[608,333],[447,359],[415,316],[344,299],[318,260]]) c.lineTo(x,y);
       c.closePath();
-      c.fillStyle = '#414141';
+      c.fillStyle = '#cc2820';
       c.fill();
       break;
     case 'COSMO':
@@ -227,11 +229,11 @@ function signFace(style) {
       label(style,512,256,255,975);
       break;
     case 'diamonds':
-      fill(0x505050);
+      fill(0x413a3c);
       for(let j=0;j<2;j++)for(let i=-1;i<12;i++){
         const x=(i+.5*j)*102.4,y=j*256;
         for(const f of [-1,1]){
-          c.fillStyle=f===1?'#eee':'#a6a6a6';
+          c.fillStyle=f===1?'#eee':'#b71f33';
           c.beginPath();
           c.moveTo(x,y);c.lineTo(x+f*20,y);c.lineTo(x+f*61,y+128);
           c.lineTo(x+f*20,y+256);c.lineTo(x,y+256);c.lineTo(x+f*41,y+128);c.fill();
@@ -243,27 +245,44 @@ function signFace(style) {
       break;
     case 'MARUHAN':
       fill(white);
-      label('M',512,180,445,810,'#686868');
-      c.fillStyle='#343434';
+      label('M',512,180,445,810,'#df1530');
+      c.fillStyle='#202128';
       c.beginPath();c.ellipse(512,219,185,97,0,0,2*Math.PI);c.fill();
       label(style,512,422,135,945,'#343434');
       break;
     case 'すき家':
-      fill(0x555555);
+      fill(sukiya);
+      fill(0xffcf12,0,0,1024,62);
+      fill(black,224,367,576,120);
       label(style,512,218,316,880);
       label('SUKIYA',512,426,110,850);
       break;
     case 'はるやま':
       fill(white);
-      label('紳士服',512,90,130,870,'#535353');
-      label(style,512,310,280,940,'#333333');
+      label('紳士服',512,90,130,870,'#ce2738');
+      label(style,512,310,280,940,'#233b73');
       break;
     case 'ツルハドラッグ':
+      fill(tsuruha);
+      label(style,405,260,295,784);
+      c.save();
+      c.translate(885,260);
+      c.rotate(-.85);
+      fill(0xf7b527,-157,-66,325,67);
+      fill(white,-183,1,334,55);
+      c.restore();
+      break;
     case 'ドライブスルー':
+      fill(sukiya);
+      label(style,512,256,270,940,'#ffdc32');
+      break;
     case '処方せん受付':
+      fill(tsuruha);
+      label(style,512,256,280,940);
+      break;
     case '稚内警察署':
-      fill(0x494949);
-      label(style,512,263,310,963);
+      fill(0x38282a);
+      label(style,512,263,310,963,'#e1bb70');
       break;
     case 'arch':
       fill(0xeaeaea);
@@ -277,20 +296,34 @@ function signFace(style) {
       for(let i=0;i<9;i++) fill(zinc,168+i*85,300,6,177);
       fill(white,158,297,708,12);
       break;
+    case 'SAIJO side':
+      fill(white);
+      label('SAIJO',512,144,240,956,'#18794b');
+      fill(0x284f85,70,266,884,220);
+      label('西條',512,378,195,790);
+      break;
     case 'SAIJO tower':
-      fill(0xeaeaea);
-      for(let i=0;i<5;i++) label('SAIJO',512,59+i*99,127,960,['#494949','#727272','#999999','#616161','#383838'][i]);
+      fill(white);
+      for(let i=0;i<5;i++) label('SAIJO',512,59+i*99,127,960,['#bd3725','#eb7920','#e7b81e','#20804b','#285990'][i]);
       break;
     case 'SAIJO parking':
       fill(white);
-      label('西條',512,79,133,925,'#444444');
-      fill(0x525252,30,155,964,330);
+      label('西條',512,79,133,925,'#165b42');
+      fill(0x285990,30,155,964,330);
       label('P →',512,264,193,923);
       label('駐車場',512,419,106,895);
       break;
     case 'SAIJO':
+      fill(white);
+      label(style,512,256,304,922,'#177449');
+      break;
     case 'ENEOS':
-      fill(orange);
+      fill(eneos);
+      c.fillStyle='#fc8725';
+      c.beginPath();
+      c.ellipse(512,256,506,240,-.09,0,Math.PI*2);
+      c.fill();
+      fill(0xda3019,0,95,1024,322);
       label(style, 512, 264, 304, 922);
       break;
     case 'P':
@@ -353,12 +386,12 @@ function buildForecourt(site,height,box,face) {
     const {span,depth,posts,brand}=site;
     const corner=brand==='COSMO', wide=brand==='モダ';
     const top=corner ? 6.7 : 5.3, front=depth/2;
-    part(0,top+.42,0,span,.84,depth,ROOF);
+    part(0,top+.42,0,span,.84,depth,brand==='ENEOS'?eneos:ROOF);
     part(0,top-.06,0,span-.16,.13,depth-.16,white);
-    part(0,top+.26,front,span,.17,.05,0x777777);
+    part(0,top+.26,front,span,.17,.05,brand==='ENEOS'?orange:0x777777);
     sign(-span*.23,top+.43,front+.04,Math.min(5,span*.45),.8,brand);
     for (const f of [-1,1]) {
-      part(f*span/2,top+.26,0,.05,.17,depth,0x777777);
+      part(f*span/2,top+.26,0,.05,.17,depth,brand==='ENEOS'?orange:0x777777);
       sign(f*(span/2+.04),top+.43,0,4,.78,brand,f*Math.PI/2);
     }
     for (const u of posts) {
@@ -399,7 +432,7 @@ function buildForecourt(site,height,box,face) {
     const back=corner?-3.2:-front-.7;
     part(0,h/2-.24,back-3.6,width,h+.48,7.2,0xdadada,true);
     part(0,h+.09,back-3.6,width+.2,.18,7.4,ROOF);
-    part(0,3.3,back,width,.38,.25,0x858585);
+    part(0,3.3,back,width,.38,.25,brand==='ENEOS'?eneos:0x858585);
     ribbon(-width*.28,1.55,back+.09,width*.38,2.68,5);
     ribbon(.15,1.38,back+.09,2,2.84,2);
     ribbon(width*.29,1.56,back+.09,width*.29,3,2);
@@ -484,7 +517,7 @@ function buildForecourt(site,height,box,face) {
   } else {
     // Sun Green SS: freestanding canopy and a service room at the rear.
     part(0,5.23,0,31.9,.38,18.7,white);
-    part(0,5.78,0,32,.76,18.8,0x969696);
+    part(0,5.78,0,32,.76,18.8,eneos);
     part(0,6.19,0,32.1,.1,18.9,ROOF);
     sign(-8,5.78,9.41,4.1,.74,'ENEOS');
     sign(5,5.78,9.41,4.1,.74,'ENEOS');
@@ -493,7 +526,7 @@ function buildForecourt(site,height,box,face) {
     ribbon(7.85,1.63,-3.3,14.7,2.86,8);
     sign(8,3.65,-3.3,6,.79,'サン・グリーンSS');
     part(-8,2,-8.65,16,5.8,.56,0xdadada,true);
-    part(-8,3.2,-8.32,16,.38,.18,0x787878);
+    part(-8,3.2,-8.32,16,.38,.18,eneos);
     for (const u of [-11,-3,5,13]) {
       column(u,1.1,5.2,.55);
       const y=height(...world(site,u,2.6))-base;
@@ -525,7 +558,7 @@ function buildSaijo(height,box,face,group) {
     face(x,base+y,z,saijo.yaw+a,w,h,title);
   };
   // The back wall steps out at the western end.
-  const wall=0xd7d7d7, upper=0xeaeaea, glass=0x646464;
+  const wall=0xe1cdac, upper=0xf1e8d7, glass=0x536670;
   for (const [u,v,w,d] of [[0,1.5,99,67], [0,37.4,89,4.8],[-35.3,-35.8,28.4,7.6]]) {
     part(u,4.9,v,w,12.2,d,wall,true);
     part(u,13.8,v,w,5.6,d,upper);
@@ -574,7 +607,7 @@ function buildSaijo(height,box,face,group) {
   part(38,27.58,32,12.2,.24,12.2,ROOF);
   for(let i=0;i<4;i++){
     const a=i*Math.PI/2;
-    panel(38+6*Math.sin(a),22.95,32+6*Math.cos(a),11,8.6,'SAIJO tower',a);
+    panel(38+6*Math.sin(a),22.95,32+6*Math.cos(a),11,8.6,i%2?'SAIJO side':'SAIJO tower',a);
   }
   for(const f of [-1,1]) part(53.5+f*1.28,5,37-f*.78,.23,11.8,.23,zinc,true);
   part(53.5,7.5,37,3.7,7,.42,upper,false,.55);
@@ -642,7 +675,7 @@ function buildRoadsideLandmark(site,height,box,face) {
   }
   function glazing(u,y,v,width,high,n){
     part(u,y,v,width,high,.15,black);
-    for(let i=0;i<n;i++)part(u+width*((i+.5)/n-.5),y,v+.09,width/n-.1,high-.15,.06,i%3===0?0x646464:0x535353);
+    for(let i=0;i<n;i++)part(u+width*((i+.5)/n-.5),y,v+.09,width/n-.1,high-.15,.06,i%3===0?0x576769:0x414e54);
   }
   function pole(u,v,top,width,high){
     const foot=height(...world(site,u,v))-base-.25;
@@ -747,7 +780,7 @@ function buildRoadsideLandmark(site,height,box,face) {
     return;
   }
   if(site.branch){
-    const lawson=name==='LAWSON', wall=lawson?0xd7d7d7:0x868686;
+    const lawson=name==='LAWSON', wall=lawson?0xe5e6e4:0xf2ecde;
     const floor=height(...world(site,0,front))-base;
     if(d){
       part(0,1.4,0,w,6.5,d,wall,true);
@@ -755,18 +788,18 @@ function buildRoadsideLandmark(site,height,box,face) {
     }
     const wide=w*.77, door=-wide*.18;
     glazing(0,1.89+floor,front+.09,wide,2.36,Math.round(wide/1.28));
-    part(0,.19+floor,front+.1,wide,1.08,.22,0x999999);
+    part(0,.19+floor,front+.1,wide,1.08,.22,wall);
     glazing(door,1.48+floor,front+.24,2.58,3.13,2);
     for(const f of [-1,1])part(door+.12*f,1.31+floor,front+.39,.056,.72,.07,white);
     const y=3.57+floor;
     part(0,y,front+.42,w+.12,1,.95,white);
-    part(0,y,front+.91,w+.1,.57,.07,lawson?0x494949:0x777777);
+    part(0,y,front+.91,w+.1,.57,.07,lawson?0x087bc2:orange);
     panel(0,y,front+.96,Math.min(5.6,w*.45),.91,name);
     if(site.branch==='稚内はまなす') panel(6,y,front+.96,4.8,.91,'FIGHTERS');
     if(d){
       for(const f of [-1,1]){
         part(f*side,y,front-2.1,.18,1,4.84,white);
-        part(f*(side+.1),y,front-2.1,.06,.57,4.84,0x686868);
+        part(f*(side+.1),y,front-2.1,.06,.57,4.84,lawson?0x087bc2:orange);
       }
       const u=side-.8,v=edge-2.3;
       const foot=height(...world(site,u,v))-base;
@@ -779,8 +812,8 @@ function buildRoadsideLandmark(site,height,box,face) {
     }
     return;
   }
-  part(0,h/2-.65,0,w,h+1.3,d,name==='稚内警察署'?0x999999:0xdadada,true);
-  part(0,h+.1,0,w+.18,.2,d+.18,ROOF);
+  part(0,h/2-.65,0,w,h+1.3,d,name==='稚内警察署'?0x76383a:name==='すき家'?0xa47360:name==='ツルハドラッグ'?0xeae4db:0xdadada,true);
+  part(0,h+.1,0,w+.18,.2,d+.18,name==='すき家'?black:ROOF);
   if(name==='MARUHAN'){
     for(const f of [-1,1]){
       panel(0,4.67,f*front,w,10.65,'diamonds',f===1?0:Math.PI);
@@ -802,10 +835,10 @@ function buildRoadsideLandmark(site,height,box,face) {
     return;
   }
   if(name==='稚内警察署'){
-    part(0,4.6,front+.67,25.6,10.1,1.4,0x989898,true);
+    part(0,4.6,front+.67,25.6,10.1,1.4,0x76383a,true);
     for(const y of [4.8,9]){
-      part(0,y,front,w+.2,1.6,.8,0xc6c6c6);
-      part(0,y+.22,front+1.4,26,1.85,.72,0xcdcdcd);
+      part(0,y,front,w+.2,1.6,.8,0xd0c7b3);
+      part(0,y+.22,front+1.4,26,1.85,.72,0xd8cfbb);
     }
     for(const f of [-1,1]){
       for(const y of [2.2,6.96]){
@@ -817,7 +850,7 @@ function buildRoadsideLandmark(site,height,box,face) {
     }
     glazing(0,7,front+1.46,4,1.72,3);
     glazing(0,1.74,front+1.46,5.2,3.65,4);
-    part(0,4.25,front+3,8.2,1.33,4,0x484848);
+    part(0,4.25,front+3,8.2,1.33,4,0x38282a);
     panel(0,4.25,front+5,7.4,1.25,name);
     part(-2,16,0,.16,12.6,.16,0x656565);
     part(2,13.5,2,.12,8,.12,zinc);
@@ -825,15 +858,15 @@ function buildRoadsideLandmark(site,height,box,face) {
     return;
   }
   const small=name==='すき家',band=small?1.3:2;
-  part(0,h-band/2,front+.14,w+.24,band,.46,0x515151);
+  part(0,h-band/2,front+.14,w+.24,band,.46,small?black:name==='ツルハドラッグ'?tsuruha:white);
   panel(0,h-band/2,front+.38,small?8:13,band-.05,name);
   glazing(0,1.66,front+.08,w*.8,small?2.4:3.43,small?6:12);
   glazing(-w*.21,1.42,front+.26,2.6,3.16,2);
   if(small){
-    part(0,3.86,0,w+.32,1.27,d+.1,0x575757);
+    part(0,3.86,0,w+.32,1.27,d+.1,black);
     for(const f of [-1,1]){
       panel(f*(side+.17),3.86,0,8,1.22,name,f*Math.PI/2);
-      part(f*side,1.84,1,.18,2.17,5,0x505050);
+      part(f*side,1.84,1,.18,2.17,5,0x394549);
     }
     pole(-5.8,edge-1.8,9.45,4,2.7);
     part(-5.8,7.6,edge-1.8,.62,.92,4,white);
@@ -859,11 +892,11 @@ function civicBuildings(height,box,face){
     box(x,(top-2)/2,z,w,top+2,d,color,true);
     box(x,top+.12,z,w+.18,.24,d+.18,ROOF);
   }
-  function pane(x,y,z,w,h,n,angle=east){
+  function pane(x,y,z,w,h,n,angle=east,glass=[0x6d6d6d,0x595959]){
     const c=Math.cos(angle),s=Math.sin(angle);
     const bar=(u,v,Y,W,H,D,color)=>box(x+u*c+v*s,Y,z-u*s+v*c,W,H,D,color,false,angle);
     bar(0,.035,y,w,h,.105,0x393939);
-    for(let i=0;i<n;i++)bar(w*((i+.5)/n-.5),.105,y,w/n-.092,h-.15,.052,i%3===0?0x6d6d6d:0x595959);
+    for(let i=0;i<n;i++)bar(w*((i+.5)/n-.5),.105,y,w/n-.092,h-.15,.052,i%3===0?glass[0]:glass[1]);
     if(h>1.5)bar(0,.15,y+h*.22,w,.074,.07,0x373737);
     bar(0,.1,y-h/2,w+.14,.09,.29,0xd1d1d1);
   }
@@ -927,19 +960,19 @@ function civicBuildings(height,box,face){
   }
   beam(point(0,30,0),point(0,37.8,0),.24);
   // Cultural centre: staggered auditorium roofs, recessed lobby and plaza.
-  block(-4467,-1669.9,-4431.8,-1607,20,0xb7b7b7);
-  block(-4467,-1623,-4432,-1607,25,0x979797);
-  block(-4463,-1659,-4435,-1629,22.7,stone);
-  block(-4431.8,-1679.8,-4413.7,-1610.6,16.27,0x888888);
-  block(-4413.7,-1645.5,-4395.8,-1613.4,15.75,0x929292);
-  pane(-4395.8,10.4,-1637,6.1,4.2,5);
-  pane(-4395.8,8.12,-1626,3.3,1.28,3);
-  pane(-4413.7,12.67,-1662.4,33,1.96,24);
-  for(let j=0;j<5;j++)pane(-4413.7,7.83,-1649.4-j*6.6,6.08,4.15,5);
-  box(-4412.6,10.18,-1659,2.43,.72,9.71,0x474747);
+  block(-4467,-1669.9,-4431.8,-1607,20,0x804d48);
+  block(-4467,-1623,-4432,-1607,25,0x814e49);
+  block(-4463,-1659,-4435,-1629,22.7,0x84534e);
+  block(-4431.8,-1679.8,-4413.7,-1610.6,16.27,0x784540);
+  block(-4413.7,-1645.5,-4395.8,-1613.4,15.75,0x804b45);
+  pane(-4395.8,10.4,-1637,6.1,4.2,5,east,[0x8899ad,0x72839a]);
+  pane(-4395.8,8.12,-1626,3.3,1.28,3,east,[0x788695,0x617080]);
+  pane(-4413.7,12.67,-1662.4,33,1.96,24,east,[0x8da5c0,0x7d96b5]);
+  for(let j=0;j<5;j++)pane(-4413.7,7.83,-1649.4-j*6.6,6.08,4.15,5,east,[0x536069,0x414a51]);
+  box(-4412.6,10.18,-1659,2.43,.72,9.71,0x352e36);
   face(-4411.36,10.18,-1659,east,6.12,.52,'稚内総合文化センター');
-  for(const z of [-1654.4,-1663.6])box(-4411.8,7.68,z,.55,4.87,.55,steel,true);
-  box(-4408.6,5.33,-1659,10.1,.98,22,stone,true);
+  for(const z of [-1654.4,-1663.6])box(-4411.8,7.68,z,.55,4.87,.55,0x372e32,true);
+  box(-4408.6,5.33,-1659,10.1,.98,22,0xbb9583,true);
   stairs(-4403.4,-1659,5.79,22,6);
   for(const z of [-1650,-1668]){
     beam([-4403.6,6.68,z],[-4401.4,5.78,z],.08);
@@ -947,7 +980,7 @@ function civicBuildings(height,box,face){
     beam([-4401.4,4.79,z],[-4401.4,5.78,z],.08);
   }
   for(const [z,len] of [[-1629,34],[-1674,8]]){
-    box(-4391,5.18,z,5.6,1.55,len,stone,true);
+    box(-4391,5.18,z,5.6,1.55,len,0x945e50,true);
     box(-4391,5.99,z,5.12,.25,len-.5,0x546b49);
     for(let i=1;i<len;i+=2.2)box(-4391,6.23+.11*Math.cos(i),z-len/2+i,3.43,.64,2.12,0x465d3f);
   }
@@ -1107,7 +1140,7 @@ export function retailStrip(root, height) {
   const boxes = [],
     blocks = [],
     dummy = new T.Object3D();
-  const glass = 0x6b6b6b;
+  const glass = 0x47575e;
   function box(x, y, z, w, h, d, color, solid = false, yaw = 0, pitch = 0) {
     dummy.rotation.set(pitch,yaw,0,'YXZ');
     dummy.position.set(x + 2300, y, z - 450);
@@ -1151,7 +1184,7 @@ export function retailStrip(root, height) {
     }
     const m = new T.Mesh(
       new T.TubeGeometry(path, 40, size * 0.046, 6, false),
-      new T.MeshLambertMaterial({ color: 0xeeeeee }),
+      new T.MeshLambertMaterial({ color: 0xffce16 }),
     );
     m.rotation.y = angle;
     m.position.set(x + 2300, y, z - 450);
@@ -1165,9 +1198,9 @@ export function retailStrip(root, height) {
     const h = { shoes: 6.9, aoyama: 8.1, daiso: 9, burger: 5.4, au: 6.5, Seicomart: 4.25, COROLLA: 6.2 }[
       type
     ];
-    const tint = 0xe5e5e5;
+    const tint = type === 'burger' ? 0x383638 : type === 'Seicomart' ? 0xf2ecde : 0xe5e5e5;
     box(x, y + h / 2 - 0.5, z, w, h + 1, d, tint, true, yaw);
-    box(x, y + h, z, w + 0.3, 0.27, d + 0.3, ROOF, false, yaw);
+    box(x, y + h, z, w + 0.3, 0.27, d + 0.3, type === 'burger' ? black : ROOF, false, yaw);
     const cs = f * Math.cos(yaw),
       sn = f * Math.sin(yaw);
     const point = (u, v) => [x + u * cs + (v + d / 2) * sn, z - u * sn + (v + d / 2) * cs];
@@ -1192,7 +1225,7 @@ export function retailStrip(root, height) {
     }
     if (type === 'au') {
       glazing(0, 7.7, 0.15, 2.55);
-      local(0, 3.14, 0.13, w, 0.87, 0.35, 0x818181);
+      local(0, 3.14, 0.13, w, 0.87, 0.35, 0xf5741d);
       frontSign(0, 3.14, 0.32, 1.85, 0.87, 'au');
       local(-w / 2, 4.65, -4.5, 0.12, 1, 2.2, glass);
       pylon(-2604, 429, 2.9, 2.85, 8.5, 'au', orange);
@@ -1211,8 +1244,8 @@ export function retailStrip(root, height) {
       glazing(0, 22.9, 0.22, 4.32);
       glazing(-7, 12.6, 0.22, 4.32, -1);
       for (const [dy, tone] of [
-        [5.12, 0x909090],
-        [5.53, 0x727272],
+        [5.12, 0xe97621],
+        [5.53, white],
       ]) {
         local(0, dy, 0.18, w, 0.27, 0.46, tone);
         local(-12, dy, -6, 0.35, 0.27, 12, tone);
@@ -1254,9 +1287,9 @@ export function retailStrip(root, height) {
       pylon(-2340, 469.5, 6.5, 4.05, 11.8, 'DAISO', pink);
       pylon(-2335.5, 470, 1.7, 1.65, 6.6, 'P', blue);
     } else {
-      local(1, 2.71, 0.1, w - 2, 5.62, 0.5, 0xbcbcbc);
+      local(1, 2.71, 0.1, w - 2, 5.62, 0.5, 0x514a44);
       local(0, 3.14, 0.72, w - 2, 0.41, 1.65, white);
-      local(7.6, 2.8, 0.45, 1.7, 5.94, 0.6, red);
+      local(7.6, 2.8, 0.45, 1.7, 5.94, 0.6, 0xcf2032);
       local(0, 5.52, -d / 2, 3.3, 1.3, 4, zinc);
       local(-5, 5.56, -1.4, 1.47, 1.48, 3.4, black);
       local(0.3, 1.7, 0.44, 9.5, 2.13, 0.17, glass);
@@ -1279,7 +1312,7 @@ export function retailStrip(root, height) {
       z = 411.3,
       y = height(x, z);
     box(x, y + 5.51, z, 17.9, 0.48, 14.3, white);
-    box(x, y + 6.08, z, 18.08, 0.9, 14.5, ROOF);
+    box(x, y + 6.08, z, 18.08, 0.9, 14.5, eneos);
     for (const side of [-1, 1]) face(x + side * 9.05, y + 6.08, z, (side * Math.PI) / 2, 4, 0.88, 'ENEOS');
     face(x, y + 6.08, z + 7.29, 0, 4.5, 0.88, 'ENEOS');
     for (const a of [-4.8, 4.8]) {
@@ -1301,7 +1334,7 @@ export function retailStrip(root, height) {
     base = height(-2257, 418);
   box(-2257, base + 2.24, 418, 24, 5.48, 12, white, true);
   box(-2257, base + 5.04, 418, 24.2, 0.15, 12.2, ROOF);
-  box(-2257, base + 4.58, 424, 24, 0.84, 0.28, blue);
+  box(-2257, base + 4.58, 424, 24, 0.84, 0.28, eneos);
   box(-2257, base + 4.08, 424, 24, 0.16, 0.28, orange);
   for (const bay of [-2266, -2260, -2254]) {
     box(bay, base + 1.92, 424.05, 5.1, 3.9, 0.18, black);
@@ -1309,7 +1342,7 @@ export function retailStrip(root, height) {
   }
   box(-2248, base + 1.86, 424.08, 5, 3.24, 0.2, glass);
   box(x, y + 5.51, z, 25.8, 0.48, 16.8, white);
-  box(x, y + 6.08, z, 26, 0.9, 17, ROOF);
+  box(x, y + 6.08, z, 26, 0.9, 17, eneos);
   for (const side of [-1, 1]) face(x + side * 13, y + 6.08, z, (side * Math.PI) / 2, 4, 0.88, 'ENEOS');
   face(x, y + 6.08, z + 8.5, 0, 4.5, 0.88, 'ENEOS');
   for (const a of [-8, 0, 8]) {

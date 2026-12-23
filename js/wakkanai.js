@@ -8,7 +8,7 @@ import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=6';
 import { people } from './wakkanai-people.js?v=10';
 import { parkedCars } from './wakkanai-parking.js?v=4';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=16';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=17';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
 import * as T from '../lib/three.module.js';
