@@ -114,6 +114,30 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'ラーメン山岡家':
+      fill(0xd8303a);
+      label('ラーメン',512,150,176,860,'#f7f5f0');
+      label('山岡家',512,362,204,860,'#f7f5f0');
+      break;
+    case '山岡家の帯':
+      // Drawn for a 13 m by 1.35 m band, so squeeze the lettering sideways.
+      fill(0xe0323c);
+      c.save();
+      c.translate(512,262);
+      c.scale(.208,1);
+      label('ラーメン山岡家',0,0,410,4600,'#f7f5f0');
+      c.restore();
+      break;
+    case '営業中P':
+      // A narrow upright panel, so stretch the lettering sideways.
+      fill(0xd8303a);
+      c.save();
+      c.translate(512,0);
+      c.scale(3.6,1);
+      label('営業中',0,104,78,260,'#f7f5f0');
+      label('P',0,318,300,260,'#f7f5f0');
+      c.restore();
+      break;
     case 'ベストホーム':
       fill(0xc8402f);
       c.strokeStyle='#f6f3ec';c.lineWidth=13;
@@ -742,7 +766,7 @@ export const roadsideLandmarks = [
 ];
 // Town buildings drawn by hand on their surveyed footprint. buildTown keeps
 // their yard and collision and leaves out the generic walls.
-export const drawnHouses=new Set(['-27425,3539','-21175,4385']);
+export const drawnHouses=new Set(['-27425,3539','-21175,4385','-18433,16843']);
 
 // 三菱自動車: beige two-storey showroom towards Route 40, white workshop wing
 // behind it, and the large roof sign on the drawn rectangle.
@@ -878,6 +902,61 @@ function buildSubaru(height,box,face,group){
   box(sx,foot+5.5,sz,.95,1,5.2,0x3d8ccb,false,yaw);
   for(const f of [-1,1])
     face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,6,3.9,'SUBARU');
+}
+
+// Ramen shop on Route 40: one white storey whose top third is red. The front
+// faces its car park to the north. The pole sign stands on the drawn corner,
+// just clear of the side street.
+export const ramenLot=[[-1870.5,1665],[-1830.3,1649.2],[-1828.6,1654.4],[-1825.3,1663.2],[-1823.4,1667.9],
+  [-1827.7,1672.6],[-1830.4,1673.7],[-1826.9,1682.1],[-1857.1,1695.1],[-1861.9,1685.2]];
+function buildRamen(height,box,face){
+  const site={x:-1843,z:1682.9,yaw:.41-Math.PI},w=29.9,d=10.5,side=w/2,front=d/2,top=4.35;
+  const white=0xeceeec,red=0xe0323c,black=0x26292d,glass=0x4c5f68,pale=0x6f848c;
+  const base=Math.min(...[-side,0,side].flatMap(u=>[-front,front].map(v=>height(...world(site,u,v)))));
+  function part(u,y,v,wide,high,deep,color,solid=false){
+    const [px,pz]=world(site,u,v);
+    box(px,base+y,pz,wide,high,deep,color,solid,site.yaw);
+  }
+  part(0,top/2-.5,0,w,top+1,d,white,true);
+  part(0,top*5/6,0,w+.16,top/3,d+.16,red);
+  part(0,top+.03,0,w-.5,.08,d-.5,ROOF);
+  part(0,.1,0,w+.08,.5,d+.08,0x85898a);
+  // Framed windows below the red band, on every side.
+  const pane=(f,c,wide,n)=>{
+    for(let i=-1;i<n;i++){
+      const at=c+wide*((i+.5)/n-.5),l=i<0?wide+.16:wide/n-.12,t=i<0?.07:.12,h=i<0?1.6:1.42;
+      const tint=i<0?black:i%3===1?pale:glass;
+      if(Math.abs(f)===1)part(i<0?c:at,1.85,f*(front+t/2),l,h,t,tint);
+      else part(f/2*(side+t/2),1.85,i<0?c:at,t,h,l,tint);
+    }
+  };
+  pane(1,8,9.2,6);
+  pane(1,-9,7.4,5);
+  for(const f of [-2,2])pane(f,1.2,4.6,3);
+  for(const c of [-9.5,-3,3.5,10])pane(-1,c,2.4,2);
+  // Black entrance bay with a glazed door.
+  part(-1.6,1.45,front+.5,4.6,2.9,1,black);
+  part(-1.6,1.2,front+1.03,1.9,2.2,.08,pale);
+  // Name on the band: the front, and the end towards Route 40.
+  let [bx,bz]=world(site,0,front+.1);
+  face(bx,base+top*5/6,bz,site.yaw,13,1.35,'山岡家の帯');
+  [bx,bz]=world(site,-side-.1,0);
+  face(bx,base+top*5/6,bz,site.yaw-Math.PI/2,10,1.04,'山岡家の帯');
+  // Pole sign.
+  const sign={x:-1831.8,z:1650.9,yaw:.41-Math.PI},foot=height(sign.x,sign.z);
+  const post=(u,y,v,wide,high,deep,color,solid=false)=>{
+    const [px,pz]=world(sign,u,v);
+    box(px,foot+y,pz,wide,high,deep,color,solid,sign.yaw);
+  };
+  post(0,5,0,.5,10.4,.5,0x2f343a,true);
+  post(0,10.6,0,4.8,3,.8,0x3a2226);
+  post(1.15,6,0,1.75,3.1,.6,0x3a2226);
+  for(const f of [-1,1]){
+    let [px,pz]=world(sign,0,f*.41);
+    face(px,foot+10.6,pz,sign.yaw+(f<0?Math.PI:0),4.7,2.9,'ラーメン山岡家');
+    [px,pz]=world(sign,1.15,f*.31);
+    face(px,foot+6,pz,sign.yaw+(f<0?Math.PI:0),1.65,3,'営業中P');
+  }
 }
 
 // ベストホーム: tall red box sign on two white posts with a lattice deck. The
@@ -1687,6 +1766,7 @@ export function retailStrip(root, height) {
   buildDealer(height,box,face);
   buildSubaru(height,box,face,group);
   buildBestHome(height,box,face);
+  buildRamen(height,box,face);
   for(const site of roadsideLandmarks){
     const start=blocks.length;
     buildRoadsideLandmark(site,height,box,face,group);

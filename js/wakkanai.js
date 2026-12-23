@@ -3,14 +3,14 @@ import {curbs} from './wakkanai-curbs.js?v=12';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=23';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=24';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-bare1';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=8';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=3';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=20261223-place1';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-ramen2';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import * as T from '../lib/three.module.js';
@@ -1059,6 +1059,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   // Pavements that round the corners of the lane north of the station.
   for(const quad of cornerPaving)drape(quad,asphalt);
   for(const lot of hillCarParks)drape(lot,asphalt);
+  for(const tri of T.ShapeUtils.triangulateShape(ramenLot.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>ramenLot[i]),asphalt);
   for(const {kerb,back,poly} of cornerWalks){
     const outline=poly.map(([x,z])=>new T.Vector2(x,z));
     for(const tri of T.ShapeUtils.triangulateShape(outline,[]))drape(tri.map(i=>poly[i]),cornerTops);

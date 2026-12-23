@@ -5,7 +5,7 @@ import { homeWalls, shedWalls, greyRoofs, flatRoofs, roofColours } from './wakka
 const swatches = values => values.map(value => new T.Color(value));
 const homes = swatches(homeWalls), sheds = swatches(shedWalls), roofs = swatches(roofColours), flats = swatches(flatRoofs);
 // Survey centres in decimetres inside the designated light-blue area.
-const blueGables = [[-41411,-3197],[-41415,-3537],[-41474,-3631],[-41245,-3202]];
+const blueGables = [[-41411,-3197],[-41415,-3537],[-41474,-3631],[-41245,-3202],[-18377,17009]];
 // Ordinary town buildings facing the station: cream walls, flat grey roof,
 // entrance on the station side.
 export const plainShops = new Set(['-41827,-19844','-41682,-19839']);
@@ -269,7 +269,7 @@ export function neighbourhoods(root, clusters, box, roads) {
       const [x,,z,w,d,,h] = item;
       const seed = (Math.imul(Math.round(x*10),73856093)^Math.imul(Math.round(z*10),19349663))>>>0;
       const warehouse = w*d > 420 && h < 10 && (z < -500 || x > -1500 || seed%3 === 0);
-      const special = x > -4200 && x < -4080 && blueGables.some(([X,Z])=>x===X/10 && z===Z/10);
+      const special = (x > -4200 && x < -4080 || x === -1837.7) && blueGables.some(([X,Z])=>x===X/10 && z===Z/10);
       item.push(seed,warehouse,special);
       const ridge = special || !isPlainShop(x,z) && h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
       batches[0].push(item);
