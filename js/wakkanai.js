@@ -305,6 +305,18 @@ export async function buildWakkanai(root, config, lights) {
       new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2),
       new T.MeshPhongMaterial({ color: 0x337f98, shininess: 36 }),
     );
+  // 96 m broadside parallel to the offshore survey line. The opaque hull
+  // spans x=29..2010 and ends at row 872 in the 2048 x 1152 WebP.
+  const ferryMap=new T.TextureLoader().load(new URL('../picture/wakkanai-fune.webp?v=1',import.meta.url).href);
+  ferryMap.colorSpace=T.SRGBColorSpace;
+  ferryMap.offset.set(29/2048,(1152-873)/1152);
+  ferryMap.repeat.set(1982/2048,(873-312)/1152);
+  const ferryHeight=96*(873-312)/1982;
+  const ship=mesh(new T.PlaneGeometry(96,ferryHeight),
+    new T.MeshLambertMaterial({map:ferryMap,side:T.DoubleSide,alphaTest:.45}),
+    (-1621-1600.25)/2,ferryHeight/2-1.2,(-2845.75-2512.25)/2);
+  ship.rotation.y=-Math.atan2(333.5,20.75);
+  ship.name='Wakkanai offshore ferry';
   const inHarbour = buildQuay(mesh, quay, heightAt);
   const wet = inlandWater((geometry,material)=>{
     const part=mesh(geometry,material);
