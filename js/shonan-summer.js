@@ -123,24 +123,40 @@ export function coastPlan(data,width) {
     const q=footprint(x,z,tx,tz,l+1.2,w+1);
     drives.push(q);ramps.add(q);gaps.add(q);
   }
-  // Only mapped parking frontage, never a generic house or shop door.
-  for(const {o} of data.parking){
-    let best;
-    o.forEach(([x,z],i)=>{
-      const [a,b]=o[(i+1)%o.length],len=Math.hypot(a-x,b-z);
-      if(len<4)return;
-      const u=(x+a)/2,v=(z+b)/2;
-      for(const s of roads){
-        if(Math.abs(s.along(u,v))>s.l || Math.abs((a-x)*s.tx+(b-z)*s.tz)<.86*len)continue;
-        const d=s.across(u,v),gap=Math.abs(d)-s.w;
-        if(gap<.4||gap>6.5)continue;
-        const off=Math.sign(d)*gap*.5, X=u-s.tz*off,Z=v+s.tx*off;
-        const score=Math.min(9,len)-gap;
-        if((!best||best.score<score)&&!junctions.some(n=>Math.hypot(n.x-X,n.z-Z)<9))
-          best={score,args:[X,Z,s.tx,s.tz,Math.min(3,len*.4),gap*.5+.18]};
+  // Select access points after reserving both ends of each crossing.
+  function frontages(){
+    const grid=index(), candidates=[];
+    for(const s of roads)grid.add(s);
+    function propose(o,rank){
+      let best;
+      for(let i=0;i<o.length;i++){
+        const [a,b]=o[i],[u,v]=o[(i+1)%o.length],len=Math.hypot(u-a,v-b);
+        if(len<4)continue;
+        const x=(a+u)/2,z=(b+v)/2;
+        for(const s of grid.over(x-14,z-14,x+14,z+14)){
+          if(Math.abs(s.along(x,z))>s.l||Math.abs((u-a)*s.tx+(v-b)*s.tz)<.91*len)continue;
+          const d=s.across(x,z),gap=Math.abs(d)-s.w;
+          if(gap<1||gap>(rank===2?6.5:9))continue;
+          const side=Math.sign(d),off=side*(gap-1.6);
+          const X=x-s.tz*off,Z=z+s.tx*off;
+          if(polyDist(o,X,Z)<.1||onDeck(X,Z)||junctions.some(n=>Math.hypot(n.x-X,n.z-Z)<10))continue;
+          if(grid.at(X,Z).some(r=>r!==s&&Math.abs(r.along(X,Z))<=r.l&&Math.abs(r.across(X,Z))<r.w))continue;
+          const score=Math.min(10,len)-gap;
+          if(!best||score>best.score)best={rank,score,X,Z,s,side};
+        }
       }
-    });
-    if(best)driveway(...best.args);
+      if(best)candidates.push(best);
+    }
+    for(const {o} of data.parking)propose(o,1);
+    for(const b of data.buildings)if(!b.y0)propose(b.p,b.conbini?0:2);
+    const used=[];
+    for(const {rank,X,Z,s,side} of candidates.sort((a,b)=>a.rank-b.rank||b.score-a.score)){
+      const nx=s.tz*side,nz=-s.tx*side;
+      if(gaps.at(X,Z).some(q=>q.contains(X,Z,4))||used.some(p=>
+        nx*p.nx+nz*p.nz>.35&&Math.hypot(X-p.X,Z-p.Z)<(rank===2?40:18)))continue;
+      driveway(X,Z,s.tx,s.tz,rank===2?1.45:2.35,2.15);
+      used.push({X,Z,nx,nz});
+    }
   }
   for(const {o} of data.aprons){
     const [x,z]=o[0],[a,b]=o.at(-1),l=Math.hypot(x-a,z-b);
@@ -176,6 +192,11 @@ export function coastPlan(data,width) {
     }
     const opening=footprint(x,z,tx,tz,2.6,w+3);
     gaps.add(opening);zebras.push(opening);
+    for(const side of [-1,1]){
+      const d=side*(w+1.35);
+      const q=footprint(x+tz*d,z-tx*d,tx,tz,3.2,2.65);
+      ramps.add(q);gaps.add(q);
+    }
     erase.add(footprint(x,z,tx,tz,2.08,w+1));
   }
   function stop(x,z,tx,tz,w,one){
@@ -242,6 +263,7 @@ export function coastPlan(data,width) {
     erase.add(footprint(x,z,tx,tz,.28,w+.08));
     stripe(x,z,tx,tz,.21,w-.07);
   }
+  frontages();
   data.barriers=data.barriers.filter(b=>b.src!=='6134');
   return {fence:coastFence(roads,zebras),onDeck,ramps,gaps,erase,paint,signals,drives,counts:{major:majorCount,single:id-majorCount,drives:drives.length},
     open:(x,z,pad)=>gaps.at(x,z).some(q=>q.contains(x,z,pad))};

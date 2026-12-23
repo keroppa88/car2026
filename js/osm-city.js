@@ -2160,6 +2160,7 @@ function buildSeaFences(walls, g, native, carriage, onRail, plan) {
       if(hit?.kind!==1)continue;
       const guard=carriage(x-nx*.6,z-nz*.6);
       if(guard&&(carriage(x,z)||plan.open(x,z,len/n/2)))continue;
+      if(plan.nearRail?.(x,z,Math.sin(ang),Math.cos(ang),len/n))continue;
       coastRail(post,bar,x,z,hit.y,ang,len/n,guard);
     }
   }
@@ -2168,44 +2169,94 @@ function buildSeaFences(walls, g, native, carriage, onRail, plan) {
     const m=solidMesh(part,mat);m.userData.noLift=true;g.add(m);
   }
 }
-function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = null, native = null) {   // yo: 柵の足元の高さ(湘南は歩道が 20cm 高い)、k: 高さの倍率
-  const post = { p: [], n: [] }, bar = { p: [], n: [] };
-  if(plan)for(const section of plan.fence.sections){
-    for(let i=1;i<section.length;i++){
-      const [x,z]=section[i-1],[u,v]=section[i];
-      coastRail(post,bar,(x+u)/2,(z+v)/2,.2,Math.atan2(u-x,v-z),Math.hypot(u-x,v-z),false);
-    }
-    const [x,z]=section.at(-1);
-    boxInto(post,x,.425,z,.078,.59,.078,0);
-  }
-  // 指示の柵(湘南 fences): 線のとおりに途切れずに立てる。線が車道の上にかかる所は、すぐ外の歩道側へ出す。この近くには自動の柵を立てない
-  const FC = new Map(), fkey = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
-  for (const line of data.fences || []) for (let i = 1; i < line.length; i++) {
-    const [x, z] = line[i - 1], [u, v] = line[i], len = Math.hypot(u - x, v - z); if (len < 0.05) continue;
-    for (let d = 0; d <= len; d += 1) { const px = x + (u - x) * d / len, pz = z + (v - z) * d / len, k = fkey(px, pz); if (!FC.has(k)) FC.set(k, []); FC.get(k).push([px, pz]); }
-  }
-  // 線を 2.5m ごとに区切り、各点を車道の縁のすぐ外(歩道側 0.35m)へ寄せてから、その点どうしを柵でつなぐ
-  if (plan && native) for (const line of data.fences || []) {
-    const P = [];
-    for (let i = 1; i < line.length; i++) {
-      const [x, z] = line[i - 1], [u, v] = line[i], len = Math.hypot(u - x, v - z); if (len < 0.05) continue;
-      const n = Math.max(1, Math.round(len / 2.5)), nx = (v - z) / len, nz = -(u - x) / len;
-      for (let j = i === 1 ? 0 : 1; j <= n; j++) {
-        let px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
-        if (onRoad(px, pz)) for (let t = .1; t <= 1.2; t += .1) {
-          if (!onRoad(px + nx * t, pz + nz * t)) { px += nx * (t + .3); pz += nz * (t + .3); break; }
-          if (!onRoad(px - nx * t, pz - nz * t)) { px -= nx * (t + .3); pz -= nz * (t + .3); break; }
-        }
-        P.push([px, pz]);
+// Shonan only. Record accepted segments, not the original guide lines.
+function roadsideRails(plan,native,onRoad,onRail,post,bar){
+  const cells=new Map(), key=(i,j)=>i*65536+j;
+  function duplicate(x,z,tx,tz,len){
+    const a=Math.floor(x/5),b=Math.floor(z/5);
+    for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++){
+      for(const s of cells.get(key(i,j))||[]){
+        const dx=x-s.x,dz=z-s.z,dot=Math.abs(tx*s.tx+tz*s.tz);
+        if(dot<.78)continue;
+        const along=Math.abs(dx*s.tx+dz*s.tz),across=Math.abs(dx*s.tz-dz*s.tx);
+        if(across<1.55&&along<(s.len+len*dot)/2-.04)return true;
       }
     }
-    for (let i = 1; i < P.length; i++) {
-      const [x, z] = P[i - 1], [u, v] = P[i], len = Math.hypot(u - x, v - z); if (len < 0.05 || len > 3.6) continue;   // 縁へ寄せた向きが食い違って飛んだ所はつながない
-      const mx = (x + u) / 2, mz = (z + v) / 2;
-      coastRail(post, bar, mx, mz, native.at(mx, mz)?.y ?? .2, Math.atan2(u - x, v - z), len, false);
+    return false;
+  }
+  function put(x,z,ang,len,guard=false,urban=false){
+    if(len<.05||len>3.6||plan.open(x,z,len/2+.08)||plan.onDeck(x,z))return;
+    const tx=Math.sin(ang),tz=Math.cos(ang);
+    if(duplicate(x,z,tx,tz,len))return;
+    const n=Math.ceil(len/.45);
+    for(let j=0;j<=n;j++){
+      const d=len*(j/n-.5),a=x+tx*d,b=z+tz*d;
+      if(onRoad(a,b)||onRail?.(a,b)||plan.open(a,b,.1))return;
+      const h=native.at(a,b);
+      if(h?.kind!==1||h.y<.15)return;
+    }
+    const k=key(Math.floor(x/5),Math.floor(z/5));
+    if(!cells.has(k))cells.set(k,[]);
+    cells.get(k).push({x,z,tx,tz,len});
+    coastRail(post,bar,x,z,native.at(x,z).y,ang,len,guard,urban);
+  }
+  // Follow a single side of the raised kerb. Use the tangent through each
+  // bend rather than independently pushing vertices in opposite directions.
+  function guide(line){
+    const points=[];
+    for(let i=1;i<line.length;i++){
+      const [x,z]=line[i-1],[u,v]=line[i],n=Math.ceil(Math.hypot(u-x,v-z)/2.4);
+      for(let j=0;j<n;j++)points.push([x+(u-x)*j/n,z+(v-z)*j/n]);
+    }
+    points.push(line.at(-1));
+    let last=null,side=0;
+    const projected=points.map(([x,z],i)=>{
+      const [a,b]=points[i-1]||points[i],[u,v]=points[i+1]||points[i];
+      const len=Math.hypot(v-b,u-a)||1,nx=(v-b)/len,nz=(a-u)/len;
+      const raised=d=>{
+        const X=x+nx*d,Z=z+nz*d,h=native.at(X,Z);
+        return h?.kind===1&&h.y>=.15&&!onRoad(X,Z);
+      };
+      if(!side){
+        for(let j=1;j<=16&&!side;j++){
+          const p=raised(j*.15),m=raised(-j*.15);
+          if(p!==m)side=p?1:-1;
+        }
+      }
+      if(!side)return raised(0)?[x,z]:null;
+      for(let j=-16;j<=16;j++){
+        const d=j*.15*side;
+        if(raised(d)&&onRoad(x+nx*(d-.25*side),z+nz*(d-.25*side))&&raised(d+.3*side))
+          return [x+nx*(d+.3*side),z+nz*(d+.3*side)];
+      }
+      return raised(0)?[x,z]:null;
+    });
+    for(let i=0;i<points.length;i++){
+      let p=projected[i];
+      if(p&&projected[i-1]&&projected[i+1])
+        p=p.map((q,k)=>(projected[i-1][k]+4*q+projected[i+1][k])/6);
+      if(last&&p){
+        const dx=p[0]-last[0],dz=p[1]-last[1];
+        const [a,b]=points[i-1],[u,v]=points[i];
+        if(dx*(u-a)+dz*(v-b)>.75*Math.hypot(dx,dz)*Math.hypot(u-a,v-b))
+          put(last[0]+dx/2,last[1]+dz/2,Math.atan2(dx,dz),Math.hypot(dx,dz));
+      }
+      last=p;
     }
   }
-  const nearFence = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of FC.get((Math.floor(x / 4) + i) + ',' + (Math.floor(z / 4) + j)) || []) if ((a - x) ** 2 + (b - z) ** 2 < 6.25) return true; return false; };
+  return {put,guide,duplicate};
+}
+function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = null, native = null) {   // yo: 柵の足元の高さ(湘南は歩道が 20cm 高い)、k: 高さの倍率
+  const post = { p: [], n: [] }, bar = { p: [], n: [] };
+  const rails=plan&&roadsideRails(plan,native,onRoad,opts_onRail,post,bar);
+  if(rails){
+    for(const line of data.fences||[])rails.guide(line);
+    for(const section of plan.fence.sections)for(let i=1;i<section.length;i++){
+      const [x,z]=section[i-1],[u,v]=section[i];
+      rails.put((x+u)/2,(z+v)/2,Math.atan2(u-x,v-z),Math.hypot(u-x,v-z));
+    }
+    plan.nearRail=rails.duplicate;
+  }
   const CNT = new Map(), AT = new Map();
   for (const r of data.roads) r.pts.forEach((q, i) => { const k = q.join(','); CNT.set(k, (CNT.get(k) || 0) + 1); if (!AT.has(k)) AT.set(k, []); AT.get(k).push([r, i]); });
   // 向き(その点の前後の線分)
@@ -2256,13 +2307,13 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = 
             const n=Math.ceil(len/3),size=len/n;
             for(let j=0;j<n;j++){
               const d=(j+.5)*size,x=x0+tx*d,z=z0+tz*d;
-              if(plan.fence.replaces(x,z)||plan.onDeck(x,z)||plan.open(x,z,size/2)||onRoad(x,z)||nearFence(x,z))continue;
+              if(plan.fence.replaces(x,z)||plan.onDeck(x,z)||plan.open(x,z,size/2)||onRoad(x,z))continue;
               const hit=native.at(x,z),outside=native.at(x+nx*2.6,z+nz*2.6);
               const cliff=outside && outside.y<(hit?.y??0)-.95;
               const curve=i>0 && Math.abs((x0-e[i-1][0])*tz-(z0-e[i-1][1])*tx)>.14*Math.hypot(x0-e[i-1][0],z0-e[i-1][1]);
               const guard=cliff||curve;
               if(!guard&&(hit?.kind!==1||hit.y<.15||Math.sin(.026*x+.018*z+sd)<-.24))continue;
-              coastRail(post,bar,x,z,hit?.y??0,ang,size,guard,nz<0&&Math.sin(x*.011)>.64);
+              rails.put(x,z,ang,size,guard,nz<0&&Math.sin(x*.011)>.64);
             }
             continue;
           }
@@ -3078,7 +3129,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     step('街を組み立て中…');
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));   // 文字を先に描かせる
     const [X0, Z0, X1, Z1] = data.bounds;
-    const coast = surfaceUrl ? await import('./shonan-summer.js?v=fz3') : null;
+    const coast = surfaceUrl ? await import('./shonan-summer.js?v=access1') : null;
     if (coast) buildRoads(data, city, () => {});
     const plan = coast?.coastPlan(data, roadWidth);
     const native = surfaceUrl ? await loadNativeSurfaces(surfaceUrl, city, coast.partition.bind(null, plan)) : null;
