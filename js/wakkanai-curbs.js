@@ -3,7 +3,7 @@ import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
 // visible kerb, wheel contacts, pedestrian heights and pole placement.
-export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
+export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPatch){
   const grid=new Map(),gates=new Map(),blocks=new Map(),town=new Set();
   const key=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
   function add(map,id,item){
@@ -130,6 +130,12 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance){
       const h=new Float32Array(n+1);
       for(let j=0;j<=n;j++){
         const [x,z]=section(r,side,j/n);
+        // Drop automatic curbs across the hand-drawn station surfaces.
+        if(x>=-4210&&x<=-4133&&z>=-1999&&z<=-1906){
+          const t=j/n,a=r.a(side*(r.w+r.walk)),b=r.b(side*(r.w+r.walk));
+          const u=a[0]+(b[0]-a[0])*t,v=a[1]+(b[1]-a[1])*t;
+          if(inPatch(x,z)||inPatch((x+u)/2,(z+v)/2)||inPatch(u,v))continue;
+        }
         h[j]=profile(r,x,z,side);
       }
       // One sample of transition on either side of a real crossing.

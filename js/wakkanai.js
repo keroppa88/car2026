@@ -1,5 +1,5 @@
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=1';
-import {curbs} from './wakkanai-curbs.js?v=6';
+import {curbs} from './wakkanai-curbs.js?v=7';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=18';
@@ -753,6 +753,17 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const asphalt = [],
     paint = [],
     sidewalks = [];
+  // Wakkanai station forecourt. Keep the surveyed bends and the three islands.
+  const forecourt=[],walkExtension=[],islands=[];
+  const patches=[
+    [islands,[[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]]],
+    [islands,[[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]]],
+    [forecourt,[[-4182.5,-1944.5],[-4191.25,-1966],[-4194.25,-1974.25],[-4163.5,-1974.75],[-4155,-1974.75],[-4148.5,-1970.25],[-4140.75,-1959.25],[-4140.5,-1954.75],[-4148.25,-1931.25],[-4150.5,-1932.75],[-4149.25,-1941.75],[-4150.75,-1949.25],[-4154.75,-1957.25],[-4161.5,-1961.25],[-4170.75,-1961.5],[-4177.25,-1958],[-4180.5,-1950.5]]],
+    [islands,[[-4190,-1916],[-4190.25,-1921.75],[-4189.5,-1923.25],[-4188,-1926.75],[-4181.25,-1934],[-4181,-1933.75],[-4179.75,-1928.75],[-4181.5,-1922.25],[-4185.5,-1917.75]]],
+    [walkExtension,[[-4190.5,-1915.5],[-4194,-1915.75],[-4199.75,-1927],[-4203,-1992],[-4194.25,-1991.75],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4181.5,-1933.75],[-4188.5,-1926.25],[-4190.75,-1921.75]]],
+    [forecourt,[[-4176.25,-1927.75],[-4169.75,-1928.25],[-4170.75,-1936.25],[-4172.75,-1943.25],[-4170.5,-1951.75],[-4168,-1953.5],[-4156.25,-1956.5],[-4154.75,-1956.5],[-4150.75,-1949],[-4161.25,-1946.5],[-4161.5,-1945.5],[-4161.75,-1944],[-4161.5,-1940.5],[-4159.5,-1927.25],[-4183,-1913.75],[-4183.25,-1918.5]]]
+  ];
+  const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1913&&patches.some(([,poly])=>inside(x,z,poly));
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
   function drape(poly, out, axis = 0, clipped=false) {
     if(out===yards && !clipped){
@@ -788,9 +799,15 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       return;
     }
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
-    const dy = out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
+    const dy = out===islands ? .039 : out===walkExtension ? .035 : out===forecourt ? .031 :
+      out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
     for (let i = 2; i < poly.length; i++)
       for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
+  }
+  for(const [surface,poly] of patches){
+    const outline=poly.map(([x,z])=>new T.Vector2(x,z));
+    for(const tri of T.ShapeUtils.triangulateShape(outline,[]))
+      drape(tri.map(i=>poly[i]),surface);
   }
   cemeterySurface(mesh,drape,paths);
   // Triangulate concave parking outlines before clipping them to the terrain.
@@ -936,7 +953,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   }
   const arms=markings.draw(drape,paint);
   const grain = asphaltGrain();
-  markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance);
+  markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance,inPatch);
   markings.signals=trafficLights(root,arms,(x,z)=>height(x,z)+markings.curb.lift(x,z));
   // Ignore internal seams between contiguous pieces of one parking area.
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
@@ -944,6 +961,9 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     [sidewalks, 0x808588, 1.75],
     [yards, 0x696e72, 1.5],
     [asphalt, 0x515559, 2],
+    [forecourt, 0x515559, 2.2],
+    [walkExtension, 0x808588, 2.4],
+    [islands, 0x557944, 2.6],
     [paint, 0xeeeadd, 3],
   ]) {
     const cells = new Map();
