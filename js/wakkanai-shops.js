@@ -109,6 +109,10 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'SUBARU':
+      fill(0x1f479c);
+      label('SUBARU',512,266,214,900);
+      break;
     case '三菱自動車':
       fill(0xf4f5f4);
       label('三菱自動車',512,250,184,930,'#23262b');
@@ -712,7 +716,7 @@ export const roadsideLandmarks = [
 ];
 // Town buildings drawn by hand on their surveyed footprint. buildTown keeps
 // their yard and collision and leaves out the generic walls.
-export const drawnHouses=new Set(['-27425,3539']);
+export const drawnHouses=new Set(['-27425,3539','-21175,4385']);
 
 // 三菱自動車: beige two-storey showroom towards Route 40, white workshop wing
 // behind it, and the large roof sign on the drawn rectangle.
@@ -775,6 +779,79 @@ function buildDealer(height,box,face){
     const [px,pz]=world(site,su+f*1.61,sv);
     face(px,base+sy,pz,site.yaw+f*Math.PI/2,9.2,4.7,'三菱自動車');
   }
+}
+
+// SUBARU: glazed showroom with a white and blue fascia under a blue gable.
+// The ridge is the drawn line, crossing the building parallel to Route 40.
+function buildSubaru(height,box,face,group){
+  const site={x:-2117.5,z:438.5,yaw:-.0316},w=23.6,side=w/2,front=24.35,ridge=-2.9;
+  const eave=4.35,rise=9;
+  const base=Math.min(...[-side,0,side].map(u=>height(...world(site,u,front))),height(site.x,site.z));
+  const roofBlue=0x3f7db4,seam=0x33689a,band=0x24479a,silver=0xd9dddd,wall=0xe4e6e4,glass=0x4c5f68,pale=0x71868e;
+  function part(u,y,v,width,high,depth,color,solid=false,at=base){
+    const [px,pz]=world(site,u,v);
+    box(px,at+y,pz,width,high,depth,color,solid,site.yaw);
+  }
+  part(0,eave/2-.8,0,w,eave+1.5,front*2,wall);
+  // Fascia: silver between two blue lines, standing out over the glass.
+  const deep=front*2+.8;
+  part(0,3.75,.4,w+1.6,1.1,deep,silver);
+  for(const [y,high] of [[3.28,.2],[4.22,.2]])part(0,y,.4,w+1.7,high,deep+.1,band);
+  part(0,4.34,.4,w+1.62,.06,deep+.02,ROOF);
+  // Showroom glass across the road side, returning along both ends.
+  part(0,.12,front+.16,w+.3,.5,.4,0xb2b4b1);
+  for(let i=0;i<12;i++){
+    const u=-side+(i+.5)*w/12;
+    part(u,1.78,front+.06,w/12-.1,2.75,.14,i%3===1?pale:glass);
+  }
+  for(const f of [-1,1])for(let i=0;i<6;i++)
+    part(f*(side+.06),1.78,front-1-i*2,.14,2.75,1.9,i%3===1?pale:glass);
+  for(const f of [-1,1])for(const v of [4,-3,-10,-17])part(f*(side+.05),2,v,.12,1.4,3.2,glass);
+  // Roof body with blue gable ends, plus the seams of the sheet metal.
+  const shape=new T.Shape([[-front,0],[front,0],[-ridge,rise]].map(p=>new T.Vector2(...p)));
+  const roof=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:w,bevelEnabled:false}),new T.MeshLambertMaterial({color:roofBlue}));
+  const [rx,rz]=world(site,-side,0);
+  roof.position.set(rx+2300,base+eave,rz-450);
+  roof.rotation.y=site.yaw+Math.PI/2;
+  group.add(roof);
+  for(const f of [-1,1]){
+    const run=f>0?front-ridge:front+ridge,a=Math.atan2(rise,run),n=Math.round(run/2);
+    for(let i=0;i<=n;i++){
+      const [px,pz]=world(site,0,ridge+f*run*i/n);
+      box(px,base+eave+rise*(1-i/n)+.03,pz,w+.12,.07,.1,i?seam:roofBlue,false,site.yaw,f*a);
+    }
+  }
+  // Pointed dormers above the road, and matching windows in the gable ends.
+  const pointed=(half,low,high,top)=>new T.Shape([[-half,low],[half,low],[half,high],[0,top],[-half,high]].map(p=>new T.Vector2(...p)));
+  const solid=(outline,depth)=>new T.ExtrudeGeometry(outline,{depth,bevelEnabled:false});
+  const spots=[-8.4,-2.8,2.8,8.4].map(u=>[u,5.05,21.4,0]);
+  for(const f of [-1,1])for(const v of [-9.4,3.6])spots.push([f*side,5.3,v,f*Math.PI/2]);
+  const dummy=new T.Object3D();
+  for(const [geo,color,back,list] of [
+    [solid(pointed(1.2,-.5,1.75,2.95),8.6),roofBlue,8.6,spots.slice(0,4)],
+    [solid(pointed(1.42,-.1,1.86,3.3),.2),0xeceeec,0,spots],
+    [solid(pointed(.86,.35,1.7,2.55),.06),0x343c42,-.2,spots],
+  ]){
+    const batch=new T.InstancedMesh(geo,new T.MeshLambertMaterial({color}),list.length);
+    list.forEach(([u,y,v,turn],i)=>{
+      const [px,pz]=world(site,u,v),angle=site.yaw+turn;
+      dummy.position.set(px+2300-back*Math.sin(angle),base+y,pz-450-back*Math.cos(angle));
+      dummy.rotation.set(0,angle,0);
+      dummy.updateMatrix();
+      batch.setMatrixAt(i,dummy.matrix);
+    });
+    batch.computeBoundingSphere();
+    group.add(batch);
+  }
+  // Pole sign on the drawn spot, facing both ways along the highway.
+  const sx=-2085,sz=462,foot=height(sx,sz),yaw=site.yaw;
+  box(sx,foot+5.4,sz,.75,11.3,.75,0xe9ebeb,true,yaw);
+  box(sx,foot+9.6,sz,1.1,3.9,6,0x1f479c,false,yaw);
+  box(sx,foot+6.85,sz,.95,1.15,5.2,0xf0f1f0,false,yaw);
+  box(sx,foot+6.42,sz,.99,.12,5.24,0xb8343a,false,yaw);
+  box(sx,foot+5.5,sz,.95,1,5.2,0x3d8ccb,false,yaw);
+  for(const f of [-1,1])
+    face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,5.9,3.8,'SUBARU');
 }
 
 function buildRoadsideLandmark(site,height,box,face,group) {
@@ -1544,6 +1621,7 @@ export function retailStrip(root, height) {
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
   buildDealer(height,box,face);
+  buildSubaru(height,box,face,group);
   for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face,group);
   waterfront(group,box,face);
   civicBuildings(height,box,face);
