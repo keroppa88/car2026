@@ -902,9 +902,9 @@ export const MAP_CONFIGS = {
     // 木・柵・街灯などの見た目の部品は当たり判定にしない(建物・水は osm-city の判定で止まる)
     ignoreMapWallCollisions: true,
     file: null,
-    surfaceData: 'map/shonan-surfaces.json?v=20261223-6',
+    surfaceData: 'map/shonan-surfaces.json?v=20261223-7',
     preview: 'picture/shonan.png',
-    cityData: 'map/shonan-city.json?v=20261223-6',
+    cityData: 'map/shonan-city.json?v=20261223-7',
     scale: 1,
     assetRevision: '20261022-tokyoeki-3',
     spawnSearchRadius: 40,

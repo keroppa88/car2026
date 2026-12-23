@@ -102,6 +102,11 @@ def road_lines(city, layers):
             if any(abs(v - at_e) < half + 2 for v in js): continue   # 端のすぐ手前で曲がる L 字の角: 端の辺も外側線になる
             l = math.dist(e, n); ux, uz = (e[0] - n[0]) / l, (e[1] - n[1]) / l; w = half - 0.34
             skip.append(Polygon([(e[0] + ux * a - uz * b, e[1] + uz * a + ux * b) for a, b in ((-0.5, -w), (0.3, -w), (0.3, w), (-0.5, w))]))
+    # noLines(白線のない細い道): その道の上には外側線を引かない。ほかの道の車道の上(交差点の向こう側の線)は残す
+    quiet = [sg.LineString(r['pts']).buffer(width(r) / 2 + 0.6, cap_style=2) for r in city['roads'] if r.get('noLines')]
+    if quiet:
+        loud = unary_union([sg.LineString(r['pts']).buffer(width(r) / 2 - 0.05, cap_style=2) for r in city['roads'] if not r.get('noLines')])
+        skip.append(unary_union(quiet).difference(loud))
     band = clean(band.difference(unary_union(skip)))
     fix = city.get('lineFix', {})
     keep = [q for q in polys(band) if q.area > 0.15 * 1.0]   # 1m 未満の切れ端は引かない
