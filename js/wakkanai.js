@@ -196,7 +196,7 @@ export async function buildWakkanai(root, config, lights) {
   const view=new T.Frustum(),projection=new T.Matrix4();
   const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
-  const woods=lights?.tapeTown ? hillCover(mesh,h,cover.ground) : null;
+  const woods=lights?.tapeTown ? hillCover() : null;
   woods?.shade(ground);
   const shadeHouses = houses.filter(([x,z,w]) => w && !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
@@ -464,7 +464,7 @@ export async function buildWakkanai(root, config, lights) {
         camera.updateProjectionMatrix();
       }
       lightSky?.();
-      if(woods)woods.update(lights.dusk(),camera.position);
+      if(woods)woods.update(lights.dusk());
       const eye=camera.position;
       const aerial=eye.y-heightAt(eye.x,eye.z)>180;
       // Mirror rendering needs both directions. Keep Three's normal culling for it.
@@ -1845,8 +1845,8 @@ function coarseLand(indices,cx=Infinity,cz=Infinity){
 }
 
 // Retain the surveyed DEM, its LOD and collision triangles. One canopy atlas
-// supplies both the slopes and small skyline cutouts on high ground.
-function hillCover(mesh,heights,cover){
+// shades the slopes of high ground.
+function hillCover(){
   const cv=document.createElement('canvas');
   cv.width=512;cv.height=256;
   const ctx=cv.getContext('2d');
@@ -1867,59 +1867,9 @@ function hillCover(mesh,heights,cover){
   const map=new T.CanvasTexture(cv);
   map.wrapS=T.RepeatWrapping;
   const sunlit={value:1};
-  // No skyline cutouts inside this drawn area.
-  const bare=[[-267,556.5],[94.75,529.5],[246.75,648.25],[648.25,392],[1081.75,-5.5],[1444.75,-461.25],
-    [1674.75,-488],[1836.75,-244.5],[1711,8.25],[1561,702.25],[1290,1035],[736.75,1841.5],[177.25,2202.25],
-    [-300.5,2334.25],[-598.5,2123.25],[-689.25,1770.75],[-680.75,1167],[-545,839.25]];
-  // Anchor strips on vertices common to both the 16 m and 64 m grids.
-  const tiles=new Map();
-  for(let j=4;j<796;j+=4)for(let i=4;i<1196;i+=4){
-    const a=j*1201+i;
-    if(heights[a]<38)continue;
-    for(const step of [1,1201]){
-      const across=step===1?1201:1,b=a+step*4;
-      if(heights[b]<38)continue;
-      const shoulder=k=>heights[k]+2>=Math.max(heights[k-across*4],heights[k+across*4]);
-      if(!shoulder(a)&&!shoulder(b))continue;
-      if(Math.abs(heights[b]-heights[a])>14)continue;
-      const id=Math.floor(i/100)+Math.floor(j/100)*12;
-      if(!tiles.has(id))tiles.set(id,{pos:[],uv:[],idx:[]});
-      const {pos,uv,idx}=tiles.get(id);
-      const x=16*(i-600),z=16*(j-400),s=rnd(),n=pos.length/3;
-      for(let t=0;t<=4;t++){
-        const k=a+t*step;
-        const y=Math.min(heights[k],heights[a]+(heights[b]-heights[a])*t/4);
-        const crown=7+(cover[k]&15)*.29+rnd()*3.5;
-        const u=x+(step===1?t*16:0),v=z+(step===1?0:t*16);
-        pos.push(u,y-6,v,u,y+crown,v);
-        uv.push(s+t*.045,.84,s+t*.045,1);
-        const p=n+t*2;
-        const back=step===1?[8,0]:[0,8];
-        if(t && !inside(u-back[0],v-back[1],bare))idx.push(p-2,p,p+1,p-2,p+1,p-1);
-      }
-    }
-  }
-  const mat=new T.MeshBasicMaterial({map,alphaTest:.45,color:0x63816c,side:T.DoubleSide});
-  mat.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      float range=distance(cameraPosition,position);
-      transformed.y-=19.*(1.-smoothstep(130.,300.,range)+smoothstep(1600.,2600.,range));`);
-  };
-  const crowns=[];
-  for(const {pos,uv,idx} of tiles.values()){
-    const geom=new T.BufferGeometry();
-    geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-    geom.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geom.setIndex(idx);
-    geom.computeBoundingBox();
-    crowns.push(mesh(geom,mat));
-  }
-  const day=new T.Color(0x63816c),night=new T.Color(0x101820);
   return {
-    update(dusk,eye){
-      for(const m of crowns)m.visible=m.geometry.boundingBox.distanceToPoint(eye)<2600;
+    update(dusk){
       sunlit.value=1-dusk;
-      mat.color.copy(day).lerp(night,dusk);
     },
     shade(material){
       const previous=material.onBeforeCompile;
