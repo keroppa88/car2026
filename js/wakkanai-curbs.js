@@ -61,6 +61,10 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
     const door=entryBay(seed,2*u,u*v>44&&Math.max(u,v)>7.5).entry;
     entrance(x+c*door-s*v,z+s*door+c*v,1.65,9,-s,c,p.front);
   }
+  // The cleared plot south of the SAIJO store still counts as built-up, so
+  // the poles and lamps along its streets stay where they were.
+  for(const [x,z] of [[-3021.6,338.8],[-3010.9,320.7],[-2983.3,332.3]])
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)town.add(key(x,z)+i*4096+j);
   for(const lot of lots){
     let nearest=5,front;
     for(let i=0;i<lot.length;i++){

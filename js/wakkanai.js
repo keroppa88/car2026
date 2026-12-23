@@ -1,5 +1,5 @@
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
-import {curbs} from './wakkanai-curbs.js?v=11';
+import {curbs} from './wakkanai-curbs.js?v=12';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
@@ -64,6 +64,10 @@ export async function buildWakkanai(root, config, lights) {
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
+  // Drawn clearance south of the SAIJO store: no buildings inside.
+  const cleared=[[-2981.75,376],[-2969.5,328.25],[-3038.5,304.75],[-3070.25,349]];
+  for(const house of houses)if(house[0]>-30710&&house[0]<-29690&&house[1]>3040&&house[1]<3770&&
+    inside(house[0]/10,house[1]/10,cleared))house[2]=0;
   prepareStation(roads, h);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
