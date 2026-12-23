@@ -78,8 +78,8 @@ export async function buildWakkanai(root, config, lights) {
     const r=roads[i];
     if(!r[1]&&spurs.has([r[3],r[4],r.at(-2),r.at(-1)].join(',')))roads.splice(i,1);
   }
-  const ferrySite=(x,z)=>x>=-3860&&x<=-3599&&z>=-1780&&z<=-1647&&
-    (inside(x,z,siloYard)||inside(x,z,ferryLot));
+  const ferrySite=(x,z)=>x>=-3875&&x<=-3599&&z>=-1780&&z<=-1647&&
+    (inside(x,z,siloYard)||inside(x,z,ferryLot)||inside(x,z,vacantQuay)||inside(x,z,shedLot));
   // Extend the existing decimetre centrelines, sharing their end cross-sections.
   for(const road of roads){
     if(road[3]===-39201&&road[4]===-18083)
@@ -191,7 +191,7 @@ export async function buildWakkanai(root, config, lights) {
   // Harbour yards use the existing quay colour on the 16 m terrain grid.
   // Keep the original paved mask for traffic, parking and scenery placement.
   const apronNodes=new Set();
-  const aprons=[...harbourPads,
+  const aprons=[vacantQuay,shedLot,...harbourPads,
     [[-3384,-474.5],[-3029,-477.75],[-3033,-739.5],[-3286,-738.75]],
     // Follow the frontage once, omitting the retraced closing stroke.
     [[-2799.5,-479],[-2748.5,-477],[-2623.25,-472.25],[-2574,-471.75],[-2606,-579],[-2780.5,-573]],
@@ -332,6 +332,7 @@ export async function buildWakkanai(root, config, lights) {
   function recordPole(x,z){
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
+  const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
   const occupied=(x,z,r) => ferrySite(x,z) || onPad(x,z) ||
@@ -408,7 +409,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atFerry(x,z,r) || atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -1970,6 +1971,8 @@ function daikokuHall(mesh,height){
       Math.abs((z-p.z)*p.c-(x-p.x)*p.s)<p.b+r);
 }
 
+const vacantQuay=[[-3864.75,-1740],[-3874.5,-1696],[-3807.25,-1682.75],[-3800,-1725.5]];
+const shedLot=[[-3801,-1718.5],[-3805.5,-1690.75],[-3787,-1687],[-3781.25,-1714.5]];
 const siloYard=[[-3775,-1752.25],[-3776,-1759.75],[-3855,-1779.75],[-3859.75,-1732.75],[-3781,-1717.25],[-3776.75,-1720.25]];
 const ferryLot=[[-3612.25,-1647.5],[-3599.25,-1742.5],[-3601.5,-1747],[-3766.75,-1777.5],[-3768.75,-1777],[-3769.25,-1672]];
 const ferryGrass=[
@@ -2027,4 +2030,42 @@ function ferryBuildings(root,height){
     return (Math.abs(u)<51+r&&v> -18-r&&v<18.5+r)||
       tanks.some(([a,b,d])=>Math.hypot(x-a,z-b)<d+r);
   };
+}
+
+// Barrel vault along the surveyed ridge. Local X follows the ridge.
+function portShed(mesh,height){
+  const x=-3794.125,z=-1704.125,y=height(x,z);
+  const angle=Math.atan2(4.25,17.25),c=Math.cos(angle),s=Math.sin(angle);
+  const a=9.45,b=14,eave=6.4,rise=4.1;
+  const radius=(b*b+rise*rise)/(2*rise);
+  const top=v=>eave+rise-radius+Math.sqrt(radius*radius-v*v);
+  const xyz=[],rgb=[],white=new T.Color(0xe1e1dc),blue=new T.Color(0x516e83);
+  function face(col,...p){
+    for(const i of [0,1,2,0,2,3]){
+      xyz.push(...p[i]);
+      rgb.push(col.r,col.g,col.b);
+    }
+  }
+  for(const f of [-1,1]){
+    const v=f*b;
+    face(white,[-a,-2,v],[a,-2,v],[a,eave,v],[-a,eave,v]);
+    face(blue,[-a,eave,v],[a,eave,v],[a,eave+.22,v],[-a,eave+.22,v]);
+  }
+  for(let i=0;i<16;i++){
+    const l=b*(i/8-1),r=b*((i+1)/8-1),h=top(l),k=top(r);
+    face(blue,[-a,h+.22,l],[a,h+.22,l],[a,k+.22,r],[-a,k+.22,r]);
+    for(const f of [-1,1]){
+      const u=f*a;
+      face(white,[u,-2,l],[u,-2,r],[u,k,r],[u,h,l]);
+      face(blue,[u,h,l],[u,k,r],[u,k+.22,r],[u,h+.22,l]);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geo.computeVertexNormals();
+  const obj=mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),x,y,z);
+  obj.rotation.y=-angle;
+  return (px,pz,r=0)=>Math.abs((px-x)*c+(pz-z)*s)<a+r &&
+    Math.abs((pz-z)*c-(px-x)*s)<b+r;
 }
