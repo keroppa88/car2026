@@ -92,6 +92,22 @@ export async function buildWakkanai(root, config, lights) {
     if(onPad(x,z)||ferrySite(x,z))house[2]=0;
   }
   cover.parking=cover.parking.filter(lot=>!lot.some(([x,z])=>onPad(x,z)||ferrySite(x,z)));
+  // Clear only the surveyed parcel beside Route 40. Keep the paved lot.
+  const openParcel=[[-398.25,3339.75],[-380.75,3315],[-342.25,3249],[-388.25,3147.5],[-552,3213.75],[-562,3247.5],[-474,3254.25],[-461.25,3264]];
+  for(const house of houses){
+    const x=house[0]/10,z=house[1]/10;
+    if(x>=-562&&x<=-342&&z>=3147&&z<=3340&&inside(x,z,openParcel))house[2]=0;
+  }
+  for(let i=roads.length-1;i>=0;i--){
+    const r=roads[i];
+    if(r[0]!==60||r[1]!==0)continue;
+    // The short outside stub lies within the mouth of the adjoining road.
+    if(r[3]===-3938&&r[4]===33356&&r.at(-2)===-3949&&r.at(-1)===32912)roads.splice(i,1);
+    // Intersection with the southwest boundary, in decimetres.
+    else if(r[3]===-4652&&r[4]===32557&&r.at(-2)===-4982&&r.at(-1)===33042){
+      r[3]=-4676;r[4]=32591.44;
+    }
+  }
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
