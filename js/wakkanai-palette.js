@@ -1,7 +1,22 @@
-// Albedo is independent of daylight. All roof forms use the same grey.
+// Neutral base colours for standalone buildings.
 export const HOME = 0xeeeeee;
 export const SHED = 0xdedede;
 export const ROOF = 0xc3c3c3;
+
+// Each array uses equal-weight slots. Keep white and off-white walls dominant.
+export const homeWalls = [
+  HOME, HOME, 0xf3f2ec, 0xf3f2ec, 0xecece6, 0xecece6, 0xe9edf0,
+  0xe9edf0, 0xf1ede5, 0xf1ede5, 0xe6e5df, 0xe6e5df,
+  0xb9b6aa, 0xc6c3b9, 0xafb2b4, 0xe1d6bf, 0xe7ddc9, 0xd6bda7, 0xa66551, 0x515559
+];
+export const shedWalls = [HOME, SHED, 0xe6e5df, 0xe9edf0, 0xf1ede5,
+  0xecece6, 0xb9b6aa, 0xb1b5b8, 0xc6c3b9, 0x686e73];
+export const roofColours = [
+  0x41474e, 0x41474e, 0x535960, 0x535960, 0x61666b, 0x61666b,
+  ROOF, ROOF, 0xa7adb2, 0xa7adb2, 0x959ca0,
+  0x314e72, 0x314e72, 0x416389, 0x416389,
+  0x725043, 0x885f4c, 0xc58891, 0x80aec4, 0x96bbce
+];
 
 // Use the two live sky controls, including song changes. Preserve the existing
 // dusk/night intensities and mix in neutral light to limit strong colour casts.

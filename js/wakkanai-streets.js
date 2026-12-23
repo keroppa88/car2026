@@ -1,6 +1,13 @@
 import * as T from '../lib/three.module.js';
 
-import { HOME, SHED, ROOF } from './wakkanai-palette.js';
+import { homeWalls, shedWalls, roofColours } from './wakkanai-palette.js?v=2';
+
+const swatches = values => values.map(value => new T.Color(value));
+const homes = swatches(homeWalls), sheds = swatches(shedWalls), roofs = swatches(roofColours);
+function wallColour(seed, shed) {
+  const palette = shed ? sheds : homes;
+  return palette[(seed >>> 12) % palette.length];
+}
 
 // Unit gable prism with a short fascia, ridge along local X.
 function gable() {
@@ -122,7 +129,7 @@ function facadeAtlas(){
   map.anisotropy=4;
   const emissiveMap=new T.CanvasTexture(lights);
   emissiveMap.channel=1;
-  return new T.MeshLambertMaterial({map,emissiveMap,emissive:0xffcf84,emissiveIntensity:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  return new T.MeshLambertMaterial({map,vertexColors:true,emissiveMap,emissive:0xffcf84,emissiveIntensity:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
 }
 
 // Merge wall panels per block. Only nearby entrances have separate geometry.
@@ -137,7 +144,8 @@ function residentialDetails(root,clusters,box,roads){
     cells.get(id).homes.push([item,...facing(x,z,a,w,d)]);
   }
   function create(cell){
-    const pos=[],uv=[],lit=[],indices=[],detail=[];
+    const pos=[],uv=[],lit=[],indices=[],detail=[],colours=[];
+    const paint = new T.Color();
     function quad(x,y,z,c,s,u,v,bw,bh,tile){
       const n=pos.length/3,dx=c*bw/2,dz=-s*bw/2;
       const px=x+u*c+v*s,pz=z-u*s+v*c;
@@ -147,9 +155,12 @@ function residentialDetails(root,clusters,box,roads){
       const hash=Math.sin(px*12.9898+pz*78.233+y*38.19)*43758.5453;
       if(hash-Math.floor(hash)<.1)lit.push(l,b,r,b,r,t,l,t);
       else lit.push(0,0,0,0,0,0,0,0);
+      for(let k=0;k<4;k++)colours.push(paint.r,paint.g,paint.b);
       uv.push(l,b,r,b,r,t,l,t);indices.push(n,n+1,n+2,n,n+2,n+3);
     }
     for(const [[x,y,z,w,d,a,h,seed],front,clear,roadWidth] of cell.homes){
+      // Compensate for the pale grey base of the existing facade texture.
+      paint.copy(wallColour(seed,false)).multiplyScalar(1.22);
       const floors=Math.round((h-.45)/3.05);
       const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
       // Stable for each building and independent of the town height RNG.
@@ -191,6 +202,7 @@ function residentialDetails(root,clusters,box,roads){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('color',new T.Float32BufferAttribute(colours,3));
     g.setAttribute('uv1',new T.Float32BufferAttribute(lit,2));
     g.setIndex(indices);g.computeVertexNormals();
     cell.walls=new T.Mesh(g,material);root.add(cell.walls);
@@ -226,8 +238,7 @@ export function neighbourhoods(root, clusters, box, roads) {
   shell.setIndex(Array.from(box.index.array).filter((_,i)=>i<18||i>=24));
   const pitched = gable();
   const house = new T.MeshLambertMaterial();
-  const colors=[new T.Color(HOME),new T.Color(SHED)];
-  const metal = new T.MeshLambertMaterial({color: ROOF, side: T.DoubleSide});
+  const metal = new T.MeshLambertMaterial({side: T.DoubleSide});
   const dummy = new T.Object3D();
   for (const group of clusters.values()) {
     const batches = [[],[],[]];
@@ -252,7 +263,8 @@ export function neighbourhoods(root, clusters, box, roads) {
         else dummy.scale.set(top ? w+.45 : w,top ? .34 : h+2,top ? d+.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
-        if(!top)batch.setColorAt(i,colors[Number(items[i][8])]);
+        const seed=items[i][7];
+        batch.setColorAt(i,top ? roofs[(seed & 4095) % roofs.length] : wallColour(seed,items[i][8]));
       });
       batch.computeBoundingBox();
       silhouettes.push([batch,top]);

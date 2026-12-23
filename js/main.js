@@ -606,7 +606,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // Soften only the video, leaving instruments, map and menus sharp.
   if (summer && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
   if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
-    ? 'saturate(.79) contrast(1.02) brightness(1.04) sepia(.045)'
+    ? 'contrast(1.02) brightness(1.04)'
     : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
   document.body.appendChild(renderer.domElement);
 
@@ -6911,7 +6911,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261223-signal')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261223-color')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -12545,8 +12545,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           gl_FragColor=vec4(vec3(y)+colour-vec3(luma(colour)),1.);
           ${sharpCar ? `
           vec3 rgb=gl_FragColor.rgb;
-          rgb=mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,.79);
-          gl_FragColor.rgb=(rgb*1.02-.01)*vec3(1.055,1.047,1.029);
+          gl_FragColor.rgb=(rgb*1.02-.01)*1.04;
           gl_FragDepthEXT=${nearDetail?'depth':'texture2D(worldDepth,st).x'};` : ''}
         }`
     });
