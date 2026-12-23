@@ -246,6 +246,22 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
       party(x,z,Math.atan2(r.dx,r.dz),type,side);
     }
   }
+  // Station front: whoever stands in the two marked triangles on the lawns
+  // waits by the entrance canopy instead.
+  const lawns=[
+    [[-4177.25,-1951.25],[-4174.25,-1952.5],[-4175.75,-1948.5]],
+    [[-4162.5,-1957.75],[-4159.5,-1957.5],[-4161.25,-1954.75]],
+  ];
+  const waiting=[[-4160.4,-1914.1,-2.73],[-4166.2,-1911.2,1.99]];
+  const within=(x,z,tri)=>{
+    const side=tri.map(([a,b],i)=>{const [c,d]=tri[(i+1)%3];return (c-a)*(z-b)-(d-b)*(x-a)});
+    return side.every(v=>v>=0)||side.every(v=>v<=0);
+  };
+  for(let i=0;i<list.length&&waiting.length;i++){
+    if(!lawns.some(tri=>within(list[i][0],list[i][2],tri)))continue;
+    const [x,z,heading]=waiting.shift(),y=height(x,z);
+    [x,y,z,heading].forEach((v,k)=>{list[i][k]=v;spots[i][k]=v});
+  }
   const n = list.length, g = plane;
   const rF = new Float32Array(n * 4), rB = new Float32Array(n * 4), rS = new Float32Array(n * 4);
   const asp = new Float32Array(n * 3), hd = new Float32Array(n * 2);
