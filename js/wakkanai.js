@@ -123,6 +123,12 @@ export async function buildWakkanai(root, config, lights) {
   const cleared=[[-2981.75,376],[-2969.5,328.25],[-3038.5,304.75],[-3070.25,349]];
   for(const house of houses)if(house[0]>-30710&&house[0]<-29690&&house[1]>3040&&house[1]<3770&&
     inside(house[0]/10,house[1]/10,cleared))house[2]=0;
+  // Drawn clearance on the eastern hills: one long building.
+  const hillPlot=[[-942,1839.75],[-851.5,1817],[-735.5,1848.5],[-739.75,1934.5],[-886,2000.5],[-991,1979.25],[-1003.75,1882.25],[-968.25,1833.5]];
+  for(const house of houses)if(house[0]>-10040&&house[0]<-7350&&house[1]>18170&&house[1]<20010&&
+    inside(house[0]/10,house[1]/10,hillPlot))house[2]=0;
+  // Its old footprint stays free of parked cars.
+  const hillFloor=[[-962.7,1891.4],[-795.8,1862.7],[-787.5,1911],[-954.4,1939.7]];
   prepareStation(roads, h);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
@@ -373,6 +379,7 @@ export async function buildWakkanai(root, config, lights) {
   const atHall=daikokuHall(mesh,heightAt);
   const occupied=(x,z,r) => atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
+    (x>-963&&x<-787&&z>1862&&z<1940&&inside(x,z,hillFloor)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
