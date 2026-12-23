@@ -109,6 +109,14 @@ export async function buildWakkanai(root, config, lights) {
     }
   }
   cover.parking=cover.parking.filter(p=>p[0][0]!==-486.8||p[0][1]!==3241.4);
+  // Two 5.5 m ways start at the same bend. Share the miter at the join.
+  const bendArms=roads.filter(r=>r[0]===55&&r[1]===0&&r[3]===-29045&&r[4]===10279);
+  const northArm=bendArms.find(r=>r[5]===-29115&&r[6]===9380);
+  const southArm=bendArms.find(r=>r[5]===-29097.6&&r[6]===10374.4);
+  if(northArm&&southArm){
+    for(let i=5;i<northArm.length;i+=2)southArm.splice(3,0,northArm[i],northArm[i+1]);
+    roads.splice(roads.indexOf(northArm),1);
+  }
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
