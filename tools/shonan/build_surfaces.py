@@ -107,6 +107,15 @@ def road_lines(city, layers):
     if quiet:
         loud = unary_union([sg.LineString(r['pts']).buffer(width(r) / 2 - 0.05, cap_style=2) for r in city['roads'] if not r.get('noLines')])
         skip.append(unary_union(quiet).difference(loud))
+        # 白線のある道の行き止まりの端に noLines の道をつないだ所: その端の線(幅の段の線)を消す
+        lined_ends = {}
+        for r in city['roads']:
+            if not r.get('noLines'):
+                for q in (r['pts'][0], r['pts'][-1]): lined_ends[tuple(q)] = max(lined_ends.get(tuple(q), 0), width(r) / 2)
+        for r in city['roads']:
+            if r.get('noLines'):
+                for q in (r['pts'][0], r['pts'][-1]):
+                    if tuple(q) in lined_ends: skip.append(sg.Point(q).buffer(lined_ends[tuple(q)] + 1.0))
     band = clean(band.difference(unary_union(skip)))
     fix = city.get('lineFix', {})
     keep = [q for q in polys(band) if q.area > 0.15 * 1.0]   # 1m 未満の切れ端は引かない
