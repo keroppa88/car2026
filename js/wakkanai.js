@@ -9,7 +9,7 @@ import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-l
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
 import { people } from './wakkanai-people.js?v=20261223-front';
-import { parkedCars } from './wakkanai-parking.js?v=6';
+import { parkedCars } from './wakkanai-parking.js?v=7';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=20261223-signs1';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
@@ -314,8 +314,8 @@ export async function buildWakkanai(root, config, lights) {
   const ferryHeight=96*(873-312)/1982;
   const ship=mesh(new T.PlaneGeometry(96,ferryHeight),
     new T.MeshLambertMaterial({map:ferryMap,side:T.DoubleSide,alphaTest:.45}),
-    (-1621-1600.25)/2,ferryHeight/2-1.2,(-2845.75-2512.25)/2);
-  ship.rotation.y=-Math.atan2(333.5,20.75);
+    -3173,ferryHeight/2-1.2,-1661.25);
+  ship.rotation.y=-Math.atan2(-1530.75+1782.25,-3141.75+3203.5);
   ship.name='Wakkanai offshore ferry';
   const inHarbour = buildQuay(mesh, quay, heightAt);
   const wet = inlandWater((geometry,material)=>{
