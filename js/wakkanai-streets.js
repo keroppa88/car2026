@@ -526,6 +526,30 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     }
     next-=length;
   }
+  // Station forecourt: white standards with a short arm and one flat lantern,
+  // each arm reaching over the nearest carriageway.
+  const pearl=0xe9ecec;
+  for(const [u,v,dx,dz] of [[-4185.75,-1923.25,.8,.6],[-4172.4,-1931.25,0,1],[-4155.7,-1933.1,.75,.66]]){
+    const k=Math.floor(u/256)*4096+Math.floor(v/256);
+    if(!bins.has(k))bins.set(k,[[],[],[]]);
+    bin=bins.get(k);
+    const y=height(u,v)+curb.lift(u,v);
+    const point=(h,out=0)=>new T.Vector3(u+dx*out,y+h,v+dz*out);
+    const block=(h,out,w,dy,d,color)=>{
+      dummy.position.copy(point(h,out));
+      dummy.rotation.set(0,Math.atan2(-dz,dx),0);
+      dummy.scale.set(w,dy,d);
+      put(1,color);
+    };
+    block(.08,0,.42,.16,.42,pearl);
+    beam(point(-.25),point(4.4),.2,pearl);
+    beam(point(4.35),point(8.75),.155,pearl);
+    beam(point(8.7),point(8.95,.22),.125,pearl);
+    beam(point(8.93,.17),point(9.12,1.35),.105,pearl);
+    block(9.13,1.7,.86,.15,.34,pearl);
+    block(9.045,1.72,.68,.05,.26,white);
+    lamps.push(point(9,1.72));
+  }
   const clusters=[],square=new T.BoxGeometry();
   const tint=new T.Color();
   for (const bucket of bins.values()) {

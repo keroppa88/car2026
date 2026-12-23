@@ -2,7 +2,7 @@ import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-s
 import {curbs} from './wakkanai-curbs.js?v=8';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=19';
+import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=20';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
@@ -758,13 +758,62 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const forecourt=[],walkExtension=[],islands=[];
   const entrance=[[-4196,-1917.25],[-4194,-1917.25],[-4188.5,-1917.75],[-4185.5,-1919.25],[-4180.75,-1923],[-4179.75,-1911.5],[-4183.25,-1910.75],[-4194.5,-1910.75]];
   const roadMouth=[[-4195.5,-1917.75],[-4193.75,-1910.5],[-4195.25,-1910],[-4195.75,-1912.25],[-4198.75,-1911.75],[-4198.5,-1917.5],[-4196.25,-1919.25]];
-  // Two lawns standing 15 cm above the forecourt, edged with kerb stones.
+  // Two lawns and the pavement around the station blocks stand 15 cm above
+  // the carriageway, edged with kerb stones.
   const LAWN_RISE=.15,kerbs=[];
   const raisedLawns=[
     [[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]],
     [[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]],
+    [[-4200.63,-1928.31],[-4194.77,-1917.25],[-4194,-1917.25],[-4188.5,-1917.75],[-4186.7,-1918.65],[-4186.07,-1919.07],[-4185.46,-1919.55],[-4184.9,-1920.1],[-4184.37,-1920.79],[-4183.9,-1921.56],[-4183.5,-1922.4],[-4183.14,-1923.41],[-4182.85,-1924.49],[-4182.36,-1926.79],[-4182,-1929.25],[-4181.88,-1930.5],[-4181.76,-1933],[-4181.81,-1935.4],[-4181.98,-1937.85],[-4182.75,-1945],[-4194.75,-1974.25],[-4163.5,-1974.75],[-4155,-1974.75],[-4151.97,-1972.65],[-4151,-1972.75],[-4151.66,-1977.69],[-4154.61,-1977.7],[-4154.61,-1991.26],[-4203.92,-1990.55],[-4202.1,-1958.5]],
   ];
-  const lawnRise=(x,z)=>x>-4179&&x<-4150&&z>-1960&&z<-1928&&raisedLawns.some(poly=>inside(x,z,poly))?LAWN_RISE:0;
+  const raisedBounds=raisedLawns.map(poly=>[Math.min(...poly.map(p=>p[0])),Math.max(...poly.map(p=>p[0])),
+    Math.min(...poly.map(p=>p[1])),Math.max(...poly.map(p=>p[1]))]);
+  // The kerb drops to 2 cm at the two zebras: [x,z, inward x,z, half width].
+  const DROP=1.4,FLARE=.9,dropped=[[-4191.8,-1917.45,0,-1,1.7],[-4200.77,-1931.1,1,0,1.9]];
+  function riseAt(x,z){
+    let y=LAWN_RISE;
+    for(const [a,b,nx,nz,w] of dropped){
+      const v=(x-a)*nx+(z-b)*nz,t=Math.abs((x-a)*nz-(z-b)*nx);
+      if(v>DROP||t>w+FLARE)continue;
+      y=Math.min(y,.02+(LAWN_RISE-.02)*Math.max(0,v/DROP,(t-w)/FLARE));
+    }
+    return y;
+  }
+  const isRaised=(x,z)=>raisedLawns.some((poly,i)=>{
+    const [a,b,c,d]=raisedBounds[i];
+    return x>=a&&x<=b&&z>=c&&z<=d&&inside(x,z,poly);
+  });
+  const lawnRise=(x,z)=>isRaised(x,z)?riseAt(x,z):0;
+  // Cut a piece along the folds of the dropped kerbs so its height stays exact.
+  function foldPieces(poly){
+    let pieces=[poly];
+    for(const [a,b,nx,nz,w] of dropped){
+      if(!poly.some(([x,z])=>Math.hypot(x-a,z-b)<40))continue;
+      const v=([x,z])=>(x-a)*nx+(z-b)*nz,t=([x,z])=>(x-a)*nz-(z-b)*nx;
+      for(const fold of [p=>v(p)-DROP,p=>t(p)-w-FLARE,p=>-t(p)-w-FLARE,
+        p=>(t(p)-w)/FLARE-v(p)/DROP,p=>(-t(p)-w)/FLARE-v(p)/DROP]){
+        const next=[];
+        for(const piece of pieces){
+          const low=[],high=[];
+          let p=piece.at(-1),d=fold(p);
+          for(const q of piece){
+            const e=fold(q);
+            if(d*e<0){
+              const k=d/(d-e),m=[p[0]+k*(q[0]-p[0]),p[1]+k*(q[1]-p[1])];
+              low.push(m);high.push(m);
+            }
+            if(e<=0)low.push(q);
+            if(e>=0)high.push(q);
+            p=q;d=e;
+          }
+          if(low.length>2)next.push(low);
+          if(high.length>2)next.push(high);
+        }
+        pieces=next;
+      }
+    }
+    return pieces;
+  }
   const patches=[
     [asphalt,roadMouth],
     [forecourt,entrance],
@@ -778,7 +827,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       [-4150,-1930],[-4158.75,-1925.25],[-4166.75,-1921.5],[-4174.75,-1917.5],[-4183,-1913.75],[-4189.75,-1913.25],[-4197.4,-1912.05]]],
     // Pavement and lawn share one flowing edge against the forecourt.
     [islands,[[-4190,-1916],[-4190.25,-1921.75],[-4189.5,-1923.25],[-4188,-1926.75],[-4181.76,-1933.45],[-4181.76,-1933],[-4181.8,-1931.75],[-4181.88,-1930.5],[-4182,-1929.25],[-4182.16,-1928.02],[-4182.36,-1926.79],[-4182.6,-1925.6],[-4182.85,-1924.49],[-4183.14,-1923.41],[-4183.5,-1922.4],[-4183.9,-1921.56],[-4184.37,-1920.79],[-4184.9,-1920.1],[-4185.46,-1919.55],[-4186.07,-1919.07],[-4186.7,-1918.65],[-4187.29,-1918.32],[-4187.9,-1918.03],[-4188.5,-1917.75]]],
-    [walkExtension,[[-4194,-1915.75],[-4199.75,-1927],[-4202.93,-1990.58],[-4194.19,-1990.72],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4182.58,-1943.45],[-4182.41,-1941.9],[-4182.25,-1940.4],[-4182.11,-1939.1],[-4181.98,-1937.85],[-4181.88,-1936.6],[-4181.81,-1935.4],[-4181.77,-1934.2],[-4181.76,-1933.45],[-4187,-1925.5],[-4189.25,-1921.75],[-4189.25,-1915.5]]],
+    [walkExtension,raisedLawns[2]],
 
   ];
   const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1910&&patches.some(([,poly])=>inside(x,z,poly));
@@ -819,14 +868,15 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
     const dy = (out===islands||out===walkExtension||out===forecourt) ? .031 :
       out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
-    let up=0;
-    if(out===islands){
+    let pieces=[poly],up=false;
+    if(out===islands||out===walkExtension){
       let x=0,z=0;
       for(const p of poly){x+=p[0]/poly.length;z+=p[1]/poly.length}
-      up=lawnRise(x,z);
+      up=isRaised(x,z);
+      if(up)pieces=foldPieces(poly);
     }
-    for (let i = 2; i < poly.length; i++)
-      for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy + up, z);
+    for(const piece of pieces)for (let i = 2; i < piece.length; i++)
+      for (const [x, z] of [piece[0], piece[i - 1], piece[i]]) out.push(x, height(x, z) + dy + (up ? riseAt(x,z) : 0), z);
   }
   // Split the station surface at corners and edge intersections. Each
   // trapezoid belongs to exactly one finish, all at the same elevation.
@@ -857,6 +907,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       if(surface)drape([[a.at(lo),lo],[a.at(hi),hi],[b.at(hi),hi],[b.at(lo),lo]],surface);
     }
   }
+  // Same asphalt under the seam at the entrance, so no soil shows through it.
+  drape([[-4197.5,-1916.9],[-4190.6,-1916.9],[-4190.6,-1911.3],[-4197.5,-1911.3]],asphalt);
   // Zebra between the two pavements at the station entrance, inside the drawn quadrilateral.
   for(let i=0;i<7;i++){
     const z=-1911.5-.9*i,left=v=>-4193-.25*(-1910.25-v)/7.25,right=v=>-4190-.5*(-1910-v)/8.5;
@@ -880,12 +932,17 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     const quad=(a,b,c,d)=>kerbs.push(...a,...b,...c,...a,...c,...d);
     for(let i=0;i<n;i++){
       const k=(i+1)%n,a=poly[i],b=poly[k],c=inner[k],d=inner[i];
-      const parts=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2.5);
+      const span=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const low=dropped.some(([x,z])=>{
+        const t=Math.max(0,Math.min(1,((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/span**2));
+        return Math.hypot(a[0]+t*(b[0]-a[0])-x,a[1]+t*(b[1]-a[1])-z)<3;
+      });
+      const parts=Math.ceil(span/(low?.1:2.5));
       const mix=(u,v,t)=>[u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t];
       for(let j=0;j<parts;j++){
-        const p=mix(a,b,j/parts),q=mix(a,b,(j+1)/parts),r=mix(d,c,(j+1)/parts),s=mix(d,c,j/parts),top=.04+LAWN_RISE;
-        quad(point(p,top),point(q,top),point(r,top),point(s,top));
-        quad(point(p,-.05),point(q,-.05),point(q,top),point(p,top));
+        const p=mix(a,b,j/parts),q=mix(a,b,(j+1)/parts),r=mix(d,c,(j+1)/parts),s=mix(d,c,j/parts),top=p=>.04+riseAt(...p);
+        quad(point(p,top(p)),point(q,top(q)),point(r,top(r)),point(s,top(s)));
+        quad(point(p,-.05),point(q,-.05),point(q,top(q)),point(p,top(p)));
       }
     }
   }
