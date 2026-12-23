@@ -9,7 +9,7 @@ import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=6';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=21';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=22';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
 import * as T from '../lib/three.module.js';
@@ -1332,6 +1332,10 @@ function buildTown(root, houses, height, rand, roads) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
+    if (drawnHouses.has(X + ',' + Z)) {
+      if (!levels) rand();   // drawn with the shops; the footprint above still blocks
+      continue;
+    }
     const style = featured.get(X + ',' + Z);
     if (style && levels) {
       featuredBuilding(root, box, roof, style, levels, x, y, z, w, d, a);

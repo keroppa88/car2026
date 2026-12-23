@@ -109,6 +109,11 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case '三菱自動車':
+      fill(0xf4f5f4);
+      label('三菱自動車',512,250,184,930,'#23262b');
+      fill(0xc8262c,0,452,1024,30);
+      break;
     case 'Victoria sign':
       fill(0xc23a34);
       label('Victoria',512,268,250,900);
@@ -705,6 +710,73 @@ export const roadsideLandmarks = [
   {name:'すき家',x:-3321.1,z:192.7,yaw:2.70,w:14.8,d:9.8,h:4.5,edge:13},
   {name:'ツルハドラッグ',x:-3569.1,z:128.7,yaw:2.74,w:40.5,d:31.2,h:6.5,edge:50},
 ];
+// Town buildings drawn by hand on their surveyed footprint. buildTown keeps
+// their yard and collision and leaves out the generic walls.
+export const drawnHouses=new Set(['-27425,3539']);
+
+// 三菱自動車: beige two-storey showroom towards Route 40, white workshop wing
+// behind it, and the large roof sign on the drawn rectangle.
+function buildDealer(height,box,face){
+  const site={x:-2742.5,z:353.9,yaw:-.2793},w=8.7,side=w/2,front=14,split=-3;
+  const base=Math.min(height(...world(site,-side,front)),height(...world(site,side,front)),height(site.x,site.z));
+  const beige=0xe3d3c5,wall=0xeeeeea,seam=0xcdbcae,navy=0x2b3038,red=0xb8343a,glass=0x4c5f68,pale=0x6f848c;
+  function part(u,y,v,width,high,depth,color){
+    const [px,pz]=world(site,u,v);
+    box(px,base+y,pz,width,high,depth,color,false,site.yaw);
+  }
+  // Windows on the front (f=0) or on an end wall (f=-1 west, 1 east).
+  function panes(f,c,y,wide,high,n,frame=0xe9ebea){
+    for(let i=-1;i<n;i++){
+      const k=c+wide*((i+.5)/n-.5),l=i<0?wide:wide/n-.12,t=i<0?.08:.13,q=i<0?high:high-.14;
+      const tint=i<0?frame:i%3===1?pale:glass;
+      if(f)part(f*(side+t/2),y,i<0?c:k,t,q,l,tint);
+      else part(i<0?c:k,y,front+t/2,l,q,t,tint);
+    }
+  }
+  const top=7.7,low=6.3,mid=(front+split)/2,long=front-split;
+  part(0,top/2-.7,mid,w,top+1.4,long,beige);
+  part(0,top+.08,mid,w+.16,.2,long+.16,ROOF);
+  part(0,top+.02,mid,w+.2,.12,long+.2,red);
+  const rear=(split-front)/2,deep=split+front;
+  part(0,low/2-.7,rear,w-.1,low+1.4,deep,wall);
+  part(0,low+.08,rear,w+.1,.2,deep+.1,ROOF);
+  part(0,low+.02,rear,w+.14,.1,deep+.14,red);
+  // Tile seams and the narrow dark belt on the showroom's upper storey.
+  for(const y of [4.9,7]){
+    part(0,y,front+.02,w,.05,.05,seam);
+    for(const f of [-1,1])part(f*(side+.02),y,mid,.05,.05,long,seam);
+  }
+  part(0,5.95,front+.03,w+.06,.24,.07,0x5d6468);
+  for(const f of [-1,1])part(f*(side+.03),5.95,mid,.07,.24,long+.06,0x5d6468);
+  for(let i=1;i<5;i++)part(-side+i*w/5,5.7,front+.02,.04,3.8,.05,seam);
+  for(const f of [-1,1])for(let i=1;i<9;i++)part(f*(side+.02),5.7,split+i*long/9,.05,3.8,.04,seam);
+  // Ground floor: glass all round the showroom under a dark fascia.
+  part(0,3.42,front+.05,w+.2,.62,.12,navy);
+  panes(0,0,1.75,w-.5,2.7,4);
+  part(-side-.05,3.42,front-5.4,.12,.62,10.9,navy);
+  panes(-1,front-5.4,1.75,10.3,2.7,5);
+  panes(-1,split+2.9,1.6,4,2.9,3);
+  part(-side-.55,3.25,split+2.9,1.2,.16,4.4,wall);
+  panes(1,front-5.4,1.75,10.3,2.7,5);
+  // Workshop wing: a band of windows upstairs, windows and one bay below.
+  for(const f of [-1,1])for(const v of [-5,-8.2,-11.4])panes(f,v,4.75,2.7,1.35,2);
+  panes(-1,-5,1.7,2.8,2.1,2);
+  panes(1,-8.2,1.7,8.6,1.6,5);
+  part(-side-.03,1.5,-10,.08,3,5,0x3a3f44);
+  part(-side-1.1,3.32,-9.8,2.3,.28,6,wall);
+  part(-side-2.22,3.32,-9.8,.08,.1,6.04,red);
+  // Roof sign: the drawn rectangle is 9.4 m by 3.3 m, long side facing the
+  // two directions of the highway.
+  const [su,sv]=[-1.4,2.4],sy=11.9;
+  part(su,(top+sy)/2-.8,sv,.85,sy-top,.85,0xe6e8e8);
+  part(su,sy,sv,3.2,4.9,9.4,0xf0f1f0);
+  part(su,sy-2.5,sv,3.24,.12,9.44,red);
+  for(const f of [-1,1]){
+    const [px,pz]=world(site,su+f*1.61,sv);
+    face(px,base+sy,pz,site.yaw+f*Math.PI/2,9.2,4.7,'三菱自動車');
+  }
+}
+
 function buildRoadsideLandmark(site,height,box,face,group) {
   const {x,z,yaw,w,d,h,name,edge}=site, base=height(x,z), front=d/2, side=w/2;
   function part(u,y,v,width,high,depth,color,solid=false){
@@ -1471,6 +1543,7 @@ export function retailStrip(root, height) {
   pylon(-2240, 455, 4.9, 2.1, 11.5, 'ENEOS', orange);
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
+  buildDealer(height,box,face);
   for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face,group);
   waterfront(group,box,face);
   civicBuildings(height,box,face);
