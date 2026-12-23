@@ -6,6 +6,12 @@ const swatches = values => values.map(value => new T.Color(value));
 const homes = swatches(homeWalls), sheds = swatches(shedWalls), roofs = swatches(roofColours);
 // Survey centres in decimetres inside the designated light-blue area.
 const blueGables = [[-41411,-3197],[-41415,-3537],[-41474,-3631],[-41245,-3202]];
+// Ordinary town buildings facing the station: cream walls, flat grey roof,
+// entrance on the station side.
+export const plainShops = new Set(['-41827,-19844','-41682,-19839']);
+const cream = new T.Color(0xe7ddc9), shopRoof = new T.Color(0x959ca0);
+const isPlainShop = (x, z) => x > -4184 && x < -4167 && z > -1985 && z < -1983
+  && plainShops.has(Math.round(x*10)+','+Math.round(z*10));
 const skyRoof = new T.Color(0x82bad5);
 function roofColour(seed, area, special) {
   if (special) return skyRoof;
@@ -155,7 +161,9 @@ function residentialDetails(root,clusters,box,roads){
     if(shed||Math.min(w,d)<4.4||w*d<38||Math.max(w,d)>59)continue;
     const i=Math.floor(x/192),j=Math.floor(z/192),id=i*4096+j;
     if(!cells.has(id))cells.set(id,{x:i*192+96,z:j*192+96,homes:[]});
-    cells.get(id).homes.push([item,...facing(x,z,a,w,d)]);
+    const front=facing(x,z,a,w,d);
+    if(isPlainShop(x,z))front[0]=((Math.round(a/(Math.PI/2))%4)+4)%4;
+    cells.get(id).homes.push([item,...front]);
   }
   function create(cell){
     const pos=[],uv=[],lit=[],indices=[],detail=[],colours=[];
@@ -174,7 +182,7 @@ function residentialDetails(root,clusters,box,roads){
     }
     for(const [[x,y,z,w,d,a,h,seed],front,clear,roadWidth] of cell.homes){
       // Compensate for the pale grey base of the existing facade texture.
-      paint.copy(wallColour(seed,false)).multiplyScalar(1.22);
+      paint.copy(isPlainShop(x,z)?cream:wallColour(seed,false)).multiplyScalar(1.22);
       const floors=Math.round((h-.45)/3.05);
       const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
       // Stable for each building and independent of the town height RNG.
@@ -262,7 +270,7 @@ export function neighbourhoods(root, clusters, box, roads) {
       const warehouse = w*d > 420 && h < 10 && (z < -500 || x > -1500 || seed%3 === 0);
       const special = x > -4200 && x < -4080 && blueGables.some(([X,Z])=>x===X/10 && z===Z/10);
       item.push(seed,warehouse,special);
-      const ridge = special || h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
+      const ridge = special || !isPlainShop(x,z) && h < 8 && Math.min(w,d) < 17 && seed%5 < 2;
       batches[0].push(item);
       batches[ridge ? 2 : 1].push(item);
     }
@@ -278,7 +286,7 @@ export function neighbourhoods(root, clusters, box, roads) {
         else dummy.scale.set(top ? w+.45 : w,top ? .34 : h+2,top ? d+.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
-        batch.setColorAt(i,top ? roofColour(seed,w*d,special) : wallColour(seed,shed));
+        batch.setColorAt(i,isPlainShop(x,z) ? (top ? shopRoof : cream) : top ? roofColour(seed,w*d,special) : wallColour(seed,shed));
       });
       batch.computeBoundingBox();
       silhouettes.push([batch,top]);

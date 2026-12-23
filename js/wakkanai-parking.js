@@ -157,11 +157,18 @@ export function parkedCars(root,height,free,lots,inside,paved){
       }
     }
   });
-  // Station front: one car along each drawn line, nose towards the exit.
+  // Station front: one car along each drawn line, nose towards the second point.
   for(const [x,z,u,v,type] of [
     [-4144.25,-1921.75,-4146.5,-1920.75,0],
     [-4152,-1919,-4155.5,-1917.75,1],
     [-4172.25,-1909.5,-4177.5,-1906.75,0],
+    // Lot west of the forecourt.
+    [-4212.25,-1877.25,-4212.25,-1880.75,0],
+    [-4217,-1877.5,-4217,-1880.75,1],
+    [-4226,-1881,-4226,-1877.5,0],
+    [-4231.75,-1880.75,-4232,-1877.25,2],
+    [-4225.75,-1891.75,-4225.75,-1888,1],
+    [-4231.25,-1887.75,-4231.25,-1891.75,0],
   ])car('稚内駅前',(x+u)/2,(z+v)/2,Math.atan2(u-x,v-z),undefined,type);
   const refresh=batches.map((list,type)=>{
     const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});

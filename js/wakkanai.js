@@ -2,15 +2,14 @@ import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-s
 import {curbs} from './wakkanai-curbs.js?v=8';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=20';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=21';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
 import { people } from './wakkanai-people.js?v=20261223-front';
-import { parkedCars } from './wakkanai-parking.js?v=5';
+import { parkedCars } from './wakkanai-parking.js?v=6';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=18';
 import { hospital } from './wakkanai-hospital.js?v=4';
-import { addStationShops, stationShops } from './wakkanai-station-shops.js?v=4';
 import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
 import * as T from '../lib/three.module.js';
 
@@ -267,7 +266,6 @@ export async function buildWakkanai(root, config, lights) {
   const facilityStart=root.children.length;
   const atHospital = hospital(root, heightAt, inside);
   const inStation = addStation(root, inside), atRailing = addStationRailings(root, streetHeight);
-  addStationShops(root, heightAt);
   const atStation = (x, z, r) => inStation(x, z, r) || atRailing(x, z, r);
   const facilities=root.children.slice(facilityStart);
   landmarks(mesh, heightAt);
@@ -1291,10 +1289,6 @@ function buildTown(root, houses, height, rand, roads) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
-    if (stationShops.some((shop) => shop.key === X + ',' + Z)) {
-      if (!levels) rand();   // drawn by addStationShops; the footprint above still blocks
-      continue;
-    }
     const style = featured.get(X + ',' + Z);
     if (style && levels) {
       featuredBuilding(root, box, roof, style, levels, x, y, z, w, d, a);
@@ -1303,7 +1297,9 @@ function buildTown(root, houses, height, rand, roads) {
     const id = key(Math.floor(x / 480), Math.floor(z / 480));
     if (!clusters.has(id)) clusters.set(id, []);
     const floors = levels || (w * d > 340 ? 2 + Math.floor(rand() * 3) : rand() < 0.24 ? 1 : 2);
-    clusters.get(id).push([x, y, z, w, d, a, 3.05 * floors + 0.45]);
+    // The two shops facing the station: two storeys, see plainShops.
+    const shop = plainShops.has(X + ',' + Z);
+    clusters.get(id).push([x, y, z, w, d, a, 3.05 * (shop ? 2 : floors) + 0.45]);
   }
   const updateHomes=neighbourhoods(root, clusters, box, roads);
   const blocked = (x, z, r) =>
