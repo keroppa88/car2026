@@ -76,16 +76,17 @@ export function parkedCars(root,height,free,lots,inside,paved){
     })??false;
   }
   const colors=[0xf5f4ef,0xd0d1ce,0x636769,0xf5f6f5,0x535459,0xa8abad,0x7a8798,0x96615c];
-  function car(lot,x,z,yaw,outline){
+  // marked: silhouette chosen by hand for a surveyed kerbside space.
+  function car(lot,x,z,yaw,outline,marked){
     if(blocked(x,z,1.4))return;
     const c=Math.cos(yaw),s=Math.sin(yaw),y=height(x,z);
     const work=paved[Math.round(x/16)+600+1201*(Math.round(z/16)+400)]||x>1000||x< -5000;
-    const n=rand(),type=n<(work ? .44 : .105)?2:n<(work ? .69 : .39)?1:0;
+    const n=rand(),type=marked??(n<(work ? .44 : .105)?2:n<(work ? .69 : .39)?1:0);
     const [name,w,d]=types[type];
     if(y<.5)return;
     for(const u of [-w/2,0,w/2])for(const v of [-d/2,0,d/2]){
       const a=x+c*u+s*v,b=z-s*u+c*v;
-      if((outline&&!inside(a,b,outline))||blocked(a,b,.23)||Math.abs(height(a,b)-y)>.18||!free(a,b))return;
+      if((outline&&!inside(a,b,outline))||blocked(a,b,.23)||Math.abs(height(a,b)-y)>.18||marked===undefined&&!free(a,b))return;
     }
     const p={lot,x,z,c,s,a:w/2,b:d/2,type:name};
     cars.push(p);
@@ -156,6 +157,12 @@ export function parkedCars(root,height,free,lots,inside,paved){
       }
     }
   });
+  // Station front: one car along each drawn line, nose towards the exit.
+  for(const [x,z,u,v,type] of [
+    [-4144.25,-1921.75,-4146.5,-1920.75,0],
+    [-4152,-1919,-4155.5,-1917.75,1],
+    [-4172.25,-1909.5,-4177.5,-1906.75,0],
+  ])car('稚内駅前',(x+u)/2,(z+v)/2,Math.atan2(u-x,v-z),undefined,type);
   const refresh=batches.map((list,type)=>{
     const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     const mesh=new T.InstancedMesh(shell(type),mat,list.length);

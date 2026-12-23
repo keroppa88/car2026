@@ -7,7 +7,7 @@ import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-l
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
 import { people } from './wakkanai-people.js?v=20261223-people-e455926';
-import { parkedCars } from './wakkanai-parking.js?v=4';
+import { parkedCars } from './wakkanai-parking.js?v=5';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=18';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation } from './wakkanai-station.js?v=4';
@@ -757,18 +757,25 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const forecourt=[],walkExtension=[],islands=[];
   const entrance=[[-4196,-1917.25],[-4194,-1917.25],[-4188.5,-1917.75],[-4185.5,-1919.25],[-4180.75,-1923],[-4179.75,-1911.5],[-4183.25,-1910.75],[-4194.5,-1910.75]];
   const roadMouth=[[-4195.5,-1917.75],[-4193.75,-1910.5],[-4195.25,-1910],[-4195.75,-1912.25],[-4198.75,-1911.75],[-4198.5,-1917.5],[-4196.25,-1919.25]];
+  // Two lawns standing 15 cm above the forecourt, edged with kerb stones.
+  const LAWN_RISE=.15,kerbs=[];
+  const raisedLawns=[
+    [[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]],
+    [[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]],
+  ];
+  const lawnRise=(x,z)=>x>-4179&&x<-4150&&z>-1960&&z<-1928&&raisedLawns.some(poly=>inside(x,z,poly))?LAWN_RISE:0;
   const patches=[
     [asphalt,roadMouth],
     [forecourt,entrance],
-    [islands,[[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]]],
-    [islands,[[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]]],
+    [islands,raisedLawns[0]],
+    [islands,raisedLawns[1]],
     // Outer edge of the paved rotary.
     [forecourt,[[-4197.4,-1916.6],[-4190.75,-1921.75],[-4181.5,-1933.75],
       [-4182.75,-1945],[-4194.75,-1974.25],[-4163.5,-1974.75],[-4155,-1974.75],
       [-4148.5,-1970.25],[-4140.75,-1959.25],[-4140.5,-1954.75],[-4148.25,-1931.25],
       [-4150,-1930],[-4158.75,-1925.25],[-4166.75,-1921.5],[-4174.75,-1917.5],[-4183,-1913.75],[-4189.75,-1913.25],[-4197.4,-1912.05]]],
     [islands,[[-4190,-1916],[-4190.25,-1921.75],[-4189.5,-1923.25],[-4188,-1926.75],[-4181.25,-1934],[-4181,-1933.75],[-4179.75,-1928.75],[-4181.5,-1922.25],[-4185.5,-1917.75]]],
-    [walkExtension,[[-4190.5,-1915.5],[-4194,-1915.75],[-4199.75,-1927],[-4203,-1992],[-4194.25,-1991.75],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4181.5,-1933.75],[-4188.5,-1926.25],[-4190.75,-1921.75]]],
+    [walkExtension,[[-4194,-1915.75],[-4199.75,-1927],[-4203,-1992],[-4194.25,-1991.75],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4181.5,-1933.75],[-4187,-1925.5],[-4189.25,-1921.75],[-4189.25,-1915.5]]],
 
   ];
   const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1910&&patches.some(([,poly])=>inside(x,z,poly));
@@ -809,8 +816,14 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
     const dy = (out===islands||out===walkExtension||out===forecourt) ? .031 :
       out === paint ? 0.043 : out === asphalt ? 0.025 : out === yards ? 0.016 : 0.021;
+    let up=0;
+    if(out===islands){
+      let x=0,z=0;
+      for(const p of poly){x+=p[0]/poly.length;z+=p[1]/poly.length}
+      up=lawnRise(x,z);
+    }
     for (let i = 2; i < poly.length; i++)
-      for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy, z);
+      for (const [x, z] of [poly[0], poly[i - 1], poly[i]]) out.push(x, height(x, z) + dy + up, z);
   }
   // Split the station surface at corners and edge intersections. Each
   // trapezoid belongs to exactly one finish, all at the same elevation.
@@ -839,6 +852,33 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       if(b.at(z)-a.at(z)<1e-6)continue;
       const surface=inside(x,z,roadMouth)?asphalt:inside(x,z,entrance)?forecourt:priority.find(s=>patches.some(([t,p])=>s===t&&inside(x,z,p)));
       if(surface)drape([[a.at(lo),lo],[a.at(hi),hi],[b.at(hi),hi],[b.at(lo),lo]],surface);
+    }
+  }
+  // Kerb stones: an 18 cm top inside the drawn outline and the vertical face.
+  for(const poly of raisedLawns){
+    const n=poly.length;
+    let area=0;
+    for(let i=0;i<n;i++){const [a,b]=poly[i],[c,d]=poly[(i+1)%n];area+=a*d-c*b}
+    const turn=Math.sign(area);
+    const normals=poly.map(([a,b],i)=>{
+      const [c,d]=poly[(i+1)%n],len=Math.hypot(c-a,d-b);
+      return [-(d-b)/len*turn,(c-a)/len*turn];
+    });
+    const inner=poly.map(([x,z],i)=>{
+      const a=normals[(i+n-1)%n],b=normals[i],d=Math.max(.5,1+a[0]*b[0]+a[1]*b[1]);
+      return [x+.18*(a[0]+b[0])/d,z+.18*(a[1]+b[1])/d];
+    });
+    const point=([x,z],y)=>[x,height(x,z)+y,z];
+    const quad=(a,b,c,d)=>kerbs.push(...a,...b,...c,...a,...c,...d);
+    for(let i=0;i<n;i++){
+      const k=(i+1)%n,a=poly[i],b=poly[k],c=inner[k],d=inner[i];
+      const parts=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2.5);
+      const mix=(u,v,t)=>[u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t];
+      for(let j=0;j<parts;j++){
+        const p=mix(a,b,j/parts),q=mix(a,b,(j+1)/parts),r=mix(d,c,(j+1)/parts),s=mix(d,c,j/parts),top=.04+LAWN_RISE;
+        quad(point(p,top),point(q,top),point(r,top),point(s,top));
+        quad(point(p,-.05),point(q,-.05),point(q,top),point(p,top));
+      }
     }
   }
   cemeterySurface(mesh,drape,paths);
@@ -877,6 +917,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     ],
     yards,
   );
+  // Carry the same paving under the pavement edge, up to the station corner.
+  drape([[-4190.7,-1911],[-4190,-1911],[-4190,-1896.4],[-4190.7,-1896.4]],yards,0,true);
   const lots=parking.slice();
   shopPaving((poly,out)=>{if(out===yards)lots.push(poly);drape(poly,out)}, yards, paint);
   // Hospital forecourt and parking on the north side. Follow the DEM.
@@ -995,6 +1037,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const arms=markings.draw(drape,paint);
   const grain = asphaltGrain();
   markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance,inPatch);
+  const kerbLift=markings.curb.lift;
+  markings.curb.lift=(x,z)=>Math.max(kerbLift(x,z),lawnRise(x,z));
   markings.signals=trafficLights(root,arms,(x,z)=>height(x,z)+markings.curb.lift(x,z));
   // Ignore internal seams between contiguous pieces of one parking area.
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
@@ -1005,6 +1049,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     [forecourt, 0x585c60, 2.2],
     [walkExtension, 0x808588, 2.4],
     [islands, 0x557944, 2.6],
+    [kerbs, 0xa7a59f, 2.7],
     [paint, 0xeeeadd, 3],
   ]) {
     const cells = new Map();
