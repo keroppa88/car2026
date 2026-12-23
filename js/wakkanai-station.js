@@ -227,3 +227,52 @@ export function addStation(root, inside) {
     return false;
   };
 }
+
+// Pedestrian railings along the pale edge of the forecourt, 30 cm outside the
+// asphalt. Every opening between two runs is 4.5 m wide.
+const railings = [
+  [[-4140.5,-1959.42],[-4142.61,-1962.41]],
+  [[-4145.2,-1966.09],[-4148.29,-1970.47],[-4149.02,-1970.98]],
+  [[-4152.72,-1973.54],[-4154.91,-1975.05],[-4159.75,-1975.05]],
+  [[-4164.25,-1975.04],[-4174.87,-1974.87]],
+  [[-4179.37,-1974.8],[-4195.19,-1974.54],[-4193.03,-1969.27]],
+  [[-4191.32,-1965.11],[-4183.04,-1944.93],[-4182.28,-1937.82],[-4182.18,-1936.58],[-4182.07,-1934.19],[-4182.06,-1933],[-4182.1,-1931.74]],
+];
+export function addStationRailings(root, height) {
+  const parts = [], runs = [], m = new T.Object3D();
+  m.rotation.order = 'YXZ';
+  const put = (x, y, z, w, h, d, yaw = 0, pitch = 0) => {
+    m.position.set(x + 4168, y, z + 1952);
+    m.rotation.set(pitch, yaw, 0);
+    m.scale.set(w, h, d);
+    m.updateMatrix();
+    parts.push(m.matrix.clone());
+  };
+  for (const run of railings) for (let i = 1; i < run.length; i++) {
+    const [a, b] = run[i - 1], [c, d] = run[i], len = Math.hypot(c - a, d - b);
+    runs.push([a, b, c - a, d - b, len * len]);
+    const n = Math.max(1, Math.round(len / 2)), yaw = Math.atan2(c - a, d - b), size = len / n;
+    let y = height(a, b);
+    for (let j = 0; j < n; j++) {
+      const t = (j + 1) / n, end = height(a + (c - a) * t, b + (d - b) * t);
+      if (j || i === 1) put(a + (c - a) * j / n, y + 0.36, b + (d - b) * j / n, 0.07, 0.88, 0.07, yaw);
+      const x = a + (c - a) * (t - 0.5 / n), z = b + (d - b) * (t - 0.5 / n);
+      for (const h of [0.4, 0.76])
+        put(x, (y + end) / 2 + h, z, 0.05, 0.06, Math.hypot(size, end - y) + 0.03, yaw, -Math.atan2(end - y, size));
+      y = end;
+    }
+    put(c, y + 0.36, d, 0.07, 0.88, 0.07, yaw);
+  }
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial({ color: 0xdfe2e2 }), parts.length);
+  parts.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+  mesh.name = 'Wakkanai Station railings';
+  mesh.position.set(-4168, 0, -1952);   // the distance cull reads this
+  root.add(mesh);
+  return (x, z, r) => {
+    if (x < -4198 || x > -4136 || z < -1980 || z > -1926) return false;
+    return runs.some(([a, b, dx, dz, l]) => {
+      const t = T.MathUtils.clamp(((x - a) * dx + (z - b) * dz) / l, 0, 1);
+      return (a + t * dx - x) ** 2 + (b + t * dz - z) ** 2 < (r + 0.05) ** 2;
+    });
+  };
+}

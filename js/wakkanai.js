@@ -10,7 +10,7 @@ import { people } from './wakkanai-people.js?v=20261223-people-e455926';
 import { parkedCars } from './wakkanai-parking.js?v=5';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=18';
 import { hospital } from './wakkanai-hospital.js?v=4';
-import { prepareStation, addStation } from './wakkanai-station.js?v=4';
+import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=6';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -265,7 +265,8 @@ export async function buildWakkanai(root, config, lights) {
   const {blocked:atStore,update:updateShops} = retailStrip(root, heightAt);
   const facilityStart=root.children.length;
   const atHospital = hospital(root, heightAt, inside);
-  const atStation = addStation(root, inside);
+  const inStation = addStation(root, inside), atRailing = addStationRailings(root, streetHeight);
+  const atStation = (x, z, r) => inStation(x, z, r) || atRailing(x, z, r);
   const facilities=root.children.slice(facilityStart);
   landmarks(mesh, heightAt);
   const poles=new Set();
@@ -770,13 +771,14 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     [islands,raisedLawns[0]],
     [islands,raisedLawns[1]],
     // Outer edge of the paved rotary.
-    [forecourt,[[-4197.4,-1916.6],[-4190.75,-1921.75],[-4181.5,-1933.75],
-      [-4182.75,-1945],[-4194.75,-1974.25],[-4163.5,-1974.75],[-4155,-1974.75],
+    // Its west side runs under the pavement and lawn, so no soil shows between.
+    [forecourt,[[-4197.4,-1916.6],[-4190.75,-1921.75],[-4184.5,-1933.75],
+      [-4184.5,-1945],[-4195.75,-1974.25],[-4163.5,-1974.75],[-4155,-1974.75],
       [-4148.5,-1970.25],[-4140.75,-1959.25],[-4140.5,-1954.75],[-4148.25,-1931.25],
       [-4150,-1930],[-4158.75,-1925.25],[-4166.75,-1921.5],[-4174.75,-1917.5],[-4183,-1913.75],[-4189.75,-1913.25],[-4197.4,-1912.05]]],
     // Pavement and lawn share one flowing edge against the forecourt.
-    [islands,[[-4190,-1916],[-4190.25,-1921.75],[-4189.5,-1923.25],[-4188,-1926.75],[-4180.42,-1934.9],[-4180.2,-1934.4],[-4179.83,-1933.46],[-4179.5,-1932.53],[-4179.25,-1931.6],[-4179.1,-1930.7],[-4179.04,-1929.8],[-4179.05,-1928.9],[-4179.15,-1927.99],[-4179.34,-1927.08],[-4179.6,-1926.2],[-4179.92,-1925.36],[-4180.3,-1924.54],[-4180.75,-1923.75],[-4181.29,-1922.94],[-4181.9,-1922.15],[-4182.6,-1921.4],[-4183.49,-1920.63],[-4184.48,-1919.91],[-4185.5,-1919.25],[-4186.49,-1918.71],[-4187.49,-1918.23],[-4185.5,-1917.75]]],
-    [walkExtension,[[-4194,-1915.75],[-4199.75,-1927],[-4203,-1992],[-4194.25,-1991.75],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4182.58,-1943.51],[-4182.4,-1942.01],[-4182.2,-1940.6],[-4182,-1939.49],[-4181.79,-1938.43],[-4181.5,-1937.4],[-4181.1,-1936.38],[-4180.63,-1935.39],[-4180.42,-1934.9],[-4187,-1925.5],[-4189.25,-1921.75],[-4189.25,-1915.5]]],
+    [islands,[[-4190,-1916],[-4190.25,-1921.75],[-4189.5,-1923.25],[-4188,-1926.75],[-4181.76,-1933.45],[-4181.76,-1933],[-4181.8,-1931.75],[-4181.88,-1930.5],[-4182,-1929.25],[-4182.16,-1928.02],[-4182.36,-1926.79],[-4182.6,-1925.6],[-4182.85,-1924.49],[-4183.14,-1923.41],[-4183.5,-1922.4],[-4183.9,-1921.56],[-4184.37,-1920.79],[-4184.9,-1920.1],[-4185.46,-1919.55],[-4186.07,-1919.07],[-4186.7,-1918.65],[-4187.29,-1918.32],[-4187.9,-1918.03],[-4188.5,-1917.75]]],
+    [walkExtension,[[-4194,-1915.75],[-4199.75,-1927],[-4203,-1992],[-4194.25,-1991.75],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4182.58,-1943.45],[-4182.41,-1941.9],[-4182.25,-1940.4],[-4182.11,-1939.1],[-4181.98,-1937.85],[-4181.88,-1936.6],[-4181.81,-1935.4],[-4181.77,-1934.2],[-4181.76,-1933.45],[-4187,-1925.5],[-4189.25,-1921.75],[-4189.25,-1915.5]]],
 
   ];
   const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1910&&patches.some(([,poly])=>inside(x,z,poly));
