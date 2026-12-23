@@ -498,12 +498,11 @@ function buildForecourt(site,height,box,face) {
         part(u+f*2,top-.16,1,1.1,.09,.46,white);
       }
     }
-    const pole=site.left+1.6, v=site.curb-3.5;
-    column(pole,v,8,.42);
-    blade(pole,8.2,v,wide?5:3.6,2.3,brand);
-    if (wide) {
-      part(pole,8.2,v,4.9,2.34,.38,ROOF);
-      sign(pole,8.2,v+.2,4.9,2.34,brand);
+    // モダ has no pole sign.
+    if (!wide) {
+      const pole=site.left+1.6, v=site.curb-3.5;
+      column(pole,v,8,.42);
+      blade(pole,8.2,v,3.6,2.3,brand);
     }
     // Existing back buildings border these three canopy footprints.
     const frontage = {
