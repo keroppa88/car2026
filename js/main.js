@@ -192,7 +192,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return { box, body };
   }
   let gunmaRoadsideForest = null;
-  let gunmaCanopy = null, lakeLight = null;
+  let gunmaCanopy = null, lakeLight = null, updateVisitors = null;
   const CAR2_MODE = COURSE_KEY === 'tokyo';
   const SUZUKA_MODE = false;
   let mapRoot = null;              // set when a custom map is loaded (ground raycasts)
@@ -6492,7 +6492,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           : ORIGINAL_TOWN ? buildOriginalMap() : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
         if (lake) {
           const {walkingMode} = await import('./wakkanai-android.js?v=10');
-          pedestrian = walkingMode(scene,lake.lakeWalk(gunmaCourse),player,AUDIO);
+          const walk = lake.lakeWalk(gunmaCourse);
+          pedestrian = walkingMode(scene,walk,player,AUDIO);
+          const {visitors} = await import("./harunako-visitors.js?v=1");
+          updateVisitors = visitors(gunmaCourse,walk);
         }
         map = gunmaCourse.group;
         gunmaCourse.setFarShade?.(clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1));   // 今の空の明るさに合わせる
@@ -12756,6 +12759,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const neoLampsOn = nightMode || horizonMeter() <= NEO_LAMPS_ON_METER;
       neoCity?.update(camera, topView, neoLampsOn, dt, weatherDuskLevel());
       tokyoEkiCity?.setNight(nightMode || horizonMeter() <= NEO_LAMPS_ON_METER);
+      updateVisitors?.(camera.position, weatherDuskLevel() > 0);
       if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, player.pos, mirrorView && !topView && !pedestrian?.active);
       else tokyoEkiCity?.update(dt, camera);
       if (NEO_COURSE) {
