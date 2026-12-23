@@ -109,6 +109,10 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'Victoria sign':
+      fill(0xc23a34);
+      label('Victoria',512,268,250,900);
+      break;
     case '花いちもんめ':
       fill(0x383838);
       c.font='900 340px serif';
@@ -701,7 +705,7 @@ export const roadsideLandmarks = [
   {name:'すき家',x:-3321.1,z:192.7,yaw:2.70,w:14.8,d:9.8,h:4.5,edge:13},
   {name:'ツルハドラッグ',x:-3569.1,z:128.7,yaw:2.74,w:40.5,d:31.2,h:6.5,edge:50},
 ];
-function buildRoadsideLandmark(site,height,box,face) {
+function buildRoadsideLandmark(site,height,box,face,group) {
   const {x,z,yaw,w,d,h,name,edge}=site, base=height(x,z), front=d/2, side=w/2;
   function part(u,y,v,width,high,depth,color,solid=false){
     const [px,pz]=world(site,u,v);
@@ -767,9 +771,71 @@ function buildRoadsideLandmark(site,height,box,face) {
     }
     return;
   }
+  if(name==='Victoria'){
+    // Brick and cream family restaurant under one terracotta gable, after the
+    // supplied photo. The ridge runs along the highway.
+    const floor=height(...world(site,0,front))-base;
+    const cream=0xe2cba6,brick=0x8b4433,tile=0xb84c2c,rib=0x9c3d24,trim=0x4a2c24;
+    const eave=3.35,rise=3,over=.9,slope=Math.atan2(rise,front),run=front+over,len=run/Math.cos(slope);
+    part(0,eave/2-.85,0,w,eave+1.7,d,cream,true);
+    const gable=new T.ExtrudeGeometry(new T.Shape([[-front,0],[front,0],[0,rise]].map(p=>new T.Vector2(...p))),{depth:w,bevelEnabled:false});
+    const loft=new T.Mesh(gable,new T.MeshLambertMaterial({color:cream}));
+    const [gx,gz]=world(site,-side,0);
+    loft.position.set(gx+2300,base+eave,gz-450);
+    loft.rotation.y=yaw+Math.PI/2;
+    group.add(loft);
+    // A slab lying on one roof slope, `along` metres down from the ridge.
+    function slab(f,u,along,lift,width,high,depth,color){
+      const v=along*Math.cos(slope)+lift*Math.sin(slope);
+      const y=eave+rise-along*Math.sin(slope)+lift*Math.cos(slope);
+      const [px,pz]=world(site,u,f*v);
+      box(px,base+y,pz,width,high,depth,color,false,yaw,f*slope);
+    }
+    for(const f of [-1,1]){
+      slab(f,0,len/2,.13,w+1.7,.24,len,tile);
+      for(let i=1;i<9;i++)slab(f,0,len*i/9,.27,w+1.7,.06,.1,rib);
+      slab(f,0,len+.02,.08,w+1.76,.34,.12,trim);
+      for(const e of [-1,1])slab(f,e*(side+.87),len/2,.08,.12,.36,len+.1,trim);
+    }
+    part(0,eave+rise+.24,0,w+1.72,.16,.5,rib);
+    // Glazed strip in the front slope over the entrance.
+    slab(1,1.6,len*.72,.3,7.6,.1,2.5,0x2f3336);
+    for(let i=0;i<=5;i++)slab(1,-2.2+i*1.52,len*.72,.36,.12,.1,2.56,trim);
+    // Brick piers and low walls, windows between them.
+    const piers=[-side+.45,-5.1,0,5.1,side-.45];
+    for(const u of piers)part(u,1.6+floor/2,front+.16,.9,3.7,.5,brick);
+    for(let i=1;i<piers.length;i++){
+      const l=piers[i-1]+.45,rr=piers[i]-.45,mid=(l+rr)/2,wide=rr-l;
+      if(i===2){
+        glazing(mid,1.4+floor,front+.1,wide,2.7,4);
+        part(mid,2.95+floor,front+.75,wide+1.1,.2,1.5,trim);
+        continue;
+      }
+      part(mid,.3+floor,front+.12,wide,.85,.24,brick);
+      glazing(mid,1.75+floor,front+.08,wide,1.95,3);
+    }
+    // End walls. The west one faces the junction.
+    for(const f of [-1,1]){
+      for(const v of [-front+.45,0,front-.45])part(f*side,1.45,v,.5,3.75,.9,brick);
+      part(f*side,.1,0,.2,1,d,brick);
+      for(const v of [-4.5,4.5]){
+        part(f*(side+.02),1.75,v,.14,1.9,4.2,black);
+        for(const k of [-1,0,1])part(f*(side+.09),1.75,v+k*1.38,.06,1.72,1.26,k?0x4a5a5e:0x576769);
+      }
+      part(f*(side+.02),eave+1.25,0,.14,1.15,2.5,black);
+      for(const k of [-.62,.62])part(f*(side+.09),eave+1.25,k,.06,1,1.14,0x576769);
+    }
+    // Pole sign on the drawn spot, facing both ways along the highway.
+    const [su,sv]=[-14.21,10.19],foot=height(...world(site,su,sv))-base-.25;
+    part(su,(foot+8.2)/2,sv,.46,8.2-foot,.46,0x74392f,true);
+    part(su,5.6,sv,.6,.5,.6,0x74392f);
+    part(su,9,sv,.62,1.7,5.2,0xc23a34);
+    for(const f of [-1,1])panel(su+f*.31,9,sv,5.2,1.7,'Victoria sign',f*Math.PI/2);
+    return;
+  }
   if(site.dining){
     const floor=height(...world(site,0,front))-base;
-    const family=name==='Victoria'||name==='キッチンマルシェ';
+    const family=name==='キッチンマルシェ';
     const lattice=name==='三千里';
     const entrance=family?-w*.19:lattice?0:w*.18;
     const eave=h-.95;
@@ -1405,7 +1471,7 @@ export function retailStrip(root, height) {
   pylon(-2240, 455, 4.9, 2.1, 11.5, 'ENEOS', orange);
   boards(-2268, height(-2268, 451) + 5.4, 451, 6, 1.25, 0.4, 'ENEOS', orange);
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
-  for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face);
+  for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face,group);
   waterfront(group,box,face);
   civicBuildings(height,box,face);
   buildSaijo(height,box,face,group);
