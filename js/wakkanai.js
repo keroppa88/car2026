@@ -281,7 +281,9 @@ export async function buildWakkanai(root, config, lights) {
   function recordPole(x,z){
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
+  const atHall=daikokuHall(mesh,heightAt);
   const occupied=(x,z,r) =>
+    (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     atCrossing(x,z,r) || towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
@@ -354,7 +356,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -1826,4 +1828,88 @@ function hillCover(mesh,heights,cover){
       };
     }
   };
+}
+
+// Daikoku 4: one low-detail mesh, with local X along each roof ridge.
+function daikokuHall(mesh,height){
+  const xyz=[],rgb=[],solids=[];
+  const plaster=0xbcb9af,red=0x975448,tile=0x41444b,glass=0x42494a;
+  function frame(x,z,angle){
+    const c=Math.cos(angle),s=Math.sin(angle),base=height(x,z);
+    function quad(color,...points){
+      const col=new T.Color(color);
+      for(const i of [0,1,2,0,2,3]){
+        const [u,y,v]=points[i];
+        xyz.push(x+c*u-s*v,base+y,z+s*u+c*v);
+        rgb.push(col.r,col.g,col.b);
+      }
+    }
+    function box(u,y,v,w,h,d,color){
+      const l=u-w/2,r=u+w/2,a=v-d/2,b=v+d/2,t=y+h;
+      quad(color,[l,t,a],[l,t,b],[r,t,b],[r,t,a]);
+      for(const [i,j,k,m] of [[l,b,r,b],[r,b,r,a],[r,a,l,a],[l,a,l,b]])
+        quad(color,[i,y,j],[k,y,m],[k,t,m],[i,t,j]);
+    }
+    function roof(w,d,h,rise,e){
+      const a=w/2+e,b=d/2+e,t=h+rise;
+      for(const f of [-1,1]){
+        const v=f*b,u=f*w/2;
+        quad(tile,[-a,t,0],[a,t,0],[a,h,v],[-a,h,v]);
+        box(0,h-.16,v,2*a,.18,.14,tile);
+        if(d>1)quad(plaster,[u,h,-b],[u,h,b],[u,t,0],[u,t,0]);
+      }
+      box(0,t-.06,0,2*a+.2,.2,.32,tile);
+    }
+    function solid(w,d){solids.push({x,z,c,s,a:w/2,b:d/2});}
+    return {box,roof,solid};
+  }
+  const angle=.286;
+  function hall(x,z,turn,w,d,h,rise,floors){
+    const {box,roof,solid}=frame(x,z,angle+turn*Math.PI/2);
+    solid(w,d);
+    box(0,-1,0,w,h+1,d,plaster);
+    for(const f of [-1,1]){
+      for(let j=0;j<floors;j++){
+        const y=(j+.36)*h/floors;
+        box(0,y,f*d/2,w-.65,1.55,.09,glass);
+        box(f*w/2,y,0,.09,1.55,d-.65,glass);
+      }
+      const n=Math.ceil(w/5);
+      for(let i=0;i<=n;i++)box(w*(i/n-.5),-.3,f*d/2,.32,h+.3,.32,red);
+    }
+    for(let j=1;j<=floors;j++)box(0,j*h/floors-.4,0,w+.5,.4,d+.5,red);
+    roof(w,d,h,rise,1.15);
+  }
+  hall(-3020,349.4,0,62,22.8,8.6,5.2,2);
+  hall(-3029.7,326.9,1,16.4,15.5,6,3.7,1);
+  hall(-3016.5,328.1,0,11.5,8.2,4.4,1.8,1);
+  hall(-2978.25,334.2,1,9.9,8.6,4.2,2.1,1);
+  const gate=frame(-3004.5,319.1,angle);
+  gate.box(0,-.5,0,7.9,5,1.6,0x50403a);
+  for(const f of [-1,1])gate.box(f*3.65,-.4,0,.65,5,1.95,red);
+  gate.box(0,4,0,8.5,.6,2,red);
+  gate.roof(8,3.25,4.6,1.3,.7);
+  gate.solid(8,1.95);
+  const wall=[[-3000.75,318.75],[-2969.75,328.5],[-2982.5,375.25],
+    [-3015.25,365.5],[-3070.25,349.25],[-3040,305.25],[-3008,316.75]];
+  for(let i=1;i<wall.length;i++){
+    const [x,z]=wall[i-1],dx=wall[i][0]-x,dz=wall[i][1]-z;
+    const len=Math.hypot(dx,dz),n=Math.ceil(len/8);
+    for(let j=0;j<n;j++){
+      const t=(j+.5)/n,w=len/n+.09;
+      const part=frame(x+t*dx,z+t*dz,Math.atan2(dz,dx));
+      part.box(0,-.5,0,w,.92,.52,0x686663);
+      part.box(0,.42,0,w,1.98,.46,0xc1bba9);
+      part.roof(w,.46,2.4,.18,.09);
+      part.solid(w,.52);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geo.computeVertexNormals();
+  mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  return (x,z,r=0)=>Math.abs(x+3020)<54+r && Math.abs(z-340)<38+r &&
+    solids.some(p=>Math.abs((x-p.x)*p.c+(z-p.z)*p.s)<p.a+r &&
+      Math.abs((z-p.z)*p.c-(x-p.x)*p.s)<p.b+r);
 }
