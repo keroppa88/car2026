@@ -1,4 +1,4 @@
-import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=1';
+import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station10';
 import {curbs} from './wakkanai-curbs.js?v=7';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
@@ -755,7 +755,9 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     sidewalks = [];
   // Wakkanai station forecourt. Keep the surveyed bends and the three islands.
   const forecourt=[],walkExtension=[],islands=[];
+  const entrance=[[-4196,-1917.25],[-4194,-1917.25],[-4188.5,-1917.75],[-4185.5,-1919.25],[-4180.75,-1923],[-4179.75,-1911.5],[-4183.25,-1910.75],[-4194.5,-1910.75]];
   const patches=[
+    [forecourt,entrance],
     [islands,[[-4169.75,-1928.75],[-4170.25,-1933.25],[-4171.25,-1938],[-4172.25,-1942],[-4172,-1946],[-4171.5,-1949.25],[-4169.75,-1952.75],[-4166.25,-1954.25],[-4160.5,-1956],[-4157,-1956.75],[-4160.75,-1958.75],[-4165,-1959.25],[-4170.75,-1959],[-4174.75,-1957],[-4177.5,-1951.25],[-4177.25,-1942.5],[-4175.5,-1934.25],[-4175.5,-1932.5],[-4175,-1928.5]]],
     [islands,[[-4159.5,-1928.25],[-4160.25,-1933],[-4161.25,-1939.75],[-4161.75,-1944],[-4161,-1946.75],[-4154.75,-1948.5],[-4152,-1949],[-4151,-1941.5],[-4151.75,-1935.75],[-4153.75,-1933.25],[-4157.25,-1929.75]]],
     // Outer edge of the paved rotary.
@@ -767,7 +769,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     [walkExtension,[[-4190.5,-1915.5],[-4194,-1915.75],[-4199.75,-1927],[-4203,-1992],[-4194.25,-1991.75],[-4193.25,-1974.25],[-4194.75,-1974.25],[-4182.75,-1945],[-4181.5,-1933.75],[-4188.5,-1926.25],[-4190.75,-1921.75]]],
 
   ];
-  const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1913&&patches.some(([,poly])=>inside(x,z,poly));
+  const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1910.75&&patches.some(([,poly])=>inside(x,z,poly));
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
   function drape(poly, out, axis = 0, clipped=false) {
     if(out===yards && !clipped){
@@ -833,7 +835,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     for(let j=1;j<active.length;j++){
       const a=active[j-1],b=active[j],x=(a.at(z)+b.at(z))/2;
       if(b.at(z)-a.at(z)<1e-6)continue;
-      const surface=priority.find(s=>patches.some(([t,p])=>s===t&&inside(x,z,p)));
+      const surface=inside(x,z,entrance)?forecourt:priority.find(s=>patches.some(([t,p])=>s===t&&inside(x,z,p)));
       if(surface)drape([[a.at(lo),lo],[a.at(hi),hi],[b.at(hi),hi],[b.at(lo),lo]],surface);
     }
   }
