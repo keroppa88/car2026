@@ -114,6 +114,10 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'モダ屋上':
+      fill(0xb24c45);
+      label('モダ',512,270,430,900,'#e6cf86');
+      break;
     case '駐車場P':
       // A narrow upright panel, so stretch the lettering sideways.
       fill(0xe0323c);
@@ -498,8 +502,15 @@ function buildForecourt(site,height,box,face) {
         part(u+f*2,top-.16,1,1.1,.09,.46,white);
       }
     }
-    // モダ has no pole sign.
-    if (!wide) {
+    if (wide) {
+      // モダ carries its sign on the canopy roof, along the drawn rectangle.
+      const x=-1848.1,z=1616.9,yaw=.49,roofTop=base+top+.84;
+      for (const f of [-3.4,3.4])
+        box(x+f*Math.cos(yaw),roofTop+.9,z-f*Math.sin(yaw),.5,2.2,.5,0xeceeee,false,yaw);
+      box(x,roofTop+3.6,z,10.4,4.4,.8,0x9a4540,false,yaw);
+      for (const f of [-1,1])
+        face(x+f*.42*Math.sin(yaw),roofTop+3.6,z+f*.42*Math.cos(yaw),yaw+(f<0?Math.PI:0),10.3,4.3,'モダ屋上');
+    } else {
       const pole=site.left+1.6, v=site.curb-3.5;
       column(pole,v,8,.42);
       blade(pole,8.2,v,3.6,2.3,brand);
