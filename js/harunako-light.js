@@ -8,7 +8,7 @@ function grainMap(){
   for(let i=0;i<bytes.length;i++)bytes[i]=(s=Math.imul(s,1664525)+1013904223|0)>>>24;
   const tex=new T.DataTexture(bytes,256,256,T.RedFormat);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;
-  tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
+  tex.minFilter=T.LinearMipmapNearestFilter;tex.magFilter=T.LinearFilter;
   tex.generateMipmaps=true;tex.needsUpdate=true;
   return tex;
 }
@@ -80,7 +80,7 @@ function facade(mesh){
     }
     const x=Math.min(...u),y=Math.min(...v),w=Math.max(...u)-x,h=Math.max(...v)-y;
     if(w<3||h<3.1||Math.abs(h/3.2-Math.round(h/3.2))>.01)continue;
-    for(let j=0;j<6;j++)uv.set([(u[j]-x)*Math.round(w/3.6)/w,(v[j]-y)/3.2,1+Math.abs(Math.floor(x*13)%251)],(i+j)*3);
+    for(let j=0;j<6;j++)uv.set([(u[j]-x)*Math.max(1,Math.round(Math.round(w/3.6)*2/3))/w,(v[j]-y)/3.2,1+Math.abs(Math.floor(x*13)%251)],(i+j)*3);
   }
   g.setAttribute('lakeFacade',new T.BufferAttribute(uv,3));
 }
@@ -88,9 +88,9 @@ function facade(mesh){
 const building=`
   float stain=texture2D(lakeGrain,(lkP.xz+lkP.y*vec2(.37,1.))/71.).r;
   diffuseColor.rgb*=.85+.19*stain;
-  if(lkFace.z>.5){
+  if(lkFace.z>.5 && lkD<320.){
     vec2 cell=fract(lkFace.xy);
-    vec2 pane=abs(cell-.5);
+    vec2 pane=abs(cell-.5)*vec2(1.5,1.);
     float win=(1.-smoothstep(.22,.245,pane.x))*(1.-smoothstep(.19,.215,pane.y));
     float frame=step(.255,pane.x)+step(.233,pane.y);
     float room=texture2D(lakeGrain,(floor(lkFace.xy)+vec2(lkFace.z,lkFace.z*7.)+.5)/256.).r;
@@ -106,34 +106,35 @@ const earth=`
   vec2 shadeUv=(lkP.xz+vec2(1024.,1724.))/2048.;
   vec2 lkShade=texture2D(lakeShade,clamp(shadeUv,0.,1.)).rg;
   float inBounds=step(0.,min(shadeUv.x,shadeUv.y))*step(max(shadeUv.x,shadeUv.y),1.);
-  float fine=texture2D(lakeGrain,lkP.xz/8.).r-.5;
-  float worn=texture2D(lakeGrain,lkP.xz/183.).r-.5;
-  float variation=texture2D(lakeGrain,lkP.xz/1331.).r-.5;
   float shadow=(1.-lkShade.r)*lakeDay*inBounds;
   diffuseColor.rgb*=mix(vec3(1.),vec3(.35,.46,.61),shadow)*(1.-(1.-lkShade.g)*inBounds*.85);
-  diffuseColor.rgb*=.98+.52*fine+.20*worn+.07*variation;
+`;
+const asphalt=earth+`
+  float fine=texture2D(lakeGrain,lkP.xz/8.).r-.5;
+  float worn=texture2D(lakeGrain,lkP.xz/183.).r-.5;
+  diffuseColor.rgb*=.98+.52*fine+.20*worn;
 `;
 const hillside=`
-  float patchiness=texture2D(lakeGrain,lkP.xz/565.).r-.5;
-  float hills=texture2D(lakeGrain,lkP.xz/6271.).r-.5;
+  float variation=texture2D(lakeGrain,lkP.xz/1100.).r-.5;
   float trees=smoothstep(45.,170.,lkD);
   float green=smoothstep(.005,.05,diffuseColor.g-diffuseColor.b);
   vec3 needles=mix(vec3(.76,.86,.80),vec3(.38,.58,.57),trees);
-  needles*=1.+.46*patchiness+.49*variation+.31*hills;
+  needles*=1.+.68*variation;
   diffuseColor.rgb*=mix(vec3(1.),needles,green);
 `;
 const water=`
-  // The stock lake shader adds daylight glints after lighting. Fade them at
-  // dusk, and keep the moon path narrow enough to leave the far bank dark.
+  // Reuse the two ripples for glints and the moon path.
   float lkRange=length(swCam-swW);
   vec2 rippleUV=swW.xz*vec2(.008,.043)+swTime*vec2(.002,-.005);
   float ripple=texture2D(lakeGrain,rippleUV).r-.5;
   float wind=texture2D(lakeGrain,swW.xz/1140.+swTime*.001).r-.5;
-  float chop=texture2D(lakeGrain,swW.xz*vec2(.025,.087)-swTime*.004).r-.5;
   vec2 bankUv=(swW.xz+vec2(1024.,1724.)+vec2(wind,ripple)*1.1)/2048.;
   float bank=texture2D(lakeShade,bankUv).b;
   vec3 dayWater=mix(gl_FragColor.rgb*vec3(.74,.92,.91),vec3(.18,.33,.37),.22);
-  dayWater*=.94+.29*ripple+.20*wind+.21*chop;
+  dayWater*=.94+.34*ripple+.21*wind;
+  vec3 V=(swCam-swW)/max(.01,lkRange);
+  float shine=max(0.,dot(reflect(-V,normalize(vec3(.34*ripple,1.,.28*wind))),swSun));
+  dayWater+=.24*pow(shine,16.)+.09*(1.-abs(V.y));
   float pathMoon=pow(max(0.,dot(normalize(swW.xz-swCam.xz+vec2(.001)),vec2(.85717,-.51504))),60.);
   vec3 darkWater=vec3(.043,.076,.106)+vec3(.042,.055,.071)*smoothstep(8.,350.,lkRange);
   darkWater+=vec3(.11,.14,.17)*pathMoon*(.56+ripple+.35*wind);
@@ -161,8 +162,8 @@ export function lightLake(course,sun,fog){
       Object.assign(sh.uniforms,uniforms);
       sh.fragmentShader='uniform float lakeDay; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
       if(kind==='water'){
-        sh.fragmentShader=sh.fragmentShader.replace('fres * 0.55','fres * 0.34')
-          .replace('path + grain','path * .65 + grain * .8')
+        // Replace the stock six-wave calculation with the ripple samples below.
+        sh.fragmentShader=sh.fragmentShader.replace(/vec2 p = swW[.]xz;[\s\S]*?\(path \+ grain\);/, '')
           .replace('#include <fog_fragment>',water+'\n#include <fog_fragment>');
         return;
       }
@@ -174,8 +175,7 @@ export function lightLake(course,sun,fog){
         ${kind==='house'?'lkFace=lakeFacade;':''}
       `);
       const surface=kind==='house'?building:kind==='tree'?'diffuseColor.rgb*=.60+.44*smoothstep(.08,.86,vMapUv.y);':
-        kind==='road'?earth:kind==='slope'?earth+hillside:
-        'float variation=texture2D(lakeGrain,lkP.xz/1331.).r-.5;'+hillside;
+        kind==='road'?asphalt:kind==='slope'?earth+hillside:hillside;
       sh.fragmentShader=vary+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+surface)
         .replace('#include <dithering_fragment>',`
           #include <dithering_fragment>

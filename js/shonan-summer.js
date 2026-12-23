@@ -29,6 +29,65 @@ function index() {
     }
   };
 }
+// 片瀬橋東端から稲村ヶ崎まで、海側の車道端を一本の折れ線でたどる。
+// 道路データの継ぎ目や駐車場で切らず、横断歩道の実際の向きと幅で切る。
+function coastFence(roads,zebras){
+  const start=6219.25,end=9915.5;
+  const route=roads.filter(s=>s.r.name==='国道134号'&&s.x+s.l>=start&&s.x-s.l<=end);
+  const edge=[];
+  for(let x=start;x<=end;x+=.75){
+    let z=-Infinity;
+    for(const s of route){
+      if(Math.abs(s.tx)<.1||Math.abs(x-s.x)>s.l*Math.abs(s.tx)+.001)continue;
+      z=Math.max(z,s.z+(x-s.x)*s.tz/s.tx+(s.w+.42)/Math.abs(s.tx));
+    }
+    if(Number.isFinite(z))edge.push([x,z]);
+  }
+  // The carriageways merge here. Follow the corrected outside kerb, not
+  // the changing number of lanes at the centreline node.
+  const guide=[[6440,254.3],[6441.25,253.5],[6445,250.85],[6452.8,245.44],
+    [6459,240.85],[6461.5,239.1],[6463,238.38],[6467.39,236.96],[6474.56,234.68]];
+  const path=edge.map(([x,z],i)=>{
+    const j=guide.findIndex(([a])=>a>=x);
+    if(j>0&&x>6440){
+      const [a,b]=guide[j-1],[u,v]=guide[j];
+      z=b+(v-b)*(x-a)/(u-a);
+    }else{
+      const group=edge.slice(Math.max(0,i-3),i+4);
+      z=group.reduce((sum,p)=>sum+p[1],0)/group.length;
+    }
+    return [x,z];
+  });
+  const depth=x=>{
+    const t=T.MathUtils.clamp((x-start)/.75,0,path.length-1),i=Math.floor(t);
+    return T.MathUtils.lerp(path[i][1],path[Math.min(i+1,path.length-1)][1],t-i);
+  };
+  const gaps=[];
+  for(const q of zebras){
+    if(q.x<start-10||q.x>end+10||Math.abs(q.tx)<.4)continue;
+    const root=d=>{
+      let a=q.x-12,b=q.x+12;
+      for(let i=0;i<18;i++){
+        const m=(a+b)/2;
+        if((q.along(m,depth(m))-d)*q.tx<0)a=m;else b=m;
+      }
+      return (a+b)/2;
+    };
+    const x=root(0);
+    if(Math.abs(q.across(x,depth(x)))<=q.w)gaps.push([root(-2.45),root(2.45)].sort((a,b)=>a-b));
+  }
+  const sections=[];
+  let a=start;
+  for(const [b,c] of [...gaps.sort((a,b)=>a[0]-b[0]),[end,end]]){
+    if(b>a){
+      const n=Math.ceil((b-a)/2.35);
+      sections.push(Array.from({length:n+1},(_,i)=>{const x=a+(b-a)*i/n;return [x,depth(x)]}));
+    }
+    a=Math.max(a,c);
+  }
+  return {sections, replaces:(x,z)=>x>=start&&x<=end&&Math.abs(depth(x)-z)<3.5};
+}
+
 export function coastPlan(data,width) {
   const roads=[],nodes=new Map(), ramps=index(), gaps=index(), erase=index(), signals=[], paint=[];
   for(const r of data.roads){
@@ -76,7 +135,7 @@ export function coastPlan(data,width) {
     const [x,z]=o[0],[a,b]=o.at(-1),l=Math.hypot(x-a,z-b);
     if(l>1)driveway((x+a)/2,(z+b)/2,(a-x)/l,(b-z)/l,l/2,3);
   }
-  const crossings=data._crosswalks;
+  const crossings=data._crosswalks,zebras=[];
   // Surveyed Route 134 junctions, identified by approximate easting.
   const major=[-6485,-5623,-4882,-3353,-2333,-1821,-709,-58,1599,3396,4170,5077,5446,6409];
   const singles=[-7150,-6892,-6170,-5859,-5391,-5159,-3078,-2745,-2097,-1415,-1016,-393,198,1250,1861,3657,3959,4360,4588,5287,5676,5847];
@@ -101,7 +160,8 @@ export function coastPlan(data,width) {
       const d=(i-(count-1)/2)*(2*w-.6)/count;
       stripe(x+tz*d,z-tx*d,tx,tz,1.95,.225);
     }
-    gaps.add(footprint(x,z,tx,tz,2.6,w+3));
+    const opening=footprint(x,z,tx,tz,2.6,w+3);
+    gaps.add(opening);zebras.push(opening);
     erase.add(footprint(x,z,tx,tz,2.08,w+1));
   }
   function stop(x,z,tx,tz,w,one){
@@ -153,7 +213,7 @@ export function coastPlan(data,width) {
     stripe(x,z,tx,tz,.21,w-.07);
   }
   data.barriers=data.barriers.filter(b=>b.src!=='6134');
-  return {onDeck,ramps,gaps,erase,paint,signals,drives,counts:{major:majorCount,single:id-majorCount,drives:drives.length},
+  return {fence:coastFence(roads,zebras),onDeck,ramps,gaps,erase,paint,signals,drives,counts:{major:majorCount,single:id-majorCount,drives:drives.length},
     open:(x,z,pad)=>gaps.at(x,z).some(q=>q.contains(x,z,pad))};
 }
 
@@ -200,6 +260,61 @@ function drop(ramps,x,z){
   for(const q of ramps.at(x,z))blend=Math.max(blend,Math.min(1,(q.l-Math.abs(q.along(x,z)))/1.2,q.w-Math.abs(q.across(x,z))));
   return .183*blend;
 }
+// 江ノ島入口。北西角は斜めの断面、海側は東西の測点で縁石を補正。
+// 同じ断面で路面、白線、歩道と縁石の側面を分割する。
+const bends=[
+  {axis:(x,z)=>x-z,across:(x,z)=>x+z,center:6687,reach:10,
+   knots:[[6208.39,0],[6212.63,-.09],[6216.73,-.065],[6220.56,-.64],[6223.13,-1.205],
+     [6226.74,-2.624],[6228.51,-1.308],[6230.66,0]],dx:1},
+  {axis:x=>x,across:(x,z)=>z+.7*(x-6463),center:237.6,reach:6,
+   knots:[[6442.88,0],[6445.92,-.16],[6448.96,-.34],[6452.8,-.29],[6456.48,-.05],
+     [6458.22,.22],[6459.96,.56],[6462.64,1.48],[6462.95,.16],[6465.19,0]],dx:0}
+];
+function roundCorner(poly,line=false){
+  const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[2]);
+  if(Math.max(...xs)<6434||Math.min(...xs)>6475||Math.min(...zs)>260||Math.max(...zs)<215)return [poly];
+  let pieces=[poly];
+  for(const {axis,across,center,reach,knots,dx} of bends){
+    const levels=knots.map(k=>k[0]),bands=[center-reach,center-2,center+2,center+reach];
+    const cut=(rows,fn,ds)=>{
+      if(!line)return subdivide(rows,fn,ds);
+      return rows.flatMap(([a,b])=>{
+        const v=fn(a[0],a[2]),s=fn(b[0],b[2])-v;
+        const pts=[0,...ds.map(d=>(d-v)/s).filter(t=>t>0&&t<1).sort((a,b)=>a-b),1]
+          .map(t=>a.map((u,i)=>u+t*(b[i]-u)));
+        return pts.slice(1).map((p,i)=>[pts[i],p]);
+      });
+    };
+    pieces=cut(cut(pieces,axis,levels),across,bands).map(row=>row.map(([x,y,z])=>{
+      const q=axis(x,z),j=knots.findIndex(([u])=>u>=q);
+      if(j<=0)return [x,y,z];
+      const [a,b]=knots[j-1],[u,v]=knots[j];
+      const d=(b+(v-b)*(q-a)/(u-a))*T.MathUtils.clamp((reach-Math.abs(across(x,z)-center))/(reach-2),0,1);
+      return [x+d*dx,y,z+d];
+    }));
+  }
+  return pieces;
+}
+
+// Recut the white stripe around the former re-entrant corner. A shifted
+// copy of its old mitre would still leave a triangle pointing into traffic.
+function cornerStripe({poly,rgb}){
+  const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[2]);
+  if(Math.max(...xs)<6459.96||Math.min(...xs)>6465.19||Math.max(...zs)<235||Math.min(...zs)>240)return [{poly,rgb}];
+  const stations=[[6459.96,239.19],[6462.64,237.71],[6462.95,237.56],[6465.19,236.79]];
+  const out=[];
+  for(const face of subdivide([poly],x=>x,stations.map(p=>p[0]))){
+    const x=face.reduce((s,p)=>s+p[0],0)/face.length,i=stations.findIndex(([a])=>a>x);
+    if(i<1){out.push({poly:face,rgb});continue}
+    const [a,b]=stations[i-1],[u,v]=stations[i],dist=(x,z)=>z-b-(x-a)*(v-b)/(u-a);
+    for(const part of subdivide([face],dist,[-2,-.08,.08])){
+      const d=part.reduce((s,p)=>s+dist(p[0],p[2]),0)/part.length;
+      out.push({poly:part,rgb:d< -2?rgb:Math.abs(d)<.08?[208,208,202]:[12,13,14]});
+    }
+  }
+  return out;
+}
+
 export function lowerCurbs(w,plan){
   w=trimShore(w);
   const result=[];
@@ -220,7 +335,9 @@ export function lowerCurbs(w,plan){
     for(let j=1;j<points.length;j++){
       if(cuts[j]-cuts[j-1]<1e-7)continue;
       const [a,b,c]=points[j-1],[d,e,f]=points[j];
-      result.push(a,c,b-drop(plan.ramps,a,c),d,f,e-drop(plan.ramps,d,f),nx,nz,H);
+      const row=[[a,b-drop(plan.ramps,a,c),c],[d,e-drop(plan.ramps,d,f),f]];
+      const parts=a>6430&&a<6480&&c>210&&c<265?roundCorner(row,true):[row];
+      for(const [[X,Y,Z],[U,V,W]] of parts)result.push(X,Z,Y,U,W,V,nx,nz,H);
     }
   }
   return result;
@@ -287,6 +404,10 @@ export function partition(plan,chunk,P,C,K) {
           return out;
         });
       }
+    }
+    if(X===6400&&Z===0&&bounds[2]>=6434&&bounds[0]<=6475&&bounds[3]>=215){
+      pieces=pieces.flatMap(piece=>roundCorner(piece.poly).map(poly=>({poly,rgb:piece.rgb})));
+      if(road)pieces=pieces.flatMap(cornerStripe);
     }
     for(const {poly,rgb} of pieces)for(let j=2;j<poly.length;j++){
       for(const [x,y,z] of [poly[0],poly[j-1],poly[j]]){

@@ -1669,22 +1669,37 @@ function makeMountainPanorama() {
   const ridge = (pts, color) => {   // pts: [方位, 見上げる角度]
     g.beginPath(); g.moveTo(X(pts[0][0]), H);
     for (const [a, e] of pts) g.lineTo(X(a), Y(e));
-    g.lineTo(X(pts[pts.length - 1][0]), H); g.closePath(); g.fillStyle = color; g.fill();
+    g.lineTo(X(pts[pts.length - 1][0]), H); g.closePath();
+    const haze=g.createLinearGradient(0,Y(2.8),0,H);
+    haze.addColorStop(0,color); haze.addColorStop(.72,color); haze.addColorStop(1,'#b6c4bf');
+    g.fillStyle=haze; g.fill();
   };
-  const R2 = seeded(77);
-  const wiggle = (a0, a1, base, amp, step = 0.6) => { const out = []; for (let a = a0; a <= a1; a += step) out.push([a, base + (R2() - 0.4) * amp + Math.sin(a * 0.35) * amp * 0.6]); return out; };
-  // 方位と高さは実際の位置から(稲村ヶ崎〜大磯から見て): 伊豆 225〜250°、箱根 250〜270°、富士山 276°、丹沢 290〜322°
-  const K = 1.3;   // 少し大きめに見せる
-  const k = (pts) => pts.map(([a, e]) => [a, e * K]);
+  // Smooth the skyline in azimuth. The former independent noise bands
+  // jumped at 248 degrees, particularly visible against the sea.
+  const ridgeLine=(anchors,roughness)=>{
+    const out=[];
+    for(let i=1;i<anchors.length;i++){
+      const [a,h]=anchors[i-1],[b,k]=anchors[i];
+      const n=Math.ceil((b-a)*10);
+      for(let j=0;j<n;j++){
+        const t=j/n,x=a+(b-a)*t;
+        const detail=roughness*(.58*Math.sin(x*2.1)+.27*Math.sin(x*4.7)+.15*Math.cos(x*9.3));
+        out.push([x,1.3*(h+(k-h)*t*t*(3-2*t)+detail)]);
+      }
+    }
+    out.push([anchors.at(-1)[0],anchors.at(-1)[1]*1.3]);
+    return out;
+  };
   const shapes = [
-    // 伊豆・箱根(奥)
-    [k([[A0, 0.2], ...wiggle(222, 248, 0.9, 0.35), ...wiggle(248, 256, 1.3, 0.3), [258, 1.55], [261, 1.45], [264, 1.7], [267, 1.4], [270, 1.0], [272, 0.7]]), '#666a6d'],
-    // 丹沢(奥・大きな山並み)
-    [k([[280, 0.5], [286, 1.1], ...wiggle(290, 300, 1.8, 0.35), [302, 2.25], [305, 2.05], [308, 2.3], [311, 2.1], ...wiggle(313, 322, 1.6, 0.4), [326, 1.0], [334, 0.6], [345, 0.4], [A1, 0.3]]), '#606568'],
-    // 富士山
-    [k([[262, 0.6], [268, 1.2], [272, 2.1], [274.8, 2.75], [275.6, 2.9], [276.6, 2.85], [279, 2.1], [284, 1.1], [290, 0.6]]), '#585e63'],
-    // 手前の低い丘(大磯丘陵・湘南の内陸)
-    [k([[A0, 0.15], ...wiggle(225, 285, 0.4, 0.2, 0.8), ...wiggle(285, 352, 0.7, 0.35, 0.6), [A1, 0.25]]), '#4c5154'],
+    [ridgeLine([[A0,.2],[224,1],[229,.76],[234,1.1],[241,.84],[245,.69],[250,1.21],
+      [254,1.29],[258,1.55],[261,1.45],[264,1.7],[267,1.4],[272,.7]],.085),'#a6b7b3'],
+    [ridgeLine([[280,.5],[286,1.1],[291,1.8],[295,1.58],[302,2.25],[305,2.05],[308,2.3],
+      [311,2.1],[317,1.47],[321,1.6],[326,1],[334,.6],[345,.4],[A1,.3]],.1),'#9eafaa'],
+    // 富士山は裾を長く引き、頂上だけ少し平らにする
+    [[[262,.78],[266,1.12],[269,1.56],[271,2.04],[273,2.72],[275.4,3.72],[276.5,3.73],
+      [279,2.68],[281,2.02],[284,1.44],[287,1.07],[290,.78]],'#97a9a6'],
+    [ridgeLine([[A0,.15],[228,.38],[237,.29],[245,.49],[252,.36],[258,.53],[265,.34],
+      [274,.48],[282,.39],[290,.74],[299,.55],[312,.84],[330,.61],[345,.73],[A1,.25]],.065),'#849b90'],
   ];
   // 左右の端はぼかして消す(ぶつ切りにしない)。地平線の白い霞の帯は描かない
   const fade = (gc) => {
@@ -2145,6 +2160,14 @@ function buildSeaFences(walls, g, native, carriage, onRail, plan) {
 }
 function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = null, native = null) {   // yo: 柵の足元の高さ(湘南は歩道が 20cm 高い)、k: 高さの倍率
   const post = { p: [], n: [] }, bar = { p: [], n: [] };
+  if(plan)for(const section of plan.fence.sections){
+    for(let i=1;i<section.length;i++){
+      const [x,z]=section[i-1],[u,v]=section[i];
+      coastRail(post,bar,(x+u)/2,(z+v)/2,.2,Math.atan2(u-x,v-z),Math.hypot(u-x,v-z),false);
+    }
+    const [x,z]=section.at(-1);
+    boxInto(post,x,.425,z,.078,.59,.078,0);
+  }
   const CNT = new Map(), AT = new Map();
   for (const r of data.roads) r.pts.forEach((q, i) => { const k = q.join(','); CNT.set(k, (CNT.get(k) || 0) + 1); if (!AT.has(k)) AT.set(k, []); AT.get(k).push([r, i]); });
   // 向き(その点の前後の線分)
@@ -2195,7 +2218,7 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = 
             const n=Math.ceil(len/3),size=len/n;
             for(let j=0;j<n;j++){
               const d=(j+.5)*size,x=x0+tx*d,z=z0+tz*d;
-              if(plan.onDeck(x,z)||plan.open(x,z,size/2)||onRoad(x,z))continue;
+              if(plan.fence.replaces(x,z)||plan.onDeck(x,z)||plan.open(x,z,size/2)||onRoad(x,z))continue;
               const hit=native.at(x,z),outside=native.at(x+nx*2.6,z+nz*2.6);
               const cliff=outside && outside.y<(hit?.y??0)-.95;
               const curve=i>0 && Math.abs((x0-e[i-1][0])*tz-(z0-e[i-1][1])*tx)>.14*Math.hypot(x0-e[i-1][0],z0-e[i-1][1]);
@@ -3016,7 +3039,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     step('街を組み立て中…');
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));   // 文字を先に描かせる
     const [X0, Z0, X1, Z1] = data.bounds;
-    const coast = surfaceUrl ? await import('./shonan-summer.js?v=katase1') : null;
+    const coast = surfaceUrl ? await import('./shonan-summer.js?v=coast23') : null;
     if (coast) buildRoads(data, city, () => {});
     const plan = coast?.coastPlan(data, roadWidth);
     const native = surfaceUrl ? await loadNativeSurfaces(surfaceUrl, city, coast.partition.bind(null, plan)) : null;

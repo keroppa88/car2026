@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=katase1';
+import { decorateOsmCity } from './osm-city.js?v=coast23';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261221-effects2';
@@ -1607,8 +1607,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (lakePhoto) {
       hemi.intensity += .032 * dusk;
       sun.intensity += .025 * dusk;
-      renderer.domElement.style.filter = dusk > .65
-        ? 'saturate(.87) brightness(1.045)' : 'saturate(.84) contrast(1.045) brightness(1.02)';
     }
     document.body.dataset.weatherDuskLevel = dusk.toFixed(2);
     refreshLampVisibility();
@@ -7553,12 +7551,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCanopy = createCanopyShade(gunmaCourse.seam, { flecks: true, depth: 0.62, scale: 0.07, masked: true, noGrove: COURSE_KEY === 'harunako' });   // masked: 草原・草むら・駐車場には木陰なし(頂点の canopyMask)
         const shadedBands = new Set(['GunmaRoad', 'GunmaShoulder', 'GunmaCenterLine', 'GunmaEdgeLine', 'GunmaGrass']);
         gunmaCourse.group.traverse((mesh) => {
-          if (mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
+          if (!lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
         if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
-          const { lightLake } = await import('./harunako-light.js?v=1');
+          const { lightLake } = await import('./harunako-light.js?v=2');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog);
         }
         document.body.dataset.mapFog = 'akagi-roadside-mist';
