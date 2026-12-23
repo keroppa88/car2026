@@ -1867,6 +1867,10 @@ function hillCover(mesh,heights,cover){
   const map=new T.CanvasTexture(cv);
   map.wrapS=T.RepeatWrapping;
   const sunlit={value:1};
+  // No skyline cutouts inside this drawn area.
+  const bare=[[-267,556.5],[94.75,529.5],[246.75,648.25],[648.25,392],[1081.75,-5.5],[1444.75,-461.25],
+    [1674.75,-488],[1836.75,-244.5],[1711,8.25],[1561,702.25],[1290,1035],[736.75,1841.5],[177.25,2202.25],
+    [-300.5,2334.25],[-598.5,2123.25],[-689.25,1770.75],[-680.75,1167],[-545,839.25]];
   // Anchor strips on vertices common to both the 16 m and 64 m grids.
   const tiles=new Map();
   for(let j=4;j<796;j+=4)for(let i=4;i<1196;i+=4){
@@ -1890,7 +1894,8 @@ function hillCover(mesh,heights,cover){
         pos.push(u,y-6,v,u,y+crown,v);
         uv.push(s+t*.045,.84,s+t*.045,1);
         const p=n+t*2;
-        if(t)idx.push(p-2,p,p+1,p-2,p+1,p-1);
+        const back=step===1?[8,0]:[0,8];
+        if(t && !inside(u-back[0],v-back[1],bare))idx.push(p-2,p,p+1,p-2,p+1,p-1);
       }
     }
   }
