@@ -10,9 +10,9 @@ import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=7';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=20261223-signs1';
-import { hospital } from './wakkanai-hospital.js?v=4';
-import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=20261223-place1';
+import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
+import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -349,7 +349,7 @@ export async function buildWakkanai(root, config, lights) {
   const atCrossing=crossingRails(root,streets,streetHeight,bankHeight,wet,bridge);
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes} = buildTown(root, houses, heightAt, rand, roads);
-  const {blocked:atStore,update:updateShops} = retailStrip(root, heightAt);
+  const {blocked:atStore,update:updateShops,places} = retailStrip(root, heightAt);
   const facilityStart=root.children.length;
   const atHospital = hospital(root, heightAt, inside);
   const inStation = addStation(root, inside), atRailing = addStationRailings(root, streetHeight);
@@ -397,6 +397,7 @@ export async function buildWakkanai(root, config, lights) {
     roadAxes: streets.all,
     overhead: streets.overhead,
     heightAt: streetHeight,
+    nearbyPlace: placeLookup(places),
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
     // Independent of driving frustum, daylight and animated ocean.
@@ -2133,4 +2134,56 @@ function wakkanaiCrematorium(mesh,height){
   building(-404.9375,3283.0625,12,18.7,4.2,.85,5);
   return (x,z,r=0)=>x> -480-r&&x< -390+r&&z>3170-r&&z<3300+r&&
     footprints.some(([a,b,u,v])=>Math.abs((x-a)*c+(z-b)*s)<u+r&&Math.abs((z-b)*c-(x-a)*s)<v+r);
+}
+
+// Ground distance from the player to the nearest building, in metres.
+function placeLookup(places){
+  function rect(name,x,z,w,d,yaw=0){
+    places.push([name,x,z,w/2,d/2,Math.cos(yaw),Math.sin(yaw)]);
+  }
+  rect('三菱自動車',-2742.5,353.9,8.7,28,-.2793);
+  rect('スバル',-2117.5,438.5,23.6,48.7,-.0316);
+  rect('水夢館',-4003,-2032,44,33);
+  rect('水夢館',-3958,-2032,42,33);
+  rect('稚内市役所',-4405,-1749,36,42);
+  rect('稚内郵便局',-4416.7,-1935.5,39.4,31);
+  rect('稚内郵便局',-4422.5,-1954.7,27.8,7.4);
+  rect('NTT',-4409.25,-1585.05,43.1,17.3);
+  rect('NTT',-4445.55,-1574.45,29.5,39.3);
+  rect('稚内総合文化センター',-4449.4,-1638.45,35.2,62.9);
+  rect('稚内総合文化センター',-4422.75,-1645.2,18.1,69.2);
+  rect('稚内総合文化センター',-4404.75,-1629.45,17.9,32.1);
+  rect('稚内フェリーターミナル',-3680.75,-1712.25,102,36,-.185);
+  rect('稚内火葬場',-438.625,3209.4375,72.7,28.6,-Math.atan2(205.8,307.7));
+  rect('稚内火葬場',-404.9375,3283.0625,12,18.7,-Math.atan2(205.8,307.7));
+  rect('開基百年記念塔',tx,tz,12,12,bearing);
+  rect('稚内灯台',-6637.4,-5501.2,8,8);
+  const outlines=[];
+  for(const [name,rings] of [['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+    for(const ring of rings){
+      const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+      outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
+    }
+  }
+  return (x,z)=>{
+    let best=400,label='';
+    for(const [name,u,v,a,b,c,s] of places){
+      const dx=x-u,dz=z-v;
+      if(Math.abs(dx)>a+b+20||Math.abs(dz)>a+b+20)continue;
+      const i=Math.max(0,Math.abs(dx*c-dz*s)-a),j=Math.max(0,Math.abs(dx*s+dz*c)-b);
+      const d=i*i+j*j;
+      if(d<=best){best=d;label=name;}
+    }
+    for(const {name,ring,left,right,near,far} of outlines){
+      if(x<left||x>right||z<near||z>far)continue;
+      if(inside(x,z,ring))return name;
+      for(let i=0;i<ring.length;i++){
+        const [u,v]=ring[i],[a,b]=ring[(i+1)%ring.length],dx=a-u,dz=b-v;
+        const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz||1)));
+        const d=(x-u-t*dx)**2+(z-v-t*dz)**2;
+        if(d<=best){best=d;label=name;}
+      }
+    }
+    return label;
+  };
 }

@@ -1440,6 +1440,14 @@ function waterfront(group,box,face){
 }
 
 export function retailStrip(root, height) {
+  const places=[];
+  // Use solid building walls only. Poles, signs and petrol pumps do not count.
+  function record(name,start){
+    for(let i=start;i<blocks.length;i++){
+      const [x,z,a,b,c,s]=blocks[i];
+      if(a>=2 && b>=2)places.push([name,x,z,a,b,c,s]);
+    }
+  }
   const group = new T.Group();
   group.name = 'Route 40 shops';
   group.position.set(-2300, 0, 450);
@@ -1515,6 +1523,8 @@ export function retailStrip(root, height) {
       COROLLA: 0xd8d9d8,
     }[type];
     box(x, y + h / 2 - 0.5, z, w, h + 1, d, tint, true, yaw);
+    const title={shoes:'東京靴流通センター',aoyama:'洋服の青山',daiso:'ダイソー',burger:'マクドナルド',au:'au',COROLLA:'トヨタカローラ'}[type];
+    if(title)record(title,blocks.length-1);
     box(x, y + h, z, w + 0.3, 0.27, d + 0.3, zinc, false, yaw);
     const cs = f * Math.cos(yaw),
       sn = f * Math.sin(yaw);
@@ -1677,11 +1687,23 @@ export function retailStrip(root, height) {
   buildDealer(height,box,face);
   buildSubaru(height,box,face,group);
   buildBestHome(height,box,face);
-  for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face,group);
+  for(const site of roadsideLandmarks){
+    const start=blocks.length;
+    buildRoadsideLandmark(site,height,box,face,group);
+    if(site.name==='Seicomart')continue;
+    const label={DAIHATSU:'ダイハツ',MARUHAN:'マルハン',LAWSON:'ローソン '+site.branch+'店',Victoria:'ヴィクトリア'}[site.name]||site.name;
+    record(label,start);
+  }
   waterfront(group,box,face);
   civicBuildings(height,box,face);
+  const firstSaijo=blocks.length;
   buildSaijo(height,box,face,group);
-  for (const site of forecourts) buildForecourt(site,height,box,face);
+  record('スーパー西條',firstSaijo);
+  for(const site of forecourts){
+    const start=blocks.length;
+    buildForecourt(site,height,box,face);
+    record(site.brand===site.name?site.name:(site.brand||'ENEOS')+' '+site.name,start);
+  }
   // One draw per visible sign design. Matrices are relative to the shop group.
   const panels=[],plane=new T.PlaneGeometry(),local=new T.Vector3();
   for(const [mat,list] of signs){
@@ -1753,7 +1775,7 @@ export function retailStrip(root, height) {
       roadsideLandmarks.some(site => Math.abs(x-site.x)<65+r && Math.abs(z-site.z)<65+r) ||
       forecourts.some(site => Math.abs(x-site.x)<36+r && Math.abs(z-site.z)<36+r)) &&
     hits(x,z,r);
-  return {blocked,update};
+  return {blocked,update,places};
 }
 
 const stationBuildings = new Set(forecourts.flatMap(site => (site.replace || []).map(pair => pair.join(','))));

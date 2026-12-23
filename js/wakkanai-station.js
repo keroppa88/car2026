@@ -267,3 +267,5 @@ export function addStationRailings(root, height) {
     });
   };
 }
+
+export const stationOutlines=[west,hall,upper];

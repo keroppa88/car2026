@@ -6911,7 +6911,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261223-crem1')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261223-place1')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -8655,11 +8655,32 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // 再生中は画面最下部中央に「」の中身を青緑色で表示する(G の表示切替で消える)。
+  let placeEl=null,lastPlace='',placeTimer=0;
+  function showPlace(name){
+    if(name===lastPlace)return;
+    lastPlace=name;
+    clearTimeout(placeTimer);
+    if(!placeEl && name){
+      if(!nowPlayingEl)setNowPlaying('');
+      placeEl=nowPlayingEl.cloneNode(false);
+      placeEl.style.fontSize=(parseFloat(nowPlayingEl.style.fontSize)*1.5)+'px';
+      placeEl.style.bottom='42px';
+      document.body.appendChild(placeEl);
+    }
+    if(!placeEl)return;
+    placeEl.textContent=name;
+    updateNowPlayingVisibility();
+    if(name)placeTimer=setTimeout(()=>{
+      placeEl.textContent='';
+      updateNowPlayingVisibility();
+    },5000);
+  }
   let nowPlayingEl = null;
   let nowPlayingText = '';
   function updateNowPlayingVisibility() {
     // 音楽(曲名)表示は hudState 0/1/3 のとき(2=スピードのみ, 4=何もなし)
     const musicVisible = hudState === 0 || hudState === 1 || hudState === 3;
+    if(placeEl)placeEl.style.display=placeEl.textContent && musicVisible ? 'block' : 'none';
     if (nowPlayingEl) {
       nowPlayingEl.style.display = (nowPlayingText && musicVisible) ? 'block' : 'none';
     }
@@ -12764,6 +12785,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       neoCity?.update(camera, topView, neoLampsOn, dt, weatherDuskLevel());
       tokyoEkiCity?.setNight(nightMode || horizonMeter() <= NEO_LAMPS_ON_METER);
       updateVisitors?.(camera.position, weatherDuskLevel() > 0);
+      if(WAKKANAI_COURSE && tokyoEkiCity?.nearbyPlace)showPlace(tokyoEkiCity.nearbyPlace(player.pos.x,player.pos.z));
       if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, player.pos, mirrorView && !topView && !pedestrian?.active);
       else tokyoEkiCity?.update(dt, camera);
       if (NEO_COURSE) {

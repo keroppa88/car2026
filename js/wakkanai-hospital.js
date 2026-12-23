@@ -182,3 +182,5 @@ export function hospital(root, height, inside) {
     return false;
   };
 }
+
+export const hospitalOutlines=[main,annex];
