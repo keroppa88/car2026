@@ -1,4 +1,3 @@
-import {crossingRails} from './wakkanai-span-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
 import {curbs} from './wakkanai-curbs.js?v=12';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
@@ -354,7 +353,6 @@ export async function buildWakkanai(root, config, lights) {
   const railDistance=railCorridor(tracks);
   const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking,root,yardMaterial.tiles,railDistance,paths);
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
-  const atCrossing=crossingRails(root,streets,streetHeight,bankHeight,wet,bridge);
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes,namedBuildings} = buildTown(root, houses, heightAt, rand, roads);
   const {blocked:atStore,update:updateShops,places} = retailStrip(root, heightAt);
@@ -375,7 +373,7 @@ export async function buildWakkanai(root, config, lights) {
   const atHall=daikokuHall(mesh,heightAt);
   const occupied=(x,z,r) => atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
-    atCrossing(x,z,r) || towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
+    towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
@@ -448,7 +446,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -779,15 +777,7 @@ function markingMask() {
     });
     return ok;
   }
-  function openEdge(x,z,owner){
-    for(const r of cells.get(Math.floor(x/32)*2048+Math.floor(z/32))||[]){
-      if(r===owner)continue;
-      const t=Math.max(0,Math.min(Math.hypot(r.u-r.x,r.v-r.z),(x-r.x)*r.dx+(z-r.z)*r.dz));
-      if(Math.hypot(x-r.x-t*r.dx,z-r.z-t*r.dz)<r.w+.9)return false;
-    }
-    return true;
-  }
-  return {add,draw,clear,marked,all,ramps,openEdge};
+  return {add,draw,clear,marked,all,ramps};
 }
 
 const countryWalks=[
