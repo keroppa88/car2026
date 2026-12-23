@@ -327,6 +327,13 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     return true;
   }
   const poles=[],nearby=new Map(),cables=new Map(),curb=streets.curb;
+  // Utility poles taken out of the station forecourt, with their wires.
+  // They still take part in the layout so every other pole keeps its place.
+  const removed=[
+    [-4149.57,-1986.3],[-4168.37,-1964.59],[-4181.24,-1935.4],[-4146.78,-1944.85],[-4164.52,-1920.23],
+    [-4190.02,-1911.19],[-4196.05,-1924.07],[-4199.76,-1952.83],[-4201.53,-1984.83],
+  ];
+  const gone=p=>p.x>-4203&&p.x<-4145&&p.z>-1988&&p.z<-1910&&removed.some(([x,z])=>(p.x-x)**2+(p.z-z)**2<.25);
   function reserve(u,v,candidate=false){
     const key=id(u,v);
     if(!occupied.has(key))occupied.set(key,[]);
@@ -346,6 +353,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
       if(blocked(x,z,.35)||height(x,z)>a.y+(b.y-a.y)*t+1.1)return false;
     }
     a.links.add(b);b.links.add(a);
+    if(gone(a)||gone(b))return true;
     const k=Math.floor((a.x+b.x)/320)*4096+Math.floor((a.z+b.z)/320);
     if(!cables.has(k))cables.set(k,[]);
     const data=cables.get(k);
@@ -429,6 +437,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     if(!p.links.size)continue;
     const {x,z,y,nx,nz}=p;
     recordPole(x,z);
+    if(gone(p))continue;
     const cell=Math.floor(x/256)*4096+Math.floor(z/256);
     if(!bins.has(cell))bins.set(cell,[[],[],[]]);
     bin=bins.get(cell);

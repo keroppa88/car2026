@@ -2,7 +2,7 @@ import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-s
 import {curbs} from './wakkanai-curbs.js?v=8';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=18';
+import { neighbourhoods, roadside, asphaltGrain } from './wakkanai-streets.js?v=19';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
@@ -10,7 +10,7 @@ import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=5';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving } from './wakkanai-shops.js?v=18';
 import { hospital } from './wakkanai-hospital.js?v=4';
-import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=6';
+import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.

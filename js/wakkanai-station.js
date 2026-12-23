@@ -193,15 +193,6 @@ export function addStation(root, inside) {
     walk.part(s, 0, 1.9, 0.22, 4, 0.22, white);
     posts.push(walk.point(s, 0));
   }
-  for (const [x, z] of [
-    [-4145, -1954],
-    [-4154, -1922],
-    [-4179, -1912],
-  ]) {
-    box(x, 4.4, z, 0.12, 8.8, 0.12, steel);
-    box(x, 8.74, z, 2.25, 0.12, 0.21, white);
-    posts.push([x, z]);
-  }
   const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), boxes.length);
   boxes.forEach(([m, c], i) => {
     batch.setMatrixAt(i, m);
