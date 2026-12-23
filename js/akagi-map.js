@@ -78,7 +78,6 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   // 高さの表が「となりとの差(10cm 単位)」で書いてあれば(秋名湖)、元の高さに戻す
   // 高さはちょうど -300m(-3000)の所は「コースから見えないので捨てた所」(榛名湖)。sunk に印を付け、その三角形は作らない
   for (const T of [data.ground, data.mid, data.far]) if (T && T.hd && !T.h) { const h = new Float32Array(T.nx * T.nz), sk = new Uint8Array(T.nx * T.nz); let any = false; for (let j = 0; j < T.nz; j++) { let a = 0; for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; a += T.hd[k]; h[k] = a / 10; if (a === -3000) { sk[k] = 1; any = true; } } } T.h = h; if (any) T.sunk = sk; delete T.hd; }
-  lake?.softenHills(data,route);
   const dropSunk = (idx, sk) => { if (!sk) return idx; const out = []; for (let t = 0; t + 2 < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!sk[a] && !sk[b] && !sk[c]) out.push(a, b, c); } return out; };
   const G = data.ground, cols = G.nx - 1, lines = G.nz - 1;
   const minX = G.x0, minZ = G.z0, maxX = G.x0 + cols * G.cell, maxZ = G.z0 + lines * G.cell;
@@ -563,6 +562,8 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const m1 = new THREE.Mesh(g, farMat); m1.name = name; scenery.add(m1);
       // 夜の遠い地面: もっと大きい区画にまとめる。稜線のシルエットは残る
       const g2 = g.clone(); g2.setIndex(dropSunk(farIndex(F.nx, F.nz, F.x0, F.z0, F.cell, inF, B2), F.sunk)); const m2 = new THREE.Mesh(g2, farMat); m2.name = name + '-night'; m2.visible = false; scenery.add(m2); nightSwap.push([m1, m2]);
+      lake?.roundCrests(g,F,inF);
+      lake?.roundCrests(g2,F,inF);
     };
     // 中景(24m 升目): 道から遠いので 48m(2×2 升目)にまとめる。中の地面とのさかい目と稜線は 24m のまま
     if (M) farGrid(M, (x, z) => inG(x, z, 30), (x, z) => groundHeightAt(x, z), 2, 4, 'AkagiMidGround');
@@ -2521,6 +2522,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     for (const c of drop) { if (c.hit) { scenery.remove(c.hit); const ci = colliders.indexOf(c.hit); if (ci >= 0) colliders.splice(ci, 1); } }
     const kept = parkedCars.filter((_, k) => keep.has(k)); parkedCars.length = 0; parkedCars.push(...kept);
   }
+  lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
   return { lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,

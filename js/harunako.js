@@ -1,65 +1,65 @@
-import { MathUtils } from '../lib/three.module.js';
+import { BufferAttribute, MathUtils } from '../lib/three.module.js';
 
-// Two box filters approximate a rounded profile. Filter weights separately
-// so clipped terrain (-300) never pulls a visible summit down into a pit.
-function blur(a,nx,nz,r){
-  const b=new Float32Array(a.length);
-  function pass(src,dst,count,rows,stride,step){
-    for(let j=0;j<rows;j++){
-      const base=j*step;
-      let sum=0;
-      for(let i=-r;i<count;i++){
-        if(i+r<count)sum+=src[base+(i+r)*stride];
-        if(i>r)sum-=src[base+(i-r-1)*stride];
-        if(i>=0)dst[base+i*stride]=sum;
-      }
-    }
+// Keep every original sample. Only split descending edges at a sharp crest,
+// sharing the new shoulder point between both faces of the edge.
+export function roundCrests(geometry,grid,hidden){
+  const {nx,nz,sunk}=grid;
+  const pos=geometry.attributes.position,src=geometry.index.array;
+  const extra=[],edges=new Map(),out=[];
+  function shoulder(a,b){
+    if(pos.getY(a)<pos.getY(b)){const swap=a;a=b;b=swap}
+    const top=pos.getY(a),drop=top-pos.getY(b);
+    if(top<65||drop<1||hidden?.[a]||hidden?.[b])return -1;
+    // Look one edge past the higher endpoint. A falling slope on both
+    // sides distinguishes a crest from an ordinary steep hillside.
+    const x=2*(a%nx)-b%nx,z=2*Math.floor(a/nx)-Math.floor(b/nx);
+    if(x<0||x>=nx||z<0||z>=nz)return -1;
+    const opposite=z*nx+x;
+    if(sunk?.[opposite]||hidden?.[opposite])return -1;
+    const back=top-pos.getY(opposite);
+    if(back<=0)return -1;
+    const span=Math.hypot(pos.getX(a)-pos.getX(b),pos.getZ(a)-pos.getZ(b));
+    const turn=Math.atan(drop/span)+Math.atan(back/span);
+    if(turn<.42)return -1;
+    const key=a*pos.count+b;
+    if(edges.has(key))return edges.get(key);
+    const index=pos.count+extra.length;
+    // At one third of the distance, stay just above the straight segment.
+    // Neither the summit nor either valley can move.
+    const lift=Math.min(drop*.17,back*.17,span*.074,7);
+    extra.push({a,b,lift});
+    edges.set(key,index);
+    return index;
   }
-  for(let k=0;k<2;k++){
-    pass(a,b,nx,nz,1,nx);
-    pass(b,a,nz,nx,nx,1);
+  for(let i=0;i<src.length;i+=3){
+    const a=src[i],b=src[i+1],c=src[i+2];
+    const ab=shoulder(a,b),bc=shoulder(b,c),ca=shoulder(c,a);
+    if(ab<0&&bc<0&&ca<0){out.push(a,b,c);continue}
+    // Rotate the triangle so the split edge comes first. Preserve winding.
+    function emit(u,v,w,p,q,r){
+      if(q<0&&r<0)out.push(u,p,w,p,v,w);
+      else if(r<0)out.push(u,p,w,p,v,q,p,q,w);
+      else if(q<0)out.push(u,p,r,p,v,w,p,w,r);
+      else out.push(u,p,r,p,v,q,r,q,w,p,q,r);
+    }
+    if(ab>=0)emit(a,b,c,ab,bc,ca);
+    else if(bc>=0)emit(b,c,a,bc,ca,ab);
+    else emit(c,a,b,ca,ab,bc);
   }
-}
-
-export function softenHills(data,route){
-  for(const grid of [data.ground,data.mid,data.far]){
-    if(!grid)continue;
-    const {nx,nz,h,sunk,cell,x0,z0}=grid;
-    const weights=new Float32Array(h.length),heights=new Float32Array(h.length);
-    for(let i=0;i<h.length;i++){
-      if(sunk?.[i])continue;
-      weights[i]=1;
-      heights[i]=h[i];
+  if(!extra.length)return;
+  for(const [name,attr] of Object.entries(geometry.attributes)){
+    if(name==='normal')continue;
+    const n=attr.itemSize,old=attr.array,next=new Float32Array(old.length+n*extra.length);
+    next.set(old);
+    let k=old.length;
+    for(const {a,b,lift} of extra){
+      for(let j=0;j<n;j++)next[k++]=(2*old[n*a+j]+old[n*b+j])/3+(name==='position'&&j===1?lift:0);
     }
-    const radius=Math.max(2,Math.round(65/cell));
-    blur(weights,nx,nz,radius);
-    blur(heights,nx,nz,radius);
-    // Keep the road corridor intact and fade in the change beyond it.
-    const blend=new Float32Array(h.length).fill(1);
-    if(grid===data.ground){
-      const reach=Math.ceil(175/cell),width=2*reach+1;
-      const kernel=new Float32Array(width*width);
-      for(let j=-reach;j<=reach;j++)for(let i=-reach;i<=reach;i++){
-        kernel[(j+reach)*width+i+reach]=MathUtils.smoothstep((i*i+j*j)*cell*cell,90**2,175**2);
-      }
-      for(let k=0;k<route.length;k+=3){
-        const x=Math.round((route[k].x-x0)/cell),z=Math.round((route[k].z-z0)/cell);
-        for(let j=Math.max(0,z-reach);j<=Math.min(nz-1,z+reach);j++){
-          const row=(j-z+reach)*width+reach-x;
-          for(let i=Math.max(0,x-reach);i<=Math.min(nx-1,x+reach);i++){
-            const p=j*nx+i;
-            if(blend[p]>kernel[row+i])blend[p]=kernel[row+i];
-          }
-        }
-      }
-    }
-    for(let i=0;i<h.length;i++){
-      if(!weights[i]||h[i]<=20||!blend[i])continue;
-      const rounded=heights[i]/weights[i];
-      const amount=blend[i]*MathUtils.smoothstep(h[i],20,85);
-      h[i]+=amount*(.84*(rounded-h[i])-.14*(rounded-20));
-    }
+    geometry.setAttribute(name,new BufferAttribute(next,n));
   }
+  geometry.setIndex(out);
+  geometry.deleteAttribute('normal');
+  geometry.computeVertexNormals();
 }
 
 // One choice per building, including all wings of a joined roof.
