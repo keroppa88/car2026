@@ -1663,16 +1663,15 @@ function buildSeaCandle(g, pts, gy) {
 // 方位(北=0°、時計回り)と見上げる角度で描く。富士山は西北西(約290°)
 function makeMountainPanorama() {
   const A0 = 215, A1 = 355, R = 4300, W = 4096, H = 512, TOP = 5.0;   // 横: 方位 A0〜A1、縦: 地平線から TOP 度まで
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
   const X = (deg) => (deg - A0) / (A1 - A0) * W, Y = (elev) => H * (1 - elev / TOP);
-  const ridge = (pts, color) => {   // pts: [方位, 見上げる角度]
-    g.beginPath(); g.moveTo(X(pts[0][0]), H);
-    for (const [a, e] of pts) g.lineTo(X(a), Y(e));
-    g.lineTo(X(pts[pts.length - 1][0]), H); g.closePath();
-    const haze=g.createLinearGradient(0,Y(2.8),0,H);
-    haze.addColorStop(0,color); haze.addColorStop(.72,color); haze.addColorStop(1,'#b6c4bf');
-    g.fillStyle=haze; g.fill();
+  const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
+  const path = (g, pts) => { g.beginPath(); g.moveTo(X(pts[0][0]), H); for (const [a, e] of pts) g.lineTo(X(a), Y(e)); g.lineTo(X(pts[pts.length - 1][0]), H); g.closePath(); };
+  // 富士山以外: うすい緑がかった灰色(日本の遠い山)。奥ほど明るく、裾は霞
+  const ridge = (g, pts, color) => {
+    path(g, pts);
+    const haze = g.createLinearGradient(0, Y(2.8), 0, H);
+    haze.addColorStop(0, color); haze.addColorStop(.72, color); haze.addColorStop(1, '#c4cec6');
+    g.fillStyle = haze; g.fill();
   };
   // Smooth the skyline in azimuth. The former independent noise bands
   // jumped at 248 degrees, particularly visible against the sea.
@@ -1690,17 +1689,19 @@ function makeMountainPanorama() {
     out.push([anchors.at(-1)[0],anchors.at(-1)[1]*1.3]);
     return out;
   };
-  const shapes = [
+  const back = [
     [ridgeLine([[A0,.2],[224,1],[229,.76],[234,1.1],[241,.84],[245,.69],[250,1.21],
-      [254,1.29],[258,1.55],[261,1.45],[264,1.7],[267,1.4],[272,.7]],.085),'#a6b7b3'],
+      [254,1.29],[258,1.55],[261,1.45],[264,1.7],[267,1.4],[272,.7]],.085),'#bcc8bb'],
     [ridgeLine([[280,.5],[286,1.1],[291,1.8],[295,1.58],[302,2.25],[305,2.05],[308,2.3],
-      [311,2.1],[317,1.47],[321,1.6],[326,1],[334,.6],[345,.4],[A1,.3]],.1),'#9eafaa'],
-    // 富士山は裾を長く引き、頂上だけ少し平らにする
-    [[[262,.78],[266,1.12],[269,1.56],[271,2.04],[273,2.72],[275.4,3.72],[276.5,3.73],
-      [279,2.68],[281,2.02],[284,1.44],[287,1.07],[290,.78]],'#97a9a6'],
-    [ridgeLine([[A0,.15],[228,.38],[237,.29],[245,.49],[252,.36],[258,.53],[265,.34],
-      [274,.48],[282,.39],[290,.74],[299,.55],[312,.84],[330,.61],[345,.73],[A1,.25]],.065),'#849b90'],
+      [311,2.1],[317,1.47],[321,1.6],[326,1],[334,.6],[345,.4],[A1,.3]],.1),'#b5c2b4'],
   ];
+  const front = [
+    [ridgeLine([[A0,.15],[228,.38],[237,.29],[245,.49],[252,.36],[258,.53],[265,.34],
+      [274,.48],[282,.39],[290,.74],[299,.55],[312,.84],[330,.61],[345,.73],[A1,.25]],.065),'#a7b7a4'],
+  ];
+  // 富士山は裾を長く引き、頂上だけ少し平らにする
+  const fuji = [[262,.78],[266,1.12],[269,1.56],[271,2.04],[273,2.72],[275.4,3.72],[276.5,3.73],
+    [279,2.68],[281,2.02],[284,1.44],[287,1.07],[290,.78]];
   // 左右の端はぼかして消す(ぶつ切りにしない)。地平線の白い霞の帯は描かない
   const fade = (gc) => {
     gc.globalCompositeOperation = 'destination-in';
@@ -1708,15 +1709,32 @@ function makeMountainPanorama() {
     gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.12, 'rgba(0,0,0,1)'); gr.addColorStop(0.88, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     gc.fillStyle = gr; gc.fillRect(0, 0, W, H); gc.globalCompositeOperation = 'source-over';
   };
-  for (const [pts, color] of shapes) ridge(pts, color);
-  fade(g);
-  // 夜: 暗いグレー一色(光らない)
-  const cn = document.createElement('canvas'); cn.width = W; cn.height = H;
-  const gn = cn.getContext('2d');
-  for (const [pts] of shapes) { gn.beginPath(); gn.moveTo(X(pts[0][0]), H); for (const [a, e] of pts) gn.lineTo(X(a), Y(e)); gn.lineTo(X(pts[pts.length - 1][0]), H); gn.closePath(); gn.fillStyle = '#2a2d31'; gn.fill(); }
-  fade(gn);
-  const texNight = new THREE.CanvasTexture(cn); texNight.colorSpace = THREE.SRGBColorSpace;
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const layer = (shapes) => {
+    const [c, g] = canvas(); for (const [pts, color] of shapes) ridge(g, pts, color); fade(g);
+    const [cn, gn] = canvas(); for (const [pts] of shapes) { path(gn, pts); gn.fillStyle = '#2a2d31'; gn.fill(); } fade(gn);   // 夜: 暗いグレー一色(光らない)
+    const tex = new THREE.CanvasTexture(c), texNight = new THREE.CanvasTexture(cn);
+    tex.colorSpace = texNight.colorSpace = THREE.SRGBColorSpace;
+    return [tex, texNight];
+  };
+  // 富士山の型: A = 形、G = 雪、B = 裾の霞。色は空の色から作る(下のシェーダー)
+  const [cf, gf] = canvas();
+  path(gf, fuji);
+  const hz = gf.createLinearGradient(0, Y(1.7), 0, H);
+  hz.addColorStop(0, 'rgb(0,0,0)'); hz.addColorStop(1, 'rgb(0,0,150)');
+  gf.fillStyle = hz; gf.fill();
+  gf.save(); path(gf, fuji); gf.clip();
+  // 雪: 頂上から。雪線はぎざぎざで、谷筋に沿って白い筋が下へ伸びる
+  gf.beginPath(); gf.moveTo(X(262), Y(5));
+  for (let a = 262; a <= 290; a += .05) {
+    const t = Math.abs(a - 275.9);
+    const e = 2.62 + .07 * Math.sin(a * 9.7) + .05 * Math.sin(a * 23.3)
+      - .42 * Math.max(0, Math.sin(a * 6.1)) ** 6 - .3 * Math.max(0, Math.sin(a * 13.7 + 1)) ** 8 + .03 * t;
+    gf.lineTo(X(a), Y(e));
+  }
+  gf.lineTo(X(290), Y(5)); gf.closePath();
+  gf.fillStyle = 'rgb(0,255,0)'; gf.fill();
+  gf.restore();
+  const texFuji = new THREE.CanvasTexture(cf); texFuji.colorSpace = THREE.NoColorSpace;
   // 円柱の一部(カメラが中心)
   const P = [], U = [], n = 64, y0 = -Math.tan(0.2 * Math.PI / 180) * R, y1 = Math.tan(TOP * Math.PI / 180) * R;
   for (let k = 0; k < n; k++) {
@@ -1728,10 +1746,42 @@ function makeMountainPanorama() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: true, fog: false, toneMapped: false, side: THREE.DoubleSide }));
-  m.renderOrder = -1.9; m.frustumCulled = false; m.name = 'mountains'; m.userData.noLift = true;
-  m.userData.setNight = (on) => { m.material.map = on ? texNight : tex; m.material.needsUpdate = true; };
-  return m;
+  const group = new THREE.Group(); group.name = 'mountains'; group.userData.noLift = true;
+  const plain = (texs, order) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: texs[0], transparent: true, depthWrite: false, depthTest: true, fog: false, toneMapped: false, side: THREE.DoubleSide }));
+    m.renderOrder = order; m.frustumCulled = false; m.userData.noLift = true; m.userData.texs = texs; group.add(m); return m;
+  };
+  const backMesh = plain(layer(back), -1.9);
+  // 富士山: 空(上空と地平線)の色を映した青みのある山肌、頂上は雪で白っぽく。夜は空と一緒に暗くなる
+  const sky = { topColor: { value: new THREE.Color(0x4a90d0) }, horizonColor: { value: new THREE.Color(0xc8dbe8) } };
+  const fujiMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: texFuji }, ...sky },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D map; uniform vec3 topColor, horizonColor; varying vec2 vUv;
+      void main(){
+        vec4 t = texture2D(map, vUv);
+        if (t.a < 0.01) discard;
+        float l = dot(horizonColor, vec3(0.299, 0.587, 0.114));
+        vec3 body = mix(horizonColor, topColor, 0.55) * 0.8;
+        body = mix(body, horizonColor * 0.95, t.b * 1.5);
+        vec3 snow = mix(horizonColor, vec3(1.0), 0.75 * clamp(l / 0.7, 0.0, 1.0));
+        gl_FragColor = vec4(mix(body, snow, t.g), t.a);
+      }`,
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+  });
+  const fujiMesh = new THREE.Mesh(geo, fujiMat);
+  fujiMesh.renderOrder = -1.89; fujiMesh.frustumCulled = false; fujiMesh.userData.noLift = true; fujiMesh.name = 'mountains-fuji';
+  // 空のドームの色をそのまま使う(曲・時間で空の色が変わると富士山の色も変わる)
+  let skyMat = null;
+  fujiMesh.onBeforeRender = (renderer, scene) => {
+    if (!skyMat) scene.traverse((o) => { if (!skyMat && o.material?.uniforms?.horizonBandColor) skyMat = o.material; });
+    if (skyMat) { fujiMat.uniforms.topColor.value.copy(skyMat.uniforms.topColor.value); fujiMat.uniforms.horizonColor.value.copy(skyMat.uniforms.horizonColor.value); }
+  };
+  group.add(fujiMesh);
+  const frontMesh = plain(layer(front), -1.88);
+  group.userData.setNight = (on) => { for (const m of [backMesh, frontMesh]) { m.material.map = m.userData.texs[on ? 1 : 0]; m.material.needsUpdate = true; } };
+  return group;
 }
 
 const SMALL_AREA = 150;
