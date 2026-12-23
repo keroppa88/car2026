@@ -9,7 +9,7 @@ import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261223-greenrail';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=6';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=23';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses } from './wakkanai-shops.js?v=24';
 import { hospital } from './wakkanai-hospital.js?v=4';
 import { prepareStation, addStation, addStationRailings } from './wakkanai-station.js?v=7';
 import * as T from '../lib/three.module.js';

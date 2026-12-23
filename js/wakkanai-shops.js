@@ -109,6 +109,13 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'ベストホーム':
+      fill(0xc8402f);
+      c.strokeStyle='#f6f3ec';c.lineWidth=13;
+      c.strokeRect(38,20,948,472);
+      label('ベスト',512,160,196,800,'#f6f3ec');
+      label('ホーム',512,358,196,800,'#f6f3ec');
+      break;
     case 'SUBARU':
       fill(0x1f479c);
       label('SUBARU',512,266,214,900);
@@ -852,6 +859,34 @@ function buildSubaru(height,box,face,group){
   box(sx,foot+5.5,sz,.95,1,5.2,0x3d8ccb,false,yaw);
   for(const f of [-1,1])
     face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,5.9,3.8,'SUBARU');
+}
+
+// ベストホーム: tall red box sign on two white posts with a lattice deck. The
+// sign stands on the drawn quadrilateral; the shop beside it is unchanged.
+function buildBestHome(height,box,face){
+  const site={x:-1999.1,z:501,yaw:-.046},foot=height(site.x,site.z),white=0xe9ebeb;
+  const part=(u,y,v,w,h,d,color,solid=false)=>{
+    const [x,z]=world(site,u,v);
+    box(x,foot+y,z,w,h,d,color,solid,site.yaw);
+  };
+  for(const v of [-1.35,1.35])part(0,4.1,v,.55,9,.55,white,true);
+  part(0,1.6,0,.16,.16,2.3,white);
+  // Lattice deck: two rails on every side with diagonals between them.
+  const a=1.75,b=3.1,y=8.2;
+  for(const h of [y,y+.42]){
+    for(const f of [-1,1]){part(f*a,h,0,.09,.09,2*b,white);part(0,h,f*b,2*a,.09,.09,white)}
+    for(let i=-2;i<=2;i++)part(0,h,i*b/3,2*a,.06,.06,white);
+  }
+  for(const f of [-1,1]){
+    for(let i=0;i<=10;i++)part(f*a,y+.21,-b+i*b/5,.06,.42,.06,white);
+    for(let i=1;i<6;i++)part(-a+i*a/3,y+.21,f*b,.06,.42,.06,white);
+  }
+  const mid=y+.5+2.95;
+  part(0,mid,0,2.3,5.9,5.2,0xb23a2b);
+  for(const f of [-1,1]){
+    const [x,z]=world(site,f*1.16,0);
+    face(x,foot+mid,z,site.yaw+f*Math.PI/2,5.1,5.8,'ベストホーム');
+  }
 }
 
 function buildRoadsideLandmark(site,height,box,face,group) {
@@ -1622,6 +1657,7 @@ export function retailStrip(root, height) {
   for (const u of [-2270.6, -2265.4]) post(u, 451, height(-2268, 451) + 5, 0.29);
   buildDealer(height,box,face);
   buildSubaru(height,box,face,group);
+  buildBestHome(height,box,face);
   for(const site of roadsideLandmarks) buildRoadsideLandmark(site,height,box,face,group);
   waterfront(group,box,face);
   civicBuildings(height,box,face);
