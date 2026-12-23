@@ -103,11 +103,12 @@ export async function buildWakkanai(root, config, lights) {
     if(r[0]!==60||r[1]!==0)continue;
     // The short outside stub lies within the mouth of the adjoining road.
     if(r[3]===-3938&&r[4]===33356&&r.at(-2)===-3949&&r.at(-1)===32912)roads.splice(i,1);
-    // Intersection with the southwest boundary, in decimetres.
+    // End at the new parking frontage, in decimetres.
     else if(r[3]===-4652&&r[4]===32557&&r.at(-2)===-4982&&r.at(-1)===33042){
-      r[3]=-4676;r[4]=32591.44;
+      r[3]=-4682.5045;r[4]=32600.7693;
     }
   }
+  cover.parking=cover.parking.filter(p=>p[0][0]!==-486.8||p[0][1]!==3241.4);
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
@@ -360,10 +361,11 @@ export async function buildWakkanai(root, config, lights) {
   function recordPole(x,z){
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
+  const atWorks=wakkanaiCrematorium(mesh,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) => ferrySite(x,z) || onPad(x,z) ||
+  const occupied=(x,z,r) => atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     atCrossing(x,z,r) || towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -437,7 +439,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || atCrossing(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -1208,6 +1210,14 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       }
       return (v) => [x + (v * (a[0] + b[0])) / d, z + (v * (a[1] + b[1])) / d];
     });
+    // Share both corners with the 6 m access road, including on slopes.
+    if(flat[0]===-4682.5045&&flat[1]===32600.7693){
+      const left=cross[0](-w),right=cross[0](w);
+      const back=[-468.5,3206],far=[-421.25,3239];
+      drape([[-493,3243.75],left,back],asphalt);
+      drape([left,right,far,back],asphalt);
+      drape([right,[-445.25,3275.25],far],asphalt);
+    }
     for (let i = 1; i < pts.length; i++) {
       const a = cross[i - 1],
         b = cross[i];
@@ -2096,4 +2106,31 @@ function portShed(mesh,height){
   obj.rotation.y=-angle;
   return (px,pz,r=0)=>Math.abs((px-x)*c+(pz-z)*s)<a+r &&
     Math.abs((pz-z)*c-(px-x)*s)<b+r;
+}
+
+// 稚内火葬場: two low brown buildings aligned with the adjacent Route 40 segment.
+function wakkanaiCrematorium(mesh,height){
+  const angle=Math.atan2(205.8,307.7),c=Math.cos(angle),s=Math.sin(angle);
+  const footprints=[];
+  function building(x,z,w,d,h,r,stack){
+    const ground=(u,v)=>height(x+c*u-s*v,z+s*u+c*v);
+    const levels=[ground(0,0)];
+    for(const u of [-w/2,w/2])for(const v of [-d/2,d/2])levels.push(ground(u,v));
+    const bottom=Math.min(...levels)-.6,top=Math.max(...levels)+h;
+    function box(width,depth,low,high,color){
+      mesh(new T.BoxGeometry(width,high-low,depth),new T.MeshLambertMaterial({color}),
+        x,(low+high)/2,z).rotation.y=-angle;
+    }
+    box(w,d,bottom,top,0x916b55);
+    box(w+.4,d+.4,top,top+.35,0x646568);
+    const tube=(radius,y,len,color)=>mesh(new T.CylinderGeometry(radius,radius,len,12),
+      new T.MeshLambertMaterial({color}),x,y+len/2,z);
+    tube(r,top,stack,0x795342);
+    tube(r*1.12,top+stack-.3,.35,0x474543);
+    footprints.push([x,z,w/2,d/2]);
+  }
+  building(-438.625,3209.4375,72.7,28.6,5.8,1.8,10);
+  building(-404.9375,3283.0625,12,18.7,4.2,.85,5);
+  return (x,z,r=0)=>x> -480-r&&x< -390+r&&z>3170-r&&z<3300+r&&
+    footprints.some(([a,b,u,v])=>Math.abs((x-a)*c+(z-b)*s)<u+r&&Math.abs((z-b)*c-(x-a)*s)<v+r);
 }
