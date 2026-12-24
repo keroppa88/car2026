@@ -444,17 +444,22 @@
   #start-grid .dq-item span { position: relative; }
   #start-grid .dq-item.active span::before { content: '→'; position: absolute; right: 100%; margin-right: .35em; }
   /* 地点が 7 つ以上のコースは 2 列(1〜4 が左、5〜8 が右) */
-  #start-grid.two-col { width: min(580px, calc(100vw - 32px)); display: grid; grid-auto-flow: column;
-    grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), auto); }
-  #start-grid.two-col .dq-item { grid-row-end: span 1; }
+  #start-grid.two-col { width: min(500px, calc(100vw - 32px)); display: grid; grid-auto-flow: column; justify-content: center;
+    grid-template-columns: auto auto; grid-template-rows: auto repeat(var(--rows), auto); }
+  #start-grid.two-col .dq-title { grid-area: 1 / 1 / 2 / 3; }
   /* 地点が多くても、下の「戻る」に重ならないように: 下を空け、背の低い画面では文字と余白を詰める */
   #start-screen { padding-bottom: 104px; }
   @media (max-height: 900px) {
     #start-screen .select-logo { font-size: clamp(30px, 8vh, 72px); margin-bottom: 2px; }
     #start-screen .select-kicker { margin-bottom: 8px; }
     #start-grid { margin-top: 0; padding: 1.4vh 22px; font-size: clamp(13px, 2.6vh, 22px); }
+    #start-grid .dq-title { margin-bottom: 4px; }
     #start-grid .dq-item { padding: .35vh 1.6em; }
   }
+  /* 2 列の間は、→ が入る分だけ空ける */
+  #start-grid.two-col .dq-item { padding-left: 1.5em; padding-right: 0; }
+  #start-grid.two-col { padding-right: calc(22px + 1.5em); }
+  #start-grid.two-col .dq-title { padding-left: 1.5em; }
   .select-card {
     min-height: 190px; padding: 12px; display: grid; grid-template-rows: 1fr auto;
     gap: 12px; border: 2px solid rgba(255,140,26,.48); border-radius: 12px;
@@ -1086,7 +1091,7 @@
       courseScreen.hidden = true;
       startScreen.hidden = false;
       const grid = document.getElementById('start-grid');
-      grid.innerHTML = '';
+      grid.innerHTML = '<div class="dq-title">開始位置</div>';
       startIndex = 0;
       startRows = starts.length > 6 ? Math.ceil(starts.length / 2) : 0;
       grid.classList.toggle('two-col', startRows > 0);
