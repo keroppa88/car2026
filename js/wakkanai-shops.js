@@ -117,6 +117,11 @@ function signFace(style) {
       c.textAlign = 'center';
       c.fillText('au', 512, 365, 865);
       break;
+    case 'セルフ':
+      // Drawn narrow: the panel is over four times as wide as it is high.
+      fill(0x1573c4);
+      label('セルフ',512,272,400,640);
+      break;
     case 'モダ屋上':
       fill(0xb24c45);
       // Black outline first, then heavy yellow strokes on top.
@@ -502,14 +507,23 @@ function buildForecourt(site,height,box,face) {
   if (site.brand) {
     const {span,depth,posts,brand}=site;
     const wide=brand==='モダ';
+    // Self-service station: plain yellow canopy, no pole sign.
+    const self=brand==='ホクレン';
     const top=5.3, front=depth/2;
-    part(0,top+.42,0,span,.84,depth,brand==='ENEOS'?eneos:ROOF);
+    part(0,top+.42,0,span,.84,depth,self?0xffd31c:brand==='ENEOS'?eneos:ROOF);
     part(0,top-.06,0,span-.16,.13,depth-.16,white);
-    part(0,top+.26,front,span,.17,.05,brand==='ENEOS'?orange:0x777777);
-    sign(-span*.23,top+.43,front+.04,Math.min(5,span*.45),.8,brand);
-    for (const f of [-1,1]) {
-      part(f*span/2,top+.26,0,.05,.17,depth,brand==='ENEOS'?orange:0x777777);
-      sign(f*(span/2+.04),top+.43,0,4,.78,brand,f*Math.PI/2);
+    if (self) {
+      // Blue corner panels, seen from the road and from both approaches.
+      const w=3.6;
+      sign(span/2-w/2,top+.42,front+.03,w,.84,'セルフ');
+      for (const f of [-1,1]) sign(f*(span/2+.03),top+.42,front-w/2,w,.84,'セルフ',f*Math.PI/2);
+    } else {
+      part(0,top+.26,front,span,.17,.05,brand==='ENEOS'?orange:0x777777);
+      sign(-span*.23,top+.43,front+.04,Math.min(5,span*.45),.8,brand);
+      for (const f of [-1,1]) {
+        part(f*span/2,top+.26,0,.05,.17,depth,brand==='ENEOS'?orange:0x777777);
+        sign(f*(span/2+.04),top+.43,0,4,.78,brand,f*Math.PI/2);
+      }
     }
     for (const u of posts) {
       const foot=height(...world(site,u,0))-base;
@@ -534,7 +548,7 @@ function buildForecourt(site,height,box,face) {
         for (const f of [-1,1])
           face(x+f*.42*Math.sin(yaw),roofTop+y,z+f*.42*Math.cos(yaw),yaw+(f<0?Math.PI:0),10.3,high-.05,name);
       }
-    } else {
+    } else if (!self) {
       const pole=site.left+1.6, v=site.curb-3.5;
       // The post is thicker than the board, so it stops at the lower edge.
       column(pole,v,7.1,.42);
