@@ -1454,6 +1454,7 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
 
 // Existing town footprints keyed in decimetres. See docs/wakkanai-landmarks.md.
 const addressPlaces=new Map([
+  ['-36659,1365','稚内海員会館'],
   ['-43101,-23087','ホテルサハリン'],
   ['-43148,-20412','ドーミーイン稚内'],
   ['-43093,-22809','HOTEL TRUNK WAKKANAI'],
@@ -1469,6 +1470,79 @@ const addressPlaces=new Map([
   ['-44169,-17997','北海道銀行 稚内支店'],
   ['-42902,-19337','北洋銀行 稚内支店'],
 ]);
+// The survey box runs backwards. Local +Z faces the station forecourt.
+function seamenHall(root,x,y,z,w,d,yaw){
+  const group=new T.Group();
+  group.name='稚内海員会館';
+  group.position.set(x,y,z);
+  group.rotation.y=-yaw;
+  root.add(group);
+  const f=d/2;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=256;
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='#80594e';
+  ctx.fillRect(0,0,256,256);
+  for(let j=0;j<16;j++)for(let i=-1;i<8;i++){
+    ctx.fillStyle=['#844d3d','#864f40','#854b3b','#7f493a'][(i*17+j*23+i*j+100)%4];
+    ctx.fillRect(i*32+(j%2)*16,j*16,30,14);
+  }
+  const map=new T.CanvasTexture(tile);
+  map.colorSpace=T.SRGBColorSpace;
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  const brick=new T.MeshLambertMaterial({map});
+  function wall(u,v,b,width,depth,h){
+    const geo=new T.BoxGeometry(width,h,depth),{uv,normal}=geo.attributes;
+    for(let i=0;i<uv.count;i++){
+      const span=normal.getX(i)?depth:width;
+      uv.setXY(i,uv.getX(i)*span/1.6,uv.getY(i)*(normal.getY(i)?depth:h)/1.6);
+    }
+    const m=new T.Mesh(geo,brick);
+    m.position.set(u,b+h/2,v);
+    group.add(m);
+  }
+  const parts=[],frame=0x363537,cap=0x575452;
+  const box=(u,b,v,W,H,D,color)=>parts.push([u,b+H/2,v,W,H,D,color]);
+  wall(0,-.6,-1,w,d-2,12.15);
+  wall(-7,f-.5,6.85,w-14,1,5.4);
+  wall(18.15,f-.73,6.85,13.95,.7,4.7);
+  box(0,11.55,-.58,w+.12,.18,d-1,cap);
+  box(-7,12.25,f-.5,w-13.9,.12,1.12,cap);
+  for(const u of [-24.55,-16.9,-10.9,-4.9,2.2,10.5,24.45])
+    wall(u,f-.54,-1,1.04,1,7.87);
+  wall(-14,f-.58,4.05,21.1,.9,.57);
+  const glass=[0x424749,0x576368,0x657075,0x495257];
+  function grid(u,b,v,W,H,n,m){
+    box(u,b,v,W,H,.1,frame);
+    for(let i=0;i<n;i++)for(let j=0;j<m;j++)
+      box(u-W/2+(i+.5)*W/n,b+j*H/m+.065,v+.075,W/n-.11,H/m-.12,.07,glass[(i*7+j*3+i*j)%4]);
+  }
+  for(let i=0;i<12;i++){
+    const u=-15.35+i*3.38;
+    grid(u,8.02,u<11?f+.06:f-.32,1.22,2.56,1,1);
+  }
+  grid(-20.75,8.03,f+.06,5.55,2.45,2,1);
+  grid(-11,4.65,f-1.03,26,2.12,8,1);
+  grid(3.75,.14,f-1.03,39.6,3.68,21,2);
+  grid(6.33,.08,f-.54,7.16,6.75,4,4);
+  grid(17.43,.08,f-.95,12.72,6.75,7,4);
+  // Recessed entrance behind the two-storey brick frame.
+  grid(-5.08,-.2,f+.12,23.58,5.13,17,4);
+  grid(-8.25,-.14,f+.28,2.74,2.85,4,1);
+  box(-8.25,2.72,f+.48,3.18,.14,1.08,cap);
+  for(const side of [-1,1])for(let j=0;j<3;j++)
+    for(let i=0;i<6;i++)box(side*(w/2+.035),1.22+j*3.58,-8.4+i*2.83, .09,1.82,1.34,glass[(i+j)%4]);
+  for(let j=0;j<3;j++)for(let i=0;i<12;i++)
+    box(-21.45+3.9*i,1.22+j*3.58,-d/2-.035,1.4,1.82,.09,glass[(i+j)%4]);
+  const batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length);
+  const m=new T.Object3D();
+  parts.forEach(([u,b,v,W,H,D,color],i)=>{
+    m.position.set(u,b,v);m.scale.set(W,H,D);m.updateMatrix();
+    batch.setMatrixAt(i,m.matrix);batch.setColorAt(i,new T.Color(color));
+  });
+  group.add(batch);
+}
+
 function buildTown(root, houses, height, rand, roads) {
   const namedBuildings=[];
   const blocks = new Map(),
@@ -1513,6 +1587,10 @@ function buildTown(root, houses, height, rand, roads) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
+    if(X===-36659 && Z===1365){
+      seamenHall(root,x,y,z,w,d,a+Math.PI);
+      continue;
+    }
     if (drawnHouses.has(X + ',' + Z)) {
       if (!levels) rand();   // drawn with the shops; the footprint above still blocks
       continue;
