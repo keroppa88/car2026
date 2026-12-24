@@ -270,13 +270,14 @@ export function thicketBeside(woods, pointIn) {
 function material(map) {
   const mat = new T.MeshLambertMaterial({ map, alphaTest: .42, side: T.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute vec4 cell;\n' + sh.vertexShader
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = cell.xy + uv * cell.zw;')
+    // 板は「樹冠の四角 + 細い幹の四角」。shape: x 境目の高さ、y 幹の半幅。何もない幹の横を描かない
+    sh.vertexShader = 'attribute vec4 cell; attribute vec2 shape;\n vec2 board(vec3 p){ return vec2(p.z > 1.5 ? sign(p.x) * shape.y : p.x, p.z == 1. || p.z == 3. ? shape.x : p.y); }\n' + sh.vertexShader
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = cell.xy + (board(position) + vec2(.5, 0.)) * cell.zw;')
       .replace('#include <project_vertex>', `
         vec4 bbC = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float bbW = length(instanceMatrix[0].xyz), bbH = length(instanceMatrix[1].xyz);
         vec3 bbR = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * vec3(1.0, 0.0, 1.0) + vec3(1e-5, 0.0, 0.0));
-        vec4 mvPosition = viewMatrix * vec4(bbC.xyz + bbR * position.x * bbW + vec3(0.0, position.y * bbH, 0.0), 1.0);
+        vec2 bd = board(position); vec4 mvPosition = viewMatrix * vec4(bbC.xyz + bbR * bd.x * bbW + vec3(0.0, bd.y * bbH, 0.0), 1.0);
         gl_Position = projectionMatrix * mvPosition;`);
   };
   return mat;
@@ -337,8 +338,8 @@ function plantFence(woods, city, h) {
 
 // 植え方。coast: 国道134号の松林(金網つき)。grove: それ以外の林(赤城山と同じ木。高さは元の約 0.7 倍)
 const STYLES = {
-  coast: { fence: true, low: 1, inset: FENCE_IN, rows: [[3.4, 6.5, .12, 5, 10], [6, 11, .16, 8.5, 12.2], [11, 18, .05, 10, 13.2]] },
-  grove: { fence: false, low: .8, inset: .15, rows: [[2.6, 5.4, .13, 5, 7.8], [5, 10, .15, 7.2, 10], [10, 16, .05, 8.4, 11.2]] },
+  coast: { fence: true, low: 1, inset: FENCE_IN, rows: [[3.4, 6.5, .11, 5, 10], [6, 11, .125, 8.5, 12.2], [11, 17, .025, 10, 13.2]] },
+  grove: { fence: false, low: .8, inset: .15, rows: [[2.6, 5.4, .13, 5, 7.8], [5, 10, .12, 7.2, 10], [10, 15, .025, 8.4, 11.2]] },
 };
 export function plantThicket(woods, city, h, styleName = 'coast') {
   const style = STYLES[styleName], grove = styleName === 'grove';
@@ -409,21 +410,35 @@ export function plantThicket(woods, city, h, styleName = 'coast') {
       }
     }
   }
-  const map = new T.CanvasTexture(thicketAtlas(seeded, grove ? h.trees().image : null)); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
+  const sheet = thicketAtlas(seeded, grove ? h.trees().image : null);
+  // こまごとの、絵のある範囲 [横の半幅, 下, 上](0..1)。板をこの大きさに切り詰めて、余白を描かない
+  const probe = document.createElement('canvas'), m = 64; probe.width = m * COLS; probe.height = m * ROWS; const pc = probe.getContext('2d', { willReadFrequently: true }); pc.drawImage(sheet, 0, 0, probe.width, probe.height);
+  const pd = pc.getImageData(0, 0, probe.width, probe.height).data;
+  const frames = Array.from({ length: COLS * ROWS }, (_, k) => {
+    let half = 0, low = 1, high = 0; const cx = (k % COLS) * m, cy = Math.floor(k / COLS) * m;
+    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) if (pd[((cy + y) * probe.width + cx + x) * 4 + 3] > 12) { half = Math.max(half, Math.abs(x + .5 - m / 2) / m); low = Math.min(low, 1 - (y + 1) / m); high = Math.max(high, 1 - y / m); }
+    half = Math.min(.5, half + 1.5 / m); low = Math.max(0, low - 1 / m); high = Math.min(1, high + 1 / m);
+    // 下から見て、絵が細い(中心から .2 以内)うちは幹
+    let cut = 0;
+    if (k < PINES.length) for (let y = m - 1; y >= 0; y--) { let wide = 0; for (let x = 0; x < m; x++) if (pd[((cy + y) * probe.width + cx + x) * 4 + 3] > 12) wide = Math.max(wide, Math.abs(x + .5 - m / 2) / m); if (wide > .2) break; cut = 1 - (y + 2) / m; }
+    return [half, low, high, Math.max(0, (cut - low) / (high - low)), Math.min(.5, .5 * .225 / half)];
+  });
+  const map = new T.CanvasTexture(sheet); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
   const mat = material(map), M = new T.Matrix4(), C = new T.Color();
   for (const [key, list] of tiles) {
     // 1 枚の板。下端が原点
     const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3));
-    geo.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-    geo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3]);
-    const cell = new Float32Array(list.length * 4), mesh = new T.InstancedMesh(geo, mat, list.length), e = 3 / S;
+    geo.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 1, .5, 0, 1, .5, 1, 0, -.5, 1, 0, -.5, 0, 2, .5, 0, 2, .5, 0, 3, -.5, 0, 3], 3));   // z は印(1 境目、2 幹の下、3 幹の上)
+    geo.setAttribute('normal', new T.Float32BufferAttribute(new Array(8).fill([0, 1, 0]).flat(), 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(new Array(16).fill(0), 2)); geo.setIndex(key.endsWith(',thicket') ? [0, 1, 2, 0, 2, 3] : [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    const cell = new Float32Array(list.length * 4), shape = new Float32Array(list.length * 2), mesh = new T.InstancedMesh(geo, mat, list.length), e = 3 / S;
     list.forEach(([x, y, z, width, height, kind, flip, r, g, b], i) => {
-      mesh.setMatrixAt(i, M.makeScale(width, height, width).setPosition(x, y, z)); mesh.setColorAt(i, C.setRGB(r, g, b));
-      const u = (kind % COLS + e) / COLS, un = (1 - 2 * e) / COLS, v = (ROWS - 1 - Math.floor(kind / COLS) + e * .4) / ROWS, vn = (1 - 1.4 * e) / ROWS;
+      const [half, low, high, cut, trunk] = frames[kind]; shape[i * 2] = cut; shape[i * 2 + 1] = trunk;
+      mesh.setMatrixAt(i, M.makeScale(width * half * 2, height * (high - low), width).setPosition(x, y + height * low, z)); mesh.setColorAt(i, C.setRGB(r, g, b));
+      const u = (kind % COLS + Math.max(e, .5 - half)) / COLS, un = (Math.min(1 - 2 * e, half * 2)) / COLS, v = (ROWS - 1 - Math.floor(kind / COLS) + Math.max(e * .4, low)) / ROWS, vn = (Math.min(1 - e, high) - Math.max(e * .4, low)) / ROWS;
       cell.set(flip ? [u + un, v, -un, vn] : [u, v, un, vn], i * 4);
     });
-    geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4));
+    geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4)); geo.setAttribute('shape', new T.InstancedBufferAttribute(shape, 2));
     mesh.name = 'coast-thicket'; mesh.userData.range = key.split(',')[2]; city.add(mesh);
   }
   if (style.fence) plantFence(woods, city, h);

@@ -21,7 +21,7 @@ const RULES = {
 const RAIL_COLOURS = new Set([0xd9dcdd, 0xc3cbd1]);
 function kind(o) {
   if (o.name === 'shonan-surface') return 'ground';
-  if (o.name === 'shonan-lamp-pools' || o.name === 'shonan-water' || o.name === 'mountains') return null;   // 水平線まで要る物はそのまま
+  if (o.name === 'shonan-lamp-pools' || o.name === 'shonan-water' || o.name === 'sea-merged' || o.name === 'mountains') return null;   // 水平線まで要る物はそのまま
   if (RULES[o.name]) return o.name;
   if (o.name === 'street-trees') return 'woods';
   if (o.name === 'coast-thicket' || o.name === 'coast-fence') return o.userData.range;
@@ -57,8 +57,33 @@ function split(mesh, size) {
   return parts;
 }
 
+// 海と川: 小さい板が 260 枚以上あるので、2 km ごとにまとめて、描く回数を減らす
+function mergeWater(city) {
+  const cells = new Map();
+  for (const o of [...city.children]) {
+    if (o.name !== 'shonan-water' || !Array.isArray(o.material) || !o.visible) continue;
+    const g = o.geometry, idx = g.index?.array, all = idx ? idx.length : g.attributes.position.count, groups = g.groups.length ? g.groups : [{ start: 0, count: all, materialIndex: 0 }];
+    o.updateMatrixWorld(true); const P = new T.Vector3();
+    for (const q of groups) {
+      const mat = o.material[q.materialIndex ?? 0]; if (!mat || !q.count) continue;
+      const names = Object.keys(g.attributes).sort(), key = Math.floor(o.geometry.boundingSphere?.center.x / 2048 || 0) + ',' + mat.uuid + ',' + names.join(), first = P.fromBufferAttribute(g.attributes.position, idx ? idx[q.start] : q.start).applyMatrix4(o.matrixWorld);
+      const id = Math.floor(first.x / 2048) + ',' + Math.floor(first.z / 2048) + key.slice(key.indexOf(','));
+      let c = cells.get(id); if (!c) cells.set(id, c = { mat, order: o.renderOrder, data: Object.fromEntries(names.map((n) => [n, { v: [], s: g.attributes[n].itemSize }])) });
+      for (let i = q.start; i < Math.min(all, q.start + q.count); i++) {
+        const v = idx ? idx[i] : i;
+        for (const n of names) { const A = g.attributes[n]; if (n === 'position') { P.fromBufferAttribute(A, v).applyMatrix4(o.matrixWorld); c.data[n].v.push(P.x, P.y, P.z); } else for (let k = 0; k < A.itemSize; k++) c.data[n].v.push(A.array[v * A.itemSize + k] / (A.normalized ? 255 : 1)); }
+      }
+    }
+    o.visible = false;
+  }
+  for (const c of cells.values()) {
+    const geo = new T.BufferGeometry(); for (const [n, { v, s }] of Object.entries(c.data)) geo.setAttribute(n, new T.Float32BufferAttribute(v, s));
+    const m = new T.Mesh(geo, c.mat); m.name = 'sea-merged'; m.renderOrder = c.order; m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; city.add(m);
+  }
+}
+
 export function rangeCity(city) {
-  const items = []; city.updateMatrixWorld(true);
+  const items = []; mergeWater(city); city.updateMatrixWorld(true);
   const box = new T.Box3(), size = new T.Vector3();
   const add = (o, name) => {
     box.setFromObject(o); if (box.isEmpty()) return;

@@ -8,13 +8,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=grove2';
-import { summerFilm } from './summer-film.js?v=5';
+import { decorateOsmCity } from './osm-city.js?v=inland1';
+import { summerFilm } from './summer-film.js?v=7';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-koetoi';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-inland';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -11051,7 +11051,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     farProxies.push({ group, vox, proxy });
   }
   function updateFarProxies() {
-    for (const f of farProxies) { f.group.getWorldPosition(_fpV); const far = _fpV.distanceTo(camera.position) > 150; f.vox.visible = !far; f.proxy.visible = far; }
+    for (const f of farProxies) { f.group.getWorldPosition(_fpV); const far = _fpV.distanceTo(camera.position) > (summer ? 80 : 150); f.vox.visible = !far; f.proxy.visible = far; }
   }
   var _fpV = new THREE.Vector3();
   function updateAI(dt, sigStates) {
@@ -12628,6 +12628,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const filterVideo8 = video8 ? createVideo8Filter() : null;
   const renderSummer = summerLook ? summerFilm({
     renderer, scene, camera, sunDir: SUN_DIR, night: () => nightMode, dusk: weatherDuskLevel,
+    lights: [hemi, sun], sky: () => ({ top: weatherSkyUniforms.topColor.value, horizon: weatherSkyUniforms.horizonColor.value }), body: () => (player.tilt && player.group.visible && player.tilt.visible && !selfHiddenInView ? player.tilt : null),   // 自分の車は画質を落とさない
     casters: (focus, radius) => tokyoEkiCity?.shadowCasters?.(focus, radius) || [],
     movers: () => [player.group, ...aiCars.map((ai) => ai.group), ...(shonanTraffic?.cars || []).map((c) => c.group)].filter(Boolean),
   }) : null;

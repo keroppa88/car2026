@@ -235,9 +235,10 @@ const _BOX = (() => {
   const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
   return { p: g.getAttribute('position').array, n: g.getAttribute('normal').array };
 })();
-function boxInto(out, cx, cy, cz, sx, sy, sz, ang = 0) {
+function boxInto(out, cx, cy, cz, sx, sy, sz, ang = 0, skip = '') {   // skip: 作らない面(y 上下 / b 下 / z 両端)
   const c = Math.cos(ang), s = Math.sin(ang);
   for (let i = 0; i < _BOX.p.length; i += 3) {
+    if (skip && (skip.includes('y') && _BOX.n[i + 1] || skip.includes('b') && _BOX.n[i + 1] < 0 || skip.includes('z') && _BOX.n[i + 2])) continue;
     const x = _BOX.p[i] * sx, y = _BOX.p[i + 1] * sy, z = _BOX.p[i + 2] * sz;
     out.p.push(cx + x * c + z * s, cy + y, cz - x * s + z * c);
     const nx = _BOX.n[i], ny = _BOX.n[i + 1], nz = _BOX.n[i + 2];
@@ -2134,15 +2135,15 @@ function coastRail(post,bar,x,z,y,ang,len,guard,urban=false) {
     boxInto(bar,x,y+.59,z,.055,.29,len+.025,ang);
     for (const h of [.49,.69]) boxInto(bar,x,y+h,z,.105,.066,len+.02,ang);
   } else {
-    for (const h of [.18,.505]) boxInto(bar,x,y+h,z,.053,.028,len+.02,ang);
+    for (const h of [.18,.505]) boxInto(bar,x,y+h,z,.053,.028,len+.02,ang,'bz');   // 見えない裏と端の面は作らない
     if (urban) for(let d=.33;d<len;d+=.39)
-      boxInto(bar,x+tx*(d-len/2),y+.34,z+tz*(d-len/2),.03,.325,.03,ang);
+      boxInto(bar,x+tx*(d-len/2),y+.34,z+tz*(d-len/2),.03,.325,.03,ang,'y');
   }
   const height=guard ? .78 : .52;
   const n=Math.ceil(len/3);
   for(let i=0;i<n;i++){
     const d=len*(i/n-.5);
-    boxInto(post,x+tx*d,y+height/2-.035,z+tz*d,.078,height+.07,.078,ang);
+    boxInto(post,x+tx*d,y+height/2-.035,z+tz*d,.078,height+.07,.078,ang,'b');
   }
 }
 function buildSeaFences(walls, g, native, carriage, onRail, plan) {
@@ -3192,7 +3193,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     if (native) {   // 湘南: 国道134号の松林だけ、藪と黒松にする
-      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=8');
+      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=10');
       const coastal = coastWoods(data.woods);
       plan.beside = thicketBeside(coastal, pointIn);
       const planting = { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0, trees: makeTreeAtlas };
@@ -3222,7 +3223,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
-    if (native) { const { rangeCity } = await import('./shonan-range.js?v=2'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
+    if (native) { const { rangeCity } = await import('./shonan-range.js?v=3'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);

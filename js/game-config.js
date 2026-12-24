@@ -907,7 +907,7 @@ export const MAP_CONFIGS = {
     file: null,
     surfaceData: 'map/shonan-surfaces.json?v=20261223-9',
     preview: 'picture/shonan.png',
-    cityData: 'map/shonan-city.json?v=20261223-10',
+    cityData: 'map/shonan-city.json?v=20261224-1',
     scale: 1,
     assetRevision: '20261022-tokyoeki-3',
     spawnSearchRadius: 40,
