@@ -1223,6 +1223,19 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
       const a = dirs[i - 1] || dirs[0],
         b = dirs[i] || a,
         d = Math.max(0.65, 1 + a[0] * b[0] + a[1] * b[1]);
+      // Share one cross section at each end of the 7 m bridge, including
+      // the approaches digitised in the opposite direction.
+      if(width===70 && kind===2 && (i===0 || i===pts.length-1)){
+        const west=x===-2665.5 && z===532.9;
+        const east=x===-2643.8 && z===539.6;
+        if(west || east){
+          const [dx,dz]=west?[5.9,1.8]:[2.4,1];
+          const nx=dz/Math.hypot(dx,dz)+6.7/Math.hypot(21.7,6.7);
+          const nz=-dx/Math.hypot(dx,dz)-21.7/Math.hypot(21.7,6.7);
+          const scale=2*Math.sign(a[0]*nx+a[1]*nz)/(nx*nx+nz*nz);
+          return v=>[x+v*nx*scale,z+v*nz*scale];
+        }
+      }
       if(landing){
         const t=Math.min(1,Math.hypot(x-x1,z-z1)/38);
         const blend=1-t*t*(3-2*t);
