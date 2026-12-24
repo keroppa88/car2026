@@ -2099,7 +2099,7 @@ function portShed(mesh,height){
 function wakkanaiCrematorium(mesh,height){
   const angle=Math.atan2(205.8,307.7),c=Math.cos(angle),s=Math.sin(angle);
   const footprints=[];
-  function building(x,z,w,d,h,r,stack){
+  function building(x,z,w,d,h,r,stack,flue=0x795342,rim=0x474543){
     const ground=(u,v)=>height(x+c*u-s*v,z+s*u+c*v);
     const levels=[ground(0,0)];
     for(const u of [-w/2,w/2])for(const v of [-d/2,d/2])levels.push(ground(u,v));
@@ -2112,11 +2112,22 @@ function wakkanaiCrematorium(mesh,height){
     box(w+.4,d+.4,top,top+.35,0x646568);
     const tube=(radius,y,len,color)=>mesh(new T.CylinderGeometry(radius,radius,len,12),
       new T.MeshLambertMaterial({color}),x,y+len/2,z);
-    tube(r,top,stack,0x795342);
-    tube(r*1.12,top+stack-.3,.35,0x474543);
+    tube(r,top,stack,flue);
+    tube(r*1.12,top+stack-.3,.35,rim);
     footprints.push([x,z,w/2,d/2]);
   }
-  building(-438.625,3209.4375,72.7,28.6,5.8,1.8,10);
+  building(-438.625,3209.4375,72.7,28.6,5.8,.9,20,0x606367,0x4c4f53);
+  // Double-leaf entrance, 4.2 m wide, centred on the wall facing the car park.
+  {
+    const x=-438.625-s*14.3,z=3209.4375+c*14.3,base=height(x,z);
+    const part=(u,v,y,w,t,d,color)=>mesh(new T.BoxGeometry(w,t,d),new T.MeshLambertMaterial({color}),
+      x+c*u-s*v,base+y+t/2,z+s*u+c*v).rotation.y=-angle;
+    part(0,.05,0,4.7,3.25,.2,0xb9b6ae);
+    for(const side of [-1,1]){
+      part(side*1.05,.13,.06,2.06,2.94,.14,0x3b2f28);
+      part(side*.2,.24,1,.07,.9,.1,0xc9c7c0);
+    }
+  }
   building(-404.9375,3283.0625,12,18.7,4.2,.85,5);
   return (x,z,r=0)=>x> -480-r&&x< -390+r&&z>3170-r&&z<3300+r&&
     footprints.some(([a,b,u,v])=>Math.abs((x-a)*c+(z-b)*s)<u+r&&Math.abs((z-b)*c-(x-a)*s)<v+r);
