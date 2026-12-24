@@ -1410,10 +1410,84 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
 // Keys are the building centres in wakkanai-town.bin (decimetres).
 // Floor counts come from the town data. Floor spacing and colours are illustrative.
 const featured = new Map([
-  ['-43148,-20412', [3.15, 0xd5d5d5]], // ドーミーイン稚内
   ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
   ...hillBuildings.map(([x,z])=>[x+','+z,[3.3,hillBrown]]),
 ]);
+
+// Local +X is the short end nearest the intersection, +Z faces the street.
+function dormyInn(root,cube,x,y,z,angle){
+  const parts=[],ivory=0xbcb1a2,sand=0xa48b6b,taupe=0x766355,
+    trim=0xe2ded1,shadow=0x534840,roof=0x686968,blue=0x244b8b;
+  const glass=[0x445463,0x4d5c67,0x3b4651,0x536470];
+  function box(u,b,v,w,h,d,color){
+    parts.push([u,b+h/2,v,w,h,d,color]);
+  }
+  box(0,-2,0,42,8.6,23,taupe);
+  box(0,6.6,0,42,21.95,23,sand);
+  box(0,28.55,0,42,3.4,23,ivory);
+  box(0,31.95,0,42.24,.22,23.24,roof);
+  for(const side of [-1,1]){
+    // Frames and glass share one instanced draw call with the facade.
+    function pane(end,u,b,w,h,color){
+      const panel=(offset,W,H,B,tint)=>end?
+        box(side*(21+offset),B,u,.08,H,W,tint):
+        box(u,B,side*(11.5+offset),W,H,.08,tint);
+      panel(.05,w,h,b,trim);
+      panel(.105,w-.24,h-.24,b+.12,color);
+    }
+    for(const k of [-1,1]){
+      box(k*17.48,6.6,side*11.57,7.08,25.35,.2,ivory);
+      box(k*17.48,29.12,side*11.74,5.86,1.96,.1,glass[0]);
+      box(k*12.36,3.5,side*11.56,3.0,24.9,.18,shadow);
+      for(let i=0;i<8;i++){
+        const b=3.6+3.12*i;
+        box(k*12.36,b,side*12.15,3.14,.19,1.54,roof);
+        box(k*12.36,b+.16,side*12.84,3.15,.91,.14,sand);
+        box(k*12.36,b+1.2,side*11.7,1.48,1.68,.13,glass[2]);
+      }
+      box(k*12.36,28.22,side*12.12,3.25,.24,1.65,ivory);
+      box(k*5.95,3.55,side*11.73,.32,28.35,.53,ivory);
+      box(side*21.09,6.6,k*10.92,.28,25.35,1.23,ivory);
+      box(side*21.12,29.06,k*5.55,.28,2.13,9.56,glass[0]);
+    }
+    for(let i=0;i<8;i++){
+      const b=4.36+3.12*i;
+      for(let j=0;j<8;j++)pane(false,(j-3.5)*2.8,b,1.67,1.62,glass[(i+3*j)%4]);
+      for(let j=0;j<5;j++)pane(true,(j-2)*4.1,b,2.08,1.7,glass[(i+j*3)%4]);
+    }
+    box(side*21.25,3.45,2.05,.54,28.5,.68,ivory);
+    for(let j=0;j<8;j++)pane(false,-17.5+j*4.2,.43,3.54,2.45,glass[2]);
+    for(let j=0;j<4;j++)pane(true,-8+j*4.1,.43,3.55,2.45,glass[2]);
+  }
+  // Dark entrance canopy, projecting sign and unlettered roof boards.
+  box(16.5,-.4,11.65,8.9,3.8,.45,shadow);
+  box(16.4,.08,11.94,4.7,2.86,.18,glass[0]);
+  box(16.4,0,12.07,.14,3,.12,shadow);
+  box(16.55,3.15,12.68,10.28,.57,3.65,0x392f2b);
+  for(const u of [12,21])box(u,-.6,14.06,.4,3.8,.4,shadow);
+  box(21.68,21.52,10.26,1.28,3.58,1.28,trim);
+  box(21.68,12.82,10.26,1.28,8.7,1.28,blue);
+  box(15,32.17,10.92,11.9,2.65,.38,blue);
+  box(20.76,32.17,.24,.38,2.65,21.08,blue);
+  box(15,32.17,-10.45,11.9,2.65,.38,blue);
+  box(-19.35,32.17,0,.4,1.94,20.8,blue);
+  box(-3,32.17,-2,12,1.66,7,0x93928d);
+  for(const u of [-6,0]){
+    box(u,33.83,-2,4.8,1.06,3.4,0xb4b2aa);
+    box(u,34.04,-.26,4.38,.6,.12,shadow);
+  }
+  for(const u of [5,6.2])box(u,32.17,-3,.11,u===5?4:3,.11,roof);
+  const batch=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),parts.length);
+  const obj=new T.Object3D();
+  parts.forEach(([u,b,v,w,h,d,color],i)=>{
+    obj.position.set(u,b,v);obj.scale.set(w,h,d);obj.updateMatrix();
+    batch.setMatrixAt(i,obj.matrix);batch.setColorAt(i,new T.Color(color));
+  });
+  batch.position.set(x,y,z);
+  batch.rotation.y=-(angle+Math.PI/2);
+  batch.name='ドーミーイン稚内';
+  root.add(batch);
+}
 
 function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
   const [pitch, tint] = style;
@@ -1597,6 +1671,10 @@ function buildTown(root, houses, height, rand, roads) {
     }
     if (drawnHouses.has(X + ',' + Z)) {
       if (!levels) rand();   // drawn with the shops; the footprint above still blocks
+      continue;
+    }
+    if(X===-43148 && Z===-20412){
+      dormyInn(root,box,x,y,z,a);
       continue;
     }
     const style = featured.get(X + ',' + Z);
