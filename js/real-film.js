@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=5';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=6';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -36,7 +36,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     frame: { value: world.texture }, depthTex: { value: world.depthTexture }, px: { value: new T.Vector2() },
     ray0: { value: new T.Vector3() }, rayX: { value: new T.Vector3() }, rayY: { value: new T.Vector3() }, zed: { value: new T.Vector2() }, clouds: { value: null }, tintSky: { value: new T.Vector3(1, 1, 1) }, tintSun: { value: new T.Vector3(1, 1, 1) }, air: { value: new T.Vector3() }, horizon: { value: new T.Vector3() }, gain: { value: 1 }, rough: { value: 0 }, camPos: { value: new T.Vector3() }, focal: { value: 1 },
     sunMap: { value: maps[0].target.depthTexture }, sunMat: { value: maps[0].relative }, carMap: { value: maps[1].target.depthTexture }, carMat: { value: maps[1].relative },
-    sun: { value: new T.Vector3(...L.sun).normalize() }, day: { value: 1 }, tick: { value: 0 }, drift: { value: 0 }, lakeY: { value: -1e6 }, mood: { value: 1 }, move: { value: new T.Vector3() }, roadY: { value: 0 },
+    sun: { value: new T.Vector3(...L.sun).normalize() }, day: { value: 1 }, tick: { value: 0 }, drift: { value: 0 }, lakeY: { value: -1e6 }, mood: { value: 1 }, skyCast: { value: new T.Vector3(1, 1, 1) }, move: { value: new T.Vector3() }, roadY: { value: 0 },
   }
   const material = new T.ShaderMaterial({
     uniforms: U, depthTest: false, depthWrite: false, toneMapped: false,
@@ -237,11 +237,11 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     try { go(world.texture, bright[1], 1 / bw, 0, 1); go(bright[1].texture, bright[0], 0, 1 / bh, 0); go(bright[0].texture, bright[1], 2 / bw, 0, 0); go(bright[1].texture, bright[0], 0, 2 / bh, 0); }
     finally { quad.material = material; renderer.setRenderTarget(null); }
   }
-  const nightSheet = new T.ShaderMaterial({ uniforms: { frame: U.frame, far: { value: world.depthTexture }, px: U.px, rough: U.rough, tick: U.tick, tintSky: U.tintSky, ...(V ? { bloom: { value: bright[0].texture }, ray0: U.ray0, rayX: U.rayX, rayY: U.rayY, zed: U.zed, camPos: U.camPos, drift: U.drift, mood: U.mood, move: U.move, roadY: U.roadY, lakeY: U.lakeY } : {}) }, depthFunc: T.AlwaysDepth, toneMapped: false,
+  const nightSheet = new T.ShaderMaterial({ uniforms: { frame: U.frame, far: { value: world.depthTexture }, px: U.px, rough: U.rough, tick: U.tick, tintSky: U.tintSky, ...(V ? { bloom: { value: bright[0].texture }, ray0: U.ray0, rayX: U.rayX, rayY: U.rayY, zed: U.zed, camPos: U.camPos, drift: U.drift, mood: U.mood, skyCast: U.skyCast, move: U.move, roadY: U.roadY, lakeY: U.lakeY } : {}) }, depthFunc: T.AlwaysDepth, toneMapped: false,
     vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
       precision highp float; varying vec2 st; uniform sampler2D frame; uniform highp sampler2D far; uniform vec2 px; uniform float rough, tick; uniform vec3 tintSky;
-      ${V ? 'uniform sampler2D bloom; uniform vec3 ray0, rayX, rayY, camPos; uniform vec2 zed; uniform float drift, mood, roadY, lakeY; uniform vec3 move; vec2 project(vec3 q){ float k = max(dot(q, ray0 + rayX * .5 + rayY * .5), .05); return vec2(dot(q, rayX) / dot(rayX, rayX), dot(q, rayY) / dot(rayY, rayY)) / k + .5; } vec3 place(vec2 q){ return (ray0 + rayX * q.x + rayY * q.y) / (zed.x - zed.y * textureLod(far, q, 0.).x); }' : ''}
+      ${V ? 'uniform sampler2D bloom; uniform vec3 ray0, rayX, rayY, camPos; uniform vec2 zed; uniform float drift, mood, roadY, lakeY; uniform vec3 move, skyCast; vec2 project(vec3 q){ float k = max(dot(q, ray0 + rayX * .5 + rayY * .5), .05); return vec2(dot(q, rayX) / dot(rayX, rayX), dot(q, rayY) / dot(rayY, rayY)) / k + .5; } vec3 place(vec2 q){ return (ray0 + rayX * q.x + rayY * q.y) / (zed.x - zed.y * textureLod(far, q, 0.).x); }' : ''}
       float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
       float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main(){
@@ -259,7 +259,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
             if (dot(go / px, go / px) > .6) { float j = hash(gl_FragCoord.xy + tick) - .5; vec3 sum = col; for (int i = 0; i < 4; i++) sum += textureLod(frame, st + go * ((float(i) + .5 + j) / 4. - .5), 0.).rgb; col = sum / 5.; }
           }
         }` : ''}
-        ${V ? 'vec3 bare = col;' : 'if (depth < 1.) col *= mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30);   // 曲の空の色あいを少しだけ'}
+        ${V ? 'if (mood > .5 && depth < 1.) col *= mix(vec3(1.), skyCast, 1. - .6 * smoothstep(.20, .70, luma(col)));   // 曲の空の色。街灯に照らされた明るい所には少しだけ' : 'if (depth < 1.) col *= mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30);   // 曲の空の色あいを少しだけ'}
         ${V ? `
         if (mood > .5) {
           if (depth < 1.) {
@@ -336,6 +336,10 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     U.air.value.fromArray(hor.map((v) => Math.pow(Math.max(0, v), 2.2) * .91)); U.horizon.value.fromArray(hor.map((v) => v * .975));
     const d = dark ? 1 : Math.min(1, dusk?.() || 0), t = Math.min(1, Math.max(0, (d - .8) / .2));
     U.day.value = dark ? 0 : 1 - t * t * (3 - 2 * t);
+    if (V) {   // 夜専用: 今見えている空が明るいほど、その色を街に薄く乗せる(ふだんの暗い夜空では 0 = 舗装はグレーのまま)
+      const c = mid(s.top.toArray(), s.horizon.toArray(), .45), t = Math.min(1, Math.max(0, (Math.max(...c) - .16) / .34)), k = V.sky * t * t * (3 - 2 * t), l = Math.max(.02, lum(c));
+      U.skyCast.value.fromArray(c.map((v) => 1 + (Math.min(2.4, Math.max(.25, v / l)) - 1) * k));
+    }
     // 夕暮れはゲーム側の明かりも弱くなる。二重に暗くならないよう、その分を戻す
     const [hemi, sun] = lights; U.gain.value = Math.min(4.5, Math.max(1, 1.60 / (hemi.intensity + sun.intensity * .9)));
   }
@@ -409,6 +413,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     // 光の強さだけ、処理後の景色の明るさにそろえる
     const auto = renderer.autoClear, [hemi, sun] = lights, was = [hemi.intensity, sun.intensity, hemi.color.getHex(), sun.color.getHex()];
     if (!dark) { hemi.intensity = L.car.hemi * BRIGHTNESS; sun.intensity = L.car.sun * BRIGHTNESS; hemi.color.setHex(0xe4ecf6); sun.color.setHex(L.car.colour); for (const [o, t] of [[hemi, U.tintSky.value], [sun, U.tintSun.value]]) { o.color.r *= t.x; o.color.g *= t.y; o.color.b *= t.z; } }
+    else if (V && U.mood.value) for (const o of [hemi, sun]) { const t = U.skyCast.value; o.color.r *= t.x; o.color.g *= t.y; o.color.b *= t.z; }   // 自車にも、街と同じ空の色
     carScene.children.push(...lights, ...extra); if (car) carScene.children.push(car);
     try { renderer.autoClear = false; renderer.render(carScene, camera); }
     finally { renderer.autoClear = auto; [hemi.intensity, sun.intensity] = was; hemi.color.setHex(was[2]); sun.color.setHex(was[3]); carScene.children.length = 0; }
