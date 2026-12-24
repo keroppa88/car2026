@@ -83,7 +83,7 @@ export const LOOKS = {
       river: .85,                          // 川の映り込み(路面には付けない。つるつるに見えるため)
       air: [.030, .026, .034], airFrom: [120, 900],   // 遠くの、街明かりを含んだ空気の色と距離
       blur: 1 / 170,                       // 走る速さに応じて景色が流れるブレ(シャッターの秒数)。自車とほかの車はぶらさない
-      sky: .24,                            // 曲で明るくなった空の色を、路面や街に乗せる強さ(0 = なし)
+      sky: .048,                           // 曲で明るくなった空の色を、路面や街に乗せる強さ(0 = なし)
       contrast: .22, vignette: .22, grain: .030,
     },
     sunlight: [1, 1, 1], sunPower: 1, skylight: [1, 1, 1], skyPower: 1, skyLow: .6, bounce: [1, 1, 1], bouncePower: .2, shadowSoft: [1.1, 2.2],
