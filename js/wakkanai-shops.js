@@ -1,4 +1,5 @@
 import { ROOF } from './wakkanai-palette.js';
+import { EM, glyphs } from './wakkanai-hana-glyphs.js';
 import * as T from '../lib/three.module.js';
 
 // Local +Z faces the highway. Keys are centres in the decimetre town data.
@@ -175,19 +176,26 @@ function signFace(style) {
       fill(0xc23a34);
       label('Victoria',512,268,250,900);
       break;
-    case '花いちもんめ':
+    case '花いちもんめ': {
       fill(0x383838);
       c.font='900 340px serif';
-      // 「花」は赤に白い縁
-      c.textAlign='center';c.textBaseline='middle';c.font='900 440px sans-serif';
-      c.lineJoin='round';c.lineWidth=44;c.strokeStyle='#ffffff';
-      c.strokeText('花',300,262,400);
-      label('花',300,262,440,400,'#ff343e');
-      label('いち',690,173,202,385);
-      label('もんめ',752,362,185,500);
+      // 丸い筆文字(Potta One)。「花」は赤に白い縁
+      const glyph=(ch,x,y,scale,ox,oy,col,edge)=>{
+        c.save();c.translate(x,y);c.scale(scale,-scale);c.translate(-ox,-oy);
+        const path=new Path2D(glyphs[ch][1]);
+        if(edge){c.lineJoin='round';c.lineWidth=edge/scale;c.strokeStyle='#ffffff';c.stroke(path);}
+        c.fillStyle=col;c.fill(path);c.restore();
+      };
+      const line=(str,x,y,size,col)=>[...str].forEach((ch,i)=>
+        glyph(ch,x+(i-(str.length-1)/2)*size*.93,y,size/EM,EM/2,EM*.38,col));
+      const [x0,y0,x1,y1]=glyphs['花'][0];
+      glyph('花',300,256,Math.min(370/(x1-x0),390/(y1-y0)),(x0+x1)/2,(y0+y1)/2,'#ff343e',44);
+      line('いち',690,165,215,'#ffffff');
+      line('もんめ',765,365,192,'#ffffff');
       fill(white,8,74,65,351);
-      for(let i=0;i<4;i++)label('回転寿司'[i],40,121+i*85,70,61,'#393939');
+      for(let i=0;i<4;i++)line('回転寿司'[i],40,121+i*85,68,'#393939');
       break;
+    }
     case 'HANAICHIMONME':
       fill(0x383838);
       label('K A I T E N   S U S H I',512,148,132,865);
