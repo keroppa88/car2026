@@ -1115,6 +1115,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   cemeterySurface(mesh,drape,paths);
   // Triangulate concave parking outlines before clipping them to the terrain.
   for (const lot of parking) {
+    // The full Minami-Wakkanai forecourt replaces this smaller parking surface.
+    if(lot[0][0]===-3645.3&&lot[0][1]===178.9)continue;
     currentLot=lotFinish(lot,true);
     const outline = lot.map(([x,z]) => new T.Vector2(x,z));
     for (const tri of T.ShapeUtils.triangulateShape(outline, []))
@@ -1152,8 +1154,16 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   drape([[-4190.7,-1911],[-4190,-1911],[-4190,-1896.4],[-4190.7,-1896.4]],yards,0,true);
   const lots=parking.slice();
   shopPaving((poly,out)=>{if(out===yards)lots.push(poly);drape(poly,out)}, yards, paint);
-  // Paved apron from the Minami-Wakkanai entrance to the existing parking.
-  drape([[-3693.85,178.05],[-3649.66,205.45],[-3644.39,196.95],[-3688.59,169.55]],forecourt);
+  // Share the surveyed seam so there is no grass sliver between the two finishes.
+  const plazaCorner=[-3649.5,204.25],streetCorner=[-3636.5,180.75];
+  const stationLot=[plazaCorner,streetCorner,[-3650.25,173.85],[-3649.75,173.5],
+    [-3678.75,158.25],[-3679.25,158.6],[-3685,155.55],[-3696.5,175.75]];
+  const stationDrive=[[-3646.5,206],plazaCorner,streetCorner,[-3630.75,183.25],
+    [-3642.25,203.25],[-3638.75,205.5],[-3641.25,209.5]];
+  for(const [ring,out] of [[stationLot,forecourt],[stationDrive,asphalt]]){
+    const contour=ring.map(([x,z])=>new T.Vector2(x,z));
+    for(const tri of T.ShapeUtils.triangulateShape(contour,[]))drape(tri.map(i=>ring[i]),out);
+  }
   // Hospital forecourt and parking on the north side. Follow the DEM.
   drape(
     [
