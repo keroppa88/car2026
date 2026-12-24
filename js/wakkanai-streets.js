@@ -1,3 +1,4 @@
+import {poleStart,onCornerLot} from './wakkanai-cemetery-corner.js?v=1';
 import * as T from '../lib/three.module.js';
 
 import { homeWalls, shedWalls, greyRoofs, flatRoofs, roofColours } from './wakkanai-palette.js?v=5';
@@ -388,13 +389,15 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   }
   // Follow each polyline continuously, including unmarked residential lanes.
   // The second run on wide arterials is staggered by half a span.
+  let order=0;
   for(const row of [0,1]){
     let prev,side,last,next;
     for(const r of streets.all){
       if(r.w>12||r.w<1.95||row&&r.w<5){prev=null;continue}
       const step=r.kind?32:29;
       if(prev!==r.a){
-        next=row?24:8;
+        next=row?24:poleStart(r.x,r.z);
+        if(next===21)order++;   // 角で 1 本減った分
         last=null;
         side=(Math.abs(r.dx)>Math.abs(r.dz)?Math.sign(r.dx):Math.sign(r.dz))*(row?-1:1);
       }
@@ -410,7 +413,9 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
           if(!open(x,z)||curb.drive(x,z))continue;
           const y=height(x,z);
           if(y<.55||Math.abs(y-height(cx,cz))>1.2)continue;
-          const p={x,z,y,nx,nz,links:new Set()};
+          const p={x,z,y,nx,nz,links:new Set(),order};
+          // 角の駐車場へ移した 1 本は数えない。変圧器と枝線の割り当てが町全体でずれるため。
+          if(!onCornerLot(x,z)||z> -1816||z< -1822)order++;
           poles.push(p);
           const k=id(x,z);
           if(!nearby.has(k))nearby.set(k,[]);
@@ -425,7 +430,8 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     }
   }
   // Join gaps at map-data seams and occasional branches across the road.
-  for(const [i,p] of poles.entries()){
+  for(const p of poles){
+    const i=p.order;
     const branch=p.links.size>=2;
     if(branch&&i%5!==0)continue;
     let target,best=branch?32:48;
@@ -444,7 +450,8 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     }
     if(target)link(p,target,branch||Math.abs((target.x-p.x)*p.nx+(target.z-p.z)*p.nz)>best*.65);
   }
-  for(const [i,p] of poles.entries()){
+  for(const p of poles){
+    const i=p.order;
     if(!p.links.size)continue;
     const {x,z,y,nx,nz}=p;
     recordPole(x,z);

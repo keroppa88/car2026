@@ -445,8 +445,7 @@
   #start-grid .dq-item.active span::before { content: '→'; position: absolute; right: 100%; margin-right: .35em; }
   /* 地点が 7 つ以上のコースは 2 列(1〜4 が左、5〜8 が右) */
   #start-grid.two-col { width: min(580px, calc(100vw - 32px)); display: grid; grid-auto-flow: column;
-    grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(var(--rows), auto); }
-  #start-grid.two-col .dq-title { grid-area: 1 / 1 / 2 / 3; }
+    grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), auto); }
   #start-grid.two-col .dq-item { grid-row-end: span 1; }
   /* 地点が多くても、下の「戻る」に重ならないように: 下を空け、背の低い画面では文字と余白を詰める */
   #start-screen { padding-bottom: 104px; }
@@ -454,7 +453,6 @@
     #start-screen .select-logo { font-size: clamp(30px, 8vh, 72px); margin-bottom: 2px; }
     #start-screen .select-kicker { margin-bottom: 8px; }
     #start-grid { margin-top: 0; padding: 1.4vh 22px; font-size: clamp(13px, 2.6vh, 22px); }
-    #start-grid .dq-title { margin-bottom: 4px; }
     #start-grid .dq-item { padding: .35vh 1.6em; }
   }
   .select-card {
@@ -797,7 +795,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261224-koetoi');
+    import('./js/main.js?v=20261224-bochi');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -1088,7 +1086,7 @@
       courseScreen.hidden = true;
       startScreen.hidden = false;
       const grid = document.getElementById('start-grid');
-      grid.innerHTML = '<div class="dq-title">開始位置</div>';
+      grid.innerHTML = '';
       startIndex = 0;
       startRows = starts.length > 6 ? Math.ceil(starts.length / 2) : 0;
       grid.classList.toggle('two-col', startRows > 0);

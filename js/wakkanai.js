@@ -1,10 +1,10 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
-import {curbs} from './wakkanai-curbs.js?v=14';
+import {curbs} from './wakkanai-curbs.js?v=15';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=3';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=26';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=27';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=8';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
@@ -16,6 +16,7 @@ import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { groves } from './wakkanai-groves.js?v=2';
+import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
 
@@ -189,6 +190,7 @@ export async function buildWakkanai(root, config, lights) {
   for(const house of houses)if(house[0]===-17726&&house[1]===7414)house[2]=0;
   extendHillLanes(roads);
   bendQuayRoad(roads);
+  bendCemeteryRoad(roads);
   // Pull this corner building back from the pavement. The centre is chosen so
   // its brick colour, picked from the coordinates, stays the same.
   for(const house of houses)if(house[0]===-40986&&house[1]===-16641)house.splice(0,4,-41002,-16636,144,165);
@@ -249,6 +251,7 @@ export async function buildWakkanai(root, config, lights) {
   }
   for(const h of houses)if(h[0]===-36740&&h[1]===2003)h[2]=0;
   const paths=extractPaths(roads);
+  linkCemeteryPath(paths);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
   // Drawn clearance south of the SAIJO store: no buildings inside.
@@ -517,7 +520,7 @@ export async function buildWakkanai(root, config, lights) {
   }
   const atWorks=wakkanaiCrematorium(mesh,heightAt);
   const cremate=crematoriumActivity(root,atWorks.flue,inside,lights?.audio);
-  const updateGroves=groves(root,bankHeight,inside,woodland,blocked);
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3));
   const windFarm=waterworksWindFarm(root,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
@@ -1126,6 +1129,13 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   const inPatch=(x,z)=>x>=-4203&&x<=-4140&&z>=-1992&&z<=-1910&&patches.some(([,poly])=>inside(x,z,poly));
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
   function drape(poly, out, axis = 0, clipped=false) {
+    if(!axis && !clipped && (out===asphalt||out===sidewalks)){
+      const rest=outsideClosed(poly);
+      if(rest){
+        for(const p of rest)drape(p,out,0,true);
+        return;
+      }
+    }
     if(out===yards && !clipped){
       currentLot=lotFinish(poly,false);
     }
@@ -1241,6 +1251,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   // Pavements that round the corners of the lane north of the station.
   for(const quad of cornerPaving)drape(quad,asphalt);
   for(const lot of hillCarParks)drape(lot,asphalt);
+  for(const tri of T.ShapeUtils.triangulateShape(cornerLot.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>cornerLot[i]),asphalt);
   // Rounded corner of the narrow lane, and the gravel precinct of the shrine.
   for(const [poly,out] of [[laneCorner,asphalt],[shrineGround,gravel]])
     for(const tri of T.ShapeUtils.triangulateShape(poly.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>poly[i]),out);
@@ -1641,6 +1652,7 @@ const whiteBlocks=[
 ];
 const featured = new Map([
   ...whiteBlocks.map(([x,z])=>[x+','+z,[3.25,0xe6e5e1,4.5]]),
+  ['-48167,-18378', [3.25, 0xe6e5e1, 4.5, 2]], // 墓地の角。4 つめは階数
   ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
   ...hillBuildings.map(([x,z])=>[x+','+z,[3.3,hillBrown]]),
 ]);
@@ -1983,7 +1995,9 @@ function buildTown(root, houses, height, rand, roads) {
       continue;
     }
     const style = featured.get(X + ',' + Z);
-    if (style && levels) {
+    const storeys = levels || style?.[3];
+    if (style && storeys) {
+      if (!levels) rand();   // 他の建物の階数がずれないように
       // Keep ground-floor sills clear on the uphill ends of these four wings.
       let base=y;
       if(X===-9080&&Z===12625||X===-8675&&Z===12134||
@@ -1991,7 +2005,7 @@ function buildTown(root, houses, height, rand, roads) {
         for(const u of [-w/2,0,w/2])for(const v of [-d/2,d/2])
           base=Math.max(base,height(x+c*u-s*v,z+s*u+c*v)-.5);
       }
-      featuredBuilding(root, box, roof, style, levels, x, base, z, w, d, a);
+      featuredBuilding(root, box, roof, style, storeys, x, base, z, w, d, a);
       continue;
     }
     const id = key(Math.floor(x / 480), Math.floor(z / 480));
@@ -2049,6 +2063,9 @@ function cemeterySurface(mesh,drape,paths){
     const point=(s,t)=>[x+s*u-t*v,z+s*v+t*u];
     drape([point(-.25,-.92),point(-.25,.92),point(len+.25,.92),point(len+.25,-.92)],walk);
   }
+  // Round the two joints of the relaid corner.
+  for(const [x,z] of pathJoints)
+    drape(Array.from({length:12},(_,i)=>[x+.92*Math.cos(i*Math.PI/6),z+.92*Math.sin(i*Math.PI/6)]),walk);
   const gray=[0x898b89,0x969895,0x818583,0xa2a3a0].map(n=>new T.Color(n));
   // Flat 2.4 m squares with wider aisles between groups of rows.
   const angle=-.36,c=Math.cos(angle),s=Math.sin(angle);
@@ -2058,6 +2075,7 @@ function cemeterySurface(mesh,drape,paths){
     if(!cemetery(x,z))continue;
     const quad=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([a,b])=>[x+1.2*(a*c-b*s),z+1.2*(a*s+b*c)]);
     if(!quad.every(p=>cemetery(...p)))continue;
+    if(quad.some(p=>onClosedCorner(...p)||onCornerLot(...p)))continue;
     if(segments.some(([a,b,dx,dz,l])=>{
       const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/l));
       return (x-a-t*dx)**2+(z-b-t*dz)**2<2.85**2;

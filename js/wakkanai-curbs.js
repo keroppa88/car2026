@@ -1,5 +1,6 @@
 import * as T from '../lib/three.module.js';
 import {cornerTrim} from './wakkanai-corner-walks.js?v=3';
+import {onCornerLot,onClosedCorner} from './wakkanai-cemetery-corner.js?v=1';
 import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
@@ -146,6 +147,11 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
           if(inPatch(x,z)||inPatch((x+u)/2,(z+v)/2)||inPatch(u,v))continue;
         }
         if(cornerTrim(x,z))continue;
+        if(x>-4850&&x<-4770&&z>-1866&&z<-1796){
+          const t=j/n,a=r.a(side*(r.w+r.walk)),b=r.b(side*(r.w+r.walk));
+          const u=a[0]+(b[0]-a[0])*t,v=a[1]+(b[1]-a[1])*t;
+          if([0,.5,1].some(k=>onCornerLot(x+(u-x)*k,z+(v-z)*k)||onClosedCorner(x+(u-x)*k,z+(v-z)*k)))continue;
+        }
         h[j]=profile(r,x,z,side);
       }
       // One sample of transition on either side of a real crossing.
