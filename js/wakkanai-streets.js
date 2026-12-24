@@ -13,6 +13,9 @@ const cream = new T.Color(0xe7ddc9), shopRoof = new T.Color(0x959ca0);
 const isPlainShop = (x, z) => x > -4184 && x < -4167 && z > -1985 && z < -1983
   && plainShops.has(Math.round(x*10)+','+Math.round(z*10));
 const skyRoof = new T.Color(0x82bad5);
+// The shrine hall: brown walls under a black roof.
+const shrineWall = new T.Color(0x6e4a33), shrineRoof = new T.Color(0x24262a);
+const isShrine = (x, z) => x === -6361.1 && z === -5198.3;
 function roofColour(seed, area, special, ridge) {
   if (special) return skyRoof;
   // Preserve existing assignments outside the reduced colour groups.
@@ -183,7 +186,7 @@ function residentialDetails(root,clusters,box,roads){
     }
     for(const [[x,y,z,w,d,a,h,seed],front,clear,roadWidth] of cell.homes){
       // Compensate for the pale grey base of the existing facade texture.
-      paint.copy(isPlainShop(x,z)?cream:wallColour(seed,false)).multiplyScalar(1.22);
+      paint.copy(isPlainShop(x,z)?cream:isShrine(x,z)?shrineWall:wallColour(seed,false)).multiplyScalar(1.22);
       const floors=Math.round((h-.45)/3.05);
       const multi=floors>2||(floors===2&&w*d>176&&Math.max(w,d)>15);
       // Stable for each building and independent of the town height RNG.
@@ -287,7 +290,7 @@ export function neighbourhoods(root, clusters, box, roads) {
         else dummy.scale.set(top ? w+.45 : w,top ? .34 : h+2,top ? d+.45 : d);
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
-        batch.setColorAt(i,isPlainShop(x,z) ? (top ? shopRoof : cream) : top ? roofColour(seed,w*d,special,ridge) : wallColour(seed,shed));
+        batch.setColorAt(i,isShrine(x,z) ? (top ? shrineRoof : shrineWall) : isPlainShop(x,z) ? (top ? shopRoof : cream) : top ? roofColour(seed,w*d,special,ridge) : wallColour(seed,shed));
       });
       batch.computeBoundingBox();
       silhouettes.push([batch,top]);

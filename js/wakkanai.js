@@ -3,7 +3,7 @@ import {curbs} from './wakkanai-curbs.js?v=12';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=24';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=25';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-bare1';
@@ -13,6 +13,8 @@ import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-twin816';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
+import { groves } from './wakkanai-groves.js?v=1';
+import { crematoriumActivity } from './wakkanai-crematorium.js?v=1';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -376,6 +378,8 @@ export async function buildWakkanai(root, config, lights) {
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
   const atWorks=wakkanaiCrematorium(mesh,heightAt);
+  const cremate=crematoriumActivity(root,atWorks.flue,inside,lights?.audio);
+  const updateGroves=groves(root,bankHeight,inside);
   const windFarm=waterworksWindFarm(root,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
@@ -513,6 +517,8 @@ export async function buildWakkanai(root, config, lights) {
       walls.update(eye);
       updatePeople(playerPosition,night.on);
       updateParking(playerPosition);
+      updateGroves(playerPosition);
+      cremate(dt,camera,playerPosition,night.on);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
@@ -857,11 +863,16 @@ function sidewalkWidth(w,kind){
 }
 
 // Split every strip at grid edges and diagonals so paint follows the exact surface.
+const laneCorner=[[-4564,-2261],[-4563.5,-2264.75],[-4562,-2266],[-4560,-2267.5],[-4561.25,-2272.5],
+  [-4564.25,-2272],[-4566.5,-2270.25],[-4567.25,-2268],[-4568,-2262.75],[-4567.75,-2260]];
+const shrineGround=[[-6347,-5178.25],[-6357.5,-5169.25],[-6378.5,-5194],[-6357.25,-5211.75],[-6337,-5188.25]];
+
 function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) {
   const yards = [], finishes=[],outlines=parking.slice();
   let currentLot=null;
   const asphalt = [],
     paint = [],
+    gravel = [],
     sidewalks = [];
   // Wakkanai station forecourt. Keep the surveyed bends and the three islands.
   const forecourt=[],walkExtension=[],islands=[];
@@ -1061,6 +1072,9 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   // Pavements that round the corners of the lane north of the station.
   for(const quad of cornerPaving)drape(quad,asphalt);
   for(const lot of hillCarParks)drape(lot,asphalt);
+  // Rounded corner of the narrow lane, and the gravel precinct of the shrine.
+  for(const [poly,out] of [[laneCorner,asphalt],[shrineGround,gravel]])
+    for(const tri of T.ShapeUtils.triangulateShape(poly.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>poly[i]),out);
   for(const tri of T.ShapeUtils.triangulateShape(ramenLot.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>ramenLot[i]),asphalt);
   for(const {kerb,back,poly} of cornerWalks){
     const outline=poly.map(([x,z])=>new T.Vector2(x,z));
@@ -1232,7 +1246,13 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     for (let i = 1; i < pts.length; i++) {
       const a = cross[i - 1],
         b = cross[i];
-      const strip = (l, r, out) => drape([a(l), a(r), b(r), b(l)], out);
+      // Two square road ends meet at the drawn corner. Stop both at its edges.
+      const lane=(p,q,m)=>p[0]===-4565.7&&p[1]===-2269?v=>{
+        const [x,z]=m(v),[u,w]=q(v),k=u-x>40?.093:.121;
+        return [x+(u-x)*k,z+(w-z)*k];
+      }:m;
+      const from=lane(pts[i-1],b,a),to=lane(pts[i],a,b);
+      const strip = (l, r, out) => drape([from(l), from(r), to(r), to(l)], out);
       if(rotary){
         const segment=markings.add(a,b,w,0);
         if(segment)segment.walk=0;
@@ -1265,6 +1285,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   // Ignore internal seams between contiguous pieces of one parking area.
   const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [
+    [gravel, 0xa29d92, 1.6],
     [sidewalks, 0x808588, 1.75],
     [terminalPaving, 0x62676b, 1.35],
     [terminalLawns, 0x799357, 1.35],
@@ -1310,6 +1331,12 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
           polygonOffsetUnits: -n,
         }),
       );
+      // Loose stones: the same grain, finer and with far more contrast.
+      if(arr===gravel)part.material.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          diffuseColor.rgb*=1.+(texture2D(map,vMapUv*.34).r-.875)*3.4+(texture2D(map,vMapUv*1.7).r-.875)*1.6;`);
+      };
       if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes,markings,adjoining);
       part.renderOrder=n;
       geo.computeBoundingBox();
@@ -2115,8 +2142,9 @@ function wakkanaiCrematorium(mesh,height){
     tube(r,top,stack,flue);
     tube(r*1.12,top+stack-.3,.35,rim);
     footprints.push([x,z,w/2,d/2]);
+    return [x,top+stack,z];
   }
-  building(-438.625,3209.4375,72.7,28.6,5.8,.9,20,0x606367,0x4c4f53);
+  const flue=building(-438.625,3209.4375,72.7,28.6,5.8,.9,20,0x606367,0x4c4f53);
   // Double-leaf entrance, 4.2 m wide, centred on the wall facing the car park.
   {
     const x=-438.625-s*14.3,z=3209.4375+c*14.3,base=height(x,z);
@@ -2129,8 +2157,10 @@ function wakkanaiCrematorium(mesh,height){
     }
   }
   building(-404.9375,3283.0625,12,18.7,4.2,.85,5);
-  return (x,z,r=0)=>x> -480-r&&x< -390+r&&z>3170-r&&z<3300+r&&
+  const hit=(x,z,r=0)=>x> -480-r&&x< -390+r&&z>3170-r&&z<3300+r&&
     footprints.some(([a,b,u,v])=>Math.abs((x-a)*c+(z-b)*s)<u+r&&Math.abs((z-b)*c-(x-a)*s)<v+r);
+  hit.flue=flue;
+  return hit;
 }
 
 // Ground distance from the player to the nearest building, in metres.

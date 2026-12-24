@@ -680,7 +680,38 @@ function audioModule() {
     }
   }
 
+  // Furnace roar for the Wakkanai crematorium: a seamless six-second loop of
+  // low noise, built the first time it is needed.
+  let furnace=null,furnaceOn=false;
+  function setFurnace(on){
+    if(on===furnaceOn||!ctx||ctx.state!=='running')return;
+    if(!furnace){
+      const rate=ctx.sampleRate,n=rate*6,fade=rate>>1,raw=new Float32Array(n+fade);
+      let low=0;
+      for(let i=0;i<raw.length;i++){
+        low=(low+.03*(Math.random()*2-1))/1.03;
+        raw[i]=low*5;
+      }
+      const buffer=ctx.createBuffer(1,n,rate),out=buffer.getChannelData(0);
+      for(let i=0;i<n;i++){
+        const k=i<fade?i/fade:1,turn=i/n*Math.PI*2;
+        const v=raw[i]*Math.sqrt(k)+(k<1?raw[n+i]*Math.sqrt(1-k):0);
+        out[i]=v*(1+.16*Math.sin(turn*2)+.1*Math.sin(turn*5+1)+.08*Math.sin(turn*13+2));
+      }
+      const source=ctx.createBufferSource(),cut=ctx.createBiquadFilter(),body=ctx.createBiquadFilter();
+      source.buffer=buffer;source.loop=true;
+      cut.type='lowpass';cut.frequency.value=520;
+      body.type='peaking';body.frequency.value=130;body.Q.value=.8;body.gain.value=6;
+      furnace=ctx.createGain();furnace.gain.value=0;
+      source.connect(cut);cut.connect(body);body.connect(furnace);furnace.connect(master);
+      source.start();
+    }
+    furnaceOn=on;
+    furnace.gain.setTargetAtTime(on?.42:0,ctx.currentTime,.5);
+  }
+
   return {
+    setFurnace,
     decodeEffect(data){return ctx.decodeAudioData(data)},
     playEffect(makeBuffer,offset=0){
       if(!ctx || ctx.state!=='running' || muted)return;
@@ -704,6 +735,7 @@ function audioModule() {
         screech: screechGain.gain.value,
         interior: interiorPlaying(),
         interiorFixes,
+        furnace: furnace ? +furnace.gain.value.toFixed(3) : null,
         audioRestarts,
         gearTone: toneGain ? +toneGain.gain.value.toFixed(4) : null,
         gearToneVolume,
