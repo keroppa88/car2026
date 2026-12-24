@@ -101,7 +101,8 @@ export async function buildWakkanai(root, config, lights) {
   // Replace the old block and its narrow outbuilding without reseeding neighbours.
   for(const house of houses)if((house[0]===-25387&&house[1]===10422)||
       (house[0]===-25259&&house[1]===9769))house[2]=0;
-  houses.push(...whiteBlocks);
+  for(const house of houses)if(house[0]===-25091&&house[1]===16366)house[2]=0;
+  houses.push(...whiteBlocks,...dcmBlocks);
   // Zero width also clears the parcel tint and collision, retaining the RNG slot.
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
   extendHillLanes(roads);
@@ -1455,6 +1456,40 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   return markings;
 }
 
+// The recessed east side of DCM leaves room for the curved service road.
+// Use the same rectangles for the building, parcel paint and vehicle collision.
+const dcmBlocks=[
+  [-25195,16265,710,870,0,1],
+  [-24765,15975,150,290,0,1]
+];
+const teishinkaiSite=[[-2704,1392],[-2703.25,1487.25],[-2522,1490],[-2521,1397.5]];
+
+function shinkoStore(root,cube,x,z,w,d,yaw,ground,top,roofColor,entrance){
+  const parts=[];
+  function box(u,b,v,W,H,D,col){parts.push([u,b+H/2,v,W,H,D,col]);}
+  const front=-d/2;
+  box(0,ground-3,0,w,top-ground+3,d,0xe4e3dd);
+  box(0,top,0,w,.43,d,roofColor);
+  if(entrance){
+    const band=w*.6;
+    box(0,ground-.5,front-.08,band,4.1,.16,0x343d44);
+    for(let i=0;i<12;i++){
+      const u=(i-5.5)*band/12;
+      box(u,ground+.12,front-.18,band/12-.12,3.24,.08,i===5||i===6?0x384750:0x637783);
+    }
+    box(0,ground+3.6,front-.92,band+1,.35,2,roofColor);
+  }
+  const mesh=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),parts.length);
+  const obj=new T.Object3D();
+  parts.forEach(([u,b,v,W,H,D,col],i)=>{
+    obj.position.set(u,b,v);obj.scale.set(W,H,D);obj.updateMatrix();
+    mesh.setMatrixAt(i,obj.matrix);mesh.setColorAt(i,new T.Color(col));
+  });
+  mesh.position.set(x,0,z);
+  mesh.rotation.y=-yaw;
+  root.add(mesh);
+}
+
 // Keys are the building centres in wakkanai-town.bin (decimetres).
 // Floor counts come from the town data. Floor spacing and colours are illustrative.
 // Rectangular three-storey blocks. Town coordinates and sizes are decimetres.
@@ -1596,7 +1631,8 @@ const addressPlaces=new Map([
   ['-41410,-4443','稚内消防署'],
   ['-26386,443','稚内市終末処理場'],
   ['-14353,31564','稚内リサイクルセンター'],
-  ['-25091,16366','DCM稚内店'],
+  ...dcmBlocks.map(([x,z])=>[x+','+z,'DCM稚内店']),
+  ['-24375,15987','ツルハドラッグ'],
   ['-25589,5327','JA北宗谷 稚内支所'],
   ['-40682,-15427','稚内漁業協同組合'],
   ['-42990,-18274','稚内信用金庫 本店'],
@@ -1721,6 +1757,17 @@ function buildTown(root, houses, height, rand, roads) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
+    if(X===-24375&&Z===15987){
+      if(!levels)rand();
+      const ground=height(x,z-w/2);
+      shinkoStore(root,box,x,z,d,w,a-Math.PI/2,ground,ground+6.2,0xad3034,true);
+      continue;
+    }
+    if(name==='DCM稚内店'){
+      const ground=height(-2519.5,1583);
+      shinkoStore(root,box,x,z,w,d,a,ground,ground+9.6,0x777d82,X===dcmBlocks[0][0]);
+      continue;
+    }
     if(X===-36659 && Z===1365){
       seamenHall(root,x,y,z,w,d,a+Math.PI);
       continue;
@@ -2425,7 +2472,7 @@ function placeLookup(places){
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
-  for(const [name,rings] of [[hotel,[tower]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+  for(const [name,rings] of [[hotel,[tower]],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
