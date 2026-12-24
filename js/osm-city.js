@@ -3085,7 +3085,7 @@ export function snapshotCitySurfaceLayers(data) {
 }
 
 export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, surfaceUrl = null) {
-  let panorama = null, updateSignals = null, forest = null;
+  let panorama = null, updateSignals = null;
   let terrainMesh = null, onTerrain = null;
   root.traverse((o) => { if (o.isMesh) o.visible = false; });
   const styleTex = STYLES.map((s, i) => makeStyleTextures(s, i));
@@ -3190,17 +3190,9 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     T('makeBlocker', () => { blocked = makeBlocker(data, native); });
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
-    if (native) {
-      const { plantCoast } = await import('./shonan-pines.js?v=1');
-      city.add(polyFill(data.woods.filter(w => !w.t), .03, 0x405b35));
-      T('buildWoods', () => { forest = plantCoast(data, city, blocked.onRoad, blocked, enoden?.onRail, {
-        seed: seeded, inPoly, ground: (x,z) => TERRAIN?.at(x,z) ?? 0,
-        leaves: makeTreeAtlas, billboard, geometry: treeGeometry
-      }); });
-    } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
+    T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
       // Keep native land and facade materials on their standard Lambert shaders.
-      forest.canopies = null;
       const carriage = makeCarriageTest(data);
       T('buildFences', () => buildFences(data, city, carriage, 0.2, 1, enoden?.onRail, plan, native));
       T('buildSeaFences', () => buildSeaFences(wallData, city, native, carriage, enoden?.onRail, plan));
@@ -3234,7 +3226,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
-    update(dt, camera) { forest?.update(camera); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
+    update(dt, camera) { updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
       panorama.position.set(camera.position.x, 0, camera.position.z); panorama.updateMatrixWorld(); } },
     setNight(on) { if (on === night) return; night = on; if (city.userData.coastDay) city.userData.coastDay.value = on ? 0 : 1; glow.forEach((m) => { m.emissiveIntensity = on ? 0.85 : 0; }); lampCtl?.setNight(on); panorama?.userData.setNight(on); foamMesh?.userData.setNight(on); setSeaNight(on); },   // 湘南: 街灯も夜だけ点ける
   };
