@@ -49,6 +49,28 @@ export const LOOKS = {
     glow: .10, contrast: .15, grain: .024, smear: 1, crisp: .30,
     car: { hemi: .62, sun: .74, colour: 0xfff4e2 },
   },
+  // 富士スピードウェイ: 空気の澄んだ、晴れて乾いたレース日和
+  circuit: {
+    sun: [-.50, .66, .56],
+    levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
+    nightLines: 630,
+    sunlight: [1.07, .97, .83], sunPower: 1.95,
+    skylight: [.48, .58, .76], skyPower: .80, skyLow: .56,
+    bounce: [.90, .86, .72], bouncePower: .22,
+    shadowSoft: [1.1, 2.2],
+    yellow: .30,
+    turf: { colour: .80, tint: [.27, .27, .19], from: [.08, .36] },    // もとの芝が蛍光色に近いので、しっかり落とす
+    leaf: { colour: .82, tint: [.66, .68, .52], from: [.03, .14] },
+    road: 1.05,
+    wallFoot: 1,
+    haze: [5200, .50],
+    far: { all: [1500, 3200], hill: [1e5, 2e5] },    // 富士山は元の絵のまま
+    sea: 'own',
+    horizon: [.70, 6.5],
+    clouds: { kind: 'summer', shade: [.76, .81, .87], light: [.985, .98, .965], speed: .0018 },
+    glow: .10, contrast: .30, grain: .024, smear: 1, crisp: .30,
+    car: { hemi: .56, sun: .78, colour: 0xfff3de },
+  },
   // 稚内: 寒い季節の低くて弱い日差し、枯れ草、灰色の雲の層。湘南より細かい
   north: {
     sun: [.42, .52, .74],

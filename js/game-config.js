@@ -404,6 +404,7 @@ export const MAP_CONFIGS = {
   fuji: {
     ...commonMap,
     label: '富士スピードウェイ',
+    realLook: 'circuit',    // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
     file: 'procedural:fuji',
     preview: 'picture/fuji.png?v=20261114',
     courseData: 'map/fuji-course.json?v=20261114-5',

@@ -2,6 +2,11 @@
 // 影を落とす「動かない物」を自動で集める。地面・道路の面(名前で見分ける)・透ける物・空・車は外す。
 import * as T from '../lib/three.module.js';
 
+// 地面を、建物・木・道のあとに描く順番にする(裏に隠れた地面の計算を省く)。pattern: 地面の名前 → 順番
+export function groundLast(scene, order) {
+  scene.traverse((o) => { if (!o.isMesh || o.renderOrder) return; for (const [name, n] of order) if (o.name === name) o.renderOrder = n; });
+}
+
 export function autoCasters(scene, moving) {
   let items = null, count = -1;
   const box = new T.Box3(), size = new T.Vector3();
