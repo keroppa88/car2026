@@ -271,6 +271,7 @@ export async function buildWakkanai(root, config, lights) {
   }
   // At a bank the wheel rays use the same triangles as the visible slope.
   // Roads, bridges and buildings retain the survey grid as their reference.
+  trimRiverMouth(water);
   const banks = new Map(water.banks.map(([k, xyz, faces]) => [k, { xyz, faces }]));
   function bankHeight(x, z, normal) {
     const i = Math.floor(x / 16), j = Math.floor(z / 16);
@@ -654,6 +655,35 @@ export async function buildWakkanai(root, config, lights) {
 
 // Water triangles are clipped to the same 16 m terrain grid and diagonal as heightAt.
 // Coordinates in each tile are centimetres relative to its north-west corner.
+// End this river at the two shoreline vertices (-1686.25,406.25)
+// and (-1672.75,408.75). Trim the shared render and water-query data.
+function trimRiverMouth(water){
+  const tile=water.tiles.find(([x,z])=>x===-1792&&z===256);
+  if(!tile)return;
+  const [x,z,xy,indices]=tile;
+  const offshore=new Set();
+  for(let i=0;i<xy.length;i+=2){
+    const u=x+xy[i]/100,v=z+xy[i+1]/100;
+    if(u<-1690||u>-1669||v<386||v>406)continue;
+    if(u===-1680&&v===400)xy[i+1]=15141; // z=407.41 on the mouth line
+    else offshore.add(i/2);
+  }
+  const kept=[];
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2];
+    if(!offshore.has(a)&&!offshore.has(b)&&!offshore.has(c))kept.push(a,b,c);
+  }
+  tile[3]=kept;
+  // Submerge the old rounded bank rim using the existing seabed heights.
+  for(const [k,xyz] of water.banks){
+    if(!xyz)continue;
+    const u=(k%1201-600)*16,v=(Math.floor(k/1201)-400)*16;
+    if((u!==-1696&&u!==-1680)||(v!==384&&v!==400))continue;
+    for(let i=0;i<xyz.length;i+=3)
+      if(v+xyz[i+1]/100<=400&&xyz[i+2]===0)xyz[i+2]=null;
+  }
+}
+
 function inlandWater(mesh, data) {
   const chunks = new Map(), cells = new Map();
   for (const [x, z, xy, indices, levels] of data.tiles) {
