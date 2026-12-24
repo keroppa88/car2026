@@ -1,7 +1,7 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
-import {curbs} from './wakkanai-curbs.js?v=12';
-import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
+import {curbs} from './wakkanai-curbs.js?v=14';
+import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=3';
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=26';
@@ -14,6 +14,7 @@ import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-self1';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
+import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { groves } from './wakkanai-groves.js?v=2';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
@@ -186,6 +187,10 @@ export async function buildWakkanai(root, config, lights) {
   // Zero width also clears the parcel tint and collision, retaining the RNG slot.
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
   extendHillLanes(roads);
+  bendQuayRoad(roads);
+  // Pull this corner building back from the pavement. The centre is chosen so
+  // its brick colour, picked from the coordinates, stays the same.
+  for(const house of houses)if(house[0]===-40986&&house[1]===-16641)house.splice(0,4,-41002,-16636,144,165);
   // Clear the three harbour work areas before deriving kerbs, routes and parking.
   const harbourPads=[
     [[-3590.5,-1746.75],[-3625.5,-1758],[-3635.5,-1754],[-3633.75,-1725.25],[-3591,-1719]],
@@ -330,6 +335,8 @@ export async function buildWakkanai(root, config, lights) {
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
   const woods=lights?.tapeTown ? hillCover() : null;
   woods?.shade(ground);
+  const shore=concreteShore(inside);
+  let shoreGround;
   const shadeHouses = houses.filter(house => !hillBuildings.includes(house)).filter(([x,z,w]) => w && !isShop(x,z) &&
     !(x === -41500 && z === -18892) && !(x === -44298 && z === -14656) &&
     !(x === -44496 && z === -15014) && !(x === -40947 && z === -18694));
@@ -452,6 +459,14 @@ export async function buildWakkanai(root, config, lights) {
       }
       const land=mesh(geo, hasPlots ? yardMaterial(col, row) : ground);
       if(hasPlots)woods?.shade(land.material);
+      if(shore.touches(pos[0],pos[2],1600)){
+        if(!hasPlots&&!shoreGround){
+          shoreGround=new T.MeshLambertMaterial({ vertexColors: true });
+          woods?.shade(shoreGround);
+          shore.shade(shoreGround);
+        }
+        land.material=hasPlots?shore.shade(land.material):shoreGround;
+      }
       geo.computeBoundingBox();
       boundMeshes.push(land);
       terrainTiles.push({geo,originX:pos[0],originZ:pos[2],full:geo.index,low:coarseLand(idx)});
@@ -483,7 +498,7 @@ export async function buildWakkanai(root, config, lights) {
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const railDistance=railCorridor(tracks);
-  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking.filter(lot=>lot[0][0]!==-969.6||lot[0][1]!==1869.1),root,yardMaterial.tiles,railDistance,paths);
+  const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking.filter(lot=>lot[0][0]!==-969.6||lot[0][1]!==1869.1),root,yardMaterial.tiles,railDistance,paths,shore);
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes,namedBuildings} = buildTown(root, houses, heightAt, rand, roads);
@@ -1020,7 +1035,7 @@ const laneCorner=[[-4564,-2261],[-4563.5,-2264.75],[-4562,-2266],[-4560,-2267.5]
   [-4564.25,-2272],[-4566.5,-2270.25],[-4567.25,-2268],[-4568,-2262.75],[-4567.75,-2260]];
 const shrineGround=[[-6347,-5178.25],[-6357.5,-5169.25],[-6378.5,-5194],[-6357.25,-5211.75],[-6337,-5188.25]];
 
-function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) {
+function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,shore) {
   parking=parking.map(p=>p[0][0]===-3169.6&&p[0][1]===1069.3?komadoriLot:p);
   const yards = [], finishes=[],outlines=parking.slice();
   let currentLot=null;
@@ -1269,6 +1284,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     // The full Minami-Wakkanai forecourt replaces this smaller parking surface.
     if(lot[0][0]===-3645.3&&lot[0][1]===178.9)continue;
     currentLot=lotFinish(lot,true);
+    if(shore.inside(currentLot.x,currentLot.z))Object.assign(currentLot,{base:quayConcrete.clone().multiplyScalar(1.14),mix:null,outline:null});
     const outline = lot.map(([x,z]) => new T.Vector2(x,z));
     for (const tri of T.ShapeUtils.triangulateShape(outline, []))
       drape(tri.map(i => lot[i]), lot===komadoriLot?forecourt:yards,0,true);
@@ -1412,7 +1428,10 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
           return [x+offset*(a[0]+b[0])/d,z+offset*(a[1]+b[1])/d];
         };
       }
-      return (v) => [x + (v * (a[0] + b[0])) / d, z + (v * (a[1] + b[1])) / d];
+      return (n) => {
+        const v = bendOffset(flat, i, w, sidewalkWidth(w, kind), n);
+        return [x + (v * (a[0] + b[0])) / d, z + (v * (a[1] + b[1])) / d];
+      };
     });
     // Share both corners with the 6 m access road, including on slopes.
     if(flat[0]===-4682.5045&&flat[1]===32600.7693){
@@ -1457,7 +1476,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   }
   const arms=markings.draw(drape,paint);
   const grain = asphaltGrain();
-  markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance,inPatch);
+  markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance,inPatch,shore.inside);
   bridgeRails(root,markings.all,height);
   const kerbLift=markings.curb.lift;
   markings.curb.lift=(x,z)=>Math.max(kerbLift(x,z),lawnRise(x,z));

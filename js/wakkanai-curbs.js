@@ -1,10 +1,10 @@
 import * as T from '../lib/three.module.js';
-import {cornerTrim} from './wakkanai-corner-walks.js?v=2';
+import {cornerTrim} from './wakkanai-corner-walks.js?v=3';
 import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
 // visible kerb, wheel contacts, pedestrian heights and pole placement.
-export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPatch){
+export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPatch,paved){
   const grid=new Map(),gates=new Map(),blocks=new Map(),town=new Set();
   const key=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
   function add(map,id,item){
@@ -205,7 +205,7 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
         // existing ribbon and grain texture, with breaks at every driveway.
         const [x,,z]=points[0];
         const band=Math.sin(.034*x+.052*z+side*1.9)+.35*Math.sin(.097*z-.061*x);
-        const planted=(r.walkSide?band+.5*Math.sin(.52*x+.79*z)>-.48:r.walk>=2.4&&band>.72)&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14;
+        const planted=(r.walkSide?band+.5*Math.sin(.52*x+.79*z)>-.48:r.walk>=2.4&&band>.72)&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14&&!paved(x,z);
         if(r.walkSide){
           const t=.45+.32*Math.sin(x*1.28+z*.91)+.22*Math.sin(z*.13-x*.31);
           for(const k of [0,1,2])points[2][k]=points[1][k]+(.08+.32*t)*(points[3][k]-points[1][k]);
