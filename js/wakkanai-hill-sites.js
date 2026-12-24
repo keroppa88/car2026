@@ -18,6 +18,56 @@ export const hillCarParks=[west,east].map(({c,s,u,v})=>{
 export const hillBuildings=[[-8888,19417,1363,418,-15,5],[-9796,19222,375,635,-15,5]];
 export const hillBrown=0x8f634a;
 
+// Drawn outline of the crematorium terrace beside Route 40, levelled at 15 m.
+const terrace=[[-459.75,3155.25],[-509,3235.5],[-437.75,3283],[-384.5,3206]],terraceY=15;
+// Its access lane: p runs from the Route 40 centreline to the terrace, q across.
+const laneFoot=[-498.2,3304.2],laneAxis=[.5617,-.8274];
+const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
+
+// Level the terrace exactly, ramp the lane evenly and ease into the hillside.
+// The nodes that carry Route 40 stay as surveyed.
+function gradeCrematorium(h){
+  const n=terrace.length;
+  // Distance outside the outline, negative inside. The outline turns anticlockwise.
+  const outside=(x,z)=>{
+    let near=Infinity,inner=true;
+    for(let i=0;i<n;i++){
+      const [a,b]=terrace[i],[c,d]=terrace[(i+1)%n],u=c-a,v=d-b,l=u*u+v*v;
+      const t=Math.min(1,Math.max(0,((x-a)*u+(z-b)*v)/l));
+      near=Math.min(near,Math.hypot(a+t*u-x,b+t*v-z));
+      if((x-a)*v-(z-b)*u<0)inner=false;
+    }
+    return inner?-near:near;
+  };
+  // Height nodes of every ground triangle reached by the sampled points.
+  const nodes=points=>{
+    const set=new Set();
+    for(const [x,z] of points){
+      const i=Math.floor(x/16),j=Math.floor(z/16),k=i+600+(j+400)*1201;
+      set.add(k+1).add(k+1201).add(x/16-i+z/16-j>1?k+1202:k);
+    }
+    return set;
+  };
+  const flat=[],road=[];
+  for(let z=3150;z<=3288;z++)for(let x=-514;x<=-380;x++)if(outside(x,z)<=.75)flat.push([x,z]);
+  for(let q=-90;q<=90;q++)for(let p=-10;p<=10;p++)
+    road.push([laneFoot[0]+p*laneAxis[0]-q*laneAxis[1],laneFoot[1]+p*laneAxis[1]+q*laneAxis[0]]);
+  const level=nodes(flat),keep=nodes(road);
+  for(let j=191;j<=209;j++)for(let i=-37;i<=-19;i++){
+    const k=i+600+(j+400)*1201,x=i*16,z=j*16;
+    if(keep.has(k)&&!level.has(k))continue;
+    const d=outside(x,z);
+    let y=level.has(k)?terraceY:terraceY+(h[k]-terraceY)*ease((d-10)/36);
+    const p=(x-laneFoot[0])*laneAxis[0]+(z-laneFoot[1])*laneAxis[1];
+    const q=Math.abs((z-laneFoot[1])*laneAxis[0]-(x-laneFoot[0])*laneAxis[1]);
+    if(p>0&&p<48){
+      const ramp=12.25+(terraceY-12.25)*Math.max(0,(p-12)/36);
+      y=ramp+(y-ramp)*ease((q-15)/18);
+    }
+    h[k]=y;
+  }
+}
+
 // Grade the ground under each site before anything samples it.
 export function gradeHillSites(h){
   const level=({c,s,u,v},grow,height)=>{
@@ -30,6 +80,7 @@ export function gradeHillSites(h){
   level(west,5,(a,b)=>20.43+.0575*(a+922.5)+.017*(b-3408.5));
   level(east,8,()=>31);
   level(wing,8,()=>31);
+  gradeCrematorium(h);
 }
 
 // Continue the two dead-end lanes along the drawn strips, square to the car parks.
