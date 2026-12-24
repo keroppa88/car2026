@@ -944,7 +944,7 @@ export const MENU_GROUPS = [
     ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['harunako', '地理データ、湖を一周'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
-    ['wakkanai', '稚内の港町と丘陵、ノシャップ岬を巡る海岸線'], ['osaka', '地理データ、大阪の環状線'], ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中・全12地区'], ['shonan', '地理データ、海沿いの道'],
+    ['osaka', '地理データ、大阪の環状線'], ['wakkanai', '稚内の港町と丘陵、ノシャップ岬を巡る海岸線'], ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中・全12地区'], ['shonan', '地理データ、海沿いの道'],
   ] },
   { key: 'others', label: 'Others', courses: [
     ['neoOriginal', '日本の街中・初代'], ['nihonbashi', '地理データ、東京駅エリア'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
