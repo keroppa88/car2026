@@ -12,7 +12,7 @@ const actions={
   t:{intro:[...sequence('pack',22),...sequence('light',10)],loop:[...smoke,...smoke,...smoke.slice(0,7)],rest:'smoke_07'}
 };
 
-export function walkingMode(scene,city,player,audio){
+export function walkingMode(scene,city,player,audio,{maxZoom=28,wide=false}={}){
   let effects;
   const samples=new Map();
   const loading=new Set();
@@ -48,13 +48,17 @@ export function walkingMode(scene,city,player,audio){
   scene.add(actor);
   let zoom=3.45;
   let orbit=0,pitch=0,firstPerson=false;
+  // Resting elevation of the follow camera, and its centre's offset from the walker.
+  const REST=.17,TOP=Math.PI/2-.02-REST;
+  let panX=0,panZ=0;
+  const smooth=(a,b,v)=>T.MathUtils.smoothstep(v,a,b);
   let yaw=0,action='',elapsed=0,stride=0,current=null,timeout;
   const help=document.getElementById('help');
   help.lastElementChild.insertAdjacentHTML('beforebegin','<div><b>H</b>車を降りる</div>');
   const driving=help.innerHTML;
   const music=Array.from(help.children).find(el=>el.textContent==='音楽');
   const walking='<div class="help-head">操作</div>'+
-    [['W/S/A/D・矢印ボタン','移動'],['Shift＋移動','早歩き'],['マウス','視点移動'],['V','視点切り替え'],['R','缶コーヒーを飲む'],['T','タバコを吸う'],['G','操作案内の表示切替'],['H','乗車']]
+    [['W/S/A/D・矢印ボタン','移動'],['Shift＋移動','早歩き'],['マウス','視点移動'],['右ドラッグ','カメラの平行移動'],['ダブルクリック','平行移動を戻す'],['V','視点切り替え'],['R','缶コーヒーを飲む'],['T','タバコを吸う'],['G','操作案内の表示切替'],['H','乗車']]
     .map(([key,label])=>'<div><b>'+key+'</b>'+label+'</div>').join('')+
     Array.from(help.children).slice(Array.from(help.children).indexOf(music),-2).map(el=>el.outerHTML).join('')+
     help.lastElementChild.outerHTML;
@@ -165,7 +169,7 @@ export function walkingMode(scene,city,player,audio){
       city.setBlockFrom(p.x,p.z);
     }else{
       if(player.vel.length()>.06){tell('停車してから降車してください');return false}
-      yaw=player.heading;orbit=pitch=0;firstPerson=false;
+      yaw=player.heading;orbit=pitch=panX=panZ=0;firstPerson=false;
       const s=Math.sin(yaw),c=Math.cos(yaw);
       const side=Math.max(1.65,player.radius+.62);
       const exit=[[-side,0],[side,0],[-side,-1],[side,-1],[0,-3.1]]
@@ -192,8 +196,9 @@ export function walkingMode(scene,city,player,audio){
     if(shift||k==='shift')held.add('shift');
     if(k==='v'){
       // Recenter an orbit first. From behind, toggle the eye-level view.
-      if(firstPerson || (Math.abs(orbit)<.01 && Math.abs(pitch)<.01))firstPerson=!firstPerson;
-      orbit=pitch=0;
+      if(firstPerson || (Math.abs(orbit)<.01 && Math.abs(pitch)<.01 && Math.hypot(panX,panZ)<.01))firstPerson=!firstPerson;
+      orbit=pitch=panX=panZ=0;
+      zoom=Math.min(zoom,18);
       return;
     }
     if(k==='r'||k==='t'){
@@ -261,22 +266,39 @@ export function walkingMode(scene,city,player,audio){
       camera.lookAt(pos.x+s,camera.position.y-Math.tan(pitch),pos.z+c);
       return;
     }
-    let distance=zoom*Math.cos(.17+pitch);
-    for(let d=.55;d<distance;d+=.22){
-      if(city.isBlocked(pos.x-s*d,pos.z-c*d,.12)){distance=Math.max(.55,d-.2);break}
+    const rise=REST+pitch,full=zoom*Math.cos(rise),x=pos.x+panX,z=pos.z+panZ;
+    // Low and close behind the walker, stop at walls. Raised, pulled back or
+    // moved aside, the camera travels freely like the one behind the car.
+    const freedom=Math.max(smooth(.4,.7,rise),smooth(9,16,zoom),smooth(0,2,Math.hypot(panX,panZ)));
+    let distance=full;
+    if(freedom<1)for(let d=.55;d<full;d+=.22){
+      if(city.isBlocked(x-s*d,z-c*d,.12)){distance=Math.max(.55,d-.2);distance+=(full-distance)*freedom;break}
     }
-    camera.position.set(pos.x-s*distance,pos.y+1.05+distance*Math.tan(.17+pitch),pos.z-c*distance);
+    const height=freedom<1?distance*Math.tan(rise)*(1-freedom)+zoom*Math.sin(rise)*freedom:zoom*Math.sin(rise);
+    camera.position.set(x-s*distance,pos.y+1.05+height,z-c*distance);
     camera.position.y=Math.max(camera.position.y,city.heightAt(camera.position.x,camera.position.z)+.45);
-    camera.lookAt(pos.x,pos.y+1.02,pos.z);
+    camera.lookAt(x,pos.y+1.02,z);
+    if(wide){
+      const far=Math.max(3200,zoom*3+800,zoom>80?18000:0);
+      if(Math.abs(camera.far-far)>1){camera.far=far;camera.updateProjectionMatrix()}
+    }
   }
   return {get active(){return actor.visible},toggle,key,update,clear:()=>held.clear(),
     zoomBy(delta){
-      if(!firstPerson)zoom=T.MathUtils.clamp(zoom*Math.exp(delta*.0015),1.25,18);
+      if(!firstPerson)zoom=T.MathUtils.clamp(zoom*Math.exp(delta*.0015),1.25,maxZoom);
     },
     look(dx,dy){
       orbit=T.MathUtils.euclideanModulo(orbit-dx*.005+Math.PI,2*Math.PI)-Math.PI;
-      pitch=T.MathUtils.clamp(pitch+dy*.004,firstPerson?-1.25:-.30,firstPerson?1.25:.98);
-    }};
+      pitch=T.MathUtils.clamp(pitch+dy*.004,firstPerson?-1.25:-.30,firstPerson?1.25:TOP);
+    },
+    // Slide the centre over the ground, faster from further away.
+    pan(dx,dy){
+      if(firstPerson)return;
+      const k=Math.max(.01,zoom*.0044),s=Math.sin(yaw+orbit),c=Math.cos(yaw+orbit);
+      panX+=(dx*c+dy*s)*k;panZ+=(-dx*s+dy*c)*k;
+    },
+    recentre(){panX=panZ=0},
+    get position(){return pos}};
 }
 
 // Rubber sole: a soft heel landing, followed by the weight rolling forward.

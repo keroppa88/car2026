@@ -2562,7 +2562,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if(pedestrian?.active){
-      if(e.button===0)renderer.domElement.setPointerCapture(e.pointerId);
+      if(e.button===0||e.button===2)renderer.domElement.setPointerCapture(e.pointerId);
       return;
     }
     AUDIO.unlock();
@@ -2778,7 +2778,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     window.__devTool = dev;
   }
   // ダブルクリックで視点の中心を車に戻す
-  renderer.domElement.addEventListener('dblclick', () => { if (!devToolBusy()) { cam.panX = cam.panZ = 0; } });
+  renderer.domElement.addEventListener('dblclick', () => { if (!devToolBusy()) { if (pedestrian?.active) pedestrian.recentre(); else cam.panX = cam.panZ = 0; } });
   window.addEventListener('pointerup', () => {
     // 動かしていないタップ(視点切替)や、画面外のボタンを押しただけでは「カメラを動かした」と数えない
     if ((cam.dragging || cam.panning) && !(demoActive && demoTapMove < 12)) cam.lastDrag = performance.now();
@@ -2795,7 +2795,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   });
   window.addEventListener('pointermove', (e) => {
     if(pedestrian?.active){
-      if((e.buttons&1)&&e.target===renderer.domElement&&!pauseMode&&!musicMode)pedestrian.look(e.movementX,e.movementY);
+      if(e.target===renderer.domElement&&!pauseMode&&!musicMode){
+        if(e.buttons&2)pedestrian.pan(e.movementX,e.movementY);
+        else if(e.buttons&1)pedestrian.look(e.movementX,e.movementY);
+      }
       return;
     }
     if (cam.panning) {
@@ -6491,9 +6494,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
           : ORIGINAL_TOWN ? buildOriginalMap() : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
         if (lake) {
-          const {walkingMode} = await import('./wakkanai-android.js?v=10');
+          const {walkingMode} = await import('./wakkanai-android.js?v=11');
           const walk = lake.lakeWalk(gunmaCourse);
-          pedestrian = walkingMode(scene,walk,player,AUDIO);
+          pedestrian = walkingMode(scene,walk,player,AUDIO,{maxZoom:WIDE_ZOOM_COURSE?4000:28});
           const {visitors} = await import("./harunako-visitors.js?v=2");
           updateVisitors = visitors(gunmaCourse,walk);
         }
@@ -6919,8 +6922,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if(WAKKANAI_COURSE){
         const {redLoop}=await import('./wakkanai-loop.js?v=2');
         wakLoop=redLoop(tokyoEkiCity.roadAxes);
-        const {walkingMode}=await import('./wakkanai-android.js?v=10');
-        pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO);
+        const {walkingMode}=await import('./wakkanai-android.js?v=11');
+        pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO,{maxZoom:4000,wide:true});
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
       for (const list of [mapSurfaceMeshes, nonWallMeshes, car2DrivableMeshes, roadMeshes, wallMeshes, sandMeshes, blockedSurfaceMeshes, treeSurfaceMeshes]) list.length = 0;
@@ -12764,7 +12767,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       neoCity?.update(camera, topView, neoLampsOn, dt, weatherDuskLevel());
       tokyoEkiCity?.setNight(nightMode || horizonMeter() <= NEO_LAMPS_ON_METER);
       updateVisitors?.(camera.position, weatherDuskLevel() > 0);
-      if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, player.pos, mirrorView && !topView && !pedestrian?.active);
+      if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, pedestrian?.active ? pedestrian.position : player.pos, mirrorView && !topView && !pedestrian?.active);
       else tokyoEkiCity?.update(dt, camera);
       if (NEO_COURSE) {
         // 街並み: CPU車は見える範囲(約400m)の半分、カメラから200m以内だけ描く(真上表示は全部)。
