@@ -197,7 +197,7 @@ export function buildFujiMap(data, landcover = null) {   // landcover: 地面の
   const runAt = (i, side) => (side > 0 ? runLs : runRs)[ring(extIndices[i])];
   const kerbAt = (i, side) => { const k = side > 0 ? data.kerbL : data.kerbR; return !k || k[ring(extIndices[i])]; };
   const grey = new THREE.Color(landcover ? 0x898a8c : 0x5f6163);   // 縁石のない所: 塗り分けの舗装と同じ薄いグレー
-  const lineCuts = { L: [], R: [] }, roadC = new THREE.Color(0x47494b), lawnC = new THREE.Color(0x96c878), red = new THREE.Color(0xc0302a), white = new THREE.Color(0xeeeeea);
+  const lineCuts = { L: [], R: [] }, roadC = new THREE.Color(0x47494b), lawnC = new THREE.Color(0x96c878), red = new THREE.Color(0x9c0a08), white = new THREE.Color(0xd2d0c8);   // 赤は濃く(利用者の指示 2026-12-25)。白は日差しで飛ばないよう少し落とす
   for (const band of bands) {
     const v = new Float32Array(ext.length * 2 * 3), col = band.kerb ? new Float32Array(v.length) : null, ind = [];
     for (let i = 0; i < ext.length; i++) {
@@ -231,6 +231,12 @@ export function buildFujiMap(data, landcover = null) {   // landcover: 地面の
     if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(ind); geo.computeVertexNormals();
     const mat = new THREE.MeshLambertMaterial({ name: band.name, color: col ? 0xffffff : band.color, vertexColors: !!col, side: THREE.DoubleSide });
+    if (col) mat.onBeforeCompile = (sh) => {   // 赤と白がぼやけて混ざらないよう、境目をはっきり半分ずつに分ける
+      sh.uniforms.kerbRed = { value: red };
+      sh.fragmentShader = 'uniform vec3 kerbRed;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float redness = clamp((vColor.r - vColor.g) / (kerbRed.r - kerbRed.g), 0., 1.), soft = clamp(fwidth(redness), .02, .5);
+        diffuseColor.rgb = mix((vColor.rgb - redness * kerbRed) / max(1. - redness, .02), kerbRed, smoothstep(.5 - soft, .5 + soft, redness));`);
+    };
     const mesh = new THREE.Mesh(geo, mat); mesh.name = band.name; group.add(mesh);
   }
   // 分かれ道(ピットレーン・ダンロップの近道。tools/fuji/apply_kerb_paint.py)。路面と両わきの白線、縁石なし
