@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=thicket5';
+import { decorateOsmCity } from './osm-city.js?v=film1';
+import { summerFilm } from './summer-film.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
@@ -606,7 +607,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
   // Soften only the video, leaving instruments, map and menus sharp.
-  if (summer && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
+  const summerLook = summer && pageQuery.get('hi8') !== '0' && renderer.capabilities.isWebGL2;   // 夏の日差しを当て直す(summer-film.js)
+  if (summer && !summerLook && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
   if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
     ? 'contrast(1.02) brightness(1.04)'
     : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
@@ -646,7 +648,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   scene.add(sun);
   scene.add(sun.target);
   // 秋名湖: 3 月の 14 時ごろの榛名湖の太陽(高さ約 43°、南西)。湖のきらめきもこの向き(map の sun と同じ値)。ほかのコースは今まで通り
-  const SUN_DIR = summer ? new THREE.Vector3(-.18,.906,.38).normalize() : COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
+  const SUN_DIR = summer ? (summerLook ? new THREE.Vector3(-.47,.70,.53) : new THREE.Vector3(-.18,.906,.38)).normalize() : COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
 
   // ------------------------------------------------------------ weather ---
   // コントロールパネルから変更する上空色・地平線色。昼夜照明とは独立して保持し、
@@ -7999,6 +8001,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         limitMapDrawing(scene, false, () => topView);
       }
       window.__mapDebug = {
+        renderSummer, city: () => tokyoEkiCity,
         gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player, getOsakaMob: () => osakaMob, aiCars,
         freeze: () => { __debugFreezeCam = true; },
         unfreeze: () => { __debugFreezeCam = false; },
@@ -12623,6 +12626,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     };
   }
   const filterVideo8 = video8 ? createVideo8Filter() : null;
+  const renderSummer = summerLook ? summerFilm({
+    renderer, scene, camera, sunDir: SUN_DIR, night: () => nightMode, dusk: weatherDuskLevel,
+    movers: () => [player.group, ...aiCars.map((ai) => ai.group), ...(shonanTraffic?.cars || []).map((c) => c.group)].filter(Boolean),
+  }) : null;
 
   function renderMirror() {
     if (!mirrorView || topView) return;
@@ -12812,7 +12819,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       powder?.update(dt);
-      if (!sharpCar) renderer.render(scene, camera);
+      if (renderSummer && !topView) renderSummer();
+      else if (!sharpCar) renderer.render(scene, camera);
       filterVideo8?.();
       if(!pedestrian?.active)renderMirror();
       drawMiniMap();

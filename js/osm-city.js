@@ -1758,10 +1758,10 @@ function shopWindowMat() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 });   // 夜は emissiveIntensity を上げる(窓の明かり)
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 wl; varying vec2 vWU; varying vec3 vWL;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 wl; varying vec2 vWU; flat varying vec3 vWL;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWU = uv; vWL = wl;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWU; varying vec3 vWL;\nfloat glassLit = 0.0;\nfloat wh(float n) { return fract(sin(n * 91.7 + vWL.x * 13.1) * 43758.5); }')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWU; flat varying vec3 vWL;\nfloat glassLit = 0.0;\nfloat wh(float n) { return fract(sin(n * 91.7 + vWL.x * 13.1) * 43758.5); }')
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float L = vWL.x, H = vWL.y, u = vWU.x, y = vWU.y;
