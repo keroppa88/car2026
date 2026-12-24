@@ -14,7 +14,7 @@ import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-twin816';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
-import { groves } from './wakkanai-groves.js?v=1';
+import { groves } from './wakkanai-groves.js?v=2';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
 
@@ -148,7 +148,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -159,6 +159,10 @@ export async function buildWakkanai(root, config, lights) {
     fetch('map/wakkanai-rail.json').then(res => res.json()),
     unpack('map/wakkanai-water.bin?v=4'),
     unpack('map/wakkanai-cover.bin'),
+    unpack('map/wakkanai-trees.bin?v=1').catch(err => {
+      console.warn('Tree survey unavailable', err);
+      return [];
+    }),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -497,7 +501,7 @@ export async function buildWakkanai(root, config, lights) {
   }
   const atWorks=wakkanaiCrematorium(mesh,heightAt);
   const cremate=crematoriumActivity(root,atWorks.flue,inside,lights?.audio);
-  const updateGroves=groves(root,bankHeight,inside);
+  const updateGroves=groves(root,bankHeight,inside,woodland,blocked);
   const windFarm=waterworksWindFarm(root,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);

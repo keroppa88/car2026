@@ -25,7 +25,10 @@ const areas=[
   [[8,12],[[-6340,-5187.25],[-6334.75,-5191.5],[-6356.25,-5218.25],[-6387,-5192.25],[-6378.5,-5183],[-6376,-5186],[-6380.75,-5192.25],[-6358,-5211.25]]],
 ];
 
-export function groves(root,height,inside){
+// surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
+// spots were picked on open ground only, with crowns clear of roads, water and
+// buildings. blocked skips any that a later building has covered.
+export function groves(root,height,inside,surveyed,blocked){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -41,6 +44,10 @@ export function groves(root,height,inside){
       placed.push([x,z]);
       trees.push([x,height(x,z)-.25,z,low+random()*(high-low)]);
     }
+  }
+  for(let i=0;i<surveyed.length;i+=3){
+    const x=surveyed[i]/10,z=surveyed[i+1]/10;
+    if(!blocked(x,z,.4))trees.push([x,height(x,z)-.25,z,surveyed[i+2]/10]);
   }
   const updates=treeBillboards(trees,'wakkanai-trees').map(mesh=>{
     root.add(mesh);
