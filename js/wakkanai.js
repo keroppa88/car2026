@@ -42,6 +42,37 @@ function inside(x, z, polygon = boundary) {
   }
   return ok;
 }
+// Cut the former large building site down to the southern access road.
+// Edit the DEM shared by the roads, visible ground and wheel contacts.
+function gradeAccessLot(h,water){
+  const ring=[[-3310,1069.5],[-3259,1142.25],[-3166.5,1095.25],
+    [-3147.75,1065],[-3144.75,1062],[-3197,984.5]];
+  const bankNodes=new Set();
+  for(const [k] of water.banks){
+    const x=(k%1201-600)*16,z=(Math.floor(k/1201)-400)*16;
+    if(x<-3392||x>-3072||z<896||z>1232)continue;
+    for(const delta of [0,1,1201,1202])bankNodes.add(k+delta);
+  }
+  const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+  for(let z=912;z<=1216;z+=16)for(let x=-3376;x<=-3088;x+=16){
+    const k=x/16+600+(z/16+400)*1201;
+    if(bankNodes.has(k))continue;
+    let distance=Infinity;
+    for(let i=0;i<ring.length;i++){
+      const [u,v]=ring[i],[a,b]=ring[(i+1)%ring.length];
+      const dx=a-u,dz=b-v;
+      const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz)));
+      distance=Math.min(distance,Math.hypot(x-u-t*dx,z-v-t*dz));
+    }
+    if(inside(x,z,ring))distance=0;
+    // Blend the hillside beyond the last supporting grid row. Keep the
+    // through street to the east and taper the connecting driveway into it.
+    const approach=16+32*smooth((1056-z)/48);
+    const weight=(1-smooth((distance-16)/44))*smooth((-3120-x)/approach);
+    h[k]+=(5.1-h[k])*weight;
+  }
+}
+
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
@@ -66,6 +97,9 @@ export async function buildWakkanai(root, config, lights) {
     h[k] = quay.levels[i] / 10;
   });
   gradeHillSites(h);
+  gradeAccessLot(h,water);
+  // Zero width also clears the parcel tint and collision, retaining the RNG slot.
+  for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
   extendHillLanes(roads);
   // Clear the three harbour work areas before deriving kerbs, routes and parking.
   const harbourPads=[
