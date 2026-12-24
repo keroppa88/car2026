@@ -2089,7 +2089,10 @@ function cemeterySurface(mesh,drape,paths){
     g.setAttribute('position',new T.Float32BufferAttribute(data,3));
     if(data===plots)g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     g.computeVertexNormals();
-    mesh(g,new T.MeshLambertMaterial({color:data===walk?0xc1bcb0:0xffffff,vertexColors:data===plots,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    // The paths are bare earth, light brown with a fine grain.
+    const earth=data===walk;
+    if(earth)g.setAttribute('uv',new T.Float32BufferAttribute(walk.filter((_,i)=>i%3!==1).map(n=>n/5),2));
+    mesh(g,new T.MeshLambertMaterial({color:earth?0xc2a075:0xffffff,map:earth?asphaltGrain():null,vertexColors:data===plots,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   }
 }
 
