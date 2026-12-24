@@ -9,14 +9,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
-import { realFilm } from './real-film.js?v=2';
-import { LOOKS } from './real-looks.js?v=1';
-import { autoCasters } from './real-range.js?v=1';
+import { realFilm } from './real-film.js?v=3';
+import { LOOKS } from './real-looks.js?v=2';
+import { autoCasters } from './real-range.js?v=2';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-look';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-haruna';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -7575,8 +7575,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
-          const { lightLake } = await import('./harunako-light.js?v=2');
-          lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog);
+          const { lightLake } = await import('./harunako-light.js?v=3');
+          lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }
         document.body.dataset.mapFog = 'akagi-roadside-mist';
       }
@@ -12637,7 +12637,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     lights: [hemi, sun], sky: () => ({ top: weatherSkyUniforms.topColor.value, horizon: weatherSkyUniforms.horizonColor.value }), body: () => (player.tilt && player.group.visible && player.tilt.visible && !selfHiddenInView ? player.tilt : null),   // 自分の車は画質を落とさない
     casters: (focus, radius) => tokyoEkiCity?.shadowCasters ? tokyoEkiCity.shadowCasters(focus, radius) : plainCasters(focus, radius),
     groundAt: (x, z) => summer ? 0 : tokyoEkiCity?.heightAt?.(x, z) ?? player.pos.y,
-    overlays: () => [tokyoEkiCity?.overhead, powder?.points], stars: () => [weatherStarSystem, weatherSmallStarSystem],
+    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : null, stars: () => [weatherStarSystem, weatherSmallStarSystem, cloudDome],
     movers: realMovers,
   }) : null;
 

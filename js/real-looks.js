@@ -1,6 +1,9 @@
 // 実写風画面の「見た目の設定表」。マップごとに game-config.js の realLook で 1 つ選ぶ。
 // 新しい季節・土地の見た目は、近い物を写して数字を変えるだけで作れる(画面処理 real-film.js は触らない)。
 // 使い方と手順は docs/real-look.md。
+// ★ 全マップ共通の明るさ。地面・建物・木・海・車に当たる光の強さ(1 = 元、1.2 = 20% 明るい)。空と夜は変わらない
+export const BRIGHTNESS = 1.2;
+
 export const LOOKS = {
   // 湘南: 夏の強い日差し、白っぽい路面、入道雲、90 年代のビデオ風
   summer: {
@@ -23,6 +26,28 @@ export const LOOKS = {
     clouds: { kind: 'summer', shade: [.74, .80, .87], light: [.985, .98, .96], speed: .0020 },
     glow: .13, contrast: .22, grain: .035, smear: 1.4, crisp: 0,   // 明るい空のにじみ、明暗の強さ、ざらつき、色の横にじみ、細部の立て方
     car: { hemi: .70, sun: 1.25, colour: 0xfff3dc },  // 自車(画面へ直接、高画質で描く)に当てる光
+  },
+  // 榛名湖: 春。やわらかい日差し、若葉の明るい緑、春がすみ
+  spring: {
+    sun: [-.526, .682, .508],              // 湖のきらめき(harunako-light.js)と同じ向き
+    levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
+    nightLines: 720,                       // 夜から始まるマップなので、夜も細かく
+    sunlight: [1.07, .98, .86], sunPower: 2.05,
+    skylight: [.55, .63, .74], skyPower: .95, skyLow: .60,
+    bounce: [.86, .88, .66], bouncePower: .26,
+    shadowSoft: [1.4, 2.6],
+    yellow: .75,
+    turf: { colour: .80, tint: [1.00, .95, .66], from: [.02, .10] },
+    leaf: { colour: .82, tint: [1.12, 1.10, .80], from: [.02, .10] },
+    road: 1.30,
+    wallFoot: 1,
+    haze: [2600, .60],
+    far: null,
+    sea: 'own',
+    horizon: [.78, 5.5],
+    clouds: { kind: 'summer', shade: [.78, .82, .87], light: [.97, .965, .95], speed: .0016 },
+    glow: .10, contrast: .15, grain: .024, smear: 1, crisp: .30,
+    car: { hemi: .62, sun: .74, colour: 0xfff4e2 },
   },
   // 稚内: 寒い季節の低くて弱い日差し、枯れ草、灰色の雲の層。湘南より細かい
   north: {

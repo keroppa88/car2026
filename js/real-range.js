@@ -1,5 +1,5 @@
 // 実写風画面(real-film.js)を、専用の部品がないマップで使う時の共通部品。
-// 影を落とす「動かない物」を自動で集める。地面・道路の面・透ける物・空・車は外す。
+// 影を落とす「動かない物」を自動で集める。地面・道路の面(名前で見分ける)・透ける物・空・車は外す。
 import * as T from '../lib/three.module.js';
 
 export function autoCasters(scene, moving) {
@@ -11,7 +11,7 @@ export function autoCasters(scene, moving) {
       if (skip.has(o)) return;
       if (o.isMesh && o.geometry?.attributes.position) {
         const m = [].concat(o.material)[0];
-        if (m && !m.transparent && m.depthWrite && m.visible !== false && !m.isShaderMaterial && m.side !== T.BackSide) {
+        if (m && !/Road|Shoulder|Grass|Line$|Ground|ground|lake|water/.test((m.name || '') + ' ' + o.name) && !m.transparent && m.depthWrite && m.visible !== false && !m.isShaderMaterial && m.side !== T.BackSide) {
           if (o.isInstancedMesh) { o.computeBoundingBox(); box.copy(o.boundingBox); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox); }
           box.applyMatrix4(o.matrixWorld); box.getSize(size); const r = Math.hypot(size.x, size.z) / 2;
           // 平たい物(路面)と、大きすぎる塊(地形ぜんたい)は影を落とさない

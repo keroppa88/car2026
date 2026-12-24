@@ -585,6 +585,7 @@ export const MAP_CONFIGS = {
   harunako: {
     ...commonMap,
     label: '榛名湖',
+    realLook: 'spring',     // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
     file: 'procedural:haruna',
     preview: 'picture/harunako.png?v=1',
     courseData: 'map/harunako-course.json?v=20261216-35',

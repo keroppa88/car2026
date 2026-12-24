@@ -106,8 +106,8 @@ const earth=`
   vec2 shadeUv=(lkP.xz+vec2(1024.,1724.))/2048.;
   vec2 lkShade=texture2D(lakeShade,clamp(shadeUv,0.,1.)).rg;
   float inBounds=step(0.,min(shadeUv.x,shadeUv.y))*step(max(shadeUv.x,shadeUv.y),1.);
-  float shadow=(1.-lkShade.r)*lakeDay*inBounds;
-  diffuseColor.rgb*=mix(vec3(1.),vec3(.35,.46,.61),shadow)*(1.-(1.-lkShade.g)*inBounds*.85);
+  float shadow=(1.-lkShade.r)*lakeDay*inBounds*(1.-lakeReal);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.35,.46,.61),shadow)*(1.-(1.-lkShade.g)*inBounds*.85*(1.-lakeReal*lakeDay*.6));
 `;
 const asphalt=earth+`
   float fine=texture2D(lakeGrain,lkP.xz/8.).r-.5;
@@ -141,8 +141,9 @@ const water=`
   gl_FragColor.rgb=mix(darkWater,dayWater,lakeDay)*mix(vec3(.43,.55,.51),vec3(1.),bank);
 `;
 
-export function lightLake(course,sun,fog){
-  const uniforms={lakeDay:{value:1},lakeGrain:{value:grainMap()},lakeShade:{value:shadowMap(course,sun)}};
+// real: 実写風の画面(real-film.js)を使う時。影・かすみ・地面のむらは画面処理が付けるので、焼き付けた分は出さない
+export function lightLake(course,sun,fog,real=false){
+  const uniforms={lakeDay:{value:1},lakeGrain:{value:grainMap()},lakeShade:{value:shadowMap(course,sun)},lakeReal:{value:real?1:0}};
   const seen=new Set();
   function dress(o){
     if(!o.isMesh||!o.material?.isMeshLambertMaterial)return;
@@ -160,7 +161,7 @@ export function lightLake(course,sun,fog){
     m.onBeforeCompile=(sh,renderer)=>{
       before.call(m,sh,renderer);
       Object.assign(sh.uniforms,uniforms);
-      sh.fragmentShader='uniform float lakeDay; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
+      sh.fragmentShader='uniform float lakeDay,lakeReal; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
       if(kind==='water'){
         // Replace the stock six-wave calculation with the ripple samples below.
         sh.fragmentShader=sh.fragmentShader.replace(/vec2 p = swW[.]xz;[\s\S]*?\(path \+ grain\);/, '')
@@ -180,12 +181,15 @@ export function lightLake(course,sun,fog){
         .replace('#include <dithering_fragment>',`
           #include <dithering_fragment>
           float veil=.11*smoothstep(44.,310.,lkD)+.31*smoothstep(180.,1450.,lkD);
+          veil*=1.-lakeReal*lakeDay;
           gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.043,.063,.087),vec3(.56,.65,.72),lakeDay),veil);
         `);
     };
     m.needsUpdate=true;
   }
   dress(course.ground);course.group.traverse(dress);course.scenery.traverse(dress);
+  // 地面は木・建物・道のあとに描く(隠れた所の計算を省く)
+  if(real){for(const root of [course.ground,course.group,course.scenery])root.traverse(o=>{if(o.isMesh&&/^Akagi(Ground|MidGround|FarGround)/.test(o.name)&&!o.renderOrder)o.renderOrder=o.name.startsWith('AkagiGround')?.5:.6})}
   // Retain the drifting lakeside mist but remove its constant white night tint.
   return dusk=>{
     uniforms.lakeDay.value=1-dusk;
