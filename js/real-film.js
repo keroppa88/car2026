@@ -43,9 +43,9 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     fragmentShader: `
       precision highp float; precision highp sampler2D;
       varying vec2 st;
-      uniform sampler2D frame, depthTex, sunMap, carMap, grainMap, clouds;
+      uniform sampler2D frame, depthTex, sunMap, carMap, grainMap;
       uniform mat4 sunMat, carMat; uniform vec3 ray0, rayX, rayY; uniform vec2 zed; uniform vec3 tintSky, tintSun, air, horizon; uniform float gain, rough;   // 空の色から決まる色(JS 側で計算)
-      uniform vec3 camPos, sun; uniform vec2 px; uniform float day, tick, focal, drift;
+      uniform vec3 camPos, sun; uniform vec2 px; uniform float day, tick, focal;
       float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
       float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float noise(vec2 p){ return textureLod(grainMap, (p + .5) / 256., 0.).r; }
@@ -141,18 +141,6 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
 
           col = mix(raw, pow(x, vec3(1. / 2.2)), day);
         }
-        // ---- 夏空 ---- 下ほど白くかすみ、低い所に入道雲、上に薄い雲
-        if (depth >= 1. && day > 0.) {
-          vec3 e = normalize(ray0 + rayX * st.x + rayY * st.y);
-          float h = max(e.y, 0.);
-          vec3 sky = mix(raw, horizon, ${f(L.horizon[0])} * exp(-h * ${f(L.horizon[1])}));
-          sky = mix(sky, sky * vec3(.90, .95, 1.), smoothstep(.2, .8, h));
-          vec2 turnTo = vec2(atan(e.x, e.z) / 6.2831853 + .5, sqrt(h));   // 雲は流れる。低い雲はゆっくり、うすい雲は少し速く
-          vec3 k = vec3(textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed)}, 0.), 0.).rg, textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed * 2.1)}, 0.), 0.).b);   // x: 入道雲, y: 明るさ, z: 薄い雲
-          sky = mix(sky, mix(${v(L.clouds.shade)} * sqrt(tintSky), min(vec3(1.), ${v(L.clouds.light)} * sqrt(tintSun)), k.y), k.x * .88);
-          sky = mix(sky, min(vec3(1.), vec3(.93, .95, .97) * sqrt(tintSun)), k.z);
-          col = mix(raw, sky, day);
-        }
         if (depth < 1.) col *= mix(mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30), vec3(1.), day);   // 夜も、空の色あいを少しだけ
         // 明るい空が、まわりへにじむ
         vec3 glow = textureLod(frame, st, 4.6).rgb * .6 + textureLod(frame, st, 6.).rgb * .4;
@@ -190,6 +178,23 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
         under = noise(w + vec2(0., .5), 22.) * .22 + noise(w * vec2(3., 2.4) + vec2(0., 5.8), 66.) * .16;` : ''}
         gl_FragColor = vec4(puff, smoothstep(.10, .30, under + .02), smoothstep(.52, .86, veil) * .34 * smoothstep(.10, .3, h), 1.);
       }` });
+  // ---- 空の雲 ---- 地平線のかすみ・低い雲・うすい雲。景色を描く途中(建物や山のあと、煙など透ける物の前)に、空のいちばん奥へ描く
+  const heaven = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false,
+    uniforms: { clouds: U.clouds, horizon: U.horizon, topSky: { value: new T.Vector3() }, tintSky: U.tintSky, tintSun: U.tintSun, ray0: U.ray0, rayX: U.rayX, rayY: U.rayY, day: U.day, drift: U.drift },
+    vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 1., 1.); }',
+    fragmentShader: `precision highp float; varying vec2 st; uniform sampler2D clouds; uniform vec3 horizon, topSky, tintSky, tintSun, ray0, rayX, rayY; uniform float day, drift;
+      vec4 lay(vec4 under, vec3 c, float k){ return vec4(mix(under.rgb, c, k), mix(under.a, 1., k)); }
+      void main(){
+        vec3 e = normalize(ray0 + rayX * st.x + rayY * st.y); float h = max(e.y, 0.);
+        vec4 sky = lay(vec4(0.), horizon, ${f(L.horizon[0])} * exp(-h * ${f(L.horizon[1])}));
+        sky = lay(sky, topSky * vec3(.90, .95, 1.), smoothstep(.2, .8, h));
+        vec2 turnTo = vec2(atan(e.x, e.z) / 6.2831853 + .5, sqrt(h));   // 雲は流れる。低い雲はゆっくり、うすい雲は少し速く
+        vec3 k = vec3(textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed)}, 0.), 0.).rg, textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed * 2.1)}, 0.), 0.).b);   // x: 低い雲, y: 明るさ, z: うすい雲
+        sky = lay(sky, mix(${v(L.clouds.shade)} * sqrt(tintSky), min(vec3(1.), ${v(L.clouds.light)} * sqrt(tintSun)), k.y), k.x * .88);
+        sky = lay(sky, min(vec3(1.), vec3(.93, .95, .97) * sqrt(tintSun)), k.z);
+        gl_FragColor = sky * day;
+      }` }));
+  heaven.frustumCulled = false; heaven.renderOrder = -1; heaven.visible = false; heaven.raycast = () => {}; scene.add(heaven);   // 見せるのは、下の render の中だけ
   const pass = new T.Scene(), lens = new T.Camera(), quad = new T.Mesh(new T.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false; pass.add(quad); pass.matrixWorldAutoUpdate = false;
   quad.material = cloudMaterial; renderer.setRenderTarget(cloudMap); renderer.render(pass, lens); renderer.setRenderTarget(null); quad.material = material; cloudMaterial.dispose(); U.clouds.value = cloudMap.texture;
@@ -279,6 +284,14 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
       U.drift.value = (U.drift.value + dt + step * .04) % 1e6;
     }
     U.tick.value = Math.floor(performance.now() * .03) % 97;
+    camera.updateMatrixWorld();
+    { // 画面の左下の視線と、右端・上端までの差。zed: 奥行きの値 → 1/距離
+      const e = camera.matrixWorld.elements, x = 1 / camera.projectionMatrix.elements[0], y = 1 / camera.projectionMatrix.elements[5];
+      U.rayX.value.set(e[0], e[1], e[2]).multiplyScalar(2 * x); U.rayY.value.set(e[4], e[5], e[6]).multiplyScalar(2 * y);
+      U.ray0.value.set(-e[8], -e[9], -e[10]).addScaledVector(U.rayX.value, -.5).addScaledVector(U.rayY.value, -.5);
+      U.zed.value.set(1 / camera.near, 1 / camera.near - 1 / camera.far);
+    }
+    heaven.material.uniforms.topSky.value.fromArray(sky().top.toArray()); heaven.visible = !dark;
     // 車体は低い解像度の絵からは外す
     const car = body(), hidden = [];
     car?.traverse((o) => { if (o.visible && (o.isMesh || o.isLine || o.isSprite || o.isPoints)) { hidden.push(o); o.visible = false; } });
@@ -288,7 +301,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     for (const o of extra) o.visible = false;
     // tintedLights: 曲の空の色がゲーム側の明かりにも付いているマップ。色は後で付け直すので、ここでは白い光で描く
     const [H, S] = lights, tone = tintedLights && !dark ? [H.color, H.groundColor, S.color].map((c, i) => { const was = c.clone(); c.lerp(PLAIN[i], U.day.value); return [c, was]; }) : [];
-    try { renderer.setRenderTarget(world); renderer.render(scene, camera); } finally { for (const o of hidden) o.visible = true; for (const o of extra) o.visible = true; for (const [c, was] of tone) c.copy(was); }
+    try { renderer.setRenderTarget(world); renderer.render(scene, camera); } finally { heaven.visible = false; for (const o of hidden) o.visible = true; for (const o of extra) o.visible = true; for (const [c, was] of tone) c.copy(was); }
     if (U.day.value > 0) {
       const auto = scene.matrixWorldAutoUpdate, background = scene.background, fog = scene.fog; scene.matrixWorldAutoUpdate = false; scene.background = null; scene.fog = null;
       const cars = movers();
@@ -308,12 +321,6 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
       } finally { carScene.children.length = 0; scene.matrixWorldAutoUpdate = auto; scene.background = background; scene.fog = fog; }
       shift.makeTranslation(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14]);
       for (const m of maps) m.relative.copy(m.matrix).multiply(shift);
-    }
-    { // 画面の左下の視線と、右端・上端までの差。zed: 奥行きの値 → 1/距離
-      const e = camera.matrixWorld.elements, x = 1 / camera.projectionMatrix.elements[0], y = 1 / camera.projectionMatrix.elements[5];
-      U.rayX.value.set(e[0], e[1], e[2]).multiplyScalar(2 * x); U.rayY.value.set(e[4], e[5], e[6]).multiplyScalar(2 * y);
-      U.ray0.value.set(-e[8], -e[9], -e[10]).addScaledVector(U.rayX.value, -.5).addScaledVector(U.rayY.value, -.5);
-      U.zed.value.set(1 / camera.near, 1 / camera.near - 1 / camera.far);
     }
     U.camPos.value.setFromMatrixPosition(camera.matrixWorld); U.focal.value = camera.projectionMatrix.elements[5] * h / 2;
     if (!dark) { renderer.setRenderTarget(film); renderer.render(pass, lens); }
