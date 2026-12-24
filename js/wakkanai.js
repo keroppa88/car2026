@@ -9,7 +9,7 @@ import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-l
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261223-front';
-import { parkedCars } from './wakkanai-parking.js?v=8';
+import { parkedCars } from './wakkanai-parking.js?v=9';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-terrace1';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-twin816';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';

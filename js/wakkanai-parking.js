@@ -8,7 +8,7 @@ const types=[
   ['ワンボックス',1.68,4.36,1.93,-2.12,2.02,-2.03,1.59],
   ['軽トラ',1.39,3.29,1.76,.28,1.58,.33,1.34]
 ];
-function shell(type,far=false){
+function shell(type){
   const [,w,d,h,rear,front,topRear,topFront]=types[type];
   const x=w/2,z=d/2,belt=type===2?.86:.91;
   const pos=[],rgb=[],color=new T.Color();
@@ -22,7 +22,7 @@ function shell(type,far=false){
   function horizontal(y,u,v,r,tint){
     quad([-r,y,u],[-r,y,v],[r,y,v],[r,y,u],tint);
   }
-  // No underside, including on the distant mesh.
+  // No underside.
   horizontal(belt,front,z,x,body);
   horizontal(h,topRear,topFront,x-.09,body);
   horizontal(belt,-z,rear,x,type===2?0x73767a:body);
@@ -33,7 +33,6 @@ function shell(type,far=false){
     quad([f*x,.23,-z],[f*x,.23,z],[f*x,belt,z],[f*x,belt,-z],body);
     const edge=(y,t)=>[f*(x-.09*t),belt+(h-belt)*t,y];
     quad(edge(rear,0),edge(front,0),edge(topFront,1),edge(topRear,1),glass);
-    if(far)continue;
     if(type!==2){
       const mid=type===0?-.15:.6;
       quad([f*(x+.01),belt,mid],[f*(x+.01),belt,mid+.1],
@@ -275,13 +274,7 @@ export function parkedCars(root,height,free,lots,inside,paved){
     });
     mesh.name='Wakkanai parked '+types[type][0];
     root.add(mesh);
-    const distant=new T.InstancedMesh(shell(type,true),mat,list.length);
-    distant.instanceMatrix.array.set(mesh.instanceMatrix.array);
-    distant.instanceColor=mesh.instanceColor?.clone()??null;
-    distant.name=mesh.name+' distant';
-    root.add(distant);
-    const close=nearbyInstances([mesh],150),far=nearbyInstances([distant],300,150);
-    return position=>{close(position);far(position)};
+    return nearbyInstances([mesh],200);
   });
   root.userData.parkedCars=cars;
   function update(playerPosition){
