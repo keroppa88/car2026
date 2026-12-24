@@ -3192,7 +3192,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     if (native) {   // 湘南: 国道134号の松林だけ、藪と黒松にする
-      const { coastWoods, plantThicket } = await import('./shonan-thicket.js?v=1');
+      const { coastWoods, plantThicket } = await import('./shonan-thicket.js?v=2');
       const coastal = coastWoods(data.woods);
       T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail, coastal));
       city.add(polyFill([...coastal], 0.03, 0x496531));

@@ -17,68 +17,91 @@ function inArea(x, z) {
   return hit || near;
 }
 
-const S = 384, COLS = 8, ROWS = 4;
+const S = 384, PX = 512, COLS = 8, ROWS = 4;   // S: 絵を描く座標、PX: 1 こまの画素
 const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(0)},${s.toFixed(0)}%,${l.toFixed(1)}%,${a})`;
 
 // ---- 黒松 ----
-// lean: 傾き, bare: 枝が始まる高さ, pads: 枝の段, spread: 枝の長さ, wind: 片寄り, trunks: 幹の本数, cone: 若木の円すい
+// 防砂林の松。幹は細くうねり、枝は斜め上へ伸び、先の針葉の房が樹冠をすき間少なく覆う。
+// bare: 枝が始まる高さ, spread: 樹冠の半幅, bend: 幹のうねり, lean: 傾き, form: 樹冠の形, fork: 二股になる高さ, ivy: つたの高さ
+const FORMS = {
+  cone: (k) => (1 - k) * 1.05 + .1,
+  oval: (k) => Math.sin(Math.PI * Math.min(1, .16 + k * .84)) * .95 + .08,
+  broad: (k) => k < .7 ? .62 + k * .5 : (1 - k) * 2.6 + .16,
+  ragged: (k) => .5 + .38 * Math.sin(k * 9 + 1) * (1 - k) + (k < .8 ? .15 : -.2),
+};
 const PINES = [
-  { lean: -46, bare: .42, pads: 7, spread: 128, wind: -.35, trunks: 1 },
-  { lean: 58, bare: .5, pads: 6, spread: 120, wind: .5, trunks: 1 },
-  { lean: 10, bare: .62, pads: 5, spread: 142, wind: 0, trunks: 1, flat: 1 },
-  { lean: -14, bare: .3, pads: 9, spread: 112, wind: .1, trunks: 1 },
-  { lean: 34, bare: .45, pads: 6, spread: 100, wind: -.2, trunks: 2 },
-  { lean: -8, bare: .08, pads: 11, spread: 118, wind: 0, trunks: 1, cone: 1 },
-  { lean: 20, bare: .1, pads: 9, spread: 98, wind: .15, trunks: 1, cone: 1 },
-  { lean: -70, bare: .52, pads: 5, spread: 110, wind: -.7, trunks: 1 },
-  { lean: 26, bare: .68, pads: 4, spread: 104, wind: .2, trunks: 1 },
-  { lean: -28, bare: .38, pads: 8, spread: 134, wind: .3, trunks: 3 },
-  { lean: 4, bare: .55, pads: 6, spread: 88, wind: 0, trunks: 1 },
-  { lean: 44, bare: .28, pads: 7, spread: 138, wind: .25, trunks: 2, flat: 1 },
+  { bare: .3, spread: 118, bend: 14, lean: -10, form: 'oval' },
+  { bare: .24, spread: 108, bend: 20, lean: 22, form: 'cone' },
+  { bare: .38, spread: 126, bend: 26, lean: -30, form: 'broad' },
+  { bare: .32, spread: 112, bend: 17, lean: 12, form: 'ragged' },
+  { bare: .36, spread: 122, bend: 12, lean: 6, form: 'oval', fork: .42 },
+  { bare: .08, spread: 112, bend: 7, lean: -5, form: 'cone' },      // 若木
+  { bare: .05, spread: 124, bend: 9, lean: 8, form: 'oval' },       // 若木
+  { bare: .42, spread: 114, bend: 30, lean: 34, form: 'broad' },
+  { bare: .28, spread: 100, bend: 16, lean: -18, form: 'cone' },
+  { bare: .34, spread: 120, bend: 22, lean: 4, form: 'broad', fork: .5 },
+  { bare: .3, spread: 108, bend: 18, lean: -6, form: 'ragged', ivy: .5 },
+  { bare: .4, spread: 116, bend: 24, lean: 18, form: 'oval', ivy: .36 },
 ];
 function drawPine(g, R, v) {
-  const line = (x, y, u, w, width, color) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x, y); g.lineTo(u, w); g.stroke(); };
-  const limb = (x, y, u, w, width) => { line(x, y, u, w, width, hsl(28, 14, 17)); line(x - width * .22, y, u - width * .22, w, width * .32, hsl(28, 16, 33)); };
-  const pads = [], hue = 96 + R() * 18;
-  for (let t = 0; t < v.trunks; t++) {
-    const lean = v.lean * (1 - t * .9) + (t ? (R() - .5) * 60 : 0), top = 44 + t * (26 + R() * 40), foot = 192 + (t ? (R() - .5) * 40 : 0) - v.lean * .7;
-    const N = 14, bend = R() * 6, amp = 7 + R() * 9, at = [];
-    for (let i = 0; i <= N; i++) {
-      const k = i / N;
-      at.push([foot + lean * Math.pow(k, 1.25) * 1.4 + Math.sin(bend + k * 5.2) * amp * k, S - (S - top) * k]);
-    }
-    const thick = (v.cone ? 9 : 15) - t * 3;
-    for (let i = 1; i <= N; i++) limb(...at[i - 1], ...at[i], Math.max(3, thick * (1 - .72 * i / N)));
-    for (let i = 0; i < v.pads; i++) {
-      const k = v.bare + (1 - v.bare) * (i + R() * .6) / v.pads, q = Math.min(N - 1, Math.floor(k * N)), [x, y] = at[q];
-      const shape = v.cone ? 1.05 - (k - v.bare) / (1 - v.bare) * .85 : v.flat ? .7 + .3 * k : 1.1 - .55 * Math.abs((k - v.bare) / (1 - v.bare) - .35);
-      for (const side of [-1, 1]) {
-        if (!v.cone && R() < .2) continue;
-        const long = v.spread * shape * (.55 + R() * .5) * (1 + side * v.wind * .7) / (t ? 1.35 : 1);
-        if (long < 22) continue;
-        let a = x, b = y;
-        for (let j = 1; j <= 3; j++) {
-          const c = Math.max(58, Math.min(326, a + side * long / 3)), d = b - (v.cone ? -5 : 4) + (R() - .55) * 15;
-          limb(a, b, c, d, Math.max(1.6, 6.5 - j * 1.6 - t));
-          if (j > 1 || long < 60) pads.push([c + (R() - .5) * 8, d - 7, 20 + R() * 17 + (v.cone ? -4 : 0), .36 + R() * .2]);
-          a = c; b = d;
-        }
+  const hue = 82 + R() * 12, tufts = [], limbs = [], top0 = 24 + R() * 14;
+  const stem = (foot, base, tip, lean, bend, phase) => (k) => [
+    foot + lean * k * k + Math.sin(phase + k * 5.4) * bend * Math.sin(Math.PI * Math.min(1, k * 1.1)) * .8, base - (base - tip) * k];
+  const stems = [{ at: stem(192 - v.lean * .55, S, top0, v.lean, v.bend, R() * 6), from: v.bare, w: 11, spread: v.spread }];
+  if (v.fork) {
+    const [x, y] = stems[0].at(v.fork), side = R() < .5 ? -1 : 1;
+    stems.push({ at: stem(x, y, top0 + 34 + R() * 30, side * 58, 8, R() * 6), from: .18, w: 7, spread: v.spread * .62 });
+  }
+  for (const t of stems) {
+    for (let i = 1; i <= 26; i++) { const a = t.at((i - 1) / 26), b = t.at(i / 26); limbs.push([a, b, Math.max(1.6, t.w * (1 - .82 * i / 26))]); }
+    const n = 34, tip = t.at(1), wave = R() * 6, slope = v.form === 'cone' ? 150 : v.form === 'broad' ? 62 : 96;
+    // 樹冠の上の線。枝はここより上へ出ない(てっぺんは丸く不ぞろい)
+    const cap = (x) => tip[1] + 3 + slope * Math.pow(Math.abs(x - tip[0]) / t.spread, 1.25) + 7 * Math.sin(x * .085 + wave) + 5 * Math.sin(x * .19 + wave * 2);
+    for (let i = 0; i < n; i++) {
+      const k = (i + R()) / n, h = t.from + (1 - t.from) * k, [x, y] = t.at(h), side = (i % 2 ? 1 : -1) * (R() < .14 ? -1 : 1);
+      const long = Math.max(10, t.spread * FORMS[v.form](k) * (.62 + R() * .52)), rise = .22 + k * .75 + (R() - .5) * .3;
+      let a = x, b = y, steps = Math.max(3, Math.round(long / 13));
+      for (let q = 1; q <= steps; q++) {
+        const p = q / steps, c = Math.max(24, Math.min(360, a + side * long / steps * (1 - .22 * p))), d = Math.max(cap(c) + R() * 9, b - long / steps * (rise + p * .55) + (R() - .5) * 5);
+        limbs.push([[a, b], [c, d], Math.max(.9, 3.6 * (1 - p) * (1 - k * .5) + .8)]);
+        if (p <= .22 && R() < .75) tufts.push([c + (R() - .5) * 20, d + (R() - .4) * 16, side * .3, .35, k]);
+        if (p > .22) for (let m = p > .7 ? 6 : 4; m > 0; m--) tufts.push([c + (R() - .5) * 26, d + (R() - .45) * 20, side * (.25 + R() * .75), p, k]);
+        a = c; b = d;
       }
     }
-    pads.push([at[N][0], top + 10, 25 + R() * 12, .55], [at[N][0] + 20 - R() * 40, top + 24, 27 + R() * 9, .46]);
-  }
-  pads.sort((a, b) => b[1] - a[1]);
-  for (const [x, y, r, flat] of pads) {
-    const tone = hue + (R() - .5) * 14, base = 20 + R() * 6;
-    for (let i = 0; i < 95; i++) {
-      const a = R() * 6.283, d = Math.sqrt(R()) * r, u = x + Math.cos(a) * d * 1.25, w = y + Math.sin(a) * d * flat;
-      const light = (y - w) / (r * flat);   // 上ほど明るい
-      g.strokeStyle = hsl(tone - light * 8, 27 + R() * 12, Math.max(11, base + light * 9 + (R() - .5) * 7)); g.lineWidth = 1.1 + R() * 1.5;
-      g.beginPath();
-      for (let k = -2; k <= 2; k++) { g.moveTo(u, w + 2); g.lineTo(u + k * (2.2 + R() * 2.6), w - 4 - R() * 7 + Math.abs(k) * 1.6); }
-      g.stroke();
+    // 上へ突き出た枝先。輪郭をとがらせる
+    for (let m = 0; m < 15; m++) {
+      const x0 = tip[0] + (R() - .5) * 1.5 * t.spread, y0 = cap(x0) + 10, up = 13 + R() * 15, tilt = (x0 - tip[0]) / t.spread * .8 + (R() - .5) * .4;
+      if (x0 < 30 || x0 > 354 || x0 < tip[0] - t.spread * .72 || x0 > tip[0] + t.spread * .72) continue;
+      limbs.push([[x0, y0], [x0 + tilt * up, Math.max(12, y0 - up)], 1.6]);
+      for (let q = 0; q <= 6; q++) { const p = q / 6; tufts.push([x0 + tilt * up * p + (R() - .5) * (9 - p * 6), Math.max(13, y0 - up * p), tilt, .75 + p * .25, .9]); }
     }
+    for (let m = 0; m < 9; m++) { const [x, y] = t.at(.9 + R() * .1); tufts.push([x + (R() - .5) * 18, y - R() * 6, (R() - .5) * .9, 1, 1]); }
   }
+  // 房: 新しい枝先を中心に、針葉が上と外へ放射状に出る
+  const tuft = ([x, y, dir], light, size) => {
+    g.strokeStyle = hsl(hue - light * 7 + (R() - .5) * 9, 25 + light * 11 + R() * 5, 10 + light * 25 + (R() - .5) * 5); g.lineWidth = .5 + R() * .35;
+    g.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = -Math.PI / 2 + dir * .7 + (R() - .5) * 3, l = size * (.55 + R() * .6), u = x + (R() - .5) * 11, w = y + (R() - .5) * 8;
+      g.moveTo(u, w); g.lineTo(u + Math.cos(a) * l, w + Math.sin(a) * l);
+    }
+    g.stroke();
+  };
+  const wood = (list) => { for (const [a, b, w] of list) {
+    g.strokeStyle = hsl(30, 13, 15); g.lineWidth = w; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+    if (w > 3) { g.strokeStyle = hsl(32, 15, 30); g.lineWidth = w * .3; g.beginPath(); g.moveTo(a[0] - w * .22, a[1]); g.lineTo(b[0] - w * .22, b[1]); g.stroke(); }
+  } };
+  // 奥の暗い葉 → 幹と枝 → 手前の葉(下と内側は暗く、上と外側は明るく)
+  for (const q of tufts) if (R() < .75) tuft([q[0] + (R() - .5) * 22, q[1] + 6 + R() * 12, q[2]], .08 + R() * .16, 10);
+  wood(limbs);
+  if (v.ivy) for (let i = 0; i < 420; i++) {
+    const k = Math.pow(R(), .8) * v.ivy, [x, y] = stems[0].at(k), w = 5 + 13 * (1 - k / v.ivy) + R() * 5;
+    g.fillStyle = hsl(98 + R() * 16, 32, 15 + R() * 19); g.beginPath(); g.ellipse(x + (R() - .5) * 2 * w, y, 3 + R() * 2.4, 2.4 + R() * 2, R() * 3, 0, 6.283); g.fill();
+  }
+  tufts.sort((a, b) => b[1] - a[1]);
+  for (const q of tufts) { const l = .18 + q[3] * .3 + q[4] * .26 + (R() - .5) * .36; tuft(q, Math.max(.05, Math.min(1, l)), 8.5); }
+  for (const q of tufts) if (q[3] > .55 && R() < .34) tuft([q[0], q[1] - 5, q[2]], .72 + R() * .34, 7);
 }
 
 // ---- 藪 ----
@@ -151,13 +174,13 @@ function foot(g, R) {
 }
 // kind ごとの描き方。[植生, 描く関数]
 const THICKET = [
-  ['shrub', (g, R) => { const t = outline(R, .16); mass(g, R, t, { n: 1500, leaf: 7, hue: 108, vary: 16, sat: 32, dark: 13, light: 33 }); }],
+  ['shrub', (g, R) => { const t = outline(R, .16); mass(g, R, t, { n: 1500, leaf: 7, hue: 97, vary: 18, sat: 32, dark: 12, light: 36 }); }],
   ['shrub', (g, R) => { const t = outline(R, .24, .9); mass(g, R, t, { n: 1700, leaf: 5.4, hue: 92, vary: 18, sat: 34, dark: 14, light: 37 }); shoots(g, R, t, 9, 88, 36); }],
-  ['shrub', (g, R) => { const t = outline(R, .3, .84); twigs(g, R, t, 16); mass(g, R, t, { n: 1200, leaf: 8.5, hue: 120, vary: 14, sat: 27, dark: 12, light: 30 }); }],
+  ['shrub', (g, R) => { const t = outline(R, .3, .84); twigs(g, R, t, 16); mass(g, R, t, { n: 1200, leaf: 8.5, hue: 103, vary: 16, sat: 27, dark: 11, light: 32 }); }],
   ['shrub', (g, R) => { const t = outline(R, .2, .72); mass(g, R, t, { n: 1500, leaf: 5, hue: 80, vary: 20, sat: 33, dark: 16, light: 38 }); dots(g, R, t, 34, hsl(48, 46, 66), 2.6); }],
-  ['vine', (g, R) => { const t = outline(R, .34, .92); mass(g, R, t, { n: 900, leaf: 11.5, hue: 98, vary: 18, sat: 36, dark: 13, light: 36, long: 1.12, droop: 1 }); shoots(g, R, t, 12, 94, 37); }],
-  ['vine', (g, R) => { const t = outline(R, .42, .8); twigs(g, R, t, 10); mass(g, R, t, { n: 1000, leaf: 9.5, hue: 88, vary: 22, sat: 34, dark: 13, light: 35, long: 1.15, droop: 1 }); shoots(g, R, t, 16, 84, 38); }],
-  ['vine', (g, R) => { const t = outline(R, .25, .62); mass(g, R, t, { n: 900, leaf: 10.5, hue: 104, vary: 16, sat: 31, dark: 12, light: 33, long: 1.1, droop: 1 }); shoots(g, R, t, 7, 100, 34); }],
+  ['vine', (g, R) => { const t = outline(R, .34, .92); mass(g, R, t, { n: 1900, leaf: 7.6, hue: 92, vary: 20, sat: 35, dark: 11, light: 41, long: 1.12, droop: 1 }); shoots(g, R, t, 12, 94, 37); }],
+  ['vine', (g, R) => { const t = outline(R, .42, .8); twigs(g, R, t, 10); mass(g, R, t, { n: 2000, leaf: 6.8, hue: 86, vary: 22, sat: 34, dark: 11, light: 40, long: 1.15, droop: 1 }); shoots(g, R, t, 16, 84, 38); }],
+  ['vine', (g, R) => { const t = outline(R, .25, .62); mass(g, R, t, { n: 1900, leaf: 6.4, hue: 98, vary: 20, sat: 32, dark: 11, light: 37, long: 1.1, droop: 1 }); shoots(g, R, t, 7, 100, 34); }],
   ['sasa', (g, R) => { const t = outline(R, .14, .8); mass(g, R, (x) => t(x) * .66, { n: 500, leaf: 7, hue: 96, vary: 10, sat: 26, dark: 11, light: 20 }); blades(g, R, t, { n: 90, arch: .5, width: 2, hue: 94, vary: 16, sat: 32, dark: 18, light: 32, leaves: 7, leafLong: 44, leafWide: 4.6 }); }],
   ['sasa', (g, R) => { const t = outline(R, .2, .98); mass(g, R, (x) => t(x) * .66, { n: 420, leaf: 7, hue: 90, vary: 12, sat: 26, dark: 11, light: 20 }); blades(g, R, t, { n: 70, arch: .34, width: 2.4, hue: 84, vary: 18, sat: 33, dark: 19, light: 37, leaves: 9, leafLong: 50, leafWide: 4.2 }); }],
   ['sasa', (g, R) => { const t = outline(R, .16, .52); mass(g, R, (x) => t(x) * .66, { n: 420, leaf: 6, hue: 104, vary: 12, sat: 26, dark: 12, light: 21 }); blades(g, R, t, { n: 120, arch: .8, width: 1.8, hue: 100, vary: 18, sat: 30, dark: 17, light: 34, leaves: 5, leafLong: 34, leafWide: 4.4 }); }],
@@ -168,16 +191,16 @@ const THICKET = [
   ['weed', (g, R) => { const t = outline(R, .34, .95); mass(g, R, (x) => t(x) * .4, { n: 500, leaf: 6, hue: 96, vary: 18, sat: 30, dark: 13, light: 26 }); blades(g, R, t, { n: 46, arch: .22, width: 2.6, hue: 92, vary: 18, sat: 30, dark: 19, light: 34, leaves: 16, leafLong: 24, leafWide: 4 }); }],
   ['weed', (g, R) => { const t = outline(R, .36, .78); mass(g, R, (x) => t(x) * .5, { n: 600, leaf: 5.5, hue: 84, vary: 20, sat: 31, dark: 14, light: 28 }); blades(g, R, t, { n: 60, arch: .4, width: 2.2, hue: 80, vary: 20, sat: 31, dark: 20, light: 38, leaves: 12, leafLong: 20, leafWide: 5 }); dots(g, R, t, 26, hsl(52, 52, 62), 2.8); }],
   ['scrub', (g, R) => { const t = outline(R, .3, .86); twigs(g, R, t, 46); mass(g, R, t, { n: 620, leaf: 6, hue: 76, vary: 26, sat: 27, dark: 17, light: 36 }); }],
-  ['scrub', (g, R) => { const t = outline(R, .38, .94); twigs(g, R, t, 34, 6); mass(g, R, (x) => t(x) * .82, { n: 900, leaf: 7, hue: 112, vary: 18, sat: 25, dark: 12, light: 30 }); shoots(g, R, t, 6, 104, 32); }],
+  ['scrub', (g, R) => { const t = outline(R, .38, .94); twigs(g, R, t, 34, 6); mass(g, R, (x) => t(x) * .82, { n: 900, leaf: 7, hue: 100, vary: 18, sat: 26, dark: 11, light: 32 }); shoots(g, R, t, 6, 104, 32); }],
   ['mat', (g, R) => { const t = outline(R, .2, .34); mass(g, R, t, { n: 800, leaf: 6.5, hue: 100, vary: 22, sat: 32, dark: 14, light: 33 }); dots(g, R, t, 14, hsl(336, 34, 62), 2.8); }],
   ['mat', (g, R) => { const t = outline(R, .3, .4); mass(g, R, (x) => t(x) * .7, { n: 380, leaf: 6, hue: 88, vary: 20, sat: 30, dark: 14, light: 28 }); blades(g, R, t, { n: 230, arch: 1.7, width: 2.1, hue: 82, vary: 24, sat: 31, dark: 18, light: 38 }); }],
 ];
 export function thicketAtlas(seeded) {
-  const canvas = document.createElement('canvas'); canvas.width = S * COLS; canvas.height = S * ROWS;
+  const canvas = document.createElement('canvas'); canvas.width = PX * COLS; canvas.height = PX * ROWS;
   const g = canvas.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 0; i < COLS * ROWS; i++) {
     const R = seeded(1909 + i * 97);
-    g.save(); g.translate((i % COLS) * S, Math.floor(i / COLS) * S); g.beginPath(); g.rect(5, 5, S - 10, S - 5); g.clip();
+    g.save(); g.scale(PX / S, PX / S); g.translate((i % COLS) * S, Math.floor(i / COLS) * S); g.beginPath(); g.rect(5, 5, S - 10, S - 5); g.clip();
     if (i < PINES.length) drawPine(g, R, PINES[i]); else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
     g.restore();
   }
@@ -187,16 +210,16 @@ export function thicketAtlas(seeded) {
 // ---- 植える ----
 const KIND = {}; THICKET.forEach(([name], i) => (KIND[name] ??= []).push(PINES.length + i));
 // 植生ごとの [高さの下限, 上限, 幅の下限, 上限](m)
-const SIZE = { shrub: [1.3, 3.1, 2.6, 5], vine: [1.4, 3.4, 3, 5.8], sasa: [1.1, 2.3, 2.4, 4.2], grass: [1.1, 2.5, 1.8, 3.4], weed: [.9, 2, 1.6, 3], scrub: [1.5, 3.3, 2.4, 4.6], mat: [1.6, 2.9, 2.8, 5] };
-// 走る間に景色が変わるよう、10〜40 m ごとに植生の組み合わせを替える。[植生, 割合] と松の密度
+const SIZE = { shrub: [1.5, 3.2, 3, 5.6], vine: [1.9, 3.9, 3.8, 7], sasa: [1.1, 2.2, 2.4, 4.2], grass: [.9, 1.9, 1.8, 3.4], weed: [.9, 2, 1.6, 3], scrub: [1.6, 3.3, 2.6, 4.8], mat: [1.6, 2.9, 2.8, 5] };
+// 走る間に景色が変わるよう、10〜40 m ごとに植生の組み合わせを替える。[植生, 割合] と松の密度。front: いちばん手前の草
 const PLOTS = [
-  { mix: [['shrub', 5], ['vine', 2], ['mat', 1], ['grass', 1]], pine: .8 },
-  { mix: [['sasa', 7], ['shrub', 1], ['weed', 1]], pine: 1.25 },
-  { mix: [['grass', 6], ['weed', 2], ['mat', 2]], pine: .55 },
-  { mix: [['vine', 6], ['scrub', 3], ['shrub', 1]], pine: .7 },
-  { mix: [['mat', 5], ['grass', 2], ['weed', 2]], pine: 1.7 },   // 低い下草だけ。松の幹が見える
-  { mix: [['scrub', 4], ['weed', 2], ['sasa', 2], ['grass', 2]], pine: .95 },
-  { mix: [['shrub', 2], ['vine', 2], ['sasa', 2], ['grass', 2], ['weed', 1], ['scrub', 1], ['mat', 1]], pine: 1 },
+  { mix: [['vine', 7], ['shrub', 3]], front: [['grass', 3], ['weed', 2], ['mat', 1]], pine: 1 },
+  { mix: [['vine', 5], ['scrub', 2], ['shrub', 2]], front: [['mat', 3], ['vine', 1], ['grass', 1]], pine: 1.15 },
+  { mix: [['shrub', 6], ['vine', 2], ['weed', 1]], front: [['grass', 3], ['sasa', 2]], pine: .9 },
+  { mix: [['sasa', 5], ['vine', 2], ['shrub', 2]], front: [['sasa', 4], ['weed', 1]], pine: 1.2 },
+  { mix: [['weed', 3], ['mat', 3], ['vine', 1]], front: [['grass', 4], ['mat', 2]], pine: 1.25 },   // 低い下草だけ。松の幹が見える
+  { mix: [['scrub', 4], ['vine', 3], ['sasa', 1], ['grass', 1]], front: [['weed', 3], ['grass', 2]], pine: .85 },
+  { mix: [['shrub', 3], ['vine', 3], ['sasa', 1], ['weed', 1], ['scrub', 1]], front: [['grass', 1], ['weed', 1], ['mat', 1], ['shrub', 1]], pine: 1.05 },
 ];
 const pick = (list, r) => { let s = 0; for (const [, w] of list) s += w; r *= s; for (const [k, w] of list) if ((r -= w) < 0) return k; return list[0][0]; };
 
@@ -229,7 +252,7 @@ export function plantThicket(woods, city, h) {
     const key = Math.floor(x / 160) + ',' + Math.floor(z / 160);
     if (!tiles.has(key)) tiles.set(key, []);
     // 色: 明るさに加えて、黄み・青みにも振る
-    const l = (.8 + R() * .34) * (1 - deep * .22), warm = (R() - .5) * .22;
+    const l = (.8 + R() * .34) * (1 - deep * .24), warm = (R() - .5) * (kind < PINES.length ? .1 : .18);
     tiles.get(key).push([x, ground(x, z) - .06 - (kind < PINES.length ? .1 : 0), z, width, height, kind, R() < .5, l * (1 + warm), l, l * (1 - warm * .9)]);
     count[kind < PINES.length ? 'pine' : 'low']++;
     return true;
@@ -252,21 +275,21 @@ export function plantThicket(woods, city, h) {
         if ((gap -= .5) < 0) { gap = 3; seen = false; for (let d = 1; d <= 30 && !seen; d += 2) seen = onRoad(...at(s, -d)); }
         if (!seen) continue;
         // 低い所: 手前ほど低く、奥ほど高い藪を 4 列。並ばないよう前後左右にずらす
-        for (const [d0, d1, chance, tall] of [[.4, 1.7, .44, .5], [1.5, 3.4, .36, .8], [3.2, 6, .27, 1.04], [6, 10, .15, 1.12]]) {
+        for (const [d0, d1, chance, tall] of [[.4, 1.7, .44, .55], [1.5, 3.4, .36, .8], [3.2, 6, .3, 1.04], [6, 10, .22, 1.15], [10, 17, .2, 1.3]]) {
           if (R() > chance) continue;
-          const name = pick(plot.mix, R()), list = KIND[name], q = SIZE[name], k = R();
+          const name = pick(d0 < 1 ? plot.front : d0 >= 10 ? [['shrub', 2], ['vine', 2]] : plot.mix, R()), list = KIND[name], q = SIZE[name], k = R();
           const height = (q[0] + (q[1] - q[0]) * k) * tall * (.8 + R() * .4), width = (q[2] + (q[3] - q[2]) * (k * .5 + R() * .5)) * (.72 + tall * .28);
-          put(w, ...at(s + (R() - .5) * 1.6, Math.max(width * .22, d0 + (d1 - d0) * R())), list[Math.floor(R() * list.length)], width, height, R, Math.min(1, d1 / 10));
+          put(w, ...at(s + (R() - .5) * 1.6, Math.max(width * .22, d0 + (d1 - d0) * R())), list[Math.floor(R() * list.length)], width, height, R, d1 / 9);
         }
         // 高い所: 松。手前は若木と低い松、奥に大きい松。かたまりと切れ目を作る
-        for (const [d0, d1, chance, low, high] of [[3, 7, .075, 3.2, 9], [7, 14, .1, 7, 13.5], [14, 24, .085, 9, 15.5], [24, 34, .05, 9, 15]]) {
+        for (const [d0, d1, chance, low, high] of [[3.4, 6.5, .13, 5, 10], [6, 12, .22, 8.5, 12.2], [11, 20, .22, 9.5, 13], [20, 32, .13, 10, 13.6]]) {
           if (R() > chance * plot.pine) continue;
           const depth = d0 + (d1 - d0) * R(), [px, pz] = at(s, depth);
           if (trunks.some(([a, b, g]) => (a - px) ** 2 + (b - pz) ** 2 < g * g)) continue;
-          const height = low + (high - low) * Math.pow(R(), .8), young = height < 5.5 || R() < .1;
+          const height = (low + (high - low) * R()) * (R() < .05 ? 1.2 : 1), young = height < 6.4 || R() < .07;
           const kind = young ? 5 + Math.floor(R() * 2) : [0, 1, 2, 3, 4, 7, 8, 9, 10, 11][Math.floor(R() * 10)];
-          const width = height * (young ? .62 + R() * .24 : .74 + R() * .4);
-          if (put(w, px, pz, kind, width, height, R, Math.min(1, depth / 30))) trunks.push([px, pz, 1.4 + R() * 2.2]);
+          const width = height * (young ? .8 + R() * .3 : .86 + R() * .36);
+          if (put(w, px, pz, kind, width, height, R, Math.min(1.3, depth / 18))) trunks.push([px, pz, 1.5 + R() * 1.6]);
         }
       }
       if (next < 0) next = 0;
