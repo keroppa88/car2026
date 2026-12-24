@@ -871,7 +871,7 @@ export const MAP_CONFIGS = {
     file: null,
     surfaceData: 'map/wakkanai-land.bin',
     cityData: 'map/wakkanai-town.bin',
-    preview: 'picture/wakkanai.png?v=20261223',
+    preview: 'picture/wakkanai.png?v=20261224',
     scale: 1,
     spawnSearchRadius: 40,
     roadMaterial: 'M06_Steel_Smoke',
