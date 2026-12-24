@@ -237,6 +237,7 @@ export function coastPlan(data,width) {
       const l=Math.max(...n.arms.map(b=>b.w))+3.1;
       const u=n.x+dx*l,v=n.z+dz*l;
       if(crossings.some(q=>Math.hypot(q.cx-u,q.cz-v)<10))continue;
+      if(noZ(u,v))continue;   // 横断歩道を消す所は、停止線と信号も置かない
       zebra(u,v,dx,dz,w);
       stop(u+dx*4.1,v+dz*4.1,-dx,-dz,w,a.r.oneway);
       signals.push({id,x:u,z:v,dx,dz,w,phase:1,pair:false});side++;

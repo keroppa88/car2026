@@ -3131,7 +3131,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     step('街を組み立て中…');
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));   // 文字を先に描かせる
     const [X0, Z0, X1, Z1] = data.bounds;
-    const coast = surfaceUrl ? await import('./shonan-summer.js?v=access1') : null;
+    const coast = surfaceUrl ? await import('./shonan-summer.js?v=mid1') : null;
     if (coast) buildRoads(data, city, () => {});
     const plan = coast?.coastPlan(data, roadWidth);
     const native = surfaceUrl ? await loadNativeSurfaces(surfaceUrl, city, coast.partition.bind(null, plan)) : null;
