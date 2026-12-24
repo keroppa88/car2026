@@ -91,11 +91,28 @@ export function extendHillLanes(roads){
       r.push(-16335,31612,-16285,31642,-16230,31668,-16170,31689,-16110,31704,-15998,31727);
     if(x===-8865&&z===18475)r.push(-8862,18530,-8854,18600,-8842,18689);
   }
+  // Join two hill roads through the drawn S-bend, midway between its edge lines.
+  // The stub of the northern road points past the bend and is left out. One
+  // polyline carries both, so there is no seam.
+  const south=roads.find(r=>r[3]===-6091&&r[4]===32218&&r.at(-2)===-11402&&r.at(-1)===31282);
+  const north=roads.find(r=>r[3]===-11381&&r[4]===30795);
+  const joint=north?north.indexOf(-11606,3):-1;
+  if(south&&joint>3){
+    south.splice(south.indexOf(-11139.7,3)+2,south.length,
+        -11163,31242,-11186,31250,-11209,31258,-11231,31267,-11254,31275,-11278,31282,-11301,31288,-11325,31293,-11349,31296,-11374,31297,
+        -11398,31295,-11422,31290,-11445,31281,-11465,31267,-11480,31248,-11488,31226,-11492,31201,-11491,31177,-11487,31153,-11479,31130,
+        -11466,31109,-11450,31091,-11431,31075,-11411,31062,-11391,31049,-11370,31036,-11349,31023,-11329,31010,-11309,30995,-11290,30980,
+        -11272,30963,-11256,30946,-11240,30927,-11227,30906,-11216,30885,-11209,30861,-11207,30837,-11212,30813,-11222,30791,-11236,30772,
+        -11253,30754,-11272,30738,-11292,30724,-11313,30712,-11334,30701,-11357,30692,-11380,30684,-11404,30678,-11427,30672,-11451,30667,
+        -11475,30662,-11499,30655,-11521,30647,-11543,30636,-11563,30622,-11580,30604,-11594,30584,
+        ...north.slice(joint));
+    roads.splice(roads.indexOf(north),1);
+  }
 }
 
-// The added lane pieces carry no pedestrians, so the walkers placed along every
-// other street keep their positions.
+// The added lane pieces carry no pedestrians.
 export const isHillLane=({x,z,u,v})=>{
   const a=(x+u)/2,b=(z+v)/2;
-  return (a>-890&&a<-880&&b>1847.6&&b<1870)||(a>-1642&&a<-1599&&b>3155&&b<3174);
+  return (a>-890&&a<-880&&b>1847.6&&b<1870)||(a>-1642&&a<-1599&&b>3155&&b<3174)||
+    (a>-1162&&a<-1118&&b>3056&&b<3132);
 };
