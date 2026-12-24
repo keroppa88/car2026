@@ -2,7 +2,7 @@
 // 山(地面のタイル)と利尻富士は、遠くの景色なのでそのまま残す。
 // 表示・非表示はほかの処理が visible で切り替えているので、ここでは layers を使って重ねて絞る。
 import * as T from '../lib/three.module.js';
-import { split } from './shonan-range.js?v=4';
+import { split } from './shonan-range.js?v=5';
 
 // 物の大きさ(半径 m)ごとの、描く距離。高い物(風車・塔)は遠くの目印なので長め
 const reach = (r, tall) => tall > 25 ? 5000 : r < 12 ? 450 : r < 30 ? 800 : 1500;
@@ -31,7 +31,7 @@ export function wakkanaiRange(root, { h, lake, land, seas }) {
     }
     const cast = m.isMeshLambertMaterial && !m.transparent && !o.renderOrder && !/water|people|smoke/i.test(o.name);
     if (!o.frustumCulled) { if (cast && /parked|trees/.test(o.name)) always.push(o); continue; }   // 近くの分だけを自分で選んでいる物
-    if (o.renderOrder > 0 && !m.transparent) continue;   // 道路の面(距離は streets 側で決めている)
+    if (o.renderOrder > 0 && !m.transparent) { add(o, 700, false); continue; }   // 道路の面(昼の距離は streets 側と同じ)
     if (o.isInstancedMesh && m.isMeshBasicMaterial) continue;   // 夜の明かり
     add(o, o.name === 'Wakkanai inland water' ? 2600 : 0, cast);
   }
@@ -62,10 +62,11 @@ export function wakkanaiRange(root, { h, lake, land, seas }) {
   }
   return {
     // all: 高い所から見下ろす時は全部。mirror: バックミラーには後ろの海も映る
-    update(camera, mirror, all) {
+    // night: 暗くて見えないので、描く距離を半分に(高い塔・風車は残す)
+    update(camera, mirror, all, night) {
       const { x, y, z } = camera.position, far = 1 + Math.max(0, y - 60) / 60; let shown = 0;   // 目線が高いほど遠くまで
       for (const i of items) {
-        const on = all || Math.hypot(i.x - x, i.z - z) - i.r < i.range * far;
+        const on = all || Math.hypot(i.x - x, i.z - z) - i.r < i.range * far * (night && i.range < 5000 ? .5 : 1);
         if (on !== i.on) { i.on = on; i.o.layers.mask = on ? 1 : 0; } if (on) shown++;
       }
       const sea = seaSeen(camera, all || mirror); for (const o of seas) o.visible = sea;

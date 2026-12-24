@@ -3223,7 +3223,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
-    if (native) { const { rangeCity } = await import('./shonan-range.js?v=4'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
+    if (native) { const { rangeCity } = await import('./shonan-range.js?v=5'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
@@ -3241,7 +3241,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
     shadowCasters: (focus, radius) => range?.casters(focus, radius) || [],
-    update(dt, camera, mirror, all) { if (camera) range?.update(camera, mirror, all); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
+    update(dt, camera, mirror, all) { if (camera) range?.update(camera, mirror, all, night); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
       panorama.position.set(camera.position.x, 0, camera.position.z); panorama.updateMatrixWorld(); } },
     setNight(on) { if (on === night) return; night = on; if (city.userData.coastDay) city.userData.coastDay.value = on ? 0 : 1; glow.forEach((m) => { m.emissiveIntensity = on ? 0.85 : 0; }); lampCtl?.setNight(on); panorama?.userData.setNight(on); foamMesh?.userData.setNight(on); setSeaNight(on); },   // 湘南: 街灯も夜だけ点ける
   };

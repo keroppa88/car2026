@@ -867,6 +867,8 @@ export const MAP_CONFIGS = {
   wakkanai: {
     ...commonMap,
     label: '稚内',
+    realLook: 'north',      // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
+    tintedLights: true,     // 曲の空の色を、ゲーム側の明かりにも付けているマップ
     ignoreMapWallCollisions: true,
     file: null,
     surfaceData: 'map/wakkanai-land.bin',
@@ -902,6 +904,7 @@ export const MAP_CONFIGS = {
   shonan: {
     ...commonMap,
     label: '湘南',
+    realLook: 'summer',     // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
     // 木・柵・街灯などの見た目の部品は当たり判定にしない(建物・水は osm-city の判定で止まる)
     ignoreMapWallCollisions: true,
     file: null,

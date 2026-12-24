@@ -8,13 +8,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=north1';
-import { summerFilm } from './summer-film.js?v=8';
+import { decorateOsmCity } from './osm-city.js?v=night1';
+import { realFilm } from './real-film.js?v=1';
+import { LOOKS } from './real-looks.js?v=1';
+import { autoCasters } from './real-range.js?v=1';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-mid2';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-look';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -607,9 +609,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ? String(MAP_CONFIG.drivableSeamAssistRatio)
       : 'road-only';
   // Soften only the video, leaving instruments, map and menus sharp.
-  const northLook = WAKKANAI_COURSE && !pageQuery.has('hi8') && renderer.capabilities.isWebGL2;   // 稚内: 寒い季節の弱い日差し(summer-film.js の north)
-  const summerLook = northLook || summer && pageQuery.get('hi8') !== '0' && renderer.capabilities.isWebGL2;   // 夏の日差しを当て直す(summer-film.js)
-  if (summer && !summerLook && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
+  // 実写風の画面: マップの設定(game-config.js の realLook)で選ぶ。どのマップでも URL に look=summer / look=north を付けると試せる。hi8=0 で切れる
+  const realLook = !renderer.capabilities.isWebGL2 || pageQuery.has('hi8') ? null : LOOKS[pageQuery.get('look')] ? pageQuery.get('look') : MAP_CONFIG.realLook || null;
+  if (summer && !realLook && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
   if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
     ? 'contrast(1.02) brightness(1.04)'
     : 'saturate(.70) contrast(.94) brightness(1.045) sepia(.075) blur(.42px)';
@@ -649,7 +651,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   scene.add(sun);
   scene.add(sun.target);
   // 秋名湖: 3 月の 14 時ごろの榛名湖の太陽(高さ約 43°、南西)。湖のきらめきもこの向き(map の sun と同じ値)。ほかのコースは今まで通り
-  const SUN_DIR = northLook ? new THREE.Vector3(.42,.52,.74).normalize() : summer ? (summerLook ? new THREE.Vector3(-.47,.70,.53) : new THREE.Vector3(-.18,.906,.38)).normalize() : COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
+  const SUN_DIR = realLook ? new THREE.Vector3(...LOOKS[realLook].sun).normalize() : summer ? new THREE.Vector3(-.18,.906,.38).normalize() : COURSE_KEY === 'harunako' ? new THREE.Vector3(-0.526, 0.682, 0.508).normalize() : (tapeTown ? new THREE.Vector3(34, 68, 66) : new THREE.Vector3(28, 90, 18)).normalize();
 
   // ------------------------------------------------------------ weather ---
   // コントロールパネルから変更する上空色・地平線色。昼夜照明とは独立して保持し、
@@ -6920,7 +6922,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261224-north')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261224-night')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -8002,7 +8004,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         limitMapDrawing(scene, false, () => topView);
       }
       window.__mapDebug = {
-        renderSummer, city: () => tokyoEkiCity,
+        renderReal, city: () => tokyoEkiCity,
         gunmaCourse, camera, scene, renderer, mapRoot, THREE, BOUND_X_MIN, BOUND_X_MAX, BOUND_Z, player, getOsakaMob: () => osakaMob, aiCars,
         freeze: () => { __debugFreezeCam = true; },
         unfreeze: () => { __debugFreezeCam = false; },
@@ -12627,12 +12629,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     };
   }
   const filterVideo8 = video8 ? createVideo8Filter() : null;
-  const renderSummer = summerLook ? summerFilm({
-    renderer, scene, camera, sunDir: SUN_DIR, night: () => nightMode, dusk: weatherDuskLevel,
+  const realMovers = () => [player.group, ...aiCars.map((ai) => ai.group), ...(shonanTraffic?.cars || []).map((c) => c.group), ...(tokyoEkiCity?.traffic?.shadowBodies || [])].filter(Boolean);
+  const plainCasters = realLook ? autoCasters(scene, realMovers) : null;   // 専用の一覧(shadowCasters)がないマップ用
+  const renderReal = realLook ? realFilm({
+    renderer, scene, camera, look: realLook, night: () => nightMode, dusk: weatherDuskLevel, tintedLights: !!MAP_CONFIG.tintedLights,
     lights: [hemi, sun], sky: () => ({ top: weatherSkyUniforms.topColor.value, horizon: weatherSkyUniforms.horizonColor.value }), body: () => (player.tilt && player.group.visible && player.tilt.visible && !selfHiddenInView ? player.tilt : null),   // 自分の車は画質を落とさない
-    casters: (focus, radius) => tokyoEkiCity?.shadowCasters?.(focus, radius) || [],
-    ...(northLook ? { look: 'north', groundAt: (x, z) => tokyoEkiCity?.heightAt?.(x, z) ?? 0, overlays: () => [tokyoEkiCity?.overhead, powder?.points] } : {}),
-    movers: () => [player.group, ...(tokyoEkiCity?.traffic?.shadowBodies || []), ...aiCars.map((ai) => ai.group), ...(shonanTraffic?.cars || []).map((c) => c.group)].filter(Boolean),
+    casters: (focus, radius) => tokyoEkiCity?.shadowCasters ? tokyoEkiCity.shadowCasters(focus, radius) : plainCasters(focus, radius),
+    groundAt: (x, z) => summer ? 0 : tokyoEkiCity?.heightAt?.(x, z) ?? player.pos.y,
+    overlays: () => [tokyoEkiCity?.overhead, powder?.points], stars: () => [weatherStarSystem, weatherSmallStarSystem],
+    movers: realMovers,
   }) : null;
 
   function renderMirror() {
@@ -12823,9 +12828,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       powder?.update(dt);
-      if (renderSummer && !topView) renderSummer();
+      if (renderReal && !topView) renderReal();
       else if (!sharpCar) renderer.render(scene, camera);
-      if (!renderSummer || topView) filterVideo8?.();
+      if (!renderReal || topView) filterVideo8?.();
       if(!pedestrian?.active)renderMirror();
       drawMiniMap();
     } catch (err) {

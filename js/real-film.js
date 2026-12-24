@@ -1,16 +1,22 @@
-// 湘南: 夏の日差しを、描き終わった画面に当て直す。
-// 画面を低めの解像度で「色+奥行き」に描き、奥行きから場所と面の向きを求めて、
-// 日なた・日陰(影の地図)、すみの暗がり、路面と壁の汚れ、遠くのかすみを足し、最後にビデオ風の粗さを付ける。
-// look: 'summer'(湘南)/ 'north'(稚内: 寒い季節の弱い日差し。湘南より細かく、遠くの山と海は元の色を残す)
-// 材質には手を入れないので、夜は元の絵のまま。URL に hi8=0 で切れる。
+// 実写風の画面(共通の画面処理)。どのマップでも使える。見た目の数字は real-looks.js、手順は docs/real-look.md。
+// 昼: 画面を低めの解像度で「色+奥行き」に描き、奥行きから場所と面の向きを求めて、
+//     日なた・日陰(影の地図)、すみの暗がり、路面と壁の汚れ、遠くのかすみ、流れる雲を足し、最後にビデオ風の粗さを付ける。
+// 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
+// 材質には手を入れない。
 import * as T from '../lib/three.module.js';
+import { LOOKS } from './real-looks.js?v=1';
 
-let LINES = 540;                   // 縦の解像度(重い時は下げる)
+const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
+
+let LINES = 540;                   // 今の縦の解像度(real-looks.js の levels)
 const AREA = 320, SHADOW = 2048;   // 止まっている物の影: 1 辺 320 m。太陽は動かないので、一度描いたら 40 m 進むまで使い回す
 const NEAR_AREA = 70, NEAR_SHADOW = 1024;   // 車の影: 毎回描く
 
-export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, movers, casters, body, lights, sky, look = 'summer', overlays = () => [], groundAt = () => 0 }) {
-  const north = look === 'north';
+// look: LOOKS の名前。lights: [半球光, 太陽光]。sky(): 今の空の色。night() / dusk(): 夜か / 暮れ具合 0〜1。
+// casters(中心, 半径): 影を落とす動かない物。movers(): 動く物(車)。body(): 自車。groundAt(x, z): 地面の高さ。
+// overlays(): 低い解像度に入れたくない細い物(電線・雪)。stars(): 星。tintedLights: ゲーム側の光にもう曲の色が付いているマップは true
+export function realFilm({ renderer, scene, camera, look, night, dusk, movers, casters, body, lights, sky, overlays = () => [], stars = () => [], groundAt = () => 0, tintedLights = false }) {
+  const L = LOOKS[look]; if (!L) throw Error('realLook: ' + look);
   if (!renderer.capabilities.isWebGL2) return null;
   const world = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType), samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
   // three r152: 画面と同じ書き方(sRGB)で RGBA8 に描かせる(空の独自シェーダーもそのまま通る)
@@ -29,7 +35,7 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
     frame: { value: world.texture }, depthTex: { value: world.depthTexture }, px: { value: new T.Vector2() },
     ray0: { value: new T.Vector3() }, rayX: { value: new T.Vector3() }, rayY: { value: new T.Vector3() }, zed: { value: new T.Vector2() }, clouds: { value: null }, tintSky: { value: new T.Vector3(1, 1, 1) }, tintSun: { value: new T.Vector3(1, 1, 1) }, air: { value: new T.Vector3() }, horizon: { value: new T.Vector3() }, gain: { value: 1 }, rough: { value: 0 }, camPos: { value: new T.Vector3() }, focal: { value: 1 },
     sunMap: { value: maps[0].target.depthTexture }, sunMat: { value: maps[0].relative }, carMap: { value: maps[1].target.depthTexture }, carMat: { value: maps[1].relative },
-    sun: { value: sunDir.clone().normalize() }, day: { value: 1 }, tick: { value: 0 }, drift: { value: 0 },
+    sun: { value: new T.Vector3(...L.sun).normalize() }, day: { value: 1 }, tick: { value: 0 }, drift: { value: 0 },
   }
   const material = new T.ShaderMaterial({
     uniforms: U, depthTest: false, depthWrite: false, toneMapped: false,
@@ -58,15 +64,15 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
         vec3 raw = texture2D(frame, st).rgb;
         vec2 dx = vec2(px.x, 0.), dy = vec2(0., px.y);
         // 色だけ横ににじむ(ビデオ)。明るさは残し、輪郭を少し立てる
-        vec3 l = texture2D(frame, st - dx * ${north ? '1.' : '1.4'}).rgb, r = texture2D(frame, st + dx * ${north ? '1.' : '1.4'}).rgb;
+        vec3 l = texture2D(frame, st - dx * ${f(L.smear)}).rgb, r = texture2D(frame, st + dx * ${f(L.smear)}).rgb;
         vec3 soft = raw * .5 + (l + r) * .25;
         float bright = luma(raw);
-        ${north ? 'float crisp = bright;' : ''}
+        ${L.crisp ? 'float crisp = bright;' : ''}
         if (rough > .5) {   // MSAA なしの時: 明るさの段差が大きい所だけ、まわりとならす
           vec3 t = texture2D(frame, st + dy).rgb, b = texture2D(frame, st - dy).rgb; float a1 = luma(l), a2 = luma(r), a3 = luma(t), a4 = luma(b);
           bright = mix(bright, (a1 + a2 + a3 + a4) * .25, .55 * smoothstep(.06, .24, max(max(a1, a2), max(a3, a4)) - min(min(a1, a2), min(a3, a4))));
         }
-        ${north ? 'bright += clamp((crisp - (luma(l) + luma(r)) * .5) * .30, -.05, .05);   // 細かい所を少し立てる' : ''}
+        ${L.crisp ? `bright += clamp((crisp - (luma(l) + luma(r)) * .5) * ${f(L.crisp)}, -.05, .05);   // 細かい所を少し立てる` : ''}
         raw = clamp(vec3(bright) + soft - vec3(luma(soft)), 0., 1.);
         float depth = texture2D(depthTex, st).x;
         vec3 col = raw;
@@ -90,21 +96,18 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
           float turf = up * green;
           base *= 1. + road * (big * .30 + mid * .22 + fine * .22 * near1 + dot1 * .5 * near2);
           base *= 1. + turf * (big * .5 + mid * .7 + fine * .9 * near1 + dot1 * .8 * near2);
-          ${north ? `
-          // 冬枯れ: 明るい緑の草地は枯れ草の色に、木の葉はくすんだ緑に。暗い森はそのまま
-          float pale = smoothstep(.035, .16, luma(base));
-          base = mix(base, mix(vec3(luma(base)), base, .46) * vec3(1.02, .84, .60), turf * pale);
-          base = mix(base, mix(vec3(luma(base)), base, .60) * vec3(.62, .56, .50), leaf * pale);
-          base *= mix(1., 1.22, road * (1. - smoothstep(.05, .2, luma(base))));   // 冷えて乾いた舗装` : `
-          base.r = mix(base.r, max(base.r, base.g * .58), .85 * green);   // 絵の具の緑 → 黄みのある草木の緑
-          base = mix(base, mix(vec3(luma(base)), base, .84) * vec3(.56, .53, .46), turf);   // 蛍光っぽい芝を、日焼けした草の色に
-          base = mix(base, mix(vec3(luma(base)), base, .74) * vec3(.50, .49, .52), leaf * smoothstep(.08, .24, luma(base)));   // 明るすぎる葉も落ち着かせる
-          base *= mix(1., 1.75, road * (1. - smoothstep(.05, .2, luma(base))));   // 日なたの舗装は白っぽい`}
+          base.r = mix(base.r, max(base.r, base.g * .58), ${f(L.yellow)} * green);   // 絵の具の緑 → 黄みのある草木の緑
+          // 草地と木の葉を、その土地・季節の色に
+          float tone = luma(base);
+          base = mix(base, mix(vec3(tone), base, ${f(L.turf.colour)}) * ${v(L.turf.tint)}, turf * ${step(L.turf.from, 'tone')});
+          tone = luma(base);
+          base = mix(base, mix(vec3(tone), base, ${f(L.leaf.colour)}) * ${v(L.leaf.tint)}, leaf * ${step(L.leaf.from, 'tone')});
+          base *= mix(1., ${f(L.road)}, road * (1. - smoothstep(.05, .2, luma(base))));   // 舗装の白っぽさ
           if (wall * (1. - leaf) > .01) {
           vec3 side = normalize(vec3(N.z, 0., -N.x) + 1e-5); float u = dot(W, side);
           float streak = noise(vec2(u * 1.1, W.y * .10)) - .5, stain = noise(vec2(u, W.y) * .35) - .5;
           base *= 1. + wall * (1. - leaf) * (streak * .26 + stain * .22 + (noise(vec2(u, W.y) * 5.) - .5) * .12 * near1);
-          ${north ? '' : 'base *= mix(1., mix(.72, 1., smoothstep(0., 1.3, W.y)), wall * (1. - leaf));   // 壁の根元の汚れ'}
+          ${L.wallFoot < 1 ? `base *= mix(1., mix(${f(L.wallFoot)}, 1., smoothstep(0., 1.3, W.y)), wall * (1. - leaf));   // 壁の根元の汚れ` : ''}
           }
           // ---- すみの暗がり ----
           float turnA = hash(gl_FragCoord.xy) * 6.283; mat2 turn = mat2(cos(turnA), sin(turnA), -sin(turnA), cos(turnA));
@@ -114,55 +117,53 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
           // ---- 日なたと日陰 ----
           float face = max(dot(N, sun), 0.);
           vec3 q = p + N * (.05 + dist * .0012);
-          float s = face <= 0. && leaf < .01 ? 0. : lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(${north ? '1.9, 3.0' : '1.1, 2.2'}, leaf) / ${SHADOW}., turn, dist < 45. ? 5 : 2);
+          float s = face <= 0. && leaf < .01 ? 0. : lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(${L.shadowSoft.map(f)}, leaf) / ${SHADOW}., turn, dist < 45. ? 5 : 2);
           if (dist < 45. && s > 0.) s = min(s, lit(carMap, carMat, q, .10, .18, 1.0 / ${NEAR_SHADOW}., turn, 4));
           float beam = mix(face, .40 + .38 * dot(normalize(N + vec3(0., .6, 0.)), sun), leaf) * s;
-          ${north ? `
-          vec3 sunlight = vec3(1.05, .96, .84) * tintSun * 1.45 * beam;
-          vec3 skylight = vec3(.64, .71, .80) * tintSky * mix(.62, 1., N.y * .5 + .5) * .98 * ao;
-          vec3 bounce = vec3(.80, .78, .74) * tintSun * .16 * (1. - up * .8) * ao;` : `
-          vec3 sunlight = vec3(1.06, .95, .79) * tintSun * 2.55 * beam;
-          vec3 skylight = vec3(.44, .55, .74) * tintSky * mix(.55, 1., N.y * .5 + .5) * .92 * ao;
-          vec3 bounce = vec3(.95, .82, .62) * tintSun * .34 * (1. - up * .8) * ao;`}
+          vec3 sunlight = ${v(L.sunlight)} * tintSun * ${f(L.sunPower)} * beam;
+          vec3 skylight = ${v(L.skylight)} * tintSky * mix(${f(L.skyLow)}, 1., N.y * .5 + .5) * ${f(L.skyPower)} * ao;
+          vec3 bounce = ${v(L.bounce)} * tintSun * ${f(L.bouncePower)} * (1. - up * .8) * ao;
           vec3 light = sunlight * mix(1., ao, .35) + skylight + bounce;
-          ${north ? '' : 'light = mix(light, vec3(1.55) * tintSky, water * .75);'}
+          ${L.sea === 'own' ? '' : 'light = mix(light, vec3(1.55) * tintSky, water * .75);'}
           vec3 x = base * light * mix(1., 1.18, leaf);
-          ${north ? '' : 'x = mix(x, air * .72, water * .30);   // 海は空の色を映す'}
+          ${L.sea === 'own' ? '' : 'x = mix(x, air * .72, water * .30);   // 海は空の色を映す'}
           // ---- 夏の空気 ----
-          float haze = 1. - exp(-dist / ${north ? '5200.' : '2100.'});
-          x = mix(x, air, haze * ${north ? '.55' : '.82'});
+          float haze = 1. - exp(-dist / ${f(L.haze[0])});
+          x = mix(x, air, haze * ${f(L.haze[1])});
           x = 1. - exp(-x * 1.28);   // 明るい所はなだらかに白く飛ぶ
-          ${north ? `
-          // 遠くの山と海は、元の絵の色のまま(空の色あいと、枯れ草の色だけ)
-          float keep = max(max(smoothstep(450., 1300., dist), smoothstep(150., 420., dist) * smoothstep(.04, .09, raw.g - raw.r)), water);
+          ${L.far || L.sea === 'own' ? `
+          // 遠くの山や海は、元の絵の色のまま(空の色あいと、草地の色だけ)
+          float keep = ${L.sea === 'own' ? 'water' : '0.'};
+          ${L.far ? `keep = max(keep, max(${step(L.far.all, 'dist')}, ${step(L.far.hill, 'dist')} * smoothstep(.04, .09, raw.g - raw.r)));` : ''}
           vec3 plain = pow(raw, vec3(2.2)) * mix(vec3(1.), tintSky, .85); float grass = green * smoothstep(.05, .20, luma(plain));
-          plain = mix(plain, mix(vec3(luma(plain)), plain, .46) * vec3(1.02, .84, .60), grass);
+          plain = mix(plain, mix(vec3(luma(plain)), plain, ${f(L.turf.colour)}) * ${v(L.turf.tint)}, grass);
           x = mix(x, plain, keep);` : ''}
+
           col = mix(raw, pow(x, vec3(1. / 2.2)), day);
         }
         // ---- 夏空 ---- 下ほど白くかすみ、低い所に入道雲、上に薄い雲
         if (depth >= 1. && day > 0.) {
           vec3 e = normalize(ray0 + rayX * st.x + rayY * st.y);
           float h = max(e.y, 0.);
-          vec3 sky = mix(raw, horizon, ${north ? '.80 * exp(-h * 4.2)' : '.72 * exp(-h * 7.5)'});
+          vec3 sky = mix(raw, horizon, ${f(L.horizon[0])} * exp(-h * ${f(L.horizon[1])}));
           sky = mix(sky, sky * vec3(.90, .95, 1.), smoothstep(.2, .8, h));
           vec2 turnTo = vec2(atan(e.x, e.z) / 6.2831853 + .5, sqrt(h));   // 雲は流れる。低い雲はゆっくり、うすい雲は少し速く
-          vec3 k = vec3(textureLod(clouds, turnTo + vec2(drift * .0020, 0.), 0.).rg, textureLod(clouds, turnTo + vec2(drift * .0042, 0.), 0.).b);   // x: 入道雲, y: 明るさ, z: 薄い雲
-          sky = mix(sky, mix(vec3(${north ? '.66, .71, .77' : '.74, .80, .87'}) * sqrt(tintSky), min(vec3(1.), vec3(${north ? '.90, .915, .93' : '.985, .98, .96'}) * sqrt(tintSun)), k.y), k.x * .88);
+          vec3 k = vec3(textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed)}, 0.), 0.).rg, textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed * 2.1)}, 0.), 0.).b);   // x: 入道雲, y: 明るさ, z: 薄い雲
+          sky = mix(sky, mix(${v(L.clouds.shade)} * sqrt(tintSky), min(vec3(1.), ${v(L.clouds.light)} * sqrt(tintSun)), k.y), k.x * .88);
           sky = mix(sky, min(vec3(1.), vec3(.93, .95, .97) * sqrt(tintSun)), k.z);
           col = mix(raw, sky, day);
         }
         if (depth < 1.) col *= mix(mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30), vec3(1.), day);   // 夜も、空の色あいを少しだけ
         // 明るい空が、まわりへにじむ
         vec3 glow = textureLod(frame, st, 4.6).rgb * .6 + textureLod(frame, st, 6.).rgb * .4;
-        col += day * ${north ? '.07' : '.13'} * max(glow - .52, 0.) * (1. - col);
+        col += day * ${f(L.glow)} * max(glow - .52, 0.) * (1. - col);
         // ---- ビデオ ----
         float y = luma(col);
         col = vec3(y) + (col - vec3(y)) * mix(1., .93, day);
-        col = mix(col, col * col * (3. - 2. * col), ${north ? '.12' : '.22'} * day);
+        col = mix(col, col * col * (3. - 2. * col), ${f(L.contrast)} * day);
         col = col * (1. - .03 * day) + vec3(.022, .020, .026) * day;
         float g = hash(gl_FragCoord.xy + tick * 17.3) - .5;
-        col += g * ${north ? '.024' : '.035'} * mix(.5, 1., day) * (1. - .5 * y);
+        col += g * ${f(L.grain)} * mix(.5, 1., day) * (1. - .5 * y);
         col *= 1. - .16 * dot(st - .5, st - .5) * 1.6 * day;
         gl_FragColor = vec4(col, 1.);
       }`,
@@ -182,7 +183,7 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
         float under = noise(c * vec2(2., 2.1) + vec2(0., 7.35), 76.) * .26 + noise(c * vec2(5., 4.6) + vec2(0., 3.6), 190.) * .14;
         float t = u * 6.2831853 - 3.14159265; vec2 q = vec2(sin(t), cos(t)) * sqrt(max(0., 1. - h * h)) / (h + .12) * vec2(1.1, .5) + 40.;
         float veil = noise(q * 1.7, 1e5) * .6 + noise(q * 4.1, 1e5) * .28 + noise(q * 9., 1e5) * .12;
-        ${north ? `
+        ${L.clouds.kind === 'winter' ? `
         // 冬の北の空: 低く横に長い灰色の雲の層と、うすい雲
         vec2 w = vec2(u * 22., h * 26.); float s = noise(w, 22.) * .55 + noise(w * vec2(3., 2.4) + vec2(0., 5.), 66.) * .28 + noise(w * vec2(8., 5.) + vec2(0., 9.), 176.) * .17;
         puff = smoothstep(.40, .64, s + .16 * (1. - smoothstep(.05, .5, h)) - .10 * smoothstep(.45, .9, h)) * smoothstep(-.02, .05, h) * .92;
@@ -198,6 +199,31 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
     vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 st; uniform sampler2D film; uniform highp sampler2D far; void main(){ gl_FragColor = vec4(texture2D(film, st).rgb, 1.); gl_FragDepth = texture2D(far, st).x; }' }));
   sheet.frustumCulled = false; copy.add(sheet);
 
+  // 夜: 光の計算も縮小画像も使わず、描いた絵を直接画面へ。輪郭だけならす
+  const nightSheet = new T.ShaderMaterial({ uniforms: { frame: U.frame, far: { value: world.depthTexture }, px: U.px, rough: U.rough, tick: U.tick, tintSky: U.tintSky }, depthFunc: T.AlwaysDepth, toneMapped: false,
+    vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `
+      precision highp float; varying vec2 st; uniform sampler2D frame; uniform highp sampler2D far; uniform vec2 px; uniform float rough, tick; uniform vec3 tintSky;
+      float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+      float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      void main(){
+        vec3 col = textureLod(frame, st, 0.).rgb; float depth = texture2D(far, st).x;
+        if (rough > .5) {
+          vec3 l = textureLod(frame, st - vec2(px.x, 0.), 0.).rgb, r = textureLod(frame, st + vec2(px.x, 0.), 0.).rgb, t = textureLod(frame, st + vec2(0., px.y), 0.).rgb, b = textureLod(frame, st - vec2(0., px.y), 0.).rgb;
+          float a1 = luma(l), a2 = luma(r), a3 = luma(t), a4 = luma(b);
+          col = mix(col, (l + r + t + b) * .25, .55 * smoothstep(.05, .20, max(max(a1, a2), max(a3, a4)) - min(min(a1, a2), min(a3, a4))));
+        }
+        if (depth < 1.) col *= mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30);   // 曲の空の色あいを少しだけ
+        col += (hash(floor(st / px) + tick * 17.3) - .5) * ${f(L.grain)} * .5 * (1. - .5 * luma(col));
+        gl_FragColor = vec4(col, 1.); gl_FragDepth = depth;
+      }` });
+  const daySheet = sheet.material;
+  // 星: いつも空のいちばん奥に描く(山や建物には隠れる)。大きさは画面の高さに合わせる
+  function starry(o) {
+    if (o.userData.realStar) return; o.userData.realStar = o.material.size;
+    o.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z = gl_Position.w;'); }; o.material.needsUpdate = true;
+  }
+
   const right = new T.Vector3(), upward = new T.Vector3(), focus = new T.Vector3(), ahead = new T.Vector3(), shift = new T.Matrix4();
   const BIAS = new T.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
   function aim(m, point) {   // 影の画素の目にそろえて動かす(ちらつかないように)
@@ -209,11 +235,11 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
   }
   // 画質の段階 [縦の本数, 輪郭のなめらかさ(MSAA)]。Chromebook は 2 段目から。
   // 1 コマが 20 ms より遅い状態が続いたら 1 段下げる。下げても速くならなければ(原因が別なら)戻して、それ以上は下げない
-  const LEVELS = north ? [[800, 4], [720, 0], [630, 0], [560, 0]] : [[540, 4], [540, 0], [450, 0], [380, 0]];
+  const LEVELS = L.levels;
   let level = /CrOS/.test(navigator.userAgent) ? 1 : 0, last = 0, sum = 0, count = 0, before = 0, settled = false;
   function use(n) {
     level = n; LINES = LEVELS[n][0]; U.rough.value = LEVELS[n][1] ? 0 : 1; const m = Math.min(LEVELS[n][1], renderer.capabilities.maxSamples);
-    if (world.samples !== m) { world.samples = m; world.dispose(); } document.body.dataset.summerLevel = String(n);
+    if (world.samples !== m) { world.samples = m; world.dispose(); } document.body.dataset.realLevel = String(n);
   }
   use(level);
   function pace() {
@@ -243,21 +269,25 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
   function render() {
     pace();
     const canvas = renderer.domElement; if (!canvas.width || !canvas.height) return;
-    const k = Math.min(1, LINES / canvas.height), w = Math.max(1, Math.round(canvas.width * k)), h = Math.max(1, Math.round(canvas.height * k));
-    if (world.width !== w || world.height !== h) { world.setSize(w, h); film.setSize(w, h); U.px.value.set(1 / w, 1 / h); }
     colours();
+    const dark = U.day.value <= 0;
+    const k = Math.min(1, (dark ? Math.min(LINES, L.nightLines) : LINES) / canvas.height), w = Math.max(1, Math.round(canvas.width * k)), h = Math.max(1, Math.round(canvas.height * k));
+    if (world.width !== w || world.height !== h) { world.setSize(w, h); film.setSize(w, h); U.px.value.set(1 / w, 1 / h); }
+    world.texture.generateMipmaps = !dark;
     { // 雲の流れ: 時間と、走った分(1 秒に 25 m で 2 倍)
       const now = performance.now(), dt = Math.min(1, (now - flowAt) / 1000), step = Math.min(8, camera.position.distanceTo(flowFrom)); flowAt = now; flowFrom.copy(camera.position);
       U.drift.value = (U.drift.value + dt + step * .04) % 1e6;
     }
     U.tick.value = Math.floor(performance.now() * .03) % 97;
     // 車体は低い解像度の絵からは外す
-    const car = body(), dark = U.day.value <= 0, hidden = [];
+    const car = body(), hidden = [];
     car?.traverse((o) => { if (o.visible && (o.isMesh || o.isLine || o.isSprite || o.isPoints)) { hidden.push(o); o.visible = false; } });
     // 電線・雪など細い物は、低い解像度の絵に入れず、最後に画面へ直接描く
-    const extra = overlays().filter((o) => o?.visible); for (const o of extra) o.visible = false;
-    // 稚内は、曲の空の色をゲーム側の明かりにも付けている。色は後で付け直すので、ここでは白い光で描く
-    const [H, S] = lights, tone = north && !dark ? [H.color, H.groundColor, S.color].map((c, i) => { const was = c.clone(); c.lerp(PLAIN[i], U.day.value); return [c, was]; }) : [];
+    const extra = overlays().filter((o) => o?.visible);
+    if (dark) for (const o of stars()) if (o?.visible) { starry(o); o.material.size = Math.max(1, o.userData.realStar * canvas.height / 720 / renderer.getPixelRatio()); extra.push(o); }
+    for (const o of extra) o.visible = false;
+    // tintedLights: 曲の空の色がゲーム側の明かりにも付いているマップ。色は後で付け直すので、ここでは白い光で描く
+    const [H, S] = lights, tone = tintedLights && !dark ? [H.color, H.groundColor, S.color].map((c, i) => { const was = c.clone(); c.lerp(PLAIN[i], U.day.value); return [c, was]; }) : [];
     try { renderer.setRenderTarget(world); renderer.render(scene, camera); } finally { for (const o of hidden) o.visible = true; for (const o of extra) o.visible = true; for (const [c, was] of tone) c.copy(was); }
     if (U.day.value > 0) {
       const auto = scene.matrixWorldAutoUpdate, background = scene.background, fog = scene.fog; scene.matrixWorldAutoUpdate = false; scene.background = null; scene.fog = null;
@@ -286,17 +316,18 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
       U.zed.value.set(1 / camera.near, 1 / camera.near - 1 / camera.far);
     }
     U.camPos.value.setFromMatrixPosition(camera.matrixWorld); U.focal.value = camera.projectionMatrix.elements[5] * h / 2;
-    renderer.setRenderTarget(film); renderer.render(pass, lens);
+    if (!dark) { renderer.setRenderTarget(film); renderer.render(pass, lens); }
+    sheet.material = dark ? nightSheet : daySheet;
     renderer.setRenderTarget(null); renderer.render(copy, lens);
     if (!car && !extra.length) return;
     // 自分の車: 低い解像度の絵を通さず、画面に直接描く(景色の奥行きは copy が画面へ写してある)。
     // 光の強さだけ、処理後の景色の明るさにそろえる
     const auto = renderer.autoClear, [hemi, sun] = lights, was = [hemi.intensity, sun.intensity, hemi.color.getHex(), sun.color.getHex()];
-    if (!dark) { hemi.intensity = north ? .84 : .70; sun.intensity = north ? .70 : 1.25; hemi.color.setHex(0xe4ecf6); sun.color.setHex(north ? 0xfff4e6 : 0xfff3dc); for (const [o, t] of [[hemi, U.tintSky.value], [sun, U.tintSun.value]]) { o.color.r *= t.x; o.color.g *= t.y; o.color.b *= t.z; } }
+    if (!dark) { hemi.intensity = L.car.hemi; sun.intensity = L.car.sun; hemi.color.setHex(0xe4ecf6); sun.color.setHex(L.car.colour); for (const [o, t] of [[hemi, U.tintSky.value], [sun, U.tintSun.value]]) { o.color.r *= t.x; o.color.g *= t.y; o.color.b *= t.z; } }
     carScene.children.push(...lights, ...extra); if (car) carScene.children.push(car);
     try { renderer.autoClear = false; renderer.render(carScene, camera); }
     finally { renderer.autoClear = auto; [hemi.intensity, sun.intensity] = was; hemi.color.setHex(was[2]); sun.color.setHex(was[3]); carScene.children.length = 0; }
   }
-  render.world = world; render.drift = U.drift;
+  render.world = world; render.drift = U.drift; render.sun = U.sun.value;
   return render;
 }

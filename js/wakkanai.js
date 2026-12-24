@@ -15,7 +15,7 @@ import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenL
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
-import { wakkanaiRange } from './wakkanai-range.js?v=1';
+import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { groves } from './wakkanai-groves.js?v=2';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
@@ -464,6 +464,7 @@ export async function buildWakkanai(root, config, lights) {
       }
       const land=mesh(geo, hasPlots ? yardMaterial(col, row) : ground);
       if(hasPlots)woods?.shade(land.material);
+      land.renderOrder=.5;   // 建物のあとに描く(建物の裏に隠れた地面の計算をしないで済む)
       if(shore.touches(pos[0],pos[2],1600)){
         if(!hasPlots&&!shoreGround){
           shoreGround=new T.MeshLambertMaterial({ vertexColors: true });
@@ -665,7 +666,7 @@ export async function buildWakkanai(root, config, lights) {
       updateParking(playerPosition);
       updateGroves(playerPosition);
       cremate(dt,camera,playerPosition,night.on);
-      range.update(camera,mirror,aerial);
+      range.update(camera,mirror,aerial,night.on);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];

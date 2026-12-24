@@ -1,0 +1,49 @@
+// 実写風画面の「見た目の設定表」。マップごとに game-config.js の realLook で 1 つ選ぶ。
+// 新しい季節・土地の見た目は、近い物を写して数字を変えるだけで作れる(画面処理 real-film.js は触らない)。
+// 使い方と手順は docs/real-look.md。
+export const LOOKS = {
+  // 湘南: 夏の強い日差し、白っぽい路面、入道雲、90 年代のビデオ風
+  summer: {
+    sun: [-.47, .70, .53],                 // 太陽の向き(x=東, y=高さ, z=南)。動かない
+    levels: [[540, 4], [540, 0], [450, 0], [380, 0]],   // 細かさの段階 [縦の本数, 輪郭のなめらかさ]。重いと自動で次の段へ。Chromebook は 2 段目から
+    nightLines: 540,                       // 夜の縦の本数の上限
+    sunlight: [1.06, .95, .79], sunPower: 2.55,       // 日なた
+    skylight: [.44, .55, .74], skyPower: .92, skyLow: .55,   // 日陰(空からの光)。skyLow: 横を向いた面
+    bounce: [.95, .82, .62], bouncePower: .34,        // 地面からの照り返し
+    shadowSoft: [1.1, 2.2],                // 影のふちのぼけ [物, 木の葉]
+    yellow: .85,                           // 緑を黄みに寄せる量
+    turf: { colour: .84, tint: [.56, .53, .46], from: [-1, -.5] },   // 芝・草地: 色の残し方、掛ける色、効かせる明るさの範囲
+    leaf: { colour: .74, tint: [.50, .49, .52], from: [.08, .24] },  // 木の葉
+    road: 1.75,                            // 舗装の白っぽさ
+    wallFoot: .72,                         // 壁の根元の汚れ(地面の高さが 0 のマップだけ。1 = なし)
+    haze: [2100, .82],                     // かすみ [効きはじめる距離 m, 強さ]
+    far: null,                             // 遠くを元の絵の色のまま残す(下の north を参照)
+    sea: 'sky',                            // 海: 'sky' = 空の色を映す、'own' = 元の絵のまま
+    horizon: [.72, 7.5],                   // 地平線の白さ [強さ, 上へ薄れる速さ]
+    clouds: { kind: 'summer', shade: [.74, .80, .87], light: [.985, .98, .96], speed: .0020 },
+    glow: .13, contrast: .22, grain: .035, smear: 1.4, crisp: 0,   // 明るい空のにじみ、明暗の強さ、ざらつき、色の横にじみ、細部の立て方
+    car: { hemi: .70, sun: 1.25, colour: 0xfff3dc },  // 自車(画面へ直接、高画質で描く)に当てる光
+  },
+  // 稚内: 寒い季節の低くて弱い日差し、枯れ草、灰色の雲の層。湘南より細かい
+  north: {
+    sun: [.42, .52, .74],
+    levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
+    nightLines: 600,
+    sunlight: [1.05, .96, .84], sunPower: 1.45,
+    skylight: [.64, .71, .80], skyPower: .98, skyLow: .62,
+    bounce: [.80, .78, .74], bouncePower: .16,
+    shadowSoft: [1.9, 3.0],
+    yellow: 0,
+    turf: { colour: .46, tint: [1.02, .84, .60], from: [.035, .16] },
+    leaf: { colour: .60, tint: [.62, .56, .50], from: [.035, .16] },
+    road: 1.22,
+    wallFoot: 1,
+    haze: [5200, .55],
+    far: { all: [450, 1300], hill: [150, 420] },   // [残しはじめ, 完全に残す] 距離 m。hill = 緑の山
+    sea: 'own',
+    horizon: [.80, 4.2],
+    clouds: { kind: 'winter', shade: [.66, .71, .77], light: [.90, .915, .93], speed: .0020 },
+    glow: .07, contrast: .12, grain: .024, smear: 1, crisp: .30,
+    car: { hemi: .84, sun: .70, colour: 0xfff4e6 },
+  },
+};
