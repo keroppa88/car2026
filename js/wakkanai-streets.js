@@ -311,11 +311,10 @@ export function neighbourhoods(root, clusters, box, roads) {
 export function roadside(root, marked, clear, height, blocked, recordPole, streets) {
   const lamps=[];
   const concrete = 0x898984, steel = 0x737c81, dark = 0x43494c;
-  const white = 0xf2f1e4, red = 0xc93629;
+  const white = 0xf2f1e4;
   const bins = new Map(), occupied = new Map();
   const id = (x,z) => Math.floor(x/24)*4096+Math.floor(z/24);
-  const parts = [new T.CylinderGeometry(.5,.5,1,5,1,true),new T.BoxGeometry(),
-    new T.CylinderGeometry(.5,0,1,3)];
+  const parts = [new T.CylinderGeometry(.5,.5,1,5,1,true),new T.BoxGeometry()];
   const mat = new T.MeshLambertMaterial(), dummy = new T.Object3D();
   const up = new T.Vector3(0,1,0), delta = new T.Vector3();
   let bin;
@@ -353,7 +352,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     if(candidate)return;
     recordPole(u,v);
     const k=Math.floor(u/256)*4096+Math.floor(v/256);
-    if(!bins.has(k))bins.set(k,[[],[],[]]);
+    if(!bins.has(k))bins.set(k,[[],[]]);
     bin=bins.get(k);
   }
   function link(a,b,cross=false){
@@ -451,7 +450,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     recordPole(x,z);
     if(gone(p))continue;
     const cell=Math.floor(x/256)*4096+Math.floor(z/256);
-    if(!bins.has(cell))bins.set(cell,[[],[],[]]);
+    if(!bins.has(cell))bins.set(cell,[[],[]]);
     bin=bins.get(cell);
     const at=(h,d=0)=>new T.Vector3(x+nx*d,y+h,z+nz*d);
     beam(at(-.25),at(10.65),.265,concrete);
@@ -521,19 +520,13 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
         block(8.65,2.65,.96,.19,.44,steel);
         block(8.54,2.65,.84,.065,.34,white);
         lamps.push(point(8.5,2.65));
-      } else {
-        if(r.kind===2&&r.w>=3.4){
-          beam(point(5.9),point(8.1,2.25),.105,steel);
-          block(8.1,2.4,1,.2,.42,steel);
-          lamps.push(point(7.98,2.4));
-        }
-        // Hokkaido snow markers hang just over the edge line.
-        beam(point(-.25),point(6.6),.145,steel);
-        beam(point(6.55),point(6.55,1.58),.105,steel);
-        beam(point(5.8),point(6.52,.69),.065,steel);
-        for (let i=0;i<4;i++) block(6.4-i*.23,1.58,.18,.24,.085,i%2?red:white);
-        block(5.33,1.58,.55,.59,.18,red,2);
-        for (let i=0;i<5;i++) beam(point(.48+i*.26),point(.74+i*.26),.155,i%2?white:red);
+      } else if(r.kind===2&&r.w>=3.4){
+        // Rural standard: a plain post with one raking arm. Roads without
+        // lighting keep the reserved spot but no post.
+        beam(point(-.25),point(5.95),.145,steel);
+        beam(point(5.9),point(8.1,2.25),.105,steel);
+        block(8.1,2.4,1,.2,.42,steel);
+        lamps.push(point(7.98,2.4));
       }
     }
     next-=length;
@@ -543,7 +536,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   const pearl=0xe9ecec;
   for(const [u,v,dx,dz] of [[-4185.75,-1923.25,.8,.6],[-4172.4,-1931.25,0,1],[-4155.7,-1933.1,.75,.66]]){
     const k=Math.floor(u/256)*4096+Math.floor(v/256);
-    if(!bins.has(k))bins.set(k,[[],[],[]]);
+    if(!bins.has(k))bins.set(k,[[],[]]);
     bin=bins.get(k);
     const y=height(u,v)+curb.lift(u,v);
     const point=(h,out=0)=>new T.Vector3(u+dx*out,y+h,v+dz*out);
