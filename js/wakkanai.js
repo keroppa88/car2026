@@ -7,7 +7,7 @@ import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=26';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
-import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-railmesh1';
+import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=8';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-terrace1';
@@ -122,6 +122,7 @@ export async function buildWakkanai(root, config, lights) {
     for(let i=5;i<northArm.length;i+=2)southArm.splice(3,0,northArm[i],northArm[i+1]);
     roads.splice(roads.indexOf(northArm),1);
   }
+  for(const h of houses)if(h[0]===-36740&&h[1]===2003)h[2]=0;
   const paths=extractPaths(roads);
   // Suppress the original tower footprint without shifting the town height RNG.
   for(const house of houses)if(house[0]===-52067&&house[1]===-18722)house[2]=0;
@@ -384,8 +385,9 @@ export async function buildWakkanai(root, config, lights) {
   const windFarm=waterworksWindFarm(root,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
+  const atMinami=minamiStation(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) => windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
+  const occupied=(x,z,r) => atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -460,7 +462,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -1150,6 +1152,8 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   drape([[-4190.7,-1911],[-4190,-1911],[-4190,-1896.4],[-4190.7,-1896.4]],yards,0,true);
   const lots=parking.slice();
   shopPaving((poly,out)=>{if(out===yards)lots.push(poly);drape(poly,out)}, yards, paint);
+  // Paved apron from the Minami-Wakkanai entrance to the existing parking.
+  drape([[-3693.85,178.05],[-3649.66,205.45],[-3644.39,196.95],[-3688.59,169.55]],forecourt);
   // Hospital forecourt and parking on the north side. Follow the DEM.
   drape(
     [
@@ -2279,6 +2283,7 @@ function placeLookup(places){
   rect('稚内総合文化センター',-4449.4,-1638.45,35.2,62.9);
   rect('稚内総合文化センター',-4422.75,-1645.2,18.1,69.2);
   rect('稚内総合文化センター',-4404.75,-1629.45,17.9,32.1);
+  rect('南稚内駅',-3676.5,199.4,54.6,23,.555);
   rect('稚内フェリーターミナル',-3680.75,-1712.25,102,36,-.185);
   rect('稚内火葬場',-438.625,3209.4375,72.7,28.6,-Math.atan2(205.8,307.7));
   rect('稚内火葬場',-404.9375,3283.0625,12,18.7,-Math.atan2(205.8,307.7));
@@ -2371,3 +2376,99 @@ function waterworksWindFarm(root,height){
     update(dt){for(const wheel of blades)wheel.rotation.z-=dt*Math.PI/3;}
   };
 }
+
+// Minami-Wakkanai. Local u follows the platform, +v points away from the plaza.
+function minamiStation(root,height){
+  const x=-3676.5,z=199.4,a=.555,c=Math.cos(a),s=Math.sin(a);
+  const ground=(u,v)=>height(x+c*u-s*v,z+s*u+c*v);
+  const base=ground(0,0),group=new T.Group();
+  group.name='南稚内駅';
+  group.position.set(x,base,z);
+  group.rotation.y=-a;
+  root.add(group);
+  const parts=[],cream=0xb5afa7,red=0x804338,trim=0x593b38,blue=0x365e79,
+    frame=0x363636,glass=0x495b68,slab=0x85878a;
+  const box=(u,y,v,w,h,d,color,rx=0,rz=0)=>parts.push([u,y,v,w,h,d,color,rx,rz]);
+  function windowBay(u,y,v,w,h,n){
+    box(u,y,v,w,h,.10,frame);
+    for(let i=0;i<n;i++)box(u+w*((i+.5)/n-.5),y,v-.06,w/n-.1,h-.16,.06,i%2?glass:0x586671);
+  }
+  // Low station with a blue gable behind the flat street fascia.
+  box(0,1.66,-3.1,51,4.92,14.6,cream);
+  const gable=new T.Shape();
+  gable.moveTo(-7.3,0);gable.lineTo(0,1.95);gable.lineTo(7.3,0);gable.closePath();
+  const end=new T.Mesh(new T.ExtrudeGeometry(gable,{depth:51,bevelEnabled:false}),new T.MeshLambertMaterial({color:cream}));
+  end.position.set(-25.5,4.12,-3.1);end.rotation.y=Math.PI/2;group.add(end);
+  for(const side of [-1,1]){
+    box(0,5.1,-3.1+side*3.65,51.65,.16,7.96,blue,side*Math.atan2(1.95,7.3));
+    for(let i=0;i<5;i++)box(side*25.54,2.35,-7.6+i*2.35,.09,1.4,1.68,glass);
+  }
+  box(0,4.56,-10.52,51.25,1.68,.36,cream);
+  box(0,5.42,-10.52,51.38,.1,.44,trim);
+  box(0,3.69,-10.56,51.2,.17,.41,trim);
+  box(-12.6,1.6,-10.48,25.6,4.05,.2,red);
+  for(const u of [-25.3,-19,-12.5,-6,0,6,12,18,25.3])
+    box(u,1.72,-10.72,.38,4.15,.48,cream);
+  for(const u of [3.3,8.8,15,21.6])windowBay(u,2,-10.53,u>20?4.5:3,1.98,2);
+  for(const u of [-3,-9,-22.2])windowBay(u,1.82,-10.63,3.1,2.42,2);
+  windowBay(-15.75,1.49,-10.68,5.55,3.15,4);
+  box(-15.75,3.54,-12.32,8.4,.5,3.95,red);
+  for(const u of [-19.25,-12.25])box(u,1.5,-13.8,.32,4,.32,red);
+  for(let i=0;i<10;i++)box(-18+i*4.5,2.47,4.23,2.94,1.65,.09,glass);
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=128;
+  const ctx=canvas.getContext('2d');
+  ctx.font='italic 900 112px sans-serif';ctx.fillStyle='#78a33b';ctx.fillText('JR',28,108);
+  ctx.font='bold 110px sans-serif';ctx.fillStyle='#bc412d';
+  [...'南稚内駅'].forEach((ch,i)=>ctx.fillText(ch,240+199*i,109));
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const sign=new T.Mesh(new T.PlaneGeometry(12,1.5),new T.MeshBasicMaterial({map,alphaTest:.35}));
+  sign.position.set(-3,6.5,-10.56);sign.rotation.y=Math.PI;group.add(sign);
+  for(const u of [-8,-5.5,-3,-.5,2])box(u,5.85,-10.47,.075,1.1,.075,trim);
+  const platform=Math.max(...[-26,0,26].flatMap(u=>[14,17].map(v=>ground(u,v))))-base+1.02;
+  for(const [v,d,w] of [[7.71,7.1,54.6],[22.65,4.35,53.2]]){
+    box(0,platform-1.06,v,w,2.04,d,0x626568);
+    box(0,platform-.07,v,w,.14,d+.04,slab);
+    box(0,platform+.012,v+(v<10?1:-1)*(d/2-.42),w,.025,.24,0xd4b765);
+  }
+  // Two enclosed flights open towards +u. No supports between the tracks.
+  const top=platform+5.12,steel=0x65473f;
+  box(-22,top-.18,15.15,2.55,.36,17.55,steel);
+  box(-22,top+2.64,15.15,2.98,.19,18.16,blue);
+  for(const u of [-23.19,-20.81]){
+    for(const v of [7.7,22.6])box(u,platform+2.56,v,.22,5.12,.22,steel);
+    box(u,top+1.26,15.15,.12,2.55,12.46,cream);
+    for(let i=0;i<6;i++){
+      const v=9+i*2.46;
+      box(u+.09,top+1.25,v,.12,2.55,.11,steel);
+      if(i<5)box(u+.1,top+1.25,v+1.23,.12,.12,3.49,steel,(i%2?1:-1)*.79);
+    }
+  }
+  box(-23.23,top+1.26,15.15,.14,2.55,17.5,cream);
+  for(const v of [7.7,22.6]){
+    const slope=-Math.atan2(5.12,9.8);
+    for(let i=0;i<32;i++)box(-11-(i+.5)*9.8/32,platform+(i+.5)*.16,v,.32,.16,2.32,slab);
+    box(-15.9,platform+2.4,v,11.18,.21,2.36,steel,0,slope);
+    box(-15.9,platform+5.2,v,11.54,.18,2.85,blue,0,slope);
+    for(const side of [-1,1]){
+      const edge=v+side*1.19;
+      box(-15.9,platform+3.81,edge,11.06,2.34,.12,cream,0,slope);
+      box(-22,top+1.26,edge,2.48,2.55,.13,cream);
+      for(let i=0;i<5;i++)box(-11-2.45*i,platform+1.25+i*1.28,edge,.12,2.6,.2,steel);
+    }
+  }
+  const batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length);
+  const obj=new T.Object3D();
+  parts.forEach(([u,y,v,w,h,d,color,rx,rz],i)=>{
+    obj.position.set(u,y,v);obj.rotation.set(rx,0,rz);obj.scale.set(w,h,d);obj.updateMatrix();
+    batch.setMatrixAt(i,obj.matrix);batch.setColorAt(i,new T.Color(color));
+  });
+  group.add(batch);
+  return (X,Z,r=0)=>{
+    const u=(X-x)*c+(Z-z)*s,v=(Z-z)*c-(X-x)*s;
+    return (Math.abs(u)<25.5+r&&Math.abs(v+3.1)<7.3+r)||
+      (Math.abs(u)<27.3+r&&Math.abs(v-7.71)<3.55+r)||
+      (Math.abs(u)<26.6+r&&Math.abs(v-22.65)<2.175+r);
+  };
+}
+

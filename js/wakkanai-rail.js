@@ -125,6 +125,7 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
         (side<0 && x>=-3807 && x<-3433 && s<2600);
       case 1: case 6: case 7: case 8: case 9: case 10: return true;
       case 2: return s<12.5;
+      case 5: return side>0 && x>=-3706.5 && x<=-3658.5; // 南稚内駅ホーム
       case 11: return side>0 || x>=-3553;
       case 12: return side>0 && s<187.5;
       default: return false;
