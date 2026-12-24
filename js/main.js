@@ -6922,7 +6922,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261224-night')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261224-ford')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -10400,7 +10400,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (WAKKANAI_COURSE && tokyoEkiCity && Math.abs(vF) > 0.2) {
       const { x, z } = player.pos;
       const height = tokyoEkiCity.heightAt;
-      const rise = height(x + fx * 3, z + fz * 3) - height(x - fx * 3, z - fz * 3);
+      let rise = height(x + fx * 3, z + fz * 3) - height(x - fx * 3, z - fz * 3);
+      if (Math.abs(rise) > .5 && tokyoEkiCity.fordNear?.(x, z)) rise = Math.sign(rise) * .5;   // 小川・湖の岸: 急でも上がれるように、坂の重さを軽くする
       vF -= 9.81 * rise / Math.hypot(6, rise) * dt;
     }
     if (brake) {

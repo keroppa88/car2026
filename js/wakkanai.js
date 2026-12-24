@@ -151,7 +151,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -166,6 +166,7 @@ export async function buildWakkanai(root, config, lights) {
       console.warn('Tree survey unavailable', err);
       return [];
     }),
+    shallows('map/wakkanai-ford.bin?v=1'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -323,7 +324,7 @@ export async function buildWakkanai(root, config, lights) {
     if (ray.direction.y > -0.99999) return;
     const { x, y, z } = ray.origin,
       normal = new T.Vector3(),
-      level = streetHeight(x, z, normal) + 0.025;
+      level = driveHeight(x, z, normal) + 0.025;
     if (y - level >= near && y - level <= far)
       hits.push({ distance: y - level, point: new T.Vector3(x, level, z), face: { normal }, object: floor });
   };
@@ -500,12 +501,19 @@ export async function buildWakkanai(root, config, lights) {
     geometry.computeBoundingBox();
     boundMeshes.push(part);
     return part;
-  }, water);
+  }, water, ford);
   // Preserve the existing generated building heights after removing the tree meshes.
   seed = 2369580060;
   const railDistance=railCorridor(tracks);
   const streets = buildRoads(mesh, bridge.surface, heightAt, cover.parking.filter(lot=>lot[0][0]!==-969.6||lot[0][1]!==1869.1),root,yardMaterial.tiles,railDistance,paths,shore);
   function streetHeight(x,z,normal){return bridge.height(x,z,normal)+streets.curb.lift(x,z)}
+  // 浅瀬: 車は水面より少し下を走る。小川は 14 cm、湖は岸から離れるほど深く(最大 28 cm)
+  const fordable=(x,z)=>ford(x,z)>=42&&wet(x,z);
+  function driveHeight(x,z,normal){
+    const y=streetHeight(x,z,normal),v=ford(x,z);
+    if(v<42||!wet(x,z)||y>wet(x,z,true)+.4)return y;   // 水の上を渡る橋はそのまま
+    return y-(v>250?.14:Math.min(.28,.03+.30*(1-v/255)));
+  }
   const railway = soyaLine(root, tracks, heightAt, streets.clear,railDistance);
   const {blocked,updateHomes,namedBuildings} = buildTown(root, houses, heightAt, rand, roads);
   const {blocked:atStore,update:updateShops,places} = retailStrip(root, heightAt);
@@ -562,7 +570,8 @@ export async function buildWakkanai(root, config, lights) {
     shadowCasters: range.casters,
     roadAxes: streets.all,
     overhead: streets.overhead,
-    heightAt: streetHeight,
+    heightAt: driveHeight,
+    fordNear: (x,z) => [[0,0],[6,0],[-6,0],[0,6],[0,-6]].some(([a,b])=>fordable(x+a,z+b)),
     nearbyPlace: placeLookup([...places,...namedBuildings]),
     traffic: localTraffic(root,bridge.routes,bankHeight,bridge.deck,bridge.links),
     setBlockFrom: bridge.setBlockFrom,
@@ -607,8 +616,7 @@ export async function buildWakkanai(root, config, lights) {
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
       atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
-      heightAt(x, z) < 0.35 ||
-      wet(x, z) ||
+      (heightAt(x, z) < 0.35 || wet(x, z)) && !fordable(x, z) ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
       railway.blocked(x, z, r) ||
@@ -712,7 +720,23 @@ function trimRiverMouth(water){
   }
 }
 
-function inlandWater(mesh, data) {
+// 走れる浅瀬の地図(8 m ごと 1 バイト、tools/wakkanai/make_ford.py)。255 = 岸・小川、42 = 湖の岸から約 10 m、0 = 深い
+async function shallows(url){
+  const res=await fetch(url);
+  if(!res.ok)throw Error(url+' '+res.status);
+  const data=new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const read=(x,z)=>{
+    const u=(x+9600)/8-.5,v=(z+6400)/8-.5,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
+    if(i<0||j<0||i>2398||j>1598)return 0;
+    const k=i+2400*j;
+    return (data[k]*(1-a)+data[k+1]*a)*(1-b)+(data[k+2400]*(1-a)+data[k+2401]*a)*b;
+  };
+  const map=read.map=new T.DataTexture(data,2400,1600,T.RedFormat);
+  map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
+  return read;
+}
+
+function inlandWater(mesh, data, ford) {
   const chunks = new Map(), cells = new Map();
   for (const [x, z, xy, indices, levels] of data.tiles) {
     const key = Math.floor(x / 1024) + 64 * Math.floor(z / 1024);
@@ -752,6 +776,14 @@ function inlandWater(mesh, data) {
   const material = new T.MeshLambertMaterial({
     color: 0x375e6b, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
+  // 浅瀬は底が透けて、明るくにごった色に
+  material.onBeforeCompile = shader => {
+    shader.uniforms.ford = {value: ford.map};
+    shader.vertexShader = 'varying vec2 pond;\n' + shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n pond = position.xz;');
+    shader.fragmentShader = 'varying vec2 pond; uniform sampler2D ford;\n' + shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float shallow = texture2D(ford, (pond + vec2(9600.,6400.)) / vec2(19200.,12800.)).r;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.070,.225,.235), smoothstep(.02,.75,shallow) * .80);`);
+  };
   for (const {vertices,faces} of chunks.values()) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(vertices,3));
