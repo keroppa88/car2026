@@ -71,6 +71,27 @@ export const LOOKS = {
     glow: .10, contrast: .30, grain: .024, smear: 1, crisp: .30,
     car: { hemi: .56, sun: .78, colour: 0xfff3de },
   },
+  // 阪神高速: 夜専用。街灯・窓・看板の光が空気ににじみ、川に映る。舗装は濃いグレーでざらざら(材質は osaka-map.js の opt.real)
+  city: {
+    nightOnly: true,                       // いつも夜の道すじで描く(昼の数字は使わない)
+    sun: [-.50, .66, .56],
+    levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
+    nightLines: 800,
+    night: {
+      bloom: .55, halo: .42,               // 光のにじみ: 近く、広く
+      from: [.62, .98],                    // にじみ出す明るさ [はじめ, 全部]
+      river: .85,                          // 川の映り込み(路面には付けない。つるつるに見えるため)
+      air: [.030, .026, .034], airFrom: [120, 900],   // 遠くの、街明かりを含んだ空気の色と距離
+      blur: 1 / 170,                       // 走る速さに応じて景色が流れるブレ(シャッターの秒数)。自車とほかの車はぶらさない
+      contrast: .22, vignette: .22, grain: .030,
+    },
+    sunlight: [1, 1, 1], sunPower: 1, skylight: [1, 1, 1], skyPower: 1, skyLow: .6, bounce: [1, 1, 1], bouncePower: .2, shadowSoft: [1.1, 2.2],
+    yellow: 0, turf: { colour: 1, tint: [1, 1, 1], from: [0, 1] }, leaf: { colour: 1, tint: [1, 1, 1], from: [0, 1] },
+    road: 1, wallFoot: 1, haze: [5200, .3], far: null, sea: 'own', horizon: [.5, 5],
+    clouds: { kind: 'winter', shade: [.5, .5, .5], light: [.6, .6, .6], speed: .002 },
+    glow: 0, contrast: 0, grain: .030, smear: 1, crisp: 0,
+    car: { hemi: .6, sun: .7, colour: 0xffffff },
+  },
   // 稚内: 寒い季節の低くて弱い日差し、枯れ草、灰色の雲の層。湘南より細かい
   north: {
     sun: [.42, .52, .74],

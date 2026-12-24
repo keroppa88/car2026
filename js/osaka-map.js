@@ -197,7 +197,11 @@ export function buildOsakaMap(data, opt = {}) {
     const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0) + (below(P[i].y) ? 8 : 0) + (covered(P[i].y) ? 16 : 0));
     const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);
     { const v = []; for (const [i, j] of segs) v.push(...pt(i, -h(i), 0), ...pt(j, -h(j), 0), ...pt(i, h(i), 0), ...pt(i, h(i), 0), ...pt(j, -h(j), 0), ...pt(j, h(j), 0));
-      mesh(v, 'GunmaRoad', isSpur(bi) ? mats.spurRoad : mats.road, group); }   // 路面(まとめた区切り)
+      if (opt.real) {   // 舗装の模様のために、点ごとに [左の白線からの横の位置 m, 道に沿った距離 m] を持たせる
+        const D = [0]; for (let i = 0; i < cnt; i++) D.push(D[i] + Math.hypot(P[nx(i)].x - P[i].x, P[nx(i)].z - P[i].z));
+        const uv = []; for (const [i, j] of segs) { const d0 = D[i], d1 = j > i ? D[j] : D[cnt], l0 = SHOULDER, r0 = 2 * h(i) - SHOULDER, r1 = 2 * h(j) - SHOULDER; uv.push(-l0, d0, -l0, d1, r0, d0, r0, d0, -l0, d1, r1, d1); }
+        tiled({ position: v, uv }, 'GunmaRoad', isSpur(bi) ? mats.spurRoad : mats.road, group);
+      } else mesh(v, 'GunmaRoad', isSpur(bi) ? mats.spurRoad : mats.road, group); }   // 路面(まとめた区切り)
     for (const s of [-1, 1]) {
       const at = (i) => s * (h(i) - SHOULDER);
       // 外側の線: 相手の路面の上は、環状線なら破線(分かれる所の線)、分岐の側は引かない
@@ -894,6 +898,9 @@ export function buildOsakaMap(data, opt = {}) {
           else if (L > 4.5) { float A = 3.0 + mod(sd, 5.0), B = A + 2.0 + mod(sd * 3.0, 3.0); on = (abs(c.y - A) < 0.5 || abs(c.y - B) < 0.5) ? 1.0 : 0.0; }   // 2 フロアだけ全部(利用者の指示: 大阪市役所)
           on *= step(1.0, c.y) * win;                                                   // 1 階より上の窓だけ
           vec3 lc = fract(sd * 0.3819660 + 0.11) < 0.2 ? vec3(1.0, 0.8, 0.52) : vec3(0.95, 0.97, 1.0);   // 色はビルごと: 白 8 割・暖色 2 割
+          ${opt.real ? `
+          float roomy = lh(vec3(c.x, c.y, sd + 3.3)); lc *= mix(0.30, 1.0, roomy * roomy) * mix(0.62, 1.0, smoothstep(0.28, 0.72, f.y));   // 部屋ごとの明るさの差と、天井側が明るい室内
+          totalEmissiveRadiance += (1.0 - win) * diffuseColor.rgb * vec3(1.0, 0.72, 0.46) * 0.24 * exp(-max(0.0, vWPos.y - 2.0) / 16.0);   // 通りの明かりが、ビルの足元を照らす` : ''}
           totalEmissiveRadiance += on * lc * 0.9;
         }`);
     };
@@ -1307,6 +1314,63 @@ export function buildOsakaMap(data, opt = {}) {
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
       // lampCol: 前の光だまり(重ねて足す絵)と同じ明るさに合わせた値
       const lampU = { lampTex: { value: lampTex }, lampOn: { value: 1 }, lampGrid: { value: new THREE.Vector4(gx0, gz0, NX, NZ) }, lampCol: { value: new THREE.Color(0xffcc99).multiplyScalar(0.11) } };
+      // ---- 実写風(opt.real): 舗装の粒・補修跡・汚れと、粒の凹凸で散る光。光は足さずに、面の色に掛ける ----
+      const stone = (() => { const N = 256, b = new Uint8Array(N * N * 4); let st = 97531; const rnd = () => (st = Math.imul(16807, st) >>> 0) / 4294967296;
+        for (let i = 0; i < b.length; i++) b[i] = rnd() * 256;
+        const t = new THREE.DataTexture(b, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; })();
+      const realSurface = (kind) => `
+            vec2 rp = vLampW.xz; float rd = length(cameraPosition - vLampW);
+            vec4 s1 = texture2D(stone, rp / 2.3), s2 = texture2D(stone, rp / 7.9 + 0.37), s3 = texture2D(stone, rp / 210.0 + 0.11), s4 = texture2D(stone, rp / 900.0);
+            float near = 1.0 - smoothstep(5.0, 30.0, rd);
+            float grit = (s1.r - 0.5) * near + (s2.g - 0.5) * 0.50, dirt = (s3.b - 0.5) * 0.42 + (s4.r - 0.5) * 0.80;
+            vec3 bump = normalize(vec3((s1.g - 0.5) * 1.5 * near + (s2.r - 0.5) * 0.5, 1.0, (s1.b - 0.5) * 1.5 * near + (s2.b - 0.5) * 0.5));   // 砕石の凹凸
+            ${kind === 'road' ? `
+            float lane = vRoad.x / ${OSAKA_LANE.toFixed(3)}, li = floor(lane), lx = fract(lane) * ${OSAKA_LANE.toFixed(3)}, fw = max(fwidth(vRoad.y), 0.004), fx = max(fwidth(vRoad.x), 0.004);
+            // 補修跡: 車線ごと・26 m ごとに、ところどころ色の違う舗装(つなぎ目は黒いシール)
+            float ci = floor(vRoad.y / 26.0), h1 = fract(sin(dot(vec2(li, ci), vec2(127.1, 311.7))) * 43758.5453), h2 = fract(h1 * 91.7), h3 = fract(h1 * 57.3), from = 1.5 + h2 * 8.0, len = 6.0 + h3 * 11.0, py = vRoad.y - ci * 26.0;
+            float edge = min(min(py - from, from + len - py) / fw, min(lx - 0.12, ${(3.5 - 0.12).toFixed(2)} - lx) / fx), patchOn = step(h1, 0.24) * clamp(edge + 0.5, 0.0, 1.0), seal = step(h1, 0.24) * clamp(1.0 - abs(edge) * min(fw, 1.0) / 0.045, 0.0, 1.0) * step(-3.0, edge) * min(1.0, 0.06 / fw + 0.35);
+            // タイヤの通り跡(少し黒く締まる)と、車線のまん中の油じみ
+            float worn = exp(-pow((lx - 0.85) / 0.30, 2.0)) + exp(-pow((lx - 2.65) / 0.30, 2.0)), oil = exp(-pow((lx - 1.75) / 0.24, 2.0));
+            float tone = (1.0 - 0.17 * worn - 0.13 * oil) * mix(1.0, h2 < 0.6 ? 0.66 : 1.28, patchOn);
+            diffuseColor.rgb = vec3(0.060, 0.061, 0.063) * (1.0 + 1.9 * grit + 0.95 * dirt) * tone;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016), seal * 0.8);
+            // 高架の継ぎ目(42 m ごと): 黒いゴムと、両わきの鉄
+            float jy = abs(mod(vRoad.y + 21.0, 42.0) - 21.0), rubber = clamp((0.17 - jy) / fw + 0.5, 0.0, 1.0) * min(1.0, 0.34 / fw), steel = clamp((0.34 - jy) / fw + 0.5, 0.0, 1.0) * min(1.0, 0.68 / fw);
+            diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.150, 0.146, 0.140) * (1.0 + 0.8 * grit), steel * 0.85), vec3(0.012), rubber * 0.92);
+            diffuseColor.rgb += vec3(0.075, 0.073, 0.068) * smoothstep(0.86, 0.97, s1.a) * near;                       // 白っぽい石の粒` : kind === 'line' ? `
+            diffuseColor.rgb = mix(vec3(0.075), vec3(0.27, 0.27, 0.262) * (1.0 + 0.35 * grit + 0.35 * dirt), smoothstep(0.16, 0.34, s2.a * 0.55 + s1.r * 0.45 + 0.10));   // 白線: 擦れて下の舗装が少し見える` : `
+            diffuseColor.rgb *= 1.0 + 0.35 * grit + 0.55 * dirt;`}`;
+      const addRealLight = (mat, kind) => {
+        mat.customProgramCacheKey = () => 'osakaReal' + kind + S;
+        mat.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, lampU, { stone: { value: stone } });
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampW; varying vec2 vRoad;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLampW = (modelMatrix * vec4(transformed, 1.0)).xyz; vRoad = uv;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec3 vLampW; varying vec2 vRoad; uniform highp sampler2D lampTex; uniform sampler2D stone; uniform float lampOn; uniform vec4 lampGrid;`)
+            .replace('#include <color_fragment>', '#include <color_fragment>' + realSurface(kind))
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.56, 0.62, 0.74) * ${kind === 'wall' ? '0.10' : '0.42'};   // 街ぜんたいの、色のうすい夜の明るさ(街灯の間がグレーに見える)
+            if (lampOn > 0.5) {
+              ivec2 c = ivec2(floor((vLampW.xz - lampGrid.xy) / ${C.toFixed(2)}));
+              if (c.x >= 0 && c.y >= 0 && c.x < int(lampGrid.z) && c.y < int(lampGrid.w)) {
+                vec3 face = ${kind === 'road' || kind === 'line' ? 'bump' : 'normalize(cross(dFdx(vLampW), dFdy(vLampW)))'}; float sum = 0.0;
+                ${kind === 'road' || kind === 'line' ? '' : 'if (dot(face, vLampW - cameraPosition) > 0.0) face = -face;'}
+                for (int s = 0; s < ${S}; s++) {
+                  vec4 L = texelFetch(lampTex, ivec2(c.x * ${S} + s, c.y), 0);
+                  if (L.w < 0.5) break;
+                  float d = length(vLampW.xz - L.xz) / ${R.toFixed(2)};
+                  if (d < 1.0 && abs(vLampW.y - L.y) < ${kind === 'road' || kind === 'line' ? '2.5' : '4.0'}) {
+                    float a = d < 0.35 ? mix(1.35, 0.45, d / 0.35) : mix(0.45, 0.0, (d - 0.35) / 0.65);
+                    vec3 to = normalize(vec3(L.x, L.y + 10.0, L.z) - vLampW);
+                    sum += a * ${kind === 'road' || kind === 'line' ? 'clamp(dot(face, to) / max(to.y, 0.25), 0.0, 2.2)' : 'clamp(dot(face, to) * 1.5, 0.0, 1.0)'};   // 粒の、街灯に向いた側だけが明るい
+                  }
+                }
+                totalEmissiveRadiance += diffuseColor.rgb * (mix(vec3(1.0, 0.84, 0.64), vec3(1.0, 0.66, 0.34), smoothstep(0.20, 1.1, sum)) * ${kind === 'wall' ? '0.80' : '1.70'} * sum);   // オレンジ系の光 × 元はグレーの舗装。街灯の近くほど色が濃い
+              }
+            }`);
+        };
+        mat.needsUpdate = true;
+      };
       const addLampLight = (mat) => {
         mat.customProgramCacheKey = () => 'osakaLampPool' + S;
         mat.onBeforeCompile = (sh) => {
@@ -1336,7 +1400,8 @@ export function buildOsakaMap(data, opt = {}) {
         };
         mat.needsUpdate = true;
       };
-      for (const m of [mats.road, mats.spurRoad, mats.line]) addLampLight(m);
+      if (opt.real) { addRealLight(mats.road, 'road'); addRealLight(mats.spurRoad, 'road'); addRealLight(mats.line, 'line'); addRealLight(concrete, 'wall'); }
+      else for (const m of [mats.road, mats.spurRoad, mats.line]) addLampLight(m);
       lampNight = (on) => { halos.visible = on; lampU.lampOn.value = on ? 1 : 0; headMesh.material.color.setHex(on ? 0xffc27a : 0xd8dadc); };
     }
   }
@@ -1347,6 +1412,6 @@ export function buildOsakaMap(data, opt = {}) {
     spurs: bands.slice(1).map((bd) => bd.P),
     bank: BANK,   // カーブの傾き(モブの車の高さに使う)
     otherMains: mainIdx.slice(1).map((bi) => ({ route: bands[bi].P, tangents: bands[bi].N, lanes: bands[bi].P.map((_, i) => bands[bi].ln(i)) })),   // 湾岸線の反対車線
-    sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length, open: OPEN, fadeIndex: data.fade ?? -1,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
+    riverY: -RIVER_DEPTH, sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length, open: OPEN, fadeIndex: data.fade ?? -1,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

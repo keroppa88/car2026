@@ -442,6 +442,7 @@ export const MAP_CONFIGS = {
     renderShadows: false,   // 影を受ける地図の物がないので、影の計算を止めて軽くする
     ...commonMap,
     label: '阪神高速1号環状線',
+    realLook: 'city',       // 実写風の画面・夜専用(js/real-looks.js)。手順は docs/real-look.md
     file: 'procedural:osaka',
     preview: 'picture/osaka.png?v=20261206',
     courseData: 'map/osaka-course.json?v=20261209-86',

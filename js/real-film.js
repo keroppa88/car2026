@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=4';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=5';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -16,7 +16,7 @@ const NEAR_AREA = 70, NEAR_SHADOW = 1024;   // 車の影: 毎回描く
 // casters(中心, 半径): 影を落とす動かない物。movers(): 動く物(車)。body(): 自車。groundAt(x, z): 地面の高さ。
 // waterLevel(): 湖面の高さ(平らな湖のマップ。もやや曇りの色が重なっても水と見分けられる)。
 // overlays(): 低い解像度に入れたくない細い物(電線・雪)。stars(): 星。clouds(): 計算の重い雲のドーム(小さく描いて引き伸ばす)。tintedLights: ゲーム側の光にもう曲の色が付いているマップは true
-export function realFilm({ renderer, scene, camera, look, night, dusk, movers, casters, body, lights, sky, overlays = () => [], stars = () => [], clouds = () => null, groundAt = () => 0, waterLevel = () => null, tintedLights = false }) {
+export function realFilm({ renderer, scene, camera, look, night, dusk, movers, casters, body, lights, sky, overlays = () => [], stars = () => [], clouds = () => null, groundAt = () => 0, roadHeight = () => 0, waterLevel = () => null, tintedLights = false }) {
   const L = LOOKS[look]; if (!L) throw Error('realLook: ' + look);
   if (!renderer.capabilities.isWebGL2) return null;
   const world = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType), samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
@@ -36,7 +36,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     frame: { value: world.texture }, depthTex: { value: world.depthTexture }, px: { value: new T.Vector2() },
     ray0: { value: new T.Vector3() }, rayX: { value: new T.Vector3() }, rayY: { value: new T.Vector3() }, zed: { value: new T.Vector2() }, clouds: { value: null }, tintSky: { value: new T.Vector3(1, 1, 1) }, tintSun: { value: new T.Vector3(1, 1, 1) }, air: { value: new T.Vector3() }, horizon: { value: new T.Vector3() }, gain: { value: 1 }, rough: { value: 0 }, camPos: { value: new T.Vector3() }, focal: { value: 1 },
     sunMap: { value: maps[0].target.depthTexture }, sunMat: { value: maps[0].relative }, carMap: { value: maps[1].target.depthTexture }, carMat: { value: maps[1].relative },
-    sun: { value: new T.Vector3(...L.sun).normalize() }, day: { value: 1 }, tick: { value: 0 }, drift: { value: 0 }, lakeY: { value: -1e6 },
+    sun: { value: new T.Vector3(...L.sun).normalize() }, day: { value: 1 }, tick: { value: 0 }, drift: { value: 0 }, lakeY: { value: -1e6 }, mood: { value: 1 }, move: { value: new T.Vector3() }, roadY: { value: 0 },
   }
   const material = new T.ShaderMaterial({
     uniforms: U, depthTest: false, depthWrite: false, toneMapped: false,
@@ -222,10 +222,26 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
   sheet.frustumCulled = false; copy.add(sheet);
 
   // 夜: 光の計算も縮小画像も使わず、描いた絵を直接画面へ。輪郭だけならす
-  const nightSheet = new T.ShaderMaterial({ uniforms: { frame: U.frame, far: { value: world.depthTexture }, px: U.px, rough: U.rough, tick: U.tick, tintSky: U.tintSky }, depthFunc: T.AlwaysDepth, toneMapped: false,
+  const V = L.night;
+  // 光のにじみ: 明るい所だけを 1/4 の大きさに抜き出し、縦横にぼかす。広いにじみは、その縮小画像を使う
+  const bright = V ? [0, 1].map((k) => new T.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: k ? T.LinearFilter : T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: !k })) : null;
+  const blur = V ? new T.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { src: { value: null }, off: { value: new T.Vector2() }, pick: { value: 0 } },
+    vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `precision highp float; varying vec2 st; uniform sampler2D src; uniform vec2 off; uniform float pick;
+      vec3 get(vec2 q){ vec3 c = textureLod(src, q, 0.).rgb; if (pick < .5) return c; float m = max(c.r, max(c.g, c.b)); return c * c * smoothstep(${f(V.from[0])}, ${f(V.from[1])}, m); }
+      void main(){ vec3 c = get(st) * .227; c += (get(st + off * 1.385) + get(st - off * 1.385)) * .316; c += (get(st + off * 3.231) + get(st - off * 3.231)) * .0703; gl_FragColor = vec4(c, 1.); }` }) : null;
+  function drawBright(w, h) {
+    const bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2); for (const t of bright) if (t.width !== bw || t.height !== bh) t.setSize(bw, bh);
+    const B = blur.uniforms, go = (src, target, x, y, pick) => { B.src.value = src; B.off.value.set(x, y); B.pick.value = pick; renderer.setRenderTarget(target); renderer.render(pass, lens); };
+    quad.material = blur;
+    try { go(world.texture, bright[1], 1 / bw, 0, 1); go(bright[1].texture, bright[0], 0, 1 / bh, 0); go(bright[0].texture, bright[1], 2 / bw, 0, 0); go(bright[1].texture, bright[0], 0, 2 / bh, 0); }
+    finally { quad.material = material; renderer.setRenderTarget(null); }
+  }
+  const nightSheet = new T.ShaderMaterial({ uniforms: { frame: U.frame, far: { value: world.depthTexture }, px: U.px, rough: U.rough, tick: U.tick, tintSky: U.tintSky, ...(V ? { bloom: { value: bright[0].texture }, ray0: U.ray0, rayX: U.rayX, rayY: U.rayY, zed: U.zed, camPos: U.camPos, drift: U.drift, mood: U.mood, move: U.move, roadY: U.roadY, lakeY: U.lakeY } : {}) }, depthFunc: T.AlwaysDepth, toneMapped: false,
     vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `
       precision highp float; varying vec2 st; uniform sampler2D frame; uniform highp sampler2D far; uniform vec2 px; uniform float rough, tick; uniform vec3 tintSky;
+      ${V ? 'uniform sampler2D bloom; uniform vec3 ray0, rayX, rayY, camPos; uniform vec2 zed; uniform float drift, mood, roadY, lakeY; uniform vec3 move; vec2 project(vec3 q){ float k = max(dot(q, ray0 + rayX * .5 + rayY * .5), .05); return vec2(dot(q, rayX) / dot(rayX, rayX), dot(q, rayY) / dot(rayY, rayY)) / k + .5; } vec3 place(vec2 q){ return (ray0 + rayX * q.x + rayY * q.y) / (zed.x - zed.y * textureLod(far, q, 0.).x); }' : ''}
       float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
       float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main(){
@@ -235,7 +251,44 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           float a1 = luma(l), a2 = luma(r), a3 = luma(t), a4 = luma(b);
           col = mix(col, (l + r + t + b) * .25, .55 * smoothstep(.05, .20, max(max(a1, a2), max(a3, a4)) - min(min(a1, a2), min(a3, a4))));
         }
-        if (depth < 1.) col *= mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30);   // 曲の空の色あいを少しだけ
+        ${V?.blur ? `
+        if (mood > .5 && dot(move, move) > .0004 && depth < 1.) {   // 流れるブレ: 路面と、車より高い所だけ(まわりの車はくっきり)
+          vec3 p = place(st); float h = p.y + camPos.y - roadY, some = max(1. - smoothstep(.22, .40, h), smoothstep(2.2, 3.2, h));
+          if (some > 0.) {
+            vec2 go = project(p + move) - st; go *= some * min(1., .055 / max(length(go), 1e-5));
+            if (dot(go / px, go / px) > .6) { float j = hash(gl_FragCoord.xy + tick) - .5; vec3 sum = col; for (int i = 0; i < 4; i++) sum += textureLod(frame, st + go * ((float(i) + .5 + j) / 4. - .5), 0.).rgb; col = sum / 5.; }
+          }
+        }` : ''}
+        ${V ? 'vec3 bare = col;' : 'if (depth < 1.) col *= mix(vec3(1.), tintSky / max(.2, luma(tintSky)), .30);   // 曲の空の色あいを少しだけ'}
+        ${V ? `
+        if (mood > .5) {
+          if (depth < 1.) {
+            vec3 p = place(st); float dist = length(p);
+            // 川: 青い水面だけ、暗い水に街の光が縦に伸びて映る
+            float river = 1. - smoothstep(.12, .35 + dist * .001, abs(p.y + camPos.y - lakeY));
+            if (river > 0.) {
+              vec3 X = place(st + vec2(px.x, 0.)) - p, Y = place(st + vec2(0., px.y)) - p, N = normalize(cross(X, Y)); river *= smoothstep(.9, .98, N.y);
+              if (river > 0.) {
+                vec2 w = (p + camPos).xz; float wave = sin(w.x * .55 + w.y * .31 + drift * 1.3) + sin(w.x * -.37 + w.y * .83 + drift * 1.7) + .6 * sin(w.x * 1.7 + w.y * 1.3 - drift * 2.3);
+                vec3 R = reflect(p / dist, normalize(vec3(wave * .012, 1., wave * .010))), q = p + R * 90., fw = ray0 + rayX * .5 + rayY * .5;
+                float k = dot(q, fw); vec2 s = vec2(dot(q, rayX) / dot(rayX, rayX), dot(q, rayY) / dot(rayY, rayY)) / max(k, .1) + .5;
+                float inside = step(0., min(s.x, s.y)) * (1. - smoothstep(.85, 1., s.y)) * step(s.x, 1.) * step(0., k);
+                vec3 shine = vec3(0.); for (int i = 0; i < 6; i++) { float a = float(i) * .032 - .03; shine += textureLod(bloom, s + vec2(0., a), .6 + abs(a) * 12.).rgb; } shine *= inside * 2.4;   // 縦に長く伸びる光の筋
+                { // 画面の外にある街の灯り: 方角ごとに、ところどころ光の筋を立てる
+                  float a = atan(R.x, R.z) * 46. + wave * .16, c = floor(a), n = hash(vec2(c, 7.)), t = fract(a) - .5;
+                  shine += (n > .84 ? (hash(vec2(c, 11.)) < .55 ? vec3(1., .62, .30) : vec3(.80, .88, 1.)) : vec3(0.)) * exp(-t * t * 26.) * (.55 + .45 * sin(wave * 2.2 + dist * .11)) * .30 * hash(vec2(c, 13.));
+                }
+                shine *= .34 / (.34 + max(0., luma(shine) - .10) * 1.6);   // 明るい空の曲でも、川が光りすぎないように
+                float grazing = pow(1. - clamp(-p.y / dist, 0., 1.), 3.);
+                col = mix(col, vec3(.020, .030, .042) + shine * (.35 + 1.1 * grazing) + vec3(.05, .055, .075) * grazing * .5, river * ${f(V.river)});
+              }
+            }
+            col = mix(col, max(col, ${v(V.air)} * 2.2), smoothstep(${f(V.airFrom[0])}, ${f(V.airFrom[1])}, dist) * .8);
+          }
+          col += textureLod(bloom, st, 0.).rgb * ${f(V.bloom)} + (textureLod(bloom, st, 2.5).rgb * .6 + textureLod(bloom, st, 4.).rgb * .8) * ${f(V.halo)};
+          float y = luma(col); col = mix(col, col * smoothstep(-.12, .62, y), ${f(V.contrast)});
+          col *= 1. - ${f(V.vignette)} * dot(st - .5, st - .5) * 1.7;
+        }` : ''}
         col += (hash(floor(st / px) + tick * 17.3) - .5) * ${f(L.grain)} * .5 * (1. - .5 * luma(col));
         gl_FragColor = vec4(col, 1.); gl_FragDepth = depth;
       }` });
@@ -292,6 +345,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     pace();
     const canvas = renderer.domElement; if (!canvas.width || !canvas.height) return;
     colours();
+    if (L.nightOnly) { U.mood.value = U.day.value <= 0 ? 1 : 0; U.day.value = 0; }   // 夜専用のマップ: 開発ツールで昼にしている間は、処理なしでそのまま見せる
     const dark = U.day.value <= 0;
     const k = Math.min(1, (dark ? Math.min(LINES, L.nightLines) : LINES) / canvas.height), w = Math.max(1, Math.round(canvas.width * k)), h = Math.max(1, Math.round(canvas.height * k));
     if (world.width !== w || world.height !== h) { world.setSize(w, h); film.setSize(w, h); U.px.value.set(1 / w, 1 / h); }
@@ -299,7 +353,9 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
       world.texture.generateMipmaps = !dark; world.texture.minFilter = dark ? T.LinearFilter : T.LinearMipmapLinearFilter; world.dispose();
     }
     { // 雲の流れ: 時間と、走った分(1 秒に 25 m で 2 倍)
-      const now = performance.now(), dt = Math.min(1, (now - flowAt) / 1000), step = Math.min(8, camera.position.distanceTo(flowFrom)); flowAt = now; flowFrom.copy(camera.position);
+      const now = performance.now(), dt = Math.min(1, (now - flowAt) / 1000), step = Math.min(8, camera.position.distanceTo(flowFrom));
+      if (V?.blur) { U.move.value.copy(camera.position).sub(flowFrom).multiplyScalar(V.blur / Math.max(dt, .004)); if (U.move.value.length() > 1.6 || dt > .5) U.move.value.setScalar(0); U.roadY.value = roadHeight(); }
+      flowAt = now; flowFrom.copy(camera.position);
       U.drift.value = (U.drift.value + dt + step * .04) % 1e6;
     }
     U.lakeY.value = waterLevel() ?? -1e6;
@@ -345,7 +401,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
       for (const m of maps) m.relative.copy(m.matrix).multiply(shift);
     }
     U.camPos.value.setFromMatrixPosition(camera.matrixWorld); U.focal.value = camera.projectionMatrix.elements[5] * h / 2;
-    if (!dark) { renderer.setRenderTarget(film); renderer.render(pass, lens); }
+    if (!dark) { renderer.setRenderTarget(film); renderer.render(pass, lens); } else if (V && U.mood.value) drawBright(w, h);
     sheet.material = dark ? nightSheet : daySheet;
     renderer.setRenderTarget(null); renderer.render(copy, lens);
     if (!car && !extra.length) return;

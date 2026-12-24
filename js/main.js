@@ -9,14 +9,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
-import { realFilm } from './real-film.js?v=5';
-import { LOOKS } from './real-looks.js?v=4';
+import { realFilm } from './real-film.js?v=6';
+import { LOOKS } from './real-looks.js?v=5';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-fuji';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-osaka';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -24,7 +24,7 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
 import { buildFujiMap } from './fuji-map.js?v=20261225-kerb';
-import { buildOsakaMap } from './osaka-map.js?v=20261209-57';
+import { buildOsakaMap } from './osaka-map.js?v=20261225-real';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
 import { buildAkagiMap } from './akagi-map.js?v=lakecrest1';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
@@ -6495,7 +6495,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (TOUGE_COURSE) {
         if (OSAKA_COURSE) scene.fog = new THREE.Fog(0x000000, 650, 1250);   // 大阪: 夜の霞(1.25km 先は見えない。色は空に合わせて applyWeatherSky が決める)
         const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=crest1') : null;
-        gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { dir: MAP_CONFIG.startKey === 'east' ? 1 : 0 })
+        gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { dir: MAP_CONFIG.startKey === 'east' ? 1 : 0, real: !!realLook })
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
           : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi', lake })
@@ -12639,7 +12639,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     lights: [hemi, sun], sky: () => ({ top: weatherSkyUniforms.topColor.value, horizon: weatherSkyUniforms.horizonColor.value }), body: () => (player.tilt && player.group.visible && player.tilt.visible && !selfHiddenInView ? player.tilt : null),   // 自分の車は画質を落とさない
     casters: (focus, radius) => tokyoEkiCity?.shadowCasters ? tokyoEkiCity.shadowCasters(focus, radius) : plainCasters(focus, radius),
     groundAt: (x, z) => summer ? 0 : tokyoEkiCity?.heightAt?.(x, z) ?? player.pos.y,
-    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : null, stars: () => [weatherStarSystem, weatherSmallStarSystem], clouds: () => cloudDome,
+    roadHeight: () => player.pos.y,
+    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : gunmaCourse?.riverY ?? null, stars: () => [weatherStarSystem, weatherSmallStarSystem], clouds: () => cloudDome,
     movers: realMovers,
   }) : null;
 
