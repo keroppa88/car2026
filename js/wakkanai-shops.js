@@ -1,5 +1,6 @@
 import { ROOF } from './wakkanai-palette.js';
 import { EM, glyphs } from './wakkanai-hana-glyphs.js';
+import { EM as RAMEN_EM, glyphs as ramenGlyphs } from './wakkanai-yamaoka-glyphs.js';
 import * as T from '../lib/three.module.js';
 
 // Local +Z faces the highway. Keys are centres in the decimetre town data.
@@ -35,6 +36,7 @@ function signFace(style) {
   canvas.width = 1024;
   canvas.height = 512;
   const c = canvas.getContext('2d');
+  let glow = null;   // 日陰でも白く見せたい文字だけを描いたもの
   function fill(color, x = 0, y = 0, w = 1024, h = 512) {
     c.fillStyle = '#' + color.toString(16).padStart(6, '0');
     c.fillRect(x, y, w, h);
@@ -163,6 +165,27 @@ function signFace(style) {
       label('ベスト',512,160,196,800,'#f6f3ec');
       label('ホーム',512,358,196,800,'#f6f3ec');
       break;
+    case 'ラーメン山岡家': {
+      // 横に細長い帯(20m x 1.4m)なので、キャンバスも細長くする
+      canvas.width=2048;canvas.height=144;
+      fill(0xe0323c,0,0,2048,144);
+      glow=document.createElement('canvas');
+      glow.width=2048;glow.height=144;
+      const g=glow.getContext('2d');
+      g.fillRect(0,0,2048,144);
+      let x=150;
+      for(const [i,ch] of [...'ラーメン山岡家'].entries()){
+        const size=(i<4?122:138)/RAMEN_EM;
+        const path=new Path2D(ramenGlyphs[ch]);
+        for(const k of [c,g]){
+          k.save();k.translate(x,73);k.scale(size*1.45,-size);k.translate(-RAMEN_EM/2,-RAMEN_EM*.38);
+          k.fillStyle=k.strokeStyle='#ffffff';k.lineJoin='round';k.lineWidth=(i<4?5:2)/size;
+          k.stroke(path);k.fill(path);k.restore();
+        }
+        x+=i===3?325:i<3?255:285;
+      }
+      break;
+    }
     case 'SUBARU':
       fill(0x1f479c);
       label('SUBARU',512,266,214,900);
@@ -405,6 +428,10 @@ function signFace(style) {
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   const mat = new T.MeshLambertMaterial({ map: tex });
+  if (glow) {
+    mat.emissiveMap = new T.CanvasTexture(glow);
+    mat.emissive.setScalar(.55);
+  }
   cache.set(style, mat);
   // Both faces share this material. Keep the painted fallback until the PNG loads.
   const file = signImages.get(style);
@@ -979,20 +1006,20 @@ export const ramenLot=[[-1870.5,1665],[-1830.3,1649.2],[-1828.6,1654.4],[-1825.3
   [-1827.7,1672.6],[-1830.4,1673.7],[-1826.9,1682.1],[-1857.1,1695.1],[-1861.9,1685.2]];
 function buildRamen(height,box,face){
   const site={x:-1843,z:1682.9,yaw:.41-Math.PI},w=29.9,d=10.5,side=w/2,front=d/2,top=4.35;
-  const white=0xeceeec,red=0xe0323c,black=0x26292d,glass=0x4c5f68,pale=0x6f848c;
+  const cream=0xffebc0,red=0xe0323c,black=0x26292d,glass=0x4c5f68,pale=0x6f848c;
   const base=Math.min(...[-side,0,side].flatMap(u=>[-front,front].map(v=>height(...world(site,u,v)))));
   function part(u,y,v,wide,high,deep,color,solid=false){
     const [px,pz]=world(site,u,v);
     box(px,base+y,pz,wide,high,deep,color,solid,site.yaw);
   }
-  part(0,top/2-.5,0,w,top+1,d,white,true);
+  part(0,top/2-.5,0,w,top+1,d,cream,true);
   part(0,top*5/6,0,w+.16,top/3,d+.16,red);
   part(0,top+.03,0,w-.5,.08,d-.5,ROOF);
   part(0,.1,0,w+.08,.5,d+.08,0x85898a);
   // Framed windows below the red band, on every side.
   const pane=(f,c,wide,n)=>{
     for(let i=-1;i<n;i++){
-      const at=c+wide*((i+.5)/n-.5),l=i<0?wide+.16:wide/n-.12,t=i<0?.07:.12,h=i<0?1.6:1.42;
+      const at=c+wide*((i+.5)/n-.5),l=i<0?wide+.16:wide/n-.12,t=i<0?.07:.12,h=(f===1?1.9:1.42)+(i<0?.18:0);
       const tint=i<0?black:i%3===1?pale:glass;
       if(Math.abs(f)===1)part(i<0?c:at,1.85,f*(front+t/2),l,h,t,tint);
       else part(f/2*(side+t/2),1.85,i<0?c:at,t,h,l,tint);
@@ -1005,6 +1032,9 @@ function buildRamen(height,box,face){
   // Black entrance bay with a glazed door.
   part(-1.6,1.45,front+.5,4.6,2.9,1,black);
   part(-1.6,1.2,front+1.03,1.9,2.2,.08,pale);
+  // White lettering on the red band, above the car park.
+  const [bx,bz]=world(site,0,front+.08);
+  face(bx,base+top*5/6,bz,site.yaw,20,1.406,'ラーメン山岡家');
   // Pole sign.
   const sign={x:-1831.8,z:1650.9,yaw:.41-Math.PI},foot=height(sign.x,sign.z);
   const post=(u,y,v,wide,high,deep,color,solid=false)=>{
