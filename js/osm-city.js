@@ -2312,7 +2312,7 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = 
               const cliff=outside && outside.y<(hit?.y??0)-.95;
               const curve=i>0 && Math.abs((x0-e[i-1][0])*tz-(z0-e[i-1][1])*tx)>.14*Math.hypot(x0-e[i-1][0],z0-e[i-1][1]);
               const guard=cliff||curve;
-              if(!guard&&(hit?.kind!==1||hit.y<.15||Math.sin(.026*x+.018*z+sd)<-.24))continue;
+              if(!guard&&(hit?.kind!==1||hit.y<.15||Math.sin(.026*x+.018*z+sd)<-.24&&!plan.beside?.(x,z,nx,nz)))continue;   // ところどころ抜く。藪の前は続ける
               rails.put(x,z,ang,size,guard,nz<0&&Math.sin(x*.011)>.64);
             }
             continue;
@@ -3192,11 +3192,12 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     if (native) {   // 湘南: 国道134号の松林だけ、藪と黒松にする
-      const { coastWoods, plantThicket } = await import('./shonan-thicket.js?v=2');
+      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=5');
       const coastal = coastWoods(data.woods);
+      plan.beside = thicketBeside(coastal, pointIn);
       T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail, coastal));
       city.add(polyFill([...coastal], 0.03, 0x496531));
-      T('plantThicket', () => { updateThicket = plantThicket(coastal, city, { seeded, inPoly, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0 }); });
+      T('plantThicket', () => { updateThicket = plantThicket(coastal, city, { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0 }); });
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
       // Keep native land and facade materials on their standard Lambert shaders.

@@ -44,64 +44,63 @@ const PINES = [
   { bare: .4, spread: 116, bend: 24, lean: 18, form: 'oval', ivy: .36 },
 ];
 function drawPine(g, R, v) {
-  const hue = 82 + R() * 12, tufts = [], limbs = [], top0 = 24 + R() * 14;
+  const hue = 82 + R() * 12, limbs = [], clumps = [], top0 = 40 + R() * 12;
   const stem = (foot, base, tip, lean, bend, phase) => (k) => [
     foot + lean * k * k + Math.sin(phase + k * 5.4) * bend * Math.sin(Math.PI * Math.min(1, k * 1.1)) * .8, base - (base - tip) * k];
   const stems = [{ at: stem(192 - v.lean * .55, S, top0, v.lean, v.bend, R() * 6), from: v.bare, w: 11, spread: v.spread }];
   if (v.fork) {
     const [x, y] = stems[0].at(v.fork), side = R() < .5 ? -1 : 1;
-    stems.push({ at: stem(x, y, top0 + 34 + R() * 30, side * 58, 8, R() * 6), from: .18, w: 7, spread: v.spread * .62 });
+    stems.push({ at: stem(x, y, top0 + 30 + R() * 26, side * 58, 8, R() * 6), from: .2, w: 7, spread: v.spread * .62 });
   }
+  // 葉の塊(枝の先と途中)。z: 奥 0 〜 手前 1
+  const clump = (x, y, r, z) => { r = Math.min(r, x - 14, 370 - x); if (r > 9) clumps.push([x, Math.max(y, r * .8 + 13), r, z]); };
   for (const t of stems) {
     for (let i = 1; i <= 26; i++) { const a = t.at((i - 1) / 26), b = t.at(i / 26); limbs.push([a, b, Math.max(1.6, t.w * (1 - .82 * i / 26))]); }
-    const n = 34, tip = t.at(1), wave = R() * 6, slope = v.form === 'cone' ? 150 : v.form === 'broad' ? 62 : 96;
-    // 樹冠の上の線。枝はここより上へ出ない(てっぺんは丸く不ぞろい)
-    const cap = (x) => tip[1] + 3 + slope * Math.pow(Math.abs(x - tip[0]) / t.spread, 1.25) + 7 * Math.sin(x * .085 + wave) + 5 * Math.sin(x * .19 + wave * 2);
+    const n = t === stems[0] ? 17 : 9;
     for (let i = 0; i < n; i++) {
-      const k = (i + R()) / n, h = t.from + (1 - t.from) * k, [x, y] = t.at(h), side = (i % 2 ? 1 : -1) * (R() < .14 ? -1 : 1);
-      const long = Math.max(10, t.spread * FORMS[v.form](k) * (.62 + R() * .52)), rise = .22 + k * .75 + (R() - .5) * .3;
-      let a = x, b = y, steps = Math.max(3, Math.round(long / 13));
-      for (let q = 1; q <= steps; q++) {
-        const p = q / steps, c = Math.max(24, Math.min(360, a + side * long / steps * (1 - .22 * p))), d = Math.max(cap(c) + R() * 9, b - long / steps * (rise + p * .55) + (R() - .5) * 5);
-        limbs.push([[a, b], [c, d], Math.max(.9, 3.6 * (1 - p) * (1 - k * .5) + .8)]);
-        if (p <= .22 && R() < .75) tufts.push([c + (R() - .5) * 20, d + (R() - .4) * 16, side * .3, .35, k]);
-        if (p > .22) for (let m = p > .7 ? 6 : 4; m > 0; m--) tufts.push([c + (R() - .5) * 26, d + (R() - .45) * 20, side * (.25 + R() * .75), p, k]);
-        a = c; b = d;
-      }
+      const k = (i + R() * .8) / n, [x, y] = t.at(t.from + (1 - t.from) * k), side = (i % 2 ? 1 : -1) * (R() < .14 ? -1 : 1);
+      const long = Math.max(8, t.spread * FORMS[v.form](k) * (.7 + R() * .4) - 14), rise = .12 + k * .34 + R() * .16;
+      const u = Math.max(48, Math.min(336, x + side * long)), w = y - Math.abs(u - x) * rise, m = [x + (u - x) * .55, y - Math.abs(u - x) * rise * .32];
+      limbs.push([[x, y], m, 3.4 * (1 - k * .5)], [m, [u, w], 2 * (1 - k * .4)]);
+      const r = (25 + R() * 13) * (1.06 - k * .3), z = R();
+      clump(u, w - 4, r, z);
+      if (long > 34) clump(m[0] + (R() - .5) * 14, m[1] - 7, r * (.85 + R() * .3), z * .8);
+      if (long > 70) clump((m[0] + u) / 2 + (R() - .5) * 10, (m[1] + w) / 2 - 9 - R() * 8, r * .9, R());
     }
-    // 上へ突き出た枝先。輪郭をとがらせる
-    for (let m = 0; m < 15; m++) {
-      const x0 = tip[0] + (R() - .5) * 1.5 * t.spread, y0 = cap(x0) + 10, up = 13 + R() * 15, tilt = (x0 - tip[0]) / t.spread * .8 + (R() - .5) * .4;
-      if (x0 < 30 || x0 > 354 || x0 < tip[0] - t.spread * .72 || x0 > tip[0] + t.spread * .72) continue;
-      limbs.push([[x0, y0], [x0 + tilt * up, Math.max(12, y0 - up)], 1.6]);
-      for (let q = 0; q <= 6; q++) { const p = q / 6; tufts.push([x0 + tilt * up * p + (R() - .5) * (9 - p * 6), Math.max(13, y0 - up * p), tilt, .75 + p * .25, .9]); }
-    }
-    for (let m = 0; m < 9; m++) { const [x, y] = t.at(.9 + R() * .1); tufts.push([x + (R() - .5) * 18, y - R() * 6, (R() - .5) * .9, 1, 1]); }
+    const [x, y] = t.at(1); clump(x, y + 8, 23 + R() * 6, .9); clump(x - 13 - R() * 8, y + 24, 25, .6); clump(x + 13 + R() * 8, y + 27, 26, .7);
   }
-  // 房: 新しい枝先を中心に、針葉が上と外へ放射状に出る
-  const tuft = ([x, y, dir], light, size) => {
-    g.strokeStyle = hsl(hue - light * 7 + (R() - .5) * 9, 25 + light * 11 + R() * 5, 10 + light * 25 + (R() - .5) * 5); g.lineWidth = .5 + R() * .35;
+  const tuft = (x, y, dir, light, size) => {
+    g.strokeStyle = hsl(hue - light * 7 + (R() - .5) * 8, 25 + light * 11 + R() * 5, 13 + light * 24 + (R() - .5) * 4); g.lineWidth = .55 + R() * .35;
     g.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const a = -Math.PI / 2 + dir * .7 + (R() - .5) * 3, l = size * (.55 + R() * .6), u = x + (R() - .5) * 11, w = y + (R() - .5) * 8;
+    for (let i = 0; i < 22; i++) {
+      const a = -Math.PI / 2 + dir + (R() - .5) * 2.7, l = size * (.55 + R() * .6), u = x + (R() - .5) * 11, w = y + (R() - .5) * 8;
       g.moveTo(u, w); g.lineTo(u + Math.cos(a) * l, w + Math.sin(a) * l);
     }
     g.stroke();
   };
-  const wood = (list) => { for (const [a, b, w] of list) {
+  const wood = () => { for (const [a, b, w] of limbs) {
     g.strokeStyle = hsl(30, 13, 15); g.lineWidth = w; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
     if (w > 3) { g.strokeStyle = hsl(32, 15, 30); g.lineWidth = w * .3; g.beginPath(); g.moveTo(a[0] - w * .22, a[1]); g.lineTo(b[0] - w * .22, b[1]); g.stroke(); }
   } };
-  // 奥の暗い葉 → 幹と枝 → 手前の葉(下と内側は暗く、上と外側は明るく)
-  for (const q of tufts) if (R() < .75) tuft([q[0] + (R() - .5) * 22, q[1] + 6 + R() * 12, q[2]], .08 + R() * .16, 10);
-  wood(limbs);
+  // 塊ごとに、下の影 → 上の日なたの順に描き、奥から手前へ重ねる。暗い葉は塊の内側だけ(輪郭には出さない)
+  const paint = ([x, y, r, z], dim) => {
+    const depth = .74 + z * .26;
+    for (let i = 0, n = Math.round(r * 2.5); i < n; i++) {
+      const q = i / n, a = R() * 6.283, d = Math.sqrt(R()) * (q < .3 ? .66 : 1), X = Math.cos(a) * d, Y = Math.sin(a) * d * .74;
+      const lit = q < .3 ? .12 : .3 - Y * .52 + (R() - .5) * .2 + q * .16;
+      tuft(x + X * r, y + Y * r, X * .75, Math.max(.06, lit) * depth * dim, 8);
+    }
+  };
+  clumps.sort((a, b) => a[3] - b[3]);
+  const back = clumps.filter((q) => q[3] < .42), front = clumps.filter((q) => q[3] >= .42);
+  for (const q of back) paint(q, .88);
+  wood();
   if (v.ivy) for (let i = 0; i < 420; i++) {
     const k = Math.pow(R(), .8) * v.ivy, [x, y] = stems[0].at(k), w = 5 + 13 * (1 - k / v.ivy) + R() * 5;
     g.fillStyle = hsl(98 + R() * 16, 32, 15 + R() * 19); g.beginPath(); g.ellipse(x + (R() - .5) * 2 * w, y, 3 + R() * 2.4, 2.4 + R() * 2, R() * 3, 0, 6.283); g.fill();
   }
-  tufts.sort((a, b) => b[1] - a[1]);
-  for (const q of tufts) { const l = .18 + q[3] * .3 + q[4] * .26 + (R() - .5) * .36; tuft(q, Math.max(.05, Math.min(1, l)), 8.5); }
-  for (const q of tufts) if (q[3] > .55 && R() < .34) tuft([q[0], q[1] - 5, q[2]], .72 + R() * .34, 7);
+  front.sort((a, b) => a[1] + a[3] * 60 - b[1] - b[3] * 60);
+  for (const q of front) paint(q, 1);
 }
 
 // ---- 藪 ----
@@ -226,6 +225,12 @@ const pick = (list, r) => { let s = 0; for (const [, w] of list) s += w; r *= s;
 // 指定の範囲に入る林(頂点の半分以上)
 export const coastWoods = (woods) => new Set((woods || []).filter((w) => w.o.filter(([x, z]) => inArea(x, z)).length * 2 >= w.o.length));
 
+// 歩道の外がこの藪の所か(車道と歩道の間の柵を途切れさせない所)。nx, nz: 車道から外への向き
+export function thicketBeside(woods, pointIn) {
+  const list = [...woods].map((w) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of w.o) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return { o: w.o, a, b, c, d }; });
+  return (x, z, nx, nz) => [3, 5, 7, 9, 12].some((k) => { const X = x + nx * k, Z = z + nz * k; return list.some((w) => X > w.a && X < w.c && Z > w.b && Z < w.d && pointIn(w.o, X, Z)); });
+}
+
 function material(map) {
   const mat = new T.MeshLambertMaterial({ map, alphaTest: .42, side: T.DoubleSide });
   mat.onBeforeCompile = (sh) => {
@@ -241,6 +246,61 @@ function material(map) {
   return mat;
 }
 
+// ---- 金網(黒、高さ 1.8 m) ----
+// 道路に面した林の縁の FENCE_IN m 内側に立てる。網は半透明の絵なので、遠くでは黒っぽく透けて見える。
+const FENCE_IN = .5, FENCE_H = 1.8, POST = 2;
+function meshTexture() {
+  const c = document.createElement('canvas'), n = 256, k = 4; c.width = c.height = n;   // 0.24 m 四方に、ひし形 4 つ
+  const g = c.getContext('2d'); g.strokeStyle = '#000'; g.lineWidth = 8;
+  for (let i = -k; i <= k * 2; i++) { const x = i * n / k; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + n, n); g.moveTo(x + n, 0); g.lineTo(x, n); g.stroke(); }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function plantFence(woods, city, h) {
+  const { onRoad, blocked, onRail, ground, pointIn } = h, tiles = new Map(); let length = 0;
+  const net = new T.MeshLambertMaterial({ color: 0x15181a, map: meshTexture(), transparent: true, depthWrite: false, side: T.DoubleSide });
+  const steel = new T.MeshLambertMaterial({ color: 0x24282b, side: T.DoubleSide });
+  const list = [...woods];
+  const tile = (x, z) => { const k = Math.floor(x / 160) + ',' + Math.floor(z / 160); if (!tiles.has(k)) tiles.set(k, { net: [[], [], []], steel: [[], [], []], x, z }); return tiles.get(k); };
+  const quad = ([P, N, U], a, b, c, d, n, u) => { for (const i of [0, 1, 2, 0, 2, 3]) { P.push(...[a, b, c, d][i]); N.push(...n); U.push(...u[i]); } };
+  const flat = [[0, 0], [0, 0], [0, 0], [0, 0]], up = [0, 1, 0];
+  for (const w of list) {
+    let o = w.o; const last = o.at(-1); if (Math.hypot(last[0] - o[0][0], last[1] - o[0][1]) < .01) o = o.slice(0, -1);
+    let area = 0; o.forEach(([x, z], i) => { const [a, b] = o[(i + 1) % o.length]; area += x * b - z * a; });
+    const inward = area > 0 ? 1 : -1, N = o.length;
+    const normal = o.map(([x, z], i) => { const [a, b] = o[(i + 1) % N], l = Math.hypot(a - x, b - z) || 1; return [-(b - z) / l * inward, (a - x) / l * inward]; });
+    const line = o.map(([x, z], i) => { const p = normal[(i + N - 1) % N], q = normal[i], d = Math.max(.35, 1 + p[0] * q[0] + p[1] * q[1]); return [x + (p[0] + q[0]) / d * FENCE_IN, z + (p[1] + q[1]) / d * FENCE_IN]; });
+    let walked = 0, nextPost = 0;
+    for (let i = 0; i < N; i++) {
+      const [x, z] = line[i], [u, v] = line[(i + 1) % N], len = Math.hypot(u - x, v - z), [nx, nz] = normal[i];
+      if (len < .05) continue;
+      const dx = (u - x) / len, dz = (v - z) / len, parts = Math.max(1, Math.round(len / POST));
+      for (let j = 0; j < parts; j++) {
+        const s0 = len * j / parts, s1 = len * (j + 1) / parts, m = (s0 + s1) / 2, mx = x + dx * m, mz = z + dz * m;
+        // 外側のすぐ近くに道路(歩道をふくむ)があり、となりの林の中でない所だけ
+        let road = false; for (let d = 1; d <= 9 && !road; d += 1) road = onRoad(mx - nx * d, mz - nz * d);
+        if (!road || list.some((q) => q !== w && pointIn(q.o, mx - nx * 1.2, mz - nz * 1.2))) { walked += s1 - s0; nextPost = walked; continue; }
+        if ([s0, m, s1].some((s) => onRoad(x + dx * s, z + dz * s) || onRail?.(x + dx * s, z + dz * s, 1) || blocked.hitsBuilding?.(x + dx * s, z + dz * s, .2))) { walked += s1 - s0; nextPost = walked; continue; }
+        const a = [x + dx * s0, z + dz * s0], b = [x + dx * s1, z + dz * s1], ya = ground(...a), yb = ground(...b), t = tile(mx, mz);
+        const u0 = walked / .24, u1 = (walked + s1 - s0) / .24, V = FENCE_H / .24;
+        quad(t.net, [a[0], ya + .04, a[1]], [b[0], yb + .04, b[1]], [b[0], yb + FENCE_H, b[1]], [a[0], ya + FENCE_H, a[1]], up, [[u0, 0], [u1, 0], [u1, V], [u0, V]]);
+        // 上下の横棒
+        for (const y of [.05, FENCE_H]) quad(t.steel, [a[0], ya + y - .025, a[1]], [b[0], yb + y - .025, b[1]], [b[0], yb + y + .02, b[1]], [a[0], ya + y + .02, a[1]], up, flat);
+        const post = (q, y) => { for (const [ex, ez] of [[dx, dz], [nx, nz]]) quad(t.steel, [q[0] - ex * .03, y - .1, q[1] - ez * .03], [q[0] + ex * .03, y - .1, q[1] + ez * .03], [q[0] + ex * .03, y + FENCE_H + .06, q[1] + ez * .03], [q[0] - ex * .03, y + FENCE_H + .06, q[1] - ez * .03], up, flat); };
+        if (walked >= nextPost - 1e-6) { post(a, ya); nextPost = walked + POST * .75; }
+        walked += s1 - s0; length += s1 - s0;
+      }
+    }
+  }
+  const out = [];
+  for (const t of tiles.values()) for (const [name, mat] of [['net', net], ['steel', steel]]) {
+    const [P, N, U] = t[name], geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    const mesh = new T.Mesh(geo, mat); mesh.name = 'coast-fence'; mesh.matrixAutoUpdate = false; if (name === 'net') mesh.renderOrder = 2; city.add(mesh); out.push([mesh, t.x, t.z, name === 'net' ? 600 : 400]);
+  }
+  document.body.dataset.shonanFence = length.toFixed(0);
+  return out;
+}
+
 export function plantThicket(woods, city, h) {
   const { seeded, inPoly, onRoad, blocked, onRail, ground } = h;
   const tiles = new Map(), count = { pine: 0, low: 0 };
@@ -249,10 +309,10 @@ export function plantThicket(woods, city, h) {
     const r = width * (kind < PINES.length ? .2 : .3);
     if (onRoad(x, z) || onRoad(x + r, z) || onRoad(x - r, z) || onRoad(x, z + r) || onRoad(x, z - r)) return false;
     if (onRail?.(x, z, width * .45) || blocked.hitsBuilding?.(x, z, r)) return false;
-    const key = Math.floor(x / 160) + ',' + Math.floor(z / 160);
+    const key = Math.floor(x / 160) + ',' + Math.floor(z / 160) + (kind < PINES.length ? ',p' : ',l');
     if (!tiles.has(key)) tiles.set(key, []);
     // 色: 明るさに加えて、黄み・青みにも振る
-    const l = (.8 + R() * .34) * (1 - deep * .24), warm = (R() - .5) * (kind < PINES.length ? .1 : .18);
+    const l = (.8 + R() * .34) * (1 - deep * .15), warm = (R() - .5) * (kind < PINES.length ? .1 : .18);
     tiles.get(key).push([x, ground(x, z) - .06 - (kind < PINES.length ? .1 : 0), z, width, height, kind, R() < .5, l * (1 + warm), l, l * (1 - warm * .9)]);
     count[kind < PINES.length ? 'pine' : 'low']++;
     return true;
@@ -261,7 +321,7 @@ export function plantThicket(woods, city, h) {
     const o = w.o, R = seeded(Math.round(o[0][0] * 7 + o[0][1] * 11));
     let area = 0; o.forEach(([x, z], i) => { const [a, b] = o[(i + 1) % o.length]; area += x * b - z * a; });
     const inward = area > 0 ? 1 : -1;
-    let plot = PLOTS[Math.floor(R() * PLOTS.length)], left = 8 + R() * 26, next = 0, gap = 0, seen = false;
+    let plot = PLOTS[Math.floor(R() * PLOTS.length)], left = 8 + R() * 26, next = 0, gap = 0, seen = 0;
     const trunks = [];
     for (let i = 0; i < o.length; i++) {
       const [x, z] = o[i], [u, v] = o[(i + 1) % o.length], len = Math.hypot(u - x, v - z);
@@ -271,19 +331,25 @@ export function plantThicket(woods, city, h) {
       for (let s = next; s < len; s += .5) {
         next = s + .5 - len;
         if ((left -= .5) < 0) { plot = PLOTS[Math.floor(R() * PLOTS.length)]; left = 9 + Math.pow(R(), 1.6) * 34; }
-        // 道路から見える縁だけ(外へ 30 m 以内に道路がある)
-        if ((gap -= .5) < 0) { gap = 3; seen = false; for (let d = 1; d <= 30 && !seen; d += 2) seen = onRoad(...at(s, -d)); }
+        // 道路から見える縁(外へ 30 m 以内に道路)は厚く。砂浜・空き地など、ほかの開けた所に面した縁は薄く。
+        // となりの林と接する縁と、林の内側には植えない
+        if ((gap -= .5) < 0) {
+          gap = 3; seen = 0; for (let d = 1; d <= 30 && !seen; d += 2) if (onRoad(...at(s, -d))) seen = 1;
+          if (!seen && ![...woods].some((q) => q !== w && h.pointIn(q.o, ...at(s, -1.5)))) seen = .3;
+        }
         if (!seen) continue;
         // 低い所: 手前ほど低く、奥ほど高い藪を 4 列。並ばないよう前後左右にずらす
-        for (const [d0, d1, chance, tall] of [[.4, 1.7, .44, .55], [1.5, 3.4, .36, .8], [3.2, 6, .3, 1.04], [6, 10, .22, 1.15], [10, 17, .2, 1.3]]) {
-          if (R() > chance) continue;
-          const name = pick(d0 < 1 ? plot.front : d0 >= 10 ? [['shrub', 2], ['vine', 2]] : plot.mix, R()), list = KIND[name], q = SIZE[name], k = R();
+        for (const [d0, d1, chance, tall] of [[.4, 1.7, .3, .55], [1.5, 3.4, .28, .85], [3.2, 6, .2, 1.12]]) {
+          if (R() > chance * seen) continue;
+          const name = pick(d0 < 1 ? plot.front : plot.mix, R()), list = KIND[name], q = SIZE[name], k = R();
           const height = (q[0] + (q[1] - q[0]) * k) * tall * (.8 + R() * .4), width = (q[2] + (q[3] - q[2]) * (k * .5 + R() * .5)) * (.72 + tall * .28);
-          put(w, ...at(s + (R() - .5) * 1.6, Math.max(width * .22, d0 + (d1 - d0) * R())), list[Math.floor(R() * list.length)], width, height, R, d1 / 9);
+          put(w, ...at(s + (R() - .5) * 1.6, FENCE_IN + Math.max(width * .44, d0 + (d1 - d0) * R())), list[Math.floor(R() * list.length)], width, height, R, d1 / 9);
         }
+        // 金網の外の足元に、小さい雑草をまばらに
+        if (R() < .06 * (seen === 1)) put(w, ...at(s, FENCE_IN * .4), KIND[R() < .5 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .7, .4 + R() * .45, R, 0);
         // 高い所: 松。手前は若木と低い松、奥に大きい松。かたまりと切れ目を作る
-        for (const [d0, d1, chance, low, high] of [[3.4, 6.5, .13, 5, 10], [6, 12, .22, 8.5, 12.2], [11, 20, .22, 9.5, 13], [20, 32, .13, 10, 13.6]]) {
-          if (R() > chance * plot.pine) continue;
+        for (const [d0, d1, chance, low, high] of [[3.4, 6.5, .12, 5, 10], [6, 11, .16, 8.5, 12.2], [11, 18, .05, 10, 13.2]]) {
+          if (R() > chance * plot.pine * (seen === 1 ? 1 : .5)) continue;
           const depth = d0 + (d1 - d0) * R(), [px, pz] = at(s, depth);
           if (trunks.some(([a, b, g]) => (a - px) ** 2 + (b - pz) ** 2 < g * g)) continue;
           const height = (low + (high - low) * R()) * (R() < .05 ? 1.2 : 1), young = height < 6.4 || R() < .07;
@@ -311,9 +377,10 @@ export function plantThicket(woods, city, h) {
       cell.set(flip ? [u + un, v, -un, vn] : [u, v, un, vn], i * 4); ax += x; az += z;
     });
     geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4));
-    mesh.name = 'coast-thicket'; mesh.frustumCulled = false; city.add(mesh); meshes.push([mesh, ax / list.length, az / list.length]);
+    mesh.name = 'coast-thicket'; mesh.frustumCulled = false; city.add(mesh); meshes.push([mesh, ax / list.length, az / list.length, list[0][5] < PINES.length ? 900 : 480]);
   }
+  meshes.push(...plantFence(woods, city, h));
   document.body.dataset.shonanThicket = count.low + ',' + count.pine;
   // 遠いかたまりは描かない
-  return (camera) => { const { x, z } = camera.position; for (const [mesh, a, b] of meshes) mesh.visible = (a - x) ** 2 + (b - z) ** 2 < 900 * 900; };
+  return (camera) => { const { x, z } = camera.position; for (const [mesh, a, b, far] of meshes) mesh.visible = (a - x) ** 2 + (b - z) ** 2 < far * far; };
 }
