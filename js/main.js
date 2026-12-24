@@ -3351,6 +3351,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       wallCaster.set(wallOrigin, wallDir);
       const hit = ((FUJI_COURSE || AKAGI_COURSE) && gunmaCourse?.colliders ? wallCaster.intersectObjects([mapRoot, ...gunmaCourse.colliders], true) : wallCaster.intersectObject(mapRoot, true)).find((candidate) => {
         if (!candidate.face) return false;
+        if (COURSE_KEY === 'harunako' && (autoDrive || demoActive) && candidate.object.name === 'akagi-parked-car-hit') return false;
         // 地理データの街(TOKYO・湘南): 元の地図(GLB)は隠してあり、建物の当たりは地図データ側で判定する。
         // 隠した元の地図の建物に当たると、今の道路の上に見えない壁ができるので通す
         if (OSM_COURSE) { for (let o = candidate.object; o; o = o.parent) if (!o.visible) return false; }
