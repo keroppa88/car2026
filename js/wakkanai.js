@@ -73,6 +73,78 @@ function gradeAccessLot(h,water){
   }
 }
 
+const komadoriWings=[
+  [[-3169.75,1011],[-3206.75,1032.25],[-3215.25,1018.75],[-3178.5,1000]],
+  [[-3197.75,1034],[-3300,1087.5],[-3282,1121.5],[-3266.25,1112.75],
+   [-3277.25,1090.25],[-3191.75,1045.75],[-3190.75,1045.25]],
+  [[-3199.25,1054.75],[-3184.25,1081.75],[-3200.25,1090.25],
+   [-3204,1080.5],[-3227,1091.75],[-3235.25,1075.5]]
+];
+const komadoriLot=[[-3193,1030],[-3196.25,1032.75],[-3185.75,1049],[-3185.75,1051.75],
+  [-3187.75,1056],[-3188,1060.75],[-3180,1076.25],[-3176.25,1075.75],
+  [-3170.25,1074.5],[-3139,1051.75],[-3167.25,1013.25]];
+
+function komadoriRoads(roads){
+  const loop=roads.find(r=>r[3]===-31241&&r[4]===10116&&r.at(-2)===-31237&&r.at(-1)===10296);
+  if(loop){
+    // Retain both approaches, stopping just inside the new parking perimeter.
+    const exit=loop.indexOf(-31385.6,3),entry=loop.indexOf(-31676.5,3);
+    if(entry>0&&exit>entry){
+      const tail=[...loop.slice(0,3),-31418,10520,...loop.slice(exit)];
+      loop.splice(entry+2,loop.length,-31688,10177);
+      roads.push(tail);
+    }
+  }
+  const north=roads.find(r=>r[3]===-31268&&r[4]===10746&&r.at(-2)===-31332&&r.at(-1)===12339);
+  const south=roads.find(r=>r[3]===-31635&&r[4]===12950&&r.at(-2)===-31487&&r.at(-1)===12792);
+  if(north&&south){
+    north.push(-31341,12401,-31358,12488,-31385,12600,-31399,12643,
+      -31419,12684,-31460,12759,-31487,12792,south[3],south[4]);
+    roads.splice(roads.indexOf(south),1);
+  }
+}
+
+function komadoriHospital(root,height){
+  const base=height(-3234,1078),windows=[];
+  const white=new T.MeshLambertMaterial({color:0xe4e4e0});
+  const grey=new T.MeshLambertMaterial({color:0x777e82});
+  const edges=[];
+  for(const ring of komadoriWings){
+    const points=ring.map(([x,z])=>new T.Vector2(x+3234,z-1078));
+    const shape=new T.Shape(points);
+    for(const [material,top,depth] of [[white,7.4,9],[grey,7.65,.26]]){
+      const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+      const m=new T.Mesh(g,material);
+      m.rotation.x=Math.PI/2;m.position.set(-3234,base+top,1078);
+      root.add(m);
+    }
+    for(let i=0;i<ring.length;i++){
+      const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length],dx=u-x,dz=v-z;
+      const len=Math.hypot(dx,dz),count=Math.floor(len/3.8);
+      edges.push([x,z,dx,dz,len*len]);
+      for(let j=0;j<count;j++)for(const y of [1.98,5.48]){
+        const t=(j+.5)/count;
+        windows.push([x+dx*t,base+y,z+dz*t,-Math.atan2(dz,dx)]);
+      }
+    }
+  }
+  const batch=new T.InstancedMesh(new T.BoxGeometry(2.32,1.52,.16),
+    new T.MeshLambertMaterial({color:0x55626b}),windows.length);
+  const obj=new T.Object3D();
+  windows.forEach(([x,y,z,a],i)=>{
+    obj.position.set(x,y,z);obj.rotation.y=a;obj.updateMatrix();
+    batch.setMatrixAt(i,obj.matrix);
+  });
+  root.add(batch);
+  return (x,z,r=0)=>{
+    if(x<-3300-r||x>-3169+r||z<1000-r||z>1122+r)return false;
+    return komadoriWings.some(ring=>inside(x,z,ring))||edges.some(([u,v,dx,dz,len2])=>{
+      const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/len2));
+      return (x-u-t*dx)**2+(z-v-t*dz)**2<=r*r;
+    });
+  };
+}
+
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
@@ -98,6 +170,7 @@ export async function buildWakkanai(root, config, lights) {
   });
   gradeHillSites(h);
   gradeAccessLot(h,water);
+  komadoriRoads(roads);
   // Replace the old block and its narrow outbuilding without reseeding neighbours.
   for(const house of houses)if((house[0]===-25387&&house[1]===10422)||
       (house[0]===-25259&&house[1]===9769))house[2]=0;
@@ -425,8 +498,9 @@ export async function buildWakkanai(root, config, lights) {
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
   const atMinami=minamiStation(root,heightAt);
+  const atKomadori=komadoriHospital(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) => atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
+  const occupied=(x,z,r) => atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -501,7 +575,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -910,6 +984,7 @@ const laneCorner=[[-4564,-2261],[-4563.5,-2264.75],[-4562,-2266],[-4560,-2267.5]
 const shrineGround=[[-6347,-5178.25],[-6357.5,-5169.25],[-6378.5,-5194],[-6357.25,-5211.75],[-6337,-5188.25]];
 
 function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) {
+  parking=parking.map(p=>p[0][0]===-3169.6&&p[0][1]===1069.3?komadoriLot:p);
   const yards = [], finishes=[],outlines=parking.slice();
   let currentLot=null;
   const asphalt = [],
@@ -1159,7 +1234,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
     currentLot=lotFinish(lot,true);
     const outline = lot.map(([x,z]) => new T.Vector2(x,z));
     for (const tri of T.ShapeUtils.triangulateShape(outline, []))
-      drape(tri.map(i => lot[i]), yards,0,true);
+      drape(tri.map(i => lot[i]), lot===komadoriLot?forecourt:yards,0,true);
   }
   drape(
     [
@@ -2472,7 +2547,7 @@ function placeLookup(places){
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
-  for(const [name,rings] of [[hotel,[tower]],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+  for(const [name,rings] of [[hotel,[tower]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
