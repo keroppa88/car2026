@@ -176,6 +176,8 @@ export async function buildWakkanai(root, config, lights) {
       (house[0]===-25259&&house[1]===9769))house[2]=0;
   for(const house of houses)if(house[0]===-25091&&house[1]===16366)house[2]=0;
   for(const house of houses)if(house[0]===-41171&&house[1]===4094)house[2]=0;
+  // Clear the former single footprint, keeping its height RNG slot.
+  for(const house of houses)if(house[0]===-8965&&house[1]===12288)house[2]=0;
   houses.push(...whiteBlocks,...dcmBlocks,...schoolBlocks);
   // Zero width also clears the parcel tint and collision, retaining the RNG slot.
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
@@ -1538,6 +1540,7 @@ const dcmBlocks=[
   [-25195,16265,710,870,0,1],
   [-24765,15975,150,290,0,1]
 ];
+const purificationSite=[[-299.75,1385.25],[-385.75,1279],[-324.25,1234.25],[-254.5,1334.75]];
 const universitySite=[[-1002.75,2015.75],[-1008.75,1874.25],[-834,1850.5],[-805.5,1895],[-821.75,1974.5]];
 const landfillSite=[[-1565.25,3249],[-1504.25,3259.75],[-1473.75,3110.75],[-1535.75,3099.5]];
 const teishinkaiSite=[[-2704,1392],[-2703.25,1487.25],[-2522,1490],[-2521,1397.5]];
@@ -1575,7 +1578,11 @@ const whiteBlocks=[
   [-25496,9949,720,240,-2,3],
   [-25564,10415,590,180,-2,3],
   [-25339,10186,398,125,1,3],
-  [-25232,10812,426,328,-2,3]
+  [-25232,10812,426,328,-2,3],
+  [-9080,12625,650,225,1,3],
+  [-8675,12134,211,440,1,3],
+  [-9137,12290,476,129,1,3],
+  [-9107,11989,517,149,1,3]
 ];
 const featured = new Map([
   ...whiteBlocks.map(([x,z])=>[x+','+z,[3.25,0xe6e5e1,4.5]]),
@@ -1922,7 +1929,14 @@ function buildTown(root, houses, height, rand, roads) {
     }
     const style = featured.get(X + ',' + Z);
     if (style && levels) {
-      featuredBuilding(root, box, roof, style, levels, x, y, z, w, d, a);
+      // Keep ground-floor sills clear on the uphill ends of these four wings.
+      let base=y;
+      if(X===-9080&&Z===12625||X===-8675&&Z===12134||
+         X===-9137&&Z===12290||X===-9107&&Z===11989){
+        for(const u of [-w/2,0,w/2])for(const v of [-d/2,d/2])
+          base=Math.max(base,height(x+c*u-s*v,z+s*u+c*v)-.5);
+      }
+      featuredBuilding(root, box, roof, style, levels, x, base, z, w, d, a);
       continue;
     }
     const id = key(Math.floor(x / 480), Math.floor(z / 480));
@@ -2612,7 +2626,7 @@ function placeLookup(places){
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
-  for(const [name,rings] of [[hotel,[tower]],['育英館大学',[universitySite]],['稚内市一般廃棄物最終処分場',[landfillSite]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+  for(const [name,rings] of [[hotel,[tower]],['稚内市萩ヶ丘浄水場',[purificationSite]],['育英館大学',[universitySite]],['稚内市一般廃棄物最終処分場',[landfillSite]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
