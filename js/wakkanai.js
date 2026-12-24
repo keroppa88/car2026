@@ -1,3 +1,4 @@
+import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
 import {curbs} from './wakkanai-curbs.js?v=12';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE } from './wakkanai-corner-walks.js?v=2';
@@ -1279,6 +1280,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
   const arms=markings.draw(drape,paint);
   const grain = asphaltGrain();
   markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance,inPatch);
+  bridgeRails(root,markings.all,height);
   const kerbLift=markings.curb.lift;
   markings.curb.lift=(x,z)=>Math.max(kerbLift(x,z),lawnRise(x,z));
   markings.signals=trafficLights(root,arms,(x,z)=>height(x,z)+markings.curb.lift(x,z));
