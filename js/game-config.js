@@ -965,6 +965,7 @@ export const DEMO_MAPS = [
   { course: 'shonan', video: '0P1FloeKyF0', label: 'サザンオールスターズ,真夏の果実 (1990)', top: 'd57e63', horizon: 'd2a252', clouds: 2 },
   { course: 'osaka', video: '0ynG0pWQIkg', label: '上田正樹,悲しい色やね (1983)', sky: 'default' },
   { course: 'harunako', video: 'IthrMLDxoCQ', label: 'Akira Senju,The Mystery Of Rampo (1995)', night: true },   // 榛名湖: マップの最初の曲。夜(このマップは夜間モードで始まる)
+  { course: 'wakkanai', video: 'Jo5edOMBpmk', label: '手嶌葵,雪の降るまちを (2010)', sky: 'default' },   // 稚内: Y の自動運転と同じ一周の道を走る
 ];
 // メニューに出すコース。モンテカルロ(monaco)・メトロポリス(tokyoeki)は設定だけ残してメニューには出さない
 export const COURSE_ORDER = MENU_GROUPS.flatMap((g) => g.courses.map(([key]) => key));

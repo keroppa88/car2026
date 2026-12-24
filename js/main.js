@@ -13,7 +13,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-menu1';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261224-demo1';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -298,6 +298,16 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     document.body.dataset.paused = String(pauseMode);
   }
   let wakLoop=null;
+  // 稚内: 一周の自動運転の道へ車を乗せる(Y キーとデモで共通)
+  function joinWakLoop(){
+    wakLoop.join(player);
+    const {x,z}=player.pos;
+    tokyoEkiCity.setBlockFrom(x,z);
+    player.pos.y=tokyoEkiCity.heightAt(x,z);
+    neoLastFreePos={x,z};
+    car2LastRoadPos.copy(player.pos);
+    player.gear=5;
+  }
   let autoDrive = false;             // Y: コース別の自動運転
   let autoIdx = -1;                  // 自動運転が追うウェイポイント
   let car2AutoRoute = null;          // 道路中央のライン(自動運転用)
@@ -502,15 +512,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         else openDestMenu();
       } else if (k.toLowerCase()==='y' && wakLoop && player.group) {
         autoDrive=!autoDrive;
-        if(autoDrive){
-          wakLoop.join(player);
-          const {x,z}=player.pos;
-          tokyoEkiCity.setBlockFrom(x,z);
-          player.pos.y=tokyoEkiCity.heightAt(x,z);
-          neoLastFreePos={x,z};
-          car2LastRoadPos.copy(player.pos);
-          player.gear=5;
-        }
+        if(autoDrive)joinWakLoop();
         document.body.dataset.autoDrive=String(autoDrive);
         document.body.dataset.autoDriveMode='wakkanaiClockwise';
       } else if (k.toLowerCase() === 'y' && car2AutoRoute?.length >= 2) {
@@ -6921,7 +6923,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if(WAKKANAI_COURSE){
-        const {redLoop}=await import('./wakkanai-loop.js?v=2');
+        const {redLoop}=await import('./wakkanai-loop.js?v=3');
         wakLoop=redLoop(tokyoEkiCity.roadAxes);
         const {walkingMode}=await import('./wakkanai-android.js?v=11');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO,{maxZoom:4000,wide:true});
@@ -8361,6 +8363,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // デモ用の道すじ(湘南・TOKYO)。湘南は国道134号のルート(大磯行き)、TOKYO は塗ってもらった周回の道すじ。
   // どちらも無いときは始めの位置から道路をまっすぐに近い方へたどる(一方通行は向きを守る)
   async function buildOsmDemoRoute() {
+    if (wakLoop) return wakLoop.points;
     try {
       // 塗ってもらった周回の道すじ(TOKYO)。tools/tokyo_demo/paint_to_route.py で作る
       if (MAP_CONFIG.demoRouteData) {
@@ -8415,6 +8418,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       applyNight();
     }
     if (MAP_CONFIG.autoDriveMode === 'indyBankDrift') snapPlayerToIndyAutoRoute();
+    if (wakLoop) joinWakLoop();
     const hint = document.querySelector('#demo .hint');
     if (hint) {
       hint.textContent = IS_MOBILE
@@ -10306,7 +10310,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ------------------------------------------------------------- update ---
   function updatePlayer(dt) {
     // 4コースデモはすべて各コースのY自動運転と同じ5速巡航。
-    const guided=wakLoop && autoDrive && !demoActive && !window.__devTool?.on;
+    const guided=wakLoop && (autoDrive || demoActive) && !window.__devTool?.on;   // 稚内: デモも Y と同じ道を走る
     if (demoActive) player.gear = car2AutoRoute ? 6 : (SUZUKA_MODE ? 5 : 3);
     // gears
     // シフトが実際に動いた時だけ音を鳴らす（端で押しても鳴らさない）。
@@ -10326,7 +10330,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const gear = GEARS[player.gear];
 
     let throttle, brake, handbrake, input;
-    if (demoActive) {
+    if (demoActive && !guided) {
       // 各コースのデモはY自動運転と同じルート/速度/ドリフト制御を使う。
       const c = car2AutoRoute ? car2Autopilot() : demoAutopilot();
       throttle = c.throttle; brake = c.brake; handbrake = c.handbrake; input = c.steer;

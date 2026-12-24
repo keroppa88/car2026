@@ -152,5 +152,5 @@ export function redLoop(roads){
     }
     place(player,Math.max(0,speed));
   }
-  return {join,target,move,length};
+  return {join,target,move,length,points:sections.map(({x,z})=>({x,z}))};
 }
