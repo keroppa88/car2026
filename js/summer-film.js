@@ -4,11 +4,11 @@
 // 材質には手を入れないので、夜は元の絵のまま。URL に hi8=0 で切れる。
 import * as T from '../lib/three.module.js';
 
-const LINES = 540;                 // 縦の解像度
-const AREA = 260, SHADOW = 2048;   // 止まっている物の影: 1 辺 260 m
+let LINES = 540;                   // 縦の解像度(重い時は下げる)
+const AREA = 320, SHADOW = 2048;   // 止まっている物の影: 1 辺 320 m。太陽は動かないので、一度描いたら 40 m 進むまで使い回す
 const NEAR_AREA = 70, NEAR_SHADOW = 1024;   // 車の影: 毎回描く
 
-export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, movers }) {
+export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, movers, casters }) {
   if (!renderer.capabilities.isWebGL2) return null;
   const world = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType), samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
   // three r152: 画面と同じ書き方(sRGB)で RGBA8 に描かせる(空の独自シェーダーもそのまま通る)
@@ -42,12 +42,12 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
       vec3 place(vec2 q){ vec4 v = invProj * vec4(vec3(q, texture2D(depthTex, q).x) * 2. - 1., 1.); return camWorld * (v.xyz / v.w); }
       const vec2 DISC[8] = vec2[8](vec2(-.61,.37), vec2(.24,-.79), vec2(.87,.31), vec2(-.17,.93), vec2(-.92,-.33), vec2(.47,.42), vec2(-.33,-.41), vec2(.12,-.18));
       // 1 = 日なた。soft: 影の境目の深さ(m)。葉は厚みがあるのでゆるく
-      float lit(sampler2D map, mat4 m, vec3 p, float bias, float soft, float spread, mat2 turn){
+      float lit(sampler2D map, mat4 m, vec3 p, float bias, float soft, float spread, mat2 turn, int taps){
         vec3 q = (m * vec4(p, 1.)).xyz; vec2 e = abs(q.xy - .5);
         if (max(e.x, e.y) > .497 || q.z > 1.) return 1.;
         float s = 0.;
-        for (int i = 0; i < 8; i++) { float d = texture2D(map, q.xy + turn * DISC[i] * spread).x; s += 1. - smoothstep(0., soft, (q.z - d) * 419. - bias); }
-        return mix(s / 8., 1., smoothstep(.44, .497, max(e.x, e.y)));
+        for (int i = 0; i < taps; i++) { float d = texture2D(map, q.xy + turn * DISC[i] * spread).x; s += 1. - smoothstep(0., soft, (q.z - d) * 419. - bias); }
+        return mix(s / float(taps), 1., smoothstep(.44, .497, max(e.x, e.y)));
       }
       void main(){
         vec3 raw = texture2D(frame, st).rgb;
@@ -72,7 +72,7 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
           float leaf = green * (1. - up);
           // ---- 汚れとむら ----
           float near1 = 1. - smoothstep(10., 38., dist), near2 = 1. - smoothstep(4., 14., dist);
-          float big = noise(W.xz * .11) - .5, mid = noise(W.xz * .85) - .5, fine = noise(W.xz * 6.5) - .5, dot1 = noise(W.xz * 27.) - .5;
+          float big = noise(W.xz * .11) - .5, mid = noise(W.xz * .85) - .5, fine = near1 > 0. ? noise(W.xz * 6.5) - .5 : 0., dot1 = near2 > 0. ? noise(W.xz * 27.) - .5 : 0.;
           float road = up * (1. - green) * (1. - water) * (1. - smoothstep(.12, .3, sat));
           float turf = up * green;
           base *= 1. + road * (big * .30 + mid * .22 + fine * .22 * near1 + dot1 * .5 * near2);
@@ -88,13 +88,13 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
           // ---- すみの暗がり ----
           float turnA = hash(gl_FragCoord.xy) * 6.283; mat2 turn = mat2(cos(turnA), sin(turnA), -sin(turnA), cos(turnA));
           float reach = clamp(focal * 1.1 / dist, 2., 46.), shut = 0.;
-          for (int i = 0; i < 8; i++) { vec3 v = place(st + turn * DISC[i] * reach * px) - p; float m = length(v); shut += max(0., dot(N, v) / (m + .02) - .2 - .03 / (m + .05)) / (1. + m * m * .8); }
-          float ao = 1. - clamp(shut / 8. * 2.4, 0., .78);
+          if (dist < 160.) for (int i = 0; i < 5; i++) { vec3 v = place(st + turn * DISC[i] * reach * px) - p; float m = length(v); shut += max(0., dot(N, v) / (m + .02) - .2 - .03 / (m + .05)) / (1. + m * m * .8); }
+          float ao = 1. - clamp(shut / 5. * 2.4, 0., .78);
           // ---- 日なたと日陰 ----
           float face = max(dot(N, sun), 0.);
           vec3 q = p + N * (.05 + dist * .0012);
-          float s = lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(1.1, 2.2, leaf) / ${SHADOW}., turn);
-          s = min(s, lit(carMap, carMat, q, .10, .18, 1.0 / ${NEAR_SHADOW}., turn));
+          float s = lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(1.1, 2.2, leaf) / ${SHADOW}., turn, dist < 60. ? 6 : 3);
+          if (dist < 75. && s > 0.) s = min(s, lit(carMap, carMat, q, .10, .18, 1.0 / ${NEAR_SHADOW}., turn, 4));
           float beam = mix(face, .40 + .38 * dot(normalize(N + vec3(0., .6, 0.)), sun), leaf) * s;
           vec3 sunlight = vec3(1.06, .95, .79) * 2.55 * beam;
           vec3 skylight = vec3(.44, .55, .74) * mix(.55, 1., N.y * .5 + .5) * .92 * ao;
@@ -154,7 +154,18 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
     c.position.addScaledVector(right, Math.round(a / step) * step - a).addScaledVector(upward, Math.round(b / step) * step - b); c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert();
     m.matrix.copy(BIAS).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
   }
+  // 自動で軽くする: 1 コマが遅い状態が続いたら縦の解像度を 1 段下げる。効かなければ戻して、それ以上は下げない
+  let last = 0, sum = 0, count = 0, before = 0, settled = false;
+  function pace() {
+    const now = performance.now(), dt = now - last; last = now;
+    if (settled || dt > 250 || document.hidden) return;
+    sum += dt; if (++count < 120) return;
+    const mean = sum / count; sum = count = 0;
+    if (before) { if (mean > before * .94) { LINES = Math.min(540, LINES + 80); settled = true; } before = 0; return; }
+    if (mean > 24 && LINES > 380) { before = mean; LINES -= 80; }
+  }
   return function render() {
+    pace();
     const canvas = renderer.domElement; if (!canvas.width || !canvas.height) return;
     const k = Math.min(1, LINES / canvas.height), w = Math.max(1, Math.round(canvas.width * k)), h = Math.max(1, Math.round(canvas.height * k));
     if (world.width !== w || world.height !== h) { world.setSize(w, h); film.setSize(w, h); U.px.value.set(1 / w, 1 / h); }
@@ -165,13 +176,14 @@ export function summerFilm({ renderer, scene, camera, sunDir, night, dusk, mover
       const auto = scene.matrixWorldAutoUpdate, background = scene.background, fog = scene.fog; scene.matrixWorldAutoUpdate = false; scene.background = null; scene.fog = null;
       const cars = movers();
       camera.getWorldDirection(ahead); ahead.y = 0; ahead.normalize();
-      focus.copy(camera.position).addScaledVector(ahead, AREA * .3); focus.y = 0;
+      focus.copy(camera.position).addScaledVector(ahead, 70); focus.y = 0;
       try {
-        if (maps[0].at.distanceTo(focus) > 14 || maps[0].age++ > 90) {   // 建物や木は動かないので、少し進むごとに描き直す
-          maps[0].at.copy(focus); maps[0].age = 0; aim(maps[0], focus);
-          const shown = cars.filter((o) => o.visible); shown.forEach((o) => { o.visible = false; });
-          renderer.setRenderTarget(maps[0].target); renderer.render(scene, maps[0].cam);
-          shown.forEach((o) => { o.visible = true; });
+        if (maps[0].at.distanceTo(focus) > 40) {
+          maps[0].at.copy(focus); aim(maps[0], focus);
+          // 影を落とす物(木・建物・柵など)の、近くの区画だけ描く。地面は描かない
+          const list = casters(focus, AREA * .75), seen = list.map((o) => o.visible); for (const o of list) { o.visible = true; carScene.children.push(o); }
+          try { renderer.setRenderTarget(maps[0].target); renderer.render(carScene, maps[0].cam); }
+          finally { list.forEach((o, i) => { o.visible = seen[i]; }); carScene.children.length = 0; }
         }
         focus.copy(camera.position).addScaledVector(ahead, NEAR_AREA * .36); focus.y = 0; aim(maps[1], focus);
         for (const o of cars) if (o.visible && (o.position.x - focus.x) ** 2 + (o.position.z - focus.z) ** 2 < NEAR_AREA ** 2) carScene.children.push(o);

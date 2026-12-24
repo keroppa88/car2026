@@ -291,14 +291,12 @@ function plantFence(woods, city, h) {
       }
     }
   }
-  const out = [];
   for (const t of tiles.values()) for (const [name, mat] of [['net', net], ['steel', steel]]) {
     const [P, N, U] = t[name], geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
-    const mesh = new T.Mesh(geo, mat); mesh.name = 'coast-fence'; mesh.matrixAutoUpdate = false; if (name === 'net') mesh.renderOrder = 2; city.add(mesh); out.push([mesh, t.x, t.z, name === 'net' ? 600 : 400]);
+    const mesh = new T.Mesh(geo, mat); mesh.name = 'coast-fence'; mesh.userData.range = name; mesh.matrixAutoUpdate = false; if (name === 'net') mesh.renderOrder = 2; city.add(mesh);
   }
   document.body.dataset.shonanFence = length.toFixed(0);
-  return out;
 }
 
 export function plantThicket(woods, city, h) {
@@ -362,7 +360,7 @@ export function plantThicket(woods, city, h) {
     }
   }
   const map = new T.CanvasTexture(thicketAtlas(seeded)); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
-  const mat = material(map), M = new T.Matrix4(), C = new T.Color(), meshes = [];
+  const mat = material(map), M = new T.Matrix4(), C = new T.Color();
   for (const list of tiles.values()) {
     // 1 枚の板。下端が原点
     const geo = new T.BufferGeometry();
@@ -370,17 +368,14 @@ export function plantThicket(woods, city, h) {
     geo.setAttribute('normal', new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
     geo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3]);
     const cell = new Float32Array(list.length * 4), mesh = new T.InstancedMesh(geo, mat, list.length), e = 3 / S;
-    let ax = 0, az = 0;
     list.forEach(([x, y, z, width, height, kind, flip, r, g, b], i) => {
       mesh.setMatrixAt(i, M.makeScale(width, height, width).setPosition(x, y, z)); mesh.setColorAt(i, C.setRGB(r, g, b));
       const u = (kind % COLS + e) / COLS, un = (1 - 2 * e) / COLS, v = (ROWS - 1 - Math.floor(kind / COLS) + e * .4) / ROWS, vn = (1 - 1.4 * e) / ROWS;
-      cell.set(flip ? [u + un, v, -un, vn] : [u, v, un, vn], i * 4); ax += x; az += z;
+      cell.set(flip ? [u + un, v, -un, vn] : [u, v, un, vn], i * 4);
     });
     geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4));
-    mesh.name = 'coast-thicket'; mesh.frustumCulled = false; city.add(mesh); meshes.push([mesh, ax / list.length, az / list.length, list[0][5] < PINES.length ? 900 : 480]);
+    mesh.name = 'coast-thicket'; mesh.userData.range = list[0][5] < PINES.length ? 'pines' : 'thicket'; city.add(mesh);
   }
-  meshes.push(...plantFence(woods, city, h));
+  plantFence(woods, city, h);
   document.body.dataset.shonanThicket = count.low + ',' + count.pine;
-  // 遠いかたまりは描かない
-  return (camera) => { const { x, z } = camera.position; for (const [mesh, a, b, far] of meshes) mesh.visible = (a - x) ** 2 + (b - z) ** 2 < far * far; };
 }

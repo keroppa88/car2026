@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=film1';
-import { summerFilm } from './summer-film.js?v=4';
+import { decorateOsmCity } from './osm-city.js?v=range1';
+import { summerFilm } from './summer-film.js?v=5';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
@@ -12628,6 +12628,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const filterVideo8 = video8 ? createVideo8Filter() : null;
   const renderSummer = summerLook ? summerFilm({
     renderer, scene, camera, sunDir: SUN_DIR, night: () => nightMode, dusk: weatherDuskLevel,
+    casters: (focus, radius) => tokyoEkiCity?.shadowCasters?.(focus, radius) || [],
     movers: () => [player.group, ...aiCars.map((ai) => ai.group), ...(shonanTraffic?.cars || []).map((c) => c.group)].filter(Boolean),
   }) : null;
 
@@ -12780,7 +12781,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       tokyoEkiCity?.setNight(nightMode || horizonMeter() <= NEO_LAMPS_ON_METER);
       updateVisitors?.(camera.position, weatherDuskLevel() > 0);
       if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, pedestrian?.active ? pedestrian.position : player.pos, mirrorView && !topView && !pedestrian?.active);
-      else tokyoEkiCity?.update(dt, camera);
+      else tokyoEkiCity?.update(dt, camera, mirrorView && !pedestrian?.active, topView);
       if (NEO_COURSE) {
         // 街並み: CPU車は見える範囲(約400m)の半分、カメラから200m以内だけ描く(真上表示は全部)。
         // 80mより遠い車は車体を隠し、同じ大きさ・平均の色の箱で代わりに描く(灯火はそのまま)。

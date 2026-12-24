@@ -3086,7 +3086,7 @@ export function snapshotCitySurfaceLayers(data) {
 }
 
 export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, surfaceUrl = null) {
-  let panorama = null, updateSignals = null, updateThicket = null;
+  let panorama = null, updateSignals = null, range = null;
   let terrainMesh = null, onTerrain = null;
   root.traverse((o) => { if (o.isMesh) o.visible = false; });
   const styleTex = STYLES.map((s, i) => makeStyleTextures(s, i));
@@ -3192,12 +3192,12 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     if (native) {   // 湘南: 国道134号の松林だけ、藪と黒松にする
-      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=5');
+      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=6');
       const coastal = coastWoods(data.woods);
       plan.beside = thicketBeside(coastal, pointIn);
       T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail, coastal));
       city.add(polyFill([...coastal], 0.03, 0x496531));
-      T('plantThicket', () => { updateThicket = plantThicket(coastal, city, { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0 }); });
+      T('plantThicket', () => { plantThicket(coastal, city, { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0 }); });
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
       // Keep native land and facade materials on their standard Lambert shaders.
@@ -3218,6 +3218,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
+    if (native) { const { rangeCity } = await import('./shonan-range.js?v=1'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
@@ -3234,7 +3235,8 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
-    update(dt, camera) { if (camera) updateThicket?.(camera); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
+    shadowCasters: (focus, radius) => range?.casters(focus, radius) || [],
+    update(dt, camera, mirror, all) { if (camera) range?.update(camera, mirror, all); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
       panorama.position.set(camera.position.x, 0, camera.position.z); panorama.updateMatrixWorld(); } },
     setNight(on) { if (on === night) return; night = on; if (city.userData.coastDay) city.userData.coastDay.value = on ? 0 : 1; glow.forEach((m) => { m.emissiveIntensity = on ? 0.85 : 0; }); lampCtl?.setNight(on); panorama?.userData.setNight(on); foamMesh?.userData.setNight(on); setSeaNight(on); },   // 湘南: 街灯も夜だけ点ける
   };
