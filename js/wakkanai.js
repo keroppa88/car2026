@@ -10,7 +10,7 @@ import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-bare1';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=8';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=3';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-moda6';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-signwind1';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import * as T from '../lib/three.module.js';
@@ -376,10 +376,11 @@ export async function buildWakkanai(root, config, lights) {
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)poles.add(poleKey(x+i,z+j));
   }
   const atWorks=wakkanaiCrematorium(mesh,heightAt);
+  const windFarm=waterworksWindFarm(root,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) => atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
+  const occupied=(x,z,r) => windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -454,7 +455,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       heightAt(x, z) < 0.35 ||
       wet(x, z) ||
       inHarbour(x, z, r) ||
@@ -501,6 +502,7 @@ export async function buildWakkanai(root, config, lights) {
         if(geo.index!==tile.dynamic)geo.setIndex(tile.dynamic);
         geo.setDrawRange(0,tile.length);
       }
+      windFarm.update(dt);
       updateShops(camera,aerial);
       railway.update(camera,aerial);
       streets.curb.update(eye);
@@ -2125,6 +2127,7 @@ function placeLookup(places){
   function rect(name,x,z,w,d,yaw=0){
     places.push([name,x,z,w/2,d/2,Math.cos(yaw),Math.sin(yaw)]);
   }
+  rect('ラーメン山岡家',-1843,1682.9,29.9,10.5,.41-Math.PI);
   rect('三菱自動車',-2742.5,353.9,8.7,28,-.2793);
   rect('スバル',-2117.5,438.5,23.6,48.7,-.0316);
   const hotel='サフィールホテル稚内';
@@ -2147,6 +2150,7 @@ function placeLookup(places){
   rect('稚内火葬場',-404.9375,3283.0625,12,18.7,-Math.atan2(205.8,307.7));
   rect('開基百年記念塔',tx,tz,12,12,bearing);
   rect('稚内灯台',-6637.4,-5501.2,8,8);
+  for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
   for(const [name,rings] of [[hotel,[tower]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
@@ -2174,5 +2178,62 @@ function placeLookup(places){
       }
     }
     return label==='モスバーガー'?'モスバーガー稚内店':label;
+  };
+}
+
+const windSites=[[-171,2746],[-285,2613.75],[-374.25,2526],[-94,2847.8]];
+function waterworksWindFarm(root,height){
+  const hub=20,radius=7,yaw=-Math.PI/4;
+  const white=new T.MeshLambertMaterial({color:0xe3e4df});
+  const red=new T.MeshLambertMaterial({color:0xb64237});
+  const mast=new T.CylinderGeometry(.32,.65,hub+.6,12);
+  const housing=new T.BoxGeometry(1.04,1.05,2.35);
+  const nose=new T.SphereGeometry(.49,12,8);
+  // Tapered airfoils, with the tip painted over the outer metre.
+  const vertices=[],colors=[];
+  const sections=[[.24,.14,0],[1.55,.42,.09],[6,.17,.15],[radius,.08,.18]];
+  for(let j=0;j<3;j++){
+    const a=j*2*Math.PI/3,c=Math.cos(a),s=Math.sin(a);
+    function point([r,w,offset],k){
+      const x=offset+w*Math.cos(k*Math.PI/2);
+      return [c*x-s*r,s*x+c*r,.32*w*Math.sin(k*Math.PI/2)];
+    }
+    for(let i=1;i<sections.length;i++){
+      const tint=i===3?red.color:white.color;
+      for(let k=0;k<4;k++){
+        const l=sections[i-1],h=sections[i];
+        for(const p of [point(l,k),point(l,k+1),point(h,k+1),point(l,k),point(h,k+1),point(h,k)]){
+          vertices.push(...p);
+          colors.push(tint.r,tint.g,tint.b);
+        }
+      }
+    }
+  }
+  const rotor=new T.BufferGeometry();
+  rotor.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  rotor.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  rotor.computeVertexNormals();
+  const paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const blades=windSites.map(([x,z],i)=>{
+    const tower=new T.Group();
+    tower.position.set(x,height(x,z),z);
+    tower.rotation.y=yaw;
+    root.add(tower);
+    function add(geo,mat,y,v){
+      const m=new T.Mesh(geo,mat);
+      m.position.set(0,y,v);
+      tower.add(m);
+      return m;
+    }
+    add(mast,white,(hub-.6)/2,0);
+    add(housing,white,hub,-.22);
+    add(nose,red,hub,1.2);
+    const wheel=add(rotor,paint,hub,1.18);
+    wheel.rotation.z=i*.53;
+    return wheel;
+  });
+  return {
+    blocked:(x,z,r=0)=>windSites.some(([u,v])=>Math.hypot(x-u,z-v)<r+.65),
+    update(dt){for(const wheel of blades)wheel.rotation.z-=dt*Math.PI/3;}
   };
 }

@@ -20,6 +20,9 @@ const red = 0xb42134,
   orange = 0xea4927;
 const eneos = orange, tsuruha = 0xa20e2a, sukiya = 0xc2192a;
 const signImages = new Map([
+  ['GEO', 'geo.png'],
+  ['AUTOBACS', 'autobacs.png'],
+  ['山岡家', 'yamaoka.png'],
   ['ベストホーム', 'besthome.png'],
   ['SUBARU', 'subaru.png'],
   ['三菱自動車', 'mitsubishi.png'],
@@ -921,10 +924,10 @@ function buildSubaru(height,box,face,group){
     face(sx+f*.56*Math.cos(yaw),foot+9.6,sz-f*.56*Math.sin(yaw),yaw+f*Math.PI/2,6,3.9,'SUBARU');
 }
 
-// Shared 15 m sign: two square white posts carrying two thick plain
+// Shared 15 m sign: two square white posts carrying two thick
 // boxes, blue over orange. Its width
 // and heading follow the drawn quadrilateral.
-function buildTwinSign(height,box){
+function buildTwinSign(height,box,face){
   const site={x:-1808.2,z:1621.4,yaw:.2765},w=10.2,thick=2.4;
   const foot=Math.min(...[-2.6,2.6].map(u=>height(...world(site,u,0))));
   function part(u,y,wide,high,deep,color,solid=false){
@@ -934,6 +937,12 @@ function buildTwinSign(height,box){
   for(const u of [-2.6,2.6])part(u,7,1.1,15,1.1,0xeceeee,true);
   part(0,13.05,w,3.9,thick,0x00a2e8);
   part(0,8.2,w,3.6,thick,0xff7f27);
+  for(const f of [-1,1]){
+    const [x,z]=world(site,0,f*thick/2);
+    const angle=site.yaw+(f<0?Math.PI:0);
+    face(x,foot+13.05,z,angle,w,3.9,'GEO');
+    face(x,foot+8.2,z,angle,w,3.6,'AUTOBACS');
+  }
 }
 
 // Ramen shop on Route 40: one white storey whose top third is red. The front
@@ -983,6 +992,8 @@ function buildRamen(height,box,face){
   }
   // The lower box points to the car park.
   for(const f of [-1,1]){
+    const [sx,sz]=world(sign,0,f*.42);
+    face(sx,foot+10.6,sz,sign.yaw+(f<0?Math.PI:0),4.68,2.88,'山岡家');
     const [px,pz]=world(sign,1.15,f*.33);
     face(px,foot+6,pz,sign.yaw+(f<0?Math.PI:0),1.63,2.98,'駐車場P');
   }
@@ -1796,7 +1807,7 @@ export function retailStrip(root, height) {
   buildSubaru(height,box,face,group);
   buildBestHome(height,box,face);
   buildRamen(height,box,face);
-  buildTwinSign(height,box);
+  buildTwinSign(height,box,face);
   for(const site of roadsideLandmarks){
     const start=blocks.length;
     buildRoadsideLandmark(site,height,box,face,group);
