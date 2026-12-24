@@ -11,7 +11,7 @@ import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
 import { realFilm } from './real-film.js?v=3';
 import { LOOKS } from './real-looks.js?v=2';
-import { autoCasters } from './real-range.js?v=2';
+import { autoCasters } from './real-range.js?v=3';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';

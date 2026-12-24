@@ -11,11 +11,12 @@ export function autoCasters(scene, moving) {
       if (skip.has(o)) return;
       if (o.isMesh && o.geometry?.attributes.position) {
         const m = [].concat(o.material)[0];
-        if (m && !/Road|Shoulder|Grass|Line$|Ground|ground|lake|water/.test((m.name || '') + ' ' + o.name) && !m.transparent && m.depthWrite && m.visible !== false && !m.isShaderMaterial && m.side !== T.BackSide) {
+        if (m && !/Road|Shoulder|Grass|Line$|Ground|ground|lake|water|-hit$/.test((m.name || '') + ' ' + o.name) && !m.transparent && m.depthWrite && m.colorWrite && m.visible !== false && !m.isShaderMaterial && m.side !== T.BackSide) {
           if (o.isInstancedMesh) { o.computeBoundingBox(); box.copy(o.boundingBox); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox); }
           box.applyMatrix4(o.matrixWorld); box.getSize(size); const r = Math.hypot(size.x, size.z) / 2;
-          // 平たい物(路面)と、大きすぎる塊(地形ぜんたい)は影を落とさない
-          if (!box.isEmpty() && size.y > .6 && r < 1200) items.push({ o, x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, r });
+          // 平たい物(路面)と、とても細かい塊(地形ぜんたい)は影を落とさない。町ぜんたいをまとめた家の壁・屋根は大きくても落とす
+          const n = (o.geometry.index || o.geometry.attributes.position).count / 3 * (o.isInstancedMesh ? o.count : 1);
+          if (!box.isEmpty() && size.y > .6 && (r < 1200 || n < 60000)) items.push({ o, x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, r });
         }
       }
       for (const c of o.children) walk(c);
