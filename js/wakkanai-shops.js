@@ -536,7 +536,8 @@ function buildForecourt(site,height,box,face) {
       }
     } else {
       const pole=site.left+1.6, v=site.curb-3.5;
-      column(pole,v,8,.42);
+      // The post is thicker than the board, so it stops at the lower edge.
+      column(pole,v,7.1,.42);
       blade(pole,8.2,v,3.6,2.3,brand);
     }
     // Existing back buildings border these three canopy footprints.
@@ -572,7 +573,7 @@ function buildForecourt(site,height,box,face) {
     part(4.64,6,2.4,.07,.2,23,0x787878);
     sign(-3,5.97,14.03,7,.9,'apollostation');
     sign(4.69,5.97,2.4,7,.9,'apollostation',Math.PI/2);
-    column(4,12.7,10.2,.36);
+    column(4,12.7,7.55,.36);
     blade(4,9.1,12.7,3.6,3.2,'apollo');
     for (const u of [-8.7,2.65]) {
       for (const v of [-5.8,10]) column(u,v,5.13,.66);
@@ -657,7 +658,7 @@ function buildForecourt(site,height,box,face) {
       part(u,y+1.5,4.9,.61,.33,.06,zinc);
       for(const f of [-1,1]) part(u+f*.51,y+1,4.28,.07,1.34,.12,black);
     }
-    column(-15.6,11.9,10.5,.36);
+    column(-15.6,11.9,7.64,.36);
     blade(-15.6,9.1,11.9,3.1,3.02);
     part(-15.7,.85,4.2,.27,2.5,9.8,0x949494,true);
     sign(-15.86,1.18,5.75,4.5,1.3,'ENEOS',-Math.PI/2);
