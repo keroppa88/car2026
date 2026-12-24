@@ -6,7 +6,7 @@ import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=26';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
 import { minato } from './wakkanai-minato.js?v=4';
-import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-bare1';
+import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-railmesh1';
 import { people } from './wakkanai-people.js?v=20261223-front';
 import { parkedCars } from './wakkanai-parking.js?v=8';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-terrace1';

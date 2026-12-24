@@ -116,6 +116,37 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
     }
   }
   green.finish();
+  // Main line and yard sidings in wakkanai-rail.json. Keep the outer
+  // perimeter when removing the parallel interior runs (s in metres).
+  function omitFence(index,side,s,x){
+    switch(index){
+      case 0: return (s>=1109 && s<1178) ||
+        (side>0 && s>1451 && s<1950) ||
+        (side<0 && x>=-3807 && x<-3433 && s<2600);
+      case 1: case 6: case 7: case 8: case 9: case 10: return true;
+      case 2: return s<12.5;
+      case 11: return side>0 || x>=-3553;
+      case 12: return side>0 && s<187.5;
+      default: return false;
+    }
+  }
+  // Join the surveyed returns to the nearest retained post on the same side.
+  const returns=[
+    [[-4302.75,-638],[-4299,-620,0,1]],
+    [[-4307.5,-639.5],[-4304.5,-618.5,0,-1]],
+    [[-4224.5,-376,0,1],[-4189.25,-395.5],[-4185.25,-387.5]],
+    [[-3935,29,2,1],[-3941.5,19],[-3906.75,-15.75],[-3902.5,-20],
+     [-3966.25,-88],[-3989.5,-100.5],[-4046.75,-154.75],[-4098,-253]],
+    [[-3441.25,391.25,12,1],[-3431.25,375.75,0,-1]]
+  ];
+  const ends=returns.flat().filter(p=>p.length===4);
+  const joins=new Map();
+  function link(X,Y,Z,x,y,z,repeats=18){
+    const dx=x-X,dz=z-Z,dy=y-Y,span=Math.hypot(dx,dz);
+    box((X+x)/2,(Y+y)/2+1.55,(Z+z)/2,.042,.045,Math.hypot(span,dy),0x676a69,
+      Math.atan2(dx,dz),Math.atan2(dy,span));
+    fence.panel(X,Y,Z,x,y,z,repeats);
+  }
   const roadBridge = lo => (lo > 1170 && lo < 1190) || lo > 3900;
   tracks.forEach(({path, crossings, piers}, index) => {
     const main = index === 0;
@@ -199,14 +230,16 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
         const yaw=Math.atan2(u-a,v-b);
         const x=a+side*2.7*Math.cos(yaw),z=b-side*2.7*Math.sin(yaw);
         const open=(x,z)=>streetClear(x,z,true)&&railDistance(x,z,index)>2.65;
-        if(bare(x,z)||!open(x,z)){prev=null;continue}
+        if(omitFence(index,side,s,x)||bare(x,z)||!open(x,z)){prev=null;continue}
         const y=height(x,z);
         box(x,y+.77,z,.066,1.76,.066,0x55595a,yaw);
         if(prev&&open((prev[0]+x)/2,(prev[2]+z)/2)){
-          const [X,Y,Z]=prev,dx=x-X,dz=z-Z,dy=y-Y;
-          box((X+x)/2,(Y+y)/2+1.55,(Z+z)/2,.042,.045,Math.hypot(dx,dz,dy),0x676a69,
-            Math.atan2(dx,dz),Math.atan2(dy,Math.hypot(dx,dz)));
-          fence.panel(X,Y,Z,x,y,z);
+          link(...prev,x,y,z);
+        }
+        for(const end of ends){
+          if(index!==end[2] || side!==end[3])continue;
+          const d=Math.hypot(x-end[0],z-end[1]);
+          if(d<(joins.get(end)?.d??5))joins.set(end,{x,z,d});
         }
         prev=[x,y,z];
       }
@@ -245,6 +278,21 @@ export function soyaLine(root, tracks, height, streetClear, railDistance) {
       }
     }
   });
+  for(const line of returns){
+    const point=p=>joins.has(p)?[joins.get(p).x,joins.get(p).z]:p;
+    let [x,z]=point(line[0]),y=height(x,z);
+    if(!joins.has(line[0]))box(x,y+.77,z,.066,1.76,.066,0x55595a);
+    for(const end of line.slice(1)){
+      const [u,v]=point(end),a=x,b=z,dx=u-a,dz=v-b;
+      const n=Math.ceil(Math.hypot(dx,dz)/2.5);
+      for(let i=1;i<=n;i++){
+        const X=a+dx*i/n,Z=b+dz*i/n,Y=height(X,Z);
+        if(i<n||!joins.has(end))box(X,Y+.77,Z,.066,1.76,.066,0x55595a,Math.atan2(dx,dz));
+        link(x,y,z,X,Y,Z,Math.max(1,Math.round(Math.hypot(dx,dz)*7.2/n)));
+        x=X;y=Y;z=Z;
+      }
+    }
+  }
   fence.finish();
   const spans=[];
   for (const entries of batches.values()) {
