@@ -98,6 +98,10 @@ export async function buildWakkanai(root, config, lights) {
   });
   gradeHillSites(h);
   gradeAccessLot(h,water);
+  // Replace the old block and its narrow outbuilding without reseeding neighbours.
+  for(const house of houses)if((house[0]===-25387&&house[1]===10422)||
+      (house[0]===-25259&&house[1]===9769))house[2]=0;
+  houses.push(...whiteBlocks);
   // Zero width also clears the parcel tint and collision, retaining the RNG slot.
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
   extendHillLanes(roads);
@@ -1453,7 +1457,15 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths) 
 
 // Keys are the building centres in wakkanai-town.bin (decimetres).
 // Floor counts come from the town data. Floor spacing and colours are illustrative.
+// Rectangular three-storey blocks. Town coordinates and sizes are decimetres.
+const whiteBlocks=[
+  [-25496,9949,720,240,-2,3],
+  [-25564,10415,590,180,-2,3],
+  [-25339,10186,398,125,1,3],
+  [-25232,10812,426,328,-2,3]
+];
 const featured = new Map([
+  ...whiteBlocks.map(([x,z])=>[x+','+z,[3.25,0xe6e5e1,4.5]]),
   ['-42383,-22749', [3.15, 0xcccccc]], // HOTEL TRUNK WAKKANAI
   ...hillBuildings.map(([x,z])=>[x+','+z,[3.3,hillBrown]]),
 ]);
@@ -1534,7 +1546,7 @@ function dormyInn(root,cube,x,y,z,angle){
 }
 
 function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) {
-  const [pitch, tint] = style;
+  const [pitch, tint, foundation=2] = style;
   const h = floors * pitch + 0.45;
   const group = new T.Group();
   group.position.set(x, y, z);
@@ -1547,7 +1559,7 @@ function featuredBuilding(root, box, roof, style, floors, x, y, z, w, d, angle) 
     obj.position.y = elevation;
     group.add(obj);
   }
-  part(wall, w, h + 2, d, (h - 2) / 2);
+  part(wall, w, h + foundation, d, (h - foundation) / 2);
   part(roof, w + 0.45, 0.42, d + 0.45, h + 0.18);
   const windows = [];
   for (const side of [-1, 1]) {
