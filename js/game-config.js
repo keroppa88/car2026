@@ -888,6 +888,7 @@ export const MAP_CONFIGS = {
       { key: 'cape', label: 'ノシャップ岬', x: -6712.875, z: -5393.375, heading: 2.884269 },
       { key: 'uronnai', label: 'ウロンナイ沢', x: -7259.375, z: -989.5, heading: -1.50194 },
       { key: 'onuma', label: '大沼野鳥観察館', x: 2900.75, z: 1043, heading: -1.570796 },
+      { key: 'koetoi', label: '声問岬', x: 1321.25, z: -1394.25, heading: 2.66 },
     ],
     spawnReferenceX: -4165.25,
     spawnReferenceZ: -1923,
