@@ -8,7 +8,7 @@ import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-s
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=8';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
-import { people } from './wakkanai-people.js?v=20261223-front';
+import { people } from './wakkanai-people.js?v=20261224-local1';
 import { parkedCars } from './wakkanai-parking.js?v=9';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-sbend1';
 import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261224-self1';
@@ -186,6 +186,7 @@ export async function buildWakkanai(root, config, lights) {
   houses.push(...whiteBlocks,...dcmBlocks,...schoolBlocks);
   // Zero width also clears the parcel tint and collision, retaining the RNG slot.
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
+  for(const house of houses)if(house[0]===-17726&&house[1]===7414)house[2]=0;
   extendHillLanes(roads);
   bendQuayRoad(roads);
   // Pull this corner building back from the pavement. The centre is chosen so
@@ -1632,7 +1633,11 @@ const whiteBlocks=[
   [-9080,12625,650,225,1,3],
   [-8675,12134,211,440,1,3],
   [-9137,12290,476,129,1,3],
-  [-9107,11989,517,149,1,3]
+  [-9107,11989,517,149,1,3],
+  // Three blocks squared to the avenue on their west side.
+  [-17531,7408,175,535,-1.56,3],
+  [-17819,7296,234,275,-1.56,3],
+  [-18051,7445,114,563,-1.56,3]
 ];
 const featured = new Map([
   ...whiteBlocks.map(([x,z])=>[x+','+z,[3.25,0xe6e5e1,4.5]]),
