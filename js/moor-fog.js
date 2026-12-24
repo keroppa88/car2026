@@ -105,6 +105,7 @@ export function createMoorFog(scene, course, options = {}) {
         view.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
         fogUv = uv;
         gl_Position = projectionMatrix * view;
+        if (fogFade < 0.0177) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // 薄すぎて見えない粒は塗らない(画面いっぱいの無駄な塗りを省く)
       }`,
     fragmentShader: `
       uniform sampler2D fogMap;

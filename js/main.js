@@ -9,8 +9,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
-import { realFilm } from './real-film.js?v=3';
-import { LOOKS } from './real-looks.js?v=2';
+import { realFilm } from './real-film.js?v=4';
+import { LOOKS } from './real-looks.js?v=3';
 import { autoCasters } from './real-range.js?v=3';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
@@ -32,7 +32,7 @@ import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
 import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
-import { createMoorFog } from './moor-fog.js?v=20261216-lake-2';
+import { createMoorFog } from './moor-fog.js?v=thin1';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
@@ -12638,7 +12638,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     lights: [hemi, sun], sky: () => ({ top: weatherSkyUniforms.topColor.value, horizon: weatherSkyUniforms.horizonColor.value }), body: () => (player.tilt && player.group.visible && player.tilt.visible && !selfHiddenInView ? player.tilt : null),   // 自分の車は画質を落とさない
     casters: (focus, radius) => tokyoEkiCity?.shadowCasters ? tokyoEkiCity.shadowCasters(focus, radius) : plainCasters(focus, radius),
     groundAt: (x, z) => summer ? 0 : tokyoEkiCity?.heightAt?.(x, z) ?? player.pos.y,
-    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : null, stars: () => [weatherStarSystem, weatherSmallStarSystem, cloudDome],
+    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : null, stars: () => [weatherStarSystem, weatherSmallStarSystem], clouds: () => cloudDome,
     movers: realMovers,
   }) : null;
 

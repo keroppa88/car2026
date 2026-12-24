@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=2';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=3';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -15,8 +15,8 @@ const NEAR_AREA = 70, NEAR_SHADOW = 1024;   // 車の影: 毎回描く
 // look: LOOKS の名前。lights: [半球光, 太陽光]。sky(): 今の空の色。night() / dusk(): 夜か / 暮れ具合 0〜1。
 // casters(中心, 半径): 影を落とす動かない物。movers(): 動く物(車)。body(): 自車。groundAt(x, z): 地面の高さ。
 // waterLevel(): 湖面の高さ(平らな湖のマップ。もやや曇りの色が重なっても水と見分けられる)。
-// overlays(): 低い解像度に入れたくない細い物(電線・雪)。stars(): 星と、夜の雲。tintedLights: ゲーム側の光にもう曲の色が付いているマップは true
-export function realFilm({ renderer, scene, camera, look, night, dusk, movers, casters, body, lights, sky, overlays = () => [], stars = () => [], groundAt = () => 0, waterLevel = () => null, tintedLights = false }) {
+// overlays(): 低い解像度に入れたくない細い物(電線・雪)。stars(): 星。clouds(): 計算の重い雲のドーム(小さく描いて引き伸ばす)。tintedLights: ゲーム側の光にもう曲の色が付いているマップは true
+export function realFilm({ renderer, scene, camera, look, night, dusk, movers, casters, body, lights, sky, overlays = () => [], stars = () => [], clouds = () => null, groundAt = () => 0, waterLevel = () => null, tintedLights = false }) {
   const L = LOOKS[look]; if (!L) throw Error('realLook: ' + look);
   if (!renderer.capabilities.isWebGL2) return null;
   const world = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType), samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
@@ -200,6 +200,18 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
         gl_FragColor = sky * day;
       }` }));
   heaven.frustumCulled = false; heaven.renderOrder = -1; heaven.visible = false; heaven.raycast = () => {}; scene.add(heaven);   // 見せるのは、下の render の中だけ
+  // 計算の重い雲(1 点ごとに模様を作るドーム)は、縦 240 本の小さな絵に描いて、空のいちばん奥へ引き伸ばす。やわらかい模様なので見た目はほぼ同じ
+  const puffs = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  const fluff = new T.Mesh(heaven.geometry, new T.ShaderMaterial({ transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false, uniforms: { puffs: { value: puffs.texture } },
+    vertexShader: 'varying vec2 st; void main(){ st = uv; gl_Position = vec4(position.xy, 1., 1.); }', fragmentShader: 'varying vec2 st; uniform sampler2D puffs; void main(){ gl_FragColor = texture2D(puffs, st); }' }));
+  fluff.frustumCulled = false; fluff.renderOrder = -.5; fluff.visible = false; fluff.raycast = () => {}; scene.add(fluff);
+  const wash = new T.Color();
+  function drawPuffs(dome) {
+    const h = 240, w = Math.round(h * camera.aspect); if (puffs.width !== w) puffs.setSize(w, h);
+    dome.updateMatrixWorld(true); renderer.getClearColor(wash); const alpha = renderer.getClearAlpha();
+    renderer.setClearColor(0, 0); carScene.children.push(dome);
+    try { renderer.setRenderTarget(puffs); renderer.render(carScene, camera); } finally { carScene.children.length = 0; renderer.setClearColor(wash, alpha); renderer.setRenderTarget(null); }
+  }
   const pass = new T.Scene(), lens = new T.Camera(), quad = new T.Mesh(new T.PlaneGeometry(2, 2), material);
   quad.frustumCulled = false; pass.add(quad); pass.matrixWorldAutoUpdate = false;
   quad.material = cloudMaterial; renderer.setRenderTarget(cloudMap); renderer.render(pass, lens); renderer.setRenderTarget(null); quad.material = material; cloudMaterial.dispose(); U.clouds.value = cloudMap.texture;
@@ -231,9 +243,6 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
   // 星: いつも空のいちばん奥に描く(山や建物には隠れる)。大きさは画面の高さに合わせる
   function starry(o) {
     if (o.userData.realStar) return; o.userData.realStar = o.material.size || 1;
-    if (o.material.isShaderMaterial) {   // 夜の雲: 星の手前、山や建物の後ろ
-      o.material.vertexShader = o.material.vertexShader.replace(/}\s*$/, ' gl_Position.z = gl_Position.w; }'); o.material.depthTest = true; o.material.needsUpdate = true; return;
-    }
     o.material.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n gl_Position.z = gl_Position.w;'); }; o.material.needsUpdate = true;
   }
 
@@ -303,16 +312,18 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
       U.zed.value.set(1 / camera.near, 1 / camera.near - 1 / camera.far);
     }
     heaven.material.uniforms.topSky.value.fromArray(sky().top.toArray()); heaven.visible = !dark;
+    const dome = clouds()?.visible ? clouds() : null; if (dome) { drawPuffs(dome); dome.visible = false; fluff.visible = !dark; }
     // 車体は低い解像度の絵からは外す
     const car = body(), hidden = [];
     car?.traverse((o) => { if (o.visible && (o.isMesh || o.isLine || o.isSprite || o.isPoints)) { hidden.push(o); o.visible = false; } });
     // 電線・雪など細い物は、低い解像度の絵に入れず、最後に画面へ直接描く
     const extra = overlays().filter((o) => o?.visible);
     if (dark) for (const o of stars()) if (o?.visible) { starry(o); if (o.isPoints) o.material.size = Math.max(1, o.userData.realStar * canvas.height / 720 / renderer.getPixelRatio()); extra.push(o); }
+    if (dark && dome) extra.push(fluff);
     for (const o of extra) o.visible = false;
     // tintedLights: 曲の空の色がゲーム側の明かりにも付いているマップ。色は後で付け直すので、ここでは白い光で描く
     const [H, S] = lights, tone = tintedLights && !dark ? [H.color, H.groundColor, S.color].map((c, i) => { const was = c.clone(); c.lerp(PLAIN[i], U.day.value); return [c, was]; }) : [];
-    try { renderer.setRenderTarget(world); renderer.render(scene, camera); } finally { heaven.visible = false; for (const o of hidden) o.visible = true; for (const o of extra) o.visible = true; for (const [c, was] of tone) c.copy(was); }
+    try { renderer.setRenderTarget(world); renderer.render(scene, camera); } finally { heaven.visible = fluff.visible = false; if (dome) dome.visible = true; for (const o of hidden) o.visible = true; for (const o of extra) o.visible = true; for (const [c, was] of tone) c.copy(was); }
     if (U.day.value > 0) {
       const auto = scene.matrixWorldAutoUpdate, background = scene.background, fog = scene.fog; scene.matrixWorldAutoUpdate = false; scene.background = null; scene.fog = null;
       const cars = movers();

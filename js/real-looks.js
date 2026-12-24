@@ -31,7 +31,7 @@ export const LOOKS = {
   spring: {
     sun: [-.526, .682, .508],              // 湖のきらめき(harunako-light.js)と同じ向き
     levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
-    nightLines: 720,                       // 夜から始まるマップなので、夜も細かく
+    nightLines: 630,                       // 夜から始まるマップなので、夜も細かめに
     sunlight: [1.07, .98, .86], sunPower: 2.05,
     skylight: [.55, .63, .74], skyPower: .95, skyLow: .60,
     bounce: [.86, .88, .66], bouncePower: .26,
