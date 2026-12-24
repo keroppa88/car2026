@@ -175,7 +175,8 @@ export async function buildWakkanai(root, config, lights) {
   for(const house of houses)if((house[0]===-25387&&house[1]===10422)||
       (house[0]===-25259&&house[1]===9769))house[2]=0;
   for(const house of houses)if(house[0]===-25091&&house[1]===16366)house[2]=0;
-  houses.push(...whiteBlocks,...dcmBlocks);
+  for(const house of houses)if(house[0]===-41171&&house[1]===4094)house[2]=0;
+  houses.push(...whiteBlocks,...dcmBlocks,...schoolBlocks);
   // Zero width also clears the parcel tint and collision, retaining the RNG slot.
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
   extendHillLanes(roads);
@@ -1537,6 +1538,7 @@ const dcmBlocks=[
   [-25195,16265,710,870,0,1],
   [-24765,15975,150,290,0,1]
 ];
+const landfillSite=[[-1565.25,3249],[-1504.25,3259.75],[-1473.75,3110.75],[-1535.75,3099.5]];
 const teishinkaiSite=[[-2704,1392],[-2703.25,1487.25],[-2522,1490],[-2521,1397.5]];
 
 function shinkoStore(root,cube,x,z,w,d,yaw,ground,top,roofColor,entrance){
@@ -1788,14 +1790,75 @@ function seamenHall(root,x,y,z,w,d,yaw){
   group.add(batch);
 }
 
+// Three school wings on a common axis. The last two rectangles form the T.
+const schoolAngle=.083;
+const schoolPlan=[[-52,50,21,48],[-4,48,-44,-17],[-47.5,43,-6,4],[16,24.5,4,19]];
+function schoolPoint(u,v){
+  const c=Math.cos(schoolAngle),s=Math.sin(schoolAngle);
+  return [-4120+c*u-s*v,410+s*u+c*v];
+}
+const schoolBlocks=schoolPlan.map(([l,r,a,b])=>{
+  const [x,z]=schoolPoint((l+r)/2,(a+b)/2);
+  return [10*x,10*z,10*(r-l),10*(b-a),100*schoolAngle,3];
+});
+
+function middleSchool(root,height){
+  const parts=[],wall=0xe1e1dc,roof=0x777e83;
+  const add=(u,y,v,w,h,d,color)=>parts.push([u,y,v,w,h,d,color]);
+  const levels=schoolPlan.map(([l,r,a,b])=>{
+    const samples=[];
+    for(const u of [l,(l+r)/2,r])for(const v of [a,(a+b)/2,b])
+      samples.push(height(...schoolPoint(u,v)));
+    return Math.max(...samples)-.45;
+  });
+  levels[2]=levels[3]=Math.max(levels[2],levels[3]);
+  schoolPlan.forEach(([l,r,a,b],i)=>{
+    const y=levels[i],u=(l+r)/2,v=(a+b)/2,w=r-l,d=b-a;
+    add(u,y+2.4,v,w,16.8,d,wall);
+    add(u,y+10.96,v,w,.32,d,roof);
+    function windows(start,end,fixed,along){
+      const n=Math.floor((end-start)/3.65);
+      for(let j=0;j<n;j++){
+        const p=start+(j+.5)*(end-start)/n;
+        const x=along?p:fixed,z=along?fixed:p;
+        const span=(end-start)/n-.58;
+        for(let floor=0;floor<3;floor++){
+          const mid=y+1.9+3.55*floor;
+          add(x,mid,z,along?span:.14,1.86,along ? .14:span,0x536370);
+          add(x,mid,z,along ? .09:.18,1.86,along ? .18:.09,wall);
+        }
+      }
+    }
+    if(i!==3)windows(l,r,a,true);
+    if(i===2){
+      windows(l,16,b,true);
+      windows(24.5,r,b,true);
+    }else windows(l,r,b,true);
+    windows(a,b,l,false);
+    windows(a,b,r,false);
+  });
+  const batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length);
+  const obj=new T.Object3D();
+  parts.forEach(([u,y,v,w,h,d,color],i)=>{
+    obj.position.set(u,y,v);obj.scale.set(w,h,d);obj.updateMatrix();
+    batch.setMatrixAt(i,obj.matrix);batch.setColorAt(i,new T.Color(color));
+  });
+  batch.position.set(-4120,0,410);
+  batch.rotation.y=-schoolAngle;
+  batch.name='中学校';
+  root.add(batch);
+}
+
 function buildTown(root, houses, height, rand, roads) {
+  middleSchool(root,height);
   const namedBuildings=[];
   const blocks = new Map(),
     clusters = new Map();
   const key = (i, j) => i * 4096 + j;
   const box = new T.BoxGeometry(),
     roof = new T.MeshLambertMaterial({ color: ROOF });
-  for (const [X, Z, L, D, A, levels] of houses) {
+  for (const house of houses) {
+    const [X, Z, L, D, A, levels]=house;
     // Removed footprints retain a zero width to preserve the height RNG sequence.
     if (!L || isShop(X, Z)) {
       if (!levels) rand();
@@ -1832,6 +1895,7 @@ function buildTown(root, houses, height, rand, roads) {
         if (!blocks.has(id)) blocks.set(id, []);
         blocks.get(id).push(rect);
       }
+    if(schoolBlocks.includes(house))continue; // Collision registered above.
     if(X===-24375&&Z===15987){
       if(!levels)rand();
       const ground=height(x,z-w/2);
@@ -2547,7 +2611,7 @@ function placeLookup(places){
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
-  for(const [name,rings] of [[hotel,[tower]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+  for(const [name,rings] of [[hotel,[tower]],['稚内市一般廃棄物最終処分場',[landfillSite]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
