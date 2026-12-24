@@ -5,7 +5,7 @@ import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOff
 import { localTraffic } from './wakkanai-traffic.js?v=3';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=26';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=7';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=8';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261223-front';
@@ -1037,7 +1037,7 @@ const shrineGround=[[-6347,-5178.25],[-6357.5,-5169.25],[-6378.5,-5194],[-6357.2
 
 function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,shore) {
   parking=parking.map(p=>p[0][0]===-3169.6&&p[0][1]===1069.3?komadoriLot:p);
-  const yards = [], finishes=[],outlines=parking.slice();
+  const yards = [], finishes=[];
   let currentLot=null;
   const asphalt = [],
     paint = [],
@@ -1126,7 +1126,6 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   const axes = [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]];
   function drape(poly, out, axis = 0, clipped=false) {
     if(out===yards && !clipped){
-      outlines.push(poly);
       currentLot=lotFinish(poly,false);
     }
     for (; axis < 3; axis++) {
@@ -1284,7 +1283,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
     // The full Minami-Wakkanai forecourt replaces this smaller parking surface.
     if(lot[0][0]===-3645.3&&lot[0][1]===178.9)continue;
     currentLot=lotFinish(lot,true);
-    if(shore.inside(currentLot.x,currentLot.z))Object.assign(currentLot,{base:quayConcrete.clone().multiplyScalar(1.14),mix:null,outline:null});
+    if(shore.inside(currentLot.x,currentLot.z))Object.assign(currentLot,{base:quayConcrete.clone().multiplyScalar(1.14)});
     const outline = lot.map(([x,z]) => new T.Vector2(x,z));
     for (const tri of T.ShapeUtils.triangulateShape(outline, []))
       drape(tri.map(i => lot[i]), lot===komadoriLot?forecourt:yards,0,true);
@@ -1481,8 +1480,6 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   const kerbLift=markings.curb.lift;
   markings.curb.lift=(x,z)=>Math.max(kerbLift(x,z),lawnRise(x,z));
   markings.signals=trafficLights(root,arms,(x,z)=>height(x,z)+markings.curb.lift(x,z));
-  // Ignore internal seams between contiguous pieces of one parking area.
-  const adjoining=(poly,x,z)=>outlines.some(other=>other!==poly&&inside(x,z,other));
   for (const [arr, tint, n] of [
     [gravel, 0xa29d92, 1.6],
     [sidewalks, 0x808588, 1.75],
@@ -1536,7 +1533,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
           #include <color_fragment>
           diffuseColor.rgb*=1.+(texture2D(map,vMapUv*.34).r-.875)*3.4+(texture2D(map,vMapUv*1.7).r-.875)*1.6;`);
       };
-      if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes,markings,adjoining);
+      if(arr===yards)parkingFinish(geo,part.material,cell,cell.finishes);
       part.renderOrder=n;
       geo.computeBoundingBox();
       pavement.push([part,n===3?350:700]);
@@ -2409,6 +2406,7 @@ function hillCover(){
           #include <color_fragment>
           float d=distance(cameraPosition,landPos);
           float trees=smoothstep(13.,46.,landPos.y)*smoothstep(50.,230.,d);
+          #define WOOD_COVER (.94*trees)
           if(trees>0.){
             vec2 p=vec2(landPos.x+.86*landPos.z,-landPos.y+.05*landPos.z);
             vec2 leafUV=p/vec2(755.,338.);
