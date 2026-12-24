@@ -178,9 +178,13 @@ function signFace(style) {
     case '花いちもんめ':
       fill(0x383838);
       c.font='900 340px serif';
-      label('花',267,266,472,386,'#dbdbdb');
-      label('いち',665,173,202,385);
-      label('もんめ',734,362,185,528);
+      // 「花」は赤に白い縁
+      c.textAlign='center';c.textBaseline='middle';c.font='900 440px sans-serif';
+      c.lineJoin='round';c.lineWidth=44;c.strokeStyle='#ffffff';
+      c.strokeText('花',300,262,400);
+      label('花',300,262,440,400,'#ff343e');
+      label('いち',690,173,202,385);
+      label('もんめ',752,362,185,500);
       fill(white,8,74,65,351);
       for(let i=0;i<4;i++)label('回転寿司'[i],40,121+i*85,70,61,'#393939');
       break;
@@ -1067,8 +1071,10 @@ function buildRoadsideLandmark(site,height,box,face,group) {
     part(0,1.03,0,w,4.74,d,0xcacaca,true);
     part(0,5.38,0,w+.62,4.02,d+.62,0x383838);
     part(0,7.49,0,w+.72,.2,d+.72,ROOF);
-    for(const y of [3.41,7.3])part(0,y,0,w+.76,.14,d+.76,0x939393);
-    for(const f of [-1,1])part(f*(side+.29),5.36,front+.3,.18,4,.18,zinc);
+    // 看板の赤い縁取り(上下と四隅)
+    const RED=0xff3a42;
+    for(const y of [3.43,7.45])part(0,y,0,w+.8,.24,d+.8,RED);
+    for(const f of [-1,1])for(const g of [front+.29,-front-.29])part(f*(side+.29),5.44,g,.24,4.2,.24,RED);
     panel(-8.56,5.35,front+.315,7.6,3.26,name);
     panel(9.89,4.21,front+.315,4.3,.85,'HANAICHIMONME');
     panel(-side-.315,5.35,2.45,7.1,3.18,name,-Math.PI/2);
