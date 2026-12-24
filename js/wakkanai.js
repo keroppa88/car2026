@@ -543,6 +543,7 @@ export async function buildWakkanai(root, config, lights) {
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
+  for(const {mesh:land} of terrainTiles)streets.lit(land.material);   // 街灯の光は、道のまわりの地面にも
   const walls=plotWalls(root,yardMaterial.tiles,bankHeight,streets,occupied);
   function unavailable(x,z,r){
     if(!inside(x,z)||walls.blocked(x,z,r)||occupied(x,z,r)||poles.has(poleKey(x,z)))return true;
@@ -1588,45 +1589,57 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
       pavement.push([part,n===3?350:700]);
     }
   }
-  // Bake light pools once instead of adding hundreds of dynamic light sources.
-  const litRoads=[];
-  markings.bakeLights=lamps=>{
-    const canvas=document.createElement('canvas');
-    canvas.width=2048;canvas.height=1536;
-    const ctx=canvas.getContext('2d');
-    ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);
-    for(const p of lamps){
-      const x=1024+p.x/10,z=768+p.z/10;
-      const pool=ctx.createRadialGradient(x,z,0,x,z,1.95);
-      pool.addColorStop(0,'white');pool.addColorStop(.4,'rgba(255,255,255,.55)');
-      pool.addColorStop(1,'rgba(255,255,255,0)');
-      ctx.fillStyle=pool;ctx.fillRect(x-2,z-2,4,4);
-    }
-    const tex=new T.CanvasTexture(canvas);
-    tex.channel=1;
-    const walk=markings.curb.material;
-    walk.emissiveMap=tex;walk.emissive.set(0xffda97);walk.emissiveIntensity=0;
-    litRoads.push(walk);
-    for(const [part] of pavement){
-      if(part.renderOrder<1.75)continue;
-      const g=part.geometry,p=g.attributes.position,uv=new Float32Array(p.count*2);
-      for(let i=0;i<p.count;i++){
-        uv[2*i]=.5+p.getX(i)/20480;
-        uv[2*i+1]=.5-p.getZ(i)/15360;
+  // 街灯の光: 自車のまわり 1 km ぶんの「明るさの地図」(2 m ごと)を作り、路面・歩道・駐車場・草地を、その面の色のまま照らす。
+  // 本物のライトを何百個も置かずに済む。128 m 進むたびに作り直す
+  const LAMP_N=512,LAMP_SIZE=1024,lampData=new Uint8Array(LAMP_N*LAMP_N);
+  const lampMap=new T.DataTexture(lampData,LAMP_N,LAMP_N,T.RedFormat);
+  lampMap.minFilter=lampMap.magFilter=T.LinearFilter;
+  const lampUniforms={lampMap:{value:lampMap},lampCentre:{value:new T.Vector2(1e9,1e9)},lampOn:{value:0}};
+  let lampList=[];
+  function lampPools(x,z){
+    const c=lampUniforms.lampCentre.value;
+    if(Math.abs(c.x-x)<128&&Math.abs(c.y-z)<128)return;
+    c.set(Math.round(x/64)*64,Math.round(z/64)*64);
+    const sum=new Float32Array(LAMP_N*LAMP_N),half=LAMP_SIZE/2,step=LAMP_SIZE/LAMP_N;
+    for(const p of lampList){
+      const u=(p.x-c.x+half)/step-.5,v=(p.z-c.y+half)/step-.5;
+      if(u<-16||v<-16||u>LAMP_N+16||v>LAMP_N+16)continue;
+      // 高さ 9 m の灯具の真下を 1 として、離れるほど急に暗く。32 m で 0
+      for(let j=Math.max(0,Math.ceil(v-16));j<=Math.min(LAMP_N-1,v+16);j++)for(let i=Math.max(0,Math.ceil(u-16));i<=Math.min(LAMP_N-1,u+16);i++){
+        const d2=((i-u)**2+(j-v)**2)*step*step;
+        if(d2<1024)sum[i+j*LAMP_N]+=Math.pow(1+d2/90,-1.5)*(1-d2/1024);
       }
-      g.setAttribute('uv1',new T.BufferAttribute(uv,2));
-      const mat=part.material;
-      mat.emissiveMap=tex;mat.emissive.set(0xffda97);mat.emissiveIntensity=0;
-      litRoads.push(mat);
     }
+    for(let k=0;k<sum.length;k++)lampData[k]=255*(1-Math.exp(-sum[k]*1.1));   // 重なっても明るくなりすぎない
+    lampMap.needsUpdate=true;
+  }
+  markings.lit=material=>{
+    if(material.userData.lampLit)return;
+    material.userData.lampLit=true;
+    const before=material.onBeforeCompile,key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+'-lamps';
+    material.onBeforeCompile=(shader,renderer)=>{
+      before.call(material,shader,renderer);
+      Object.assign(shader.uniforms,lampUniforms);
+      shader.vertexShader='varying vec2 lampAt;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n lampAt=(modelMatrix*vec4(transformed,1.)).xz;');
+      shader.fragmentShader='varying vec2 lampAt; uniform sampler2D lampMap; uniform vec2 lampCentre; uniform float lampOn;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        if(lampOn>0.){
+          vec2 lq=(lampAt-lampCentre)/${LAMP_SIZE}.+.5,le=abs(lq-.5);
+          float pool=texture2D(lampMap,lq).r*(1.-smoothstep(.42,.5,max(le.x,le.y)));
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.44)*pool*lampOn;
+        }`);
+    };
+    material.needsUpdate=true;
   };
-  let lightsOn=false;
-  markings.lighting=on=>{
-    if(lightsOn===on)return;
-    lightsOn=on;
-    for(const m of litRoads)m.emissiveIntensity=on ? .19 : 0;
+  markings.bakeLights=lamps=>{
+    lampList=lamps;
+    markings.lit(markings.curb.material);
+    for(const [part] of pavement)markings.lit(part.material);
   };
+  markings.lighting=on=>{lampUniforms.lampOn.value=on?1.15:0};
   markings.update=(camera,aerial,view)=>{
+    if(lampUniforms.lampOn.value)lampPools(camera.position.x,camera.position.z);
     for(const [part,range] of pavement)
       part.visible=(aerial||part.geometry.boundingBox.distanceToPoint(camera.position)<range)&&(!view||view.intersectsBox(part.geometry.boundingBox));
   };
