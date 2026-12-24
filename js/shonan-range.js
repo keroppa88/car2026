@@ -13,7 +13,8 @@ const RULES = {
   woods: [2200, 60, 320, true],
   building: [6000, 90, 480, true],
   ground: [1500, 40, 0, false],      // 地面。目線が高いほど遠くまで(下で足す)
-  thicket: [480, 40, 0, true], pines: [900, 50, 0, true], net: [600, 20, 0, false], steel: [400, 20, 0, true],
+  thicket: [480, 40, 0, true], pines: [900, 50, 0, true], island: [5000, 60, 0, true],   // island: 江の島の木(遠くから見える)
+  net: [600, 20, 0, false], steel: [400, 20, 0, true],
   group: [600, 30, 0, true],         // 船・踏切など
   small: [500, 30, 240, true],       // 線路まわりのほか
 };

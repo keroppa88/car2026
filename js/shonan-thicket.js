@@ -194,13 +194,49 @@ const THICKET = [
   ['mat', (g, R) => { const t = outline(R, .2, .34); mass(g, R, t, { n: 800, leaf: 6.5, hue: 100, vary: 22, sat: 32, dark: 14, light: 33 }); dots(g, R, t, 14, hsl(336, 34, 62), 2.8); }],
   ['mat', (g, R) => { const t = outline(R, .3, .4); mass(g, R, (x) => t(x) * .7, { n: 380, leaf: 6, hue: 88, vary: 20, sat: 30, dark: 14, light: 28 }); blades(g, R, t, { n: 230, arch: 1.7, width: 2.1, hue: 82, vary: 24, sat: 31, dark: 18, light: 38 }); }],
 ];
-export function thicketAtlas(seeded) {
+// 松林でない所の木: 赤城山などと同じ木の絵(sheet、6 種類)を土台に、陰影と細かい葉を足す。
+// 後ろの 6 こまは、2 本を重ねて樹形を変えたもの。
+function drawBroadleaf(g, R, i, sheet) {
+  const one = (k, x, y, w, h) => { const c = sheet.height; g.drawImage(sheet, k * c + 3, 0, c - 6, c, x, y, w, h); };
+  if (i < 6) one(i, 8, 6, S - 16, S - 6);
+  else { const a = [3, 0, 5, 4, 1, 3][i - 6], b = [5, 3, 1, 0, 4, 2][i - 6], left = i % 2; one(a, left ? 118 : 4, 96, 262, S - 96); one(b, left ? 4 : 92, 16, 288, S - 16); }
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'hsla(84,26%,24%,.46)'; g.fillRect(0, 0, S, S);   // 絵の具のような緑を落ち着かせる
+  const top = 10, low = S * .72, shade = g.createLinearGradient(0, top, 0, low);
+  shade.addColorStop(0, 'hsla(70,42%,58%,.26)'); shade.addColorStop(.4, 'hsla(80,30%,40%,.04)'); shade.addColorStop(1, 'hsla(110,34%,7%,.52)');
+  g.fillStyle = shade; g.fillRect(0, 0, S, low); g.fillStyle = 'hsla(60,14%,10%,.30)'; g.fillRect(0, low, S, S - low);
+  g.globalCompositeOperation = 'source-over';
+  // 葉の塊を、元の絵の樹冠の中に重ねる(松と同じ描き方)。輪郭もここで不ぞろいになる
+  const m = 96, probe = document.createElement('canvas'); probe.width = probe.height = m;
+  const c = probe.getContext('2d', { willReadFrequently: true });
+  if (i < 6) c.drawImage(sheet, i * sheet.height + 3, 0, sheet.height - 6, sheet.height, 8 * m / S, 6 * m / S, (S - 16) * m / S, (S - 6) * m / S);
+  else c.drawImage(g.canvas, (i % COLS) * PX, Math.floor(i / COLS) * PX, PX, PX, 0, 0, m, m);
+  const D = c.getImageData(0, 0, m, m).data, solid = (x, y) => { const u = Math.round(x * m / S), v = Math.round(y * m / S); return u >= 0 && v >= 0 && u < m && v < m && D[(v * m + u) * 4 + 3] > 120; };
+  const hue = 80 + R() * 14, clumps = [];
+  for (let q = 0; q < 900 && clumps.length < 74; q++) {
+    const x = 20 + R() * (S - 40), y = 14 + R() * S * .66, r = 15 + R() * 15;
+    // 幹や細い枝の上には置かない: まわりも葉の所だけ
+    if (solid(x, y) && solid(x - r * .5, y) && solid(x + r * .5, y) && x - r > 8 && x + r < S - 8 && y - r * .8 > 8) clumps.push([x, y, r, R()]);
+  }
+  clumps.sort((a, b) => b[1] - b[3] * 40 - a[1] + a[3] * 40);
+  const highest = Math.min(...clumps.map((q) => q[1])), lowest = Math.max(...clumps.map((q) => q[1]));
+  for (const [x, y, r, z] of clumps) {
+    const high = 1 - (y - highest) / Math.max(1, lowest - highest);
+    for (let n = Math.round(r * 5.5), q = 0; q < n; q++) {
+      const a = R() * 6.283, d = Math.sqrt(R()) * (q < n * .3 ? .7 : 1), X = Math.cos(a) * d, Y = Math.sin(a) * d * .82, size = 1.7 + R() * 2.1;
+      const lit = q < n * .3 ? .1 : Math.max(0, Math.min(1, .28 - Y * .42 + high * .34 + (R() - .5) * .34));
+      g.fillStyle = hsl(hue - lit * 8 + (R() - .5) * 14, 27 + lit * 9 + R() * 6, 9.5 + lit * 27 + z * 2);
+      g.beginPath(); g.ellipse(x + X * r * 1.15, y + Y * r, size * 1.6, size, R() * 3.1, 0, 6.283); g.fill();
+    }
+  }
+}
+export function thicketAtlas(seeded, sheet = null) {
   const canvas = document.createElement('canvas'); canvas.width = PX * COLS; canvas.height = PX * ROWS;
   const g = canvas.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 0; i < COLS * ROWS; i++) {
     const R = seeded(1909 + i * 97);
     g.save(); g.scale(PX / S, PX / S); g.translate((i % COLS) * S, Math.floor(i / COLS) * S); g.beginPath(); g.rect(5, 5, S - 10, S - 5); g.clip();
-    if (i < PINES.length) drawPine(g, R, PINES[i]); else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
+    if (i < PINES.length) { if (sheet) drawBroadleaf(g, R, i, sheet); else drawPine(g, R, PINES[i]); } else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
     g.restore();
   }
   return canvas;
@@ -299,7 +335,13 @@ function plantFence(woods, city, h) {
   document.body.dataset.shonanFence = length.toFixed(0);
 }
 
-export function plantThicket(woods, city, h) {
+// 植え方。coast: 国道134号の松林(金網つき)。grove: それ以外の林(赤城山と同じ木。高さは元の約 0.7 倍)
+const STYLES = {
+  coast: { fence: true, low: 1, inset: FENCE_IN, rows: [[3.4, 6.5, .12, 5, 10], [6, 11, .16, 8.5, 12.2], [11, 18, .05, 10, 13.2]] },
+  grove: { fence: false, low: .8, inset: .15, rows: [[2.6, 5.4, .13, 5, 7.8], [5, 10, .15, 7.2, 10], [10, 16, .05, 8.4, 11.2]] },
+};
+export function plantThicket(woods, city, h, styleName = 'coast') {
+  const style = STYLES[styleName], grove = styleName === 'grove';
   const { seeded, inPoly, onRoad, blocked, onRail, ground } = h;
   const tiles = new Map(), count = { pine: 0, low: 0 };
   function put(w, x, z, kind, width, height, R, deep) {
@@ -307,7 +349,7 @@ export function plantThicket(woods, city, h) {
     const r = width * (kind < PINES.length ? .2 : .3);
     if (onRoad(x, z) || onRoad(x + r, z) || onRoad(x - r, z) || onRoad(x, z + r) || onRoad(x, z - r)) return false;
     if (onRail?.(x, z, width * .45) || blocked.hitsBuilding?.(x, z, r)) return false;
-    const key = Math.floor(x / 160) + ',' + Math.floor(z / 160) + (kind < PINES.length ? ',p' : ',l');
+    const key = Math.floor(x / 160) + ',' + Math.floor(z / 160) + (kind < PINES.length ? w.t ? ',island' : ',pines' : ',thicket');
     if (!tiles.has(key)) tiles.set(key, []);
     // 色: 明るさに加えて、黄み・青みにも振る
     const l = (.8 + R() * .34) * (1 - deep * .15), warm = (R() - .5) * (kind < PINES.length ? .1 : .18);
@@ -340,28 +382,36 @@ export function plantThicket(woods, city, h) {
         for (const [d0, d1, chance, tall] of [[.4, 1.7, .3, .55], [1.5, 3.4, .28, .85], [3.2, 6, .2, 1.12]]) {
           if (R() > chance * seen) continue;
           const name = pick(d0 < 1 ? plot.front : plot.mix, R()), list = KIND[name], q = SIZE[name], k = R();
-          const height = (q[0] + (q[1] - q[0]) * k) * tall * (.8 + R() * .4), width = (q[2] + (q[3] - q[2]) * (k * .5 + R() * .5)) * (.72 + tall * .28);
-          put(w, ...at(s + (R() - .5) * 1.6, FENCE_IN + Math.max(width * .44, d0 + (d1 - d0) * R())), list[Math.floor(R() * list.length)], width, height, R, d1 / 9);
+          const height = (q[0] + (q[1] - q[0]) * k) * tall * (.8 + R() * .4) * style.low, width = (q[2] + (q[3] - q[2]) * (k * .5 + R() * .5)) * (.72 + tall * .28) * (.4 + .6 * style.low);
+          put(w, ...at(s + (R() - .5) * 1.6, style.inset + Math.max(width * (grove ? .3 : .44), d0 + (d1 - d0) * R())), list[Math.floor(R() * list.length)], width, height, R, d1 / 9);
         }
         // 金網の外の足元に、小さい雑草をまばらに
-        if (R() < .06 * (seen === 1)) put(w, ...at(s, FENCE_IN * .4), KIND[R() < .5 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .7, .4 + R() * .45, R, 0);
+        if (style.fence && R() < .06 * (seen === 1)) put(w, ...at(s, FENCE_IN * .4), KIND[R() < .5 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .7, .4 + R() * .45, R, 0);
         // 高い所: 松。手前は若木と低い松、奥に大きい松。かたまりと切れ目を作る
-        for (const [d0, d1, chance, low, high] of [[3.4, 6.5, .12, 5, 10], [6, 11, .16, 8.5, 12.2], [11, 18, .05, 10, 13.2]]) {
+        for (const [d0, d1, chance, low, high] of style.rows) {
           if (R() > chance * plot.pine * (seen === 1 ? 1 : .5)) continue;
           const depth = d0 + (d1 - d0) * R(), [px, pz] = at(s, depth);
           if (trunks.some(([a, b, g]) => (a - px) ** 2 + (b - pz) ** 2 < g * g)) continue;
-          const height = (low + (high - low) * R()) * (R() < .05 ? 1.2 : 1), young = height < 6.4 || R() < .07;
-          const kind = young ? 5 + Math.floor(R() * 2) : [0, 1, 2, 3, 4, 7, 8, 9, 10, 11][Math.floor(R() * 10)];
-          const width = height * (young ? .8 + R() * .3 : .86 + R() * .36);
+          const height = (low + (high - low) * R()) * (R() < .05 && !grove ? 1.2 : 1), young = !grove && (height < 6.4 || R() < .07);
+          const kind = grove ? Math.floor(R() * PINES.length) : young ? 5 + Math.floor(R() * 2) : [0, 1, 2, 3, 4, 7, 8, 9, 10, 11][Math.floor(R() * 10)];
+          const width = height * (grove ? (kind === 2 ? .8 : .98) + R() * .34 : young ? .8 + R() * .3 : .86 + R() * .36);
           if (put(w, px, pz, kind, width, height, R, Math.min(1.3, depth / 18))) trunks.push([px, pz, 1.5 + R() * 1.6]);
         }
       }
       if (next < 0) next = 0;
     }
+    if (w.t) {   // 江の島: 斜面の林は遠くから中まで見えるので、内側にも植える
+      const xs = o.map((p) => p[0]), zs = o.map((p) => p[1]), x1 = Math.max(...xs), z1 = Math.max(...zs);
+      for (let x = Math.min(...xs) + 2; x < x1; x += 7.4) for (let z = Math.min(...zs) + 2; z < z1; z += 7.4) {
+        const px = x + (R() - .5) * 5, pz = z + (R() - .5) * 5, height = 7.2 + R() * 3.6;
+        if (trunks.some(([a, b]) => (a - px) ** 2 + (b - pz) ** 2 < 9)) continue;
+        put(w, px, pz, Math.floor(R() * PINES.length), height * (1.05 + R() * .4), height, R, .5);
+      }
+    }
   }
-  const map = new T.CanvasTexture(thicketAtlas(seeded)); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
+  const map = new T.CanvasTexture(thicketAtlas(seeded, grove ? h.trees().image : null)); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
   const mat = material(map), M = new T.Matrix4(), C = new T.Color();
-  for (const list of tiles.values()) {
+  for (const [key, list] of tiles) {
     // 1 枚の板。下端が原点
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3));
@@ -374,8 +424,8 @@ export function plantThicket(woods, city, h) {
       cell.set(flip ? [u + un, v, -un, vn] : [u, v, un, vn], i * 4);
     });
     geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4));
-    mesh.name = 'coast-thicket'; mesh.userData.range = list[0][5] < PINES.length ? 'pines' : 'thicket'; city.add(mesh);
+    mesh.name = 'coast-thicket'; mesh.userData.range = key.split(',')[2]; city.add(mesh);
   }
-  plantFence(woods, city, h);
-  document.body.dataset.shonanThicket = count.low + ',' + count.pine;
+  if (style.fence) plantFence(woods, city, h);
+  document.body.dataset[grove ? 'shonanGrove' : 'shonanThicket'] = count.low + ',' + count.pine;
 }

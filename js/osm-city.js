@@ -3192,12 +3192,16 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     if (native) {   // 湘南: 国道134号の松林だけ、藪と黒松にする
-      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=6');
+      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=8');
       const coastal = coastWoods(data.woods);
       plan.beside = thicketBeside(coastal, pointIn);
-      T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail, coastal));
+      const planting = { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0, trees: makeTreeAtlas };
       city.add(polyFill([...coastal], 0.03, 0x496531));
-      T('plantThicket', () => { plantThicket(coastal, city, { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0 }); });
+      T('plantThicket', () => plantThicket(coastal, city, planting));
+      // ほかの林: 赤城山と同じ木を 1 本ずつ(長い板の森の絵は使わない)
+      const groves = new Set(data.woods.filter((w) => !coastal.has(w)));
+      city.add(polyFill([...groves].filter((w) => !w.t), 0.03, 0x4f6a37));
+      T('plantGroves', () => plantThicket(groves, city, planting, 'grove'));
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
       // Keep native land and facade materials on their standard Lambert shaders.
@@ -3218,7 +3222,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
-    if (native) { const { rangeCity } = await import('./shonan-range.js?v=1'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
+    if (native) { const { rangeCity } = await import('./shonan-range.js?v=2'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
