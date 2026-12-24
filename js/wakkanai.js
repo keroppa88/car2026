@@ -14,7 +14,7 @@ import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenL
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { groves } from './wakkanai-groves.js?v=1';
-import { crematoriumActivity } from './wakkanai-crematorium.js?v=1';
+import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
