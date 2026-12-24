@@ -1,6 +1,6 @@
 import { ROOF } from './wakkanai-palette.js';
 import { EM, glyphs } from './wakkanai-hana-glyphs.js';
-import { EM as RAMEN_EM, glyphs as ramenGlyphs } from './wakkanai-yamaoka-glyphs.js';
+import { EM as RAMEN_EM, glyphs as ramenGlyphs } from './wakkanai-yamaoka-glyphs.js?v=20261224-boku';
 import * as T from '../lib/three.module.js';
 
 // Local +Z faces the highway. Keys are centres in the decimetre town data.
@@ -179,7 +179,7 @@ function signFace(style) {
         const path=new Path2D(ramenGlyphs[ch]);
         for(const k of [c,g]){
           k.save();k.translate(x,73);k.scale(size*1.45,-size);k.translate(-RAMEN_EM/2,-RAMEN_EM*.38);
-          k.fillStyle=k.strokeStyle='#ffffff';k.lineJoin='round';k.lineWidth=(i<4?5:2)/size;
+          k.fillStyle=k.strokeStyle='#ffffff';k.lineJoin='round';k.lineWidth=(i<4?5:7)/size;
           k.stroke(path);k.fill(path);k.restore();
         }
         x+=i===3?325:i<3?255:285;
