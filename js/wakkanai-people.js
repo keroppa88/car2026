@@ -72,6 +72,14 @@ const PEOPLE = [
 export function people(root, roads, clear, height, blocked, {urban,paved,businesses}, seed = 7) {
   let s = seed >>> 0;
   const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  // Restart the sequence from a place on the map, so that editing one street
+  // leaves the walkers everywhere else where they were.
+  const reseed = (x, z) => {
+    let n = Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(z * 10), 19349663) ^ seed;
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    s = (n ^ (n >>> 16)) >>> 0;
+  };
   const tex = new T.TextureLoader().load('picture/wakkanai-people.webp?v=20261223-people-e455926');
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -223,6 +231,7 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
   // Seed the public approaches, including facilities set back from the street.
   for(const site of sites){
     let count=0;
+    reseed(site.x,site.z);
     const goal=site.type==="police"?1:site.r>60?5:2;
     for(let j=0;j<60 && count<goal;j++){
       const a=rand()*Math.PI*2,d=site.r*(.28+.7*rand());
@@ -235,6 +244,7 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
   for(const r of roads){
     if(r.w>12||r.w<1.6)continue;
     const length=Math.hypot(r.u-r.x,r.v-r.z);
+    reseed(r.x+.37*r.u,r.z+.37*r.v);
     for(let t=rand()*13;t<length;t+=10+rand()*6){
       const side=rand()<.5?1:-1,nx=r.dz*side,nz=-r.dx*side;
       const off=r.w+1.45+rand()*1.45;
@@ -285,7 +295,9 @@ vec3 objectNormal = vec3(c.x, 0., c.y);`)
     if(type==='shop' && stores.some(s=>(s.x-x)**2+(s.z-z)**2<=33**2))return true;
     // Keep only scattered solo walkers. Pick once so switching lights
     // or moving the camera never changes who is out at night.
-    if(type!=='home'||group!==i||spots[i+1]?.[6]===group||rand()>.035)return false;
+    if(type!=='home'||group!==i||spots[i+1]?.[6]===group)return false;
+    reseed(x,z);
+    if(rand()>.035)return false;
     if(homes.some(([u,v])=>(x-u)**2+(z-v)**2<300**2))return false;
     homes.push([x,z]);
     return true;
