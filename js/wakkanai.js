@@ -1538,6 +1538,7 @@ const dcmBlocks=[
   [-25195,16265,710,870,0,1],
   [-24765,15975,150,290,0,1]
 ];
+const universitySite=[[-1002.75,2015.75],[-1008.75,1874.25],[-834,1850.5],[-805.5,1895],[-821.75,1974.5]];
 const landfillSite=[[-1565.25,3249],[-1504.25,3259.75],[-1473.75,3110.75],[-1535.75,3099.5]];
 const teishinkaiSite=[[-2704,1392],[-2703.25,1487.25],[-2522,1490],[-2521,1397.5]];
 
@@ -2611,7 +2612,7 @@ function placeLookup(places){
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
-  for(const [name,rings] of [[hotel,[tower]],['稚内市一般廃棄物最終処分場',[landfillSite]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
+  for(const [name,rings] of [[hotel,[tower]],['育英館大学',[universitySite]],['稚内市一般廃棄物最終処分場',[landfillSite]],['市立稚内こまどり病院',komadoriWings],['稚内禎心会病院',[teishinkaiSite]],['稚内駅',stationOutlines],['市立稚内病院',hospitalOutlines]]){
     for(const ring of rings){
       const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
       outlines.push({name,ring,left:Math.min(...xs)-20,right:Math.max(...xs)+20,near:Math.min(...zs)-20,far:Math.max(...zs)+20});
