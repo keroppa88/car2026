@@ -31,7 +31,7 @@ function kind(o) {
   return o.isMesh && !o.name ? 'building' : null;
 }
 
-function split(mesh, size) {
+export function split(mesh, size) {
   const g = mesh.geometry, index = g.index?.array, P = g.attributes.position, n = (index ? index.length : P.count) / 3, cells = new Map();
   for (let i = 0; i < n; i++) {
     const a = index ? index[i * 3] : i * 3, id = Math.floor(P.getX(a) / size) + ',' + Math.floor(P.getZ(a) / size);

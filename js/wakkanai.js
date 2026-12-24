@@ -2,7 +2,7 @@ import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
 import {curbs} from './wakkanai-curbs.js?v=15';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=3';
-import { localTraffic } from './wakkanai-traffic.js?v=3';
+import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=27';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=8';
@@ -15,6 +15,7 @@ import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenL
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
+import { wakkanaiRange } from './wakkanai-range.js?v=1';
 import { groves } from './wakkanai-groves.js?v=2';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
@@ -473,7 +474,7 @@ export async function buildWakkanai(root, config, lights) {
       }
       geo.computeBoundingBox();
       boundMeshes.push(land);
-      terrainTiles.push({geo,originX:pos[0],originZ:pos[2],full:geo.index,low:coarseLand(idx)});
+      terrainTiles.push({mesh:land,geo,originX:pos[0],originZ:pos[2],full:geo.index,low:coarseLand(idx)});
     }
   if (!rishiri)
     mesh(
@@ -555,7 +556,9 @@ export async function buildWakkanai(root, config, lights) {
     '<a style="color:inherit" target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · 国土地理院 標高タイルを加工';
   document.body.append(credit);
   document.body.dataset.osmLoadMs = Math.round(performance.now() - start);
+  const range=wakkanaiRange(root,{h,lake:new Set(water.cells),land:terrainTiles.map(t=>t.mesh),seas:rishiri?.userData.seas??[]});
   return {
+    shadowCasters: range.casters,
     roadAxes: streets.all,
     overhead: streets.overhead,
     heightAt: streetHeight,
@@ -662,6 +665,7 @@ export async function buildWakkanai(root, config, lights) {
       updateParking(playerPosition);
       updateGroves(playerPosition);
       cremate(dt,camera,playerPosition,night.on);
+      range.update(camera,mirror,aerial);
       if (!rishiri) return;
       rishiri.visible = camera.position.y < 1200;
       const ocean = rishiri.children[0];
@@ -2265,8 +2269,13 @@ function distantIsland(root, positions, indices, depth) {
   const sea = backdrop(new T.RingGeometry(3000, 69000, 96, 16).rotateX(-Math.PI / 2), true);
   const water = backdrop(new T.PlaneGeometry(42000, 42000).rotateX(-Math.PI / 2), true, true);
   water.material.uniforms = sea.material.uniforms;
+  // 陸のあとに描く: 建物や山に隠れた所は、波の計算をしないで済む
+  water.renderOrder = 5; sea.renderOrder = 6;
+  water.material.depthFunc = T.LessDepth;
+  water.name = 'Local sea';
   root.add(water);
   island.add(sea);
+  island.userData.seas = [water, sea];
   root.add(island);
   return island;
 }

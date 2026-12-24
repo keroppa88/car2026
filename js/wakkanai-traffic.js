@@ -280,5 +280,5 @@ export function localTraffic(root,roads,ground,deck,links=[]){
     for(const m of meshes){m.count=n;m.instanceMatrix.needsUpdate=true}
     if(n)meshes[0].instanceColor.needsUpdate=true;
   }
-  return {update,cars};
+  return {update,cars,shadowBodies:meshes.filter(m=>/body|dark/.test(m.name))};
 }

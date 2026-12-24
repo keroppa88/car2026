@@ -3223,7 +3223,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
-    if (native) { const { rangeCity } = await import('./shonan-range.js?v=3'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
+    if (native) { const { rangeCity } = await import('./shonan-range.js?v=4'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
