@@ -1759,7 +1759,7 @@ function buildRoadsideLandmark(site,height,box,face,group) {
     glazing(0,1.74,front+1.46,5.2,3.65,4);
     part(0,4.25,front+3,8.2,1.33,4,0x38282a);
     // 玄関の上は字を入れず、金色の日章だけ
-    {const star=goldStar(.66),[px,pz]=world(site,0,front+5.02);
+    {const star=goldStar(.44),[px,pz]=world(site,0,front+5.02);
       star.position.set(px+2300,base+4.27,pz-450);star.rotation.y=yaw;group.add(star)}
     part(-2,16,0,.16,12.6,.16,0x656565);
     part(2,13.5,2,.12,8,.12,zinc);

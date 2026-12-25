@@ -4,19 +4,20 @@ import {curbs} from './wakkanai-curbs.js?v=15';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=3';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=28';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=17';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=29';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=18';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261224-local1';
 import { parkedCars } from './wakkanai-parking.js?v=10';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-sbend1';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261225-hei';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261225-jihanki';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
-import { groves } from './wakkanai-groves.js?v=3';
+import { vendingMachine } from './wakkanai-vending.js?v=1';
+import { groves } from './wakkanai-groves.js?v=4';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
@@ -260,6 +261,8 @@ export async function buildWakkanai(root, config, lights) {
   const cleared=[[-2981.75,376],[-2969.5,328.25],[-3038.5,304.75],[-3070.25,349]];
   for(const house of houses)if(house[0]>-30710&&house[0]<-29690&&house[1]>3040&&house[1]<3770&&
     inside(house[0]/10,house[1]/10,cleared))house[2]=0;
+  // 声問の浜: 指定された囲みの中の家をなくす(敷地の舗装もいっしょに消える)。
+  for(const house of houses)if(house[0]===12771&&house[1]===-13956)house[2]=0;
   // Drawn clearance on the eastern hills: one long building.
   const hillPlot=[[-942,1839.75],[-851.5,1817],[-735.5,1848.5],[-739.75,1934.5],[-886,2000.5],[-991,1979.25],[-1003.75,1882.25],[-968.25,1833.5]];
   for(const house of houses)if(house[0]>-10040&&house[0]<-7350&&house[1]>18170&&house[1]<20010&&
@@ -542,6 +545,7 @@ export async function buildWakkanai(root, config, lights) {
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
   const night={on:false};
+  const vending=vendingMachine(root,heightAt);
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
   for(const {mesh:land} of terrainTiles)streets.lit(land.material);   // 街灯の光は、道のまわりの地面にも
   const walls=plotWalls(root,yardMaterial.tiles,bankHeight,streets,occupied);
@@ -616,7 +620,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      vending.blocked(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       (heightAt(x, z) < 0.35 || wet(x, z)) && !fordable(x, z) ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
@@ -674,6 +678,7 @@ export async function buildWakkanai(root, config, lights) {
       updatePeople(playerPosition,night.on);
       updateParking(playerPosition);
       updateGroves(playerPosition);
+      vending.update(camera,night.on);
       cremate(dt,camera,playerPosition,night.on);
       range.update(camera,mirror,aerial,night.on);
       if (!rishiri) return;
