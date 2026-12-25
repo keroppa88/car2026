@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=12';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=13';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -92,15 +92,17 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           float green = smoothstep(.02, .10, raw.g - max(raw.r * .96, raw.b)), up = smoothstep(.80, .97, N.y), wall = 1. - smoothstep(.15, .5, abs(N.y));
           float water = smoothstep(.02, .07, raw.b - raw.r) * smoothstep(-.02, .03, raw.g - raw.r) * up;
           if (up > .5 && green < .3 && abs(W.y - lakeY) < .1 + dist * .0006) { water = 1.; green = 0.; }
+          ${L.slope ? `// 斜面: 材質が、なめらかにならした日当たりを不透明度に入れてくる(.05〜.85)。面ごとの向きで明るさや模様が変わらない(大きなタイル張りに見えない)
+          float told = texture2D(frame, st).a, slope = 1. - step(.9, told); if (slope > .5) { up = 1.; wall = 0.; }` : ''}
           float leaf = green * (1. - up);
           // ---- 汚れとむら ----
           float near1 = 1. - smoothstep(10., 38., dist), near2 = 1. - smoothstep(4., 14., dist);
           float big = 0., mid = 0., fine = 0., dot1 = 0.;
           if (up > 0.) { big = noise(W.xz * .11) - .5; mid = noise(W.xz * .85) - .5; if (near1 > 0.) fine = noise(W.xz * 6.5) - .5; if (near2 > 0.) dot1 = noise(W.xz * 27.) - .5; }
-          float road = up * (1. - green) * (1. - water) * (1. - smoothstep(.12, .3, sat));
+          float road = up * (1. - green) * (1. - water) * (1. - smoothstep(.12, .3, sat))${L.slope ? ' * (1. - slope)' : ''};
           float turf = up * green;
           base *= 1. + road * (big * .30 + mid * .22 + fine * .22 * near1 + dot1 * .5 * near2);
-          base *= 1. + turf * (big * .5 + mid * .7 + fine * .9 * near1 + dot1 * .8 * near2);
+          base *= 1. + turf * (big * .5 + mid * .7 + (fine * .9 * near1 + dot1 * .8 * near2) * ${f(L.turf.grit ?? 1)});   // grit: 草地の細かい粒(材質に草の絵がある時は 0。走るとちらつく)
           base.r = mix(base.r, max(base.r, base.g * .58), ${f(L.yellow)} * green);   // 絵の具の緑 → 黄みのある草木の緑
           // 草地と木の葉を、その土地・季節の色に
           float tone = luma(base);
@@ -120,13 +122,13 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           if (dist < 90. && leaf < .5) for (int i = 0; i < 4; i++) { vec3 v = place(st + turn * DISC[i] * reach * px) - p; float m = length(v); shut += max(0., dot(N, v) / (m + .02) - .2 - .03 / (m + .05)) / (1. + m * m * .8); }
           float ao = 1. - clamp(shut / 4. * 2.4, 0., .78);
           // ---- 日なたと日陰 ----
-          float face = max(dot(N, sun), 0.);
+          float face = max(dot(N, sun), 0.); ${L.slope ? 'if (slope > .5) face = max(0., (told - .05) / .8);' : ''}
           vec3 q = p + N * (.05 + dist * .0012);
           float s = face <= 0. && leaf < .01 ? 0. : lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(${L.shadowSoft.map(f)}, leaf) / ${SHADOW}., turn, dist < 45. ? 5 : 2);
           if (dist < 45. && s > 0.) s = min(s, lit(carMap, carMat, q, .10, .18, 1.0 / ${NEAR_SHADOW}., turn, 4));
           float beam = mix(face, .40 + .38 * dot(normalize(N + vec3(0., .6, 0.)), sun), leaf) * s;
           vec3 sunlight = ${v(L.sunlight)} * tintSun * ${f(L.sunPower)} * beam;
-          vec3 skylight = ${v(L.skylight)} * tintSky * mix(${f(L.skyLow)}, 1., N.y * .5 + .5) * ${f(L.skyPower)} * ao;
+          vec3 skylight = ${v(L.skylight)} * tintSky * mix(${f(L.skyLow)}, 1., ${L.slope ? 'mix(N.y, .7, slope)' : 'N.y'} * .5 + .5) * ${f(L.skyPower)} * ao;
           vec3 bounce = ${v(L.bounce)} * tintSun * ${f(L.bouncePower)} * (1. - up * .8) * ao;
           vec3 light = (sunlight * mix(1., ao, .35) + skylight + bounce) * ${f(BRIGHTNESS)};
           ${L.sea === 'own' ? '' : 'light = mix(light, vec3(1.55) * tintSky, water * .75);'}

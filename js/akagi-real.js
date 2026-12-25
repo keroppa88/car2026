@@ -5,6 +5,7 @@ import * as THREE from '../lib/three.module.js';
 
 const DAY_RANGE = 430, NIGHT_RANGE = 170;       // 木を描く距離 m(昼, 夜)
 const TREE_SIZE = 1.0;                           // 木の大きさ(もとの高さに対して)
+const BELT = 36;                                // 木を生やすのは道のふちからこの距離まで m。その先は山肌の模様に任せる(利用者の指示)
 const TILE = 36;                                // 地面の 1 区画(6m 升目の数)
 
 export function dressAkagi(course, scene, sun) {
@@ -17,7 +18,7 @@ export function dressAkagi(course, scene, sun) {
   const GLSL = `
     varying vec3 vAt; varying vec3 vUp; varying vec3 vExtra; uniform sampler2D akA, akB;
     vec3 akForest(vec2 w, float d, float fold, float away){   // away: 道からの距離
-      float stand = texture2D(akB, w / 330.).b, k = smoothstep(120., 230., d) * max(smoothstep(60., 115., away), smoothstep(320., 430., d)); vec3 floorC = vec3(0.), woods = vec3(0.);
+      float stand = texture2D(akB, w / 330.).b, k = smoothstep(80., 170., d) * max(smoothstep(34., 52., away), smoothstep(320., 430., d)); vec3 floorC = vec3(0.), woods = vec3(0.);
       if (k < 1.) {   // 近く
         float n2 = texture2D(akB, w.yx / 41.).b, blade = texture2D(akA, w / 5.1).b;
         floorC = mix(vec3(.0045, .0065, .0035), vec3(.006, .010, .0045), n2 * .6 + stand * .4) * mix(.55, 1.40, mix(blade, .5, smoothstep(40., 120., d)));   // 近く: 落ち着いた下草だけ(まだら模様は出さない)
@@ -36,23 +37,28 @@ export function dressAkagi(course, scene, sun) {
       float m2 = texture2D(akB, w / 23.).b;
       vec3 c = akForest(w, d, vExtra.x, vExtra.z);
       if (lawn > 0.) {
-        // 葉が立って見える草: 目の方向へずらしながら、葉の先の高さから根元へ 6 段しらべ、最初に当たった葉の高さで明暗を決める(先は明るく、根元は暗い)
+        // 葉が立って見える草: 目の方向へずらしながら、葉の先の高さから根元へ 4 段しらべ、いちばん高い葉で明暗を決める(先は明るく、根元は暗い)
         vec3 V = (vec4(vViewPosition, 0.) * viewMatrix).xyz; vec2 lean = V.xz / max(abs(V.y), .001); lean *= min(1., 3.2 / max(length(lean), .001));
-        float close = 1. - smoothstep(26., 60., d), tall = 0.;
-        if (close > 0.) for (int i = 0; i < 6; i++) {
-          float h = 1. - float(i) / 6.; vec2 q = w + lean * h * .20;                                       // 草たけ 20cm
-          float top = texture2D(akB, q / 1.9).r * .50 + texture2D(akB, q.yx / 4.3).g * .62; if (top > h) { tall = h; break; }
+        // 1 画素が葉より大きくなる距離では、自然にぼかす(走るとちらつくため)。foot: 1 画素の地面での大きさ m
+        float foot = max(length(dFdx(w)), length(dFdy(w))), close = 1. - smoothstep(.022, .085, foot), tall = 0.;
+        if (close > 0.) for (int i = 0; i < 4; i++) {
+          float h = 1. - float(i) * .25; vec2 q = w + lean * h * .20;                                       // 草たけ 20cm
+          float top = texture2D(akB, q / 3.6).r * .50 + texture2D(akB, q.yx / 6.1).g * .62; tall = max(tall, h * smoothstep(-.13, .13, top - h));   // 葉のふちは、くっきり切らずになだらかに
         }
         float tuft = texture2D(akB, w / 5.3).g * .5 + texture2D(akA, w / 8.3).b * .5, dry = texture2D(akB, w.yx / 9.7).b;   // 株ごとの明暗と、枯れ葉まじり
         vec3 g = mix(vec3(.034, .062, .014), vec3(.074, .098, .026), smoothstep(.25, .80, m2)); g = mix(g, vec3(.128, .116, .050), smoothstep(.52, .84, dry) * .55);
-        g *= mix(mix(.50, 1.45, tuft), mix(.16, 1.95, tall * tall * .6 + tall * .4) * mix(.72, 1.24, tuft), close); c = mix(c, g, lawn);
+        g *= mix(mix(.50, 1.45, tuft), mix(.24, 1.80, tall) * mix(.72, 1.24, tuft), close); c = mix(c, g, lawn);
       }
-      if (wall > 0.) {   // ザラザラの濃いグレーのコンクリート。上から水の筋、ふちに苔
-        vec3 a = abs(normalize(vUp)); float s = smoothstep(.40, .60, a.x / (a.x + a.z + 1e-4)); vec2 u = vec2(mix(w.x, w.y, s), vAt.y);
-        float r1 = texture2D(akB, u / 2.3).g, r2 = texture2D(akB, u / 7.9).g, streak = texture2D(akB, vec2(u.x / 9., u.y / 160.)).b, blot = texture2D(akB, u / 31.).b;
-        vec3 g = vec3(.054, .054, .052) * mix(.30, 1.70, r1 * .65 + r2 * .35) * mix(.84, 1.12, streak) * mix(.80, 1.18, blot);
-        g = mix(g, vec3(.050, .066, .026) * mix(.5, 1.4, r2), smoothstep(.60, .84, blot * .5 + r2 * .5) * .75); c = mix(c, g, wall);
-      }
+#ifdef BANK
+      // ザラザラの濃いグレーのコンクリート。模様は道のりと高さで貼る(面の向きで切り替えないので、タイルのような継ぎ目が出ない)
+      { vec2 u = vec2(vExtra.y, vAt.y); float r1 = texture2D(akB, u / 2.3).g, r2 = texture2D(akB, u.yx / 7.9).g, ragged = texture2D(akB, u / 5.7).b;
+        wall = smoothstep(.20, .32, vBank.w + (ragged - .5) * .20 + (r2 - .5) * .10);                      // ふちは草とまだらに入り組む
+        if (wall > 0.) {
+          float streak = texture2D(akB, vec2(u.x / 9., u.y / 160.)).b, blot = texture2D(akB, u / 37.).b;
+          vec3 g = vec3(.040, .040, .039) * mix(.40, 1.60, r1 * .65 + r2 * .35) * mix(.84, 1.12, streak) * mix(.74, 1.22, blot);
+          g = mix(g, vec3(.050, .066, .026) * mix(.5, 1.4, r2), smoothstep(.56, .82, blot * .45 + r2 * .35 + (1. - vBank.w) * .22) * .7); c = mix(c, g, wall);
+        } }
+#endif
       if (paved > 0.) c = mix(c, vec3(.088, .089, .089) * mix(.72, 1.25, texture2D(akB, w / 2.1).r) * mix(.8, 1.18, m2), paved);
       diffuseColor.rgb = c;`,
     // vExtra.x: 道の中心からの横の位置, vExtra.y: 道のり
@@ -83,14 +89,15 @@ export function dressAkagi(course, scene, sun) {
     const m = source.clone(), before = source.onBeforeCompile, key = source.customProgramCacheKey.call(source);
     m.onBeforeCompile = (sh, r) => {
       before.call(source, sh, r); sh.uniforms.akA = mapA; sh.uniforms.akB = mapB;
-      sh.vertexShader = 'attribute vec3 extra; varying vec3 vAt, vUp, vExtra;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      if (kind === 'bank') sh.uniforms.akSun = { value: sun };
+      sh.vertexShader = 'attribute vec3 extra; varying vec3 vAt, vUp, vExtra;\n' + (kind === 'bank' ? 'attribute vec4 bank; varying vec4 vBank;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 akW = vec4(transformed, 1.);
         #ifdef USE_INSTANCING
           akW = instanceMatrix * akW;
         #endif
-        vAt = (modelMatrix * akW).xyz; vUp = normal; vExtra = extra;`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL).replace('#include <alphamap_fragment>', '{' + BODY[kind] + '}\n#include <alphamap_fragment>')
-        .replace('#include <normal_fragment_begin>', `float faceDirection = 1.; vec3 normal = normalize(${kind === 'rail' ? 'vec3(0.)' : 'normalize(vNormal) * sign(vUp.y + .001) * .35'} + (viewMatrix * vec4(0., 1., 0., 0.)).xyz); vec3 geometryNormal = normal;`);   // 明暗は画面処理(real-film.js)が付けるので、ここではゆるく
+        vAt = (modelMatrix * akW).xyz; vUp = normal; vExtra = extra; ${kind === 'bank' ? 'vBank = bank;' : ''}`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (kind === 'bank' ? '#define BANK\nvarying vec4 vBank; uniform vec3 akSun;\n' : '') + GLSL).replace('#include <dithering_fragment>', '#include <dithering_fragment>' + (kind === 'bank' ? '\n gl_FragColor.a = .05 + .8 * max(0., dot(normalize(vBank.xyz), akSun));   // なめらかな日当たりを画面処理へ渡す' : '')).replace('#include <alphamap_fragment>', '{' + BODY[kind === 'bank' ? 'ground' : kind] + '}\n#include <alphamap_fragment>')
+        .replace('#include <normal_fragment_begin>', `float faceDirection = 1.; vec3 normal = normalize(${kind === 'rail' ? 'vec3(0.)' : kind === 'bank' ? '(viewMatrix * vec4(normalize(vBank.xyz), 0.)).xyz * .35' : 'normalize(vNormal) * sign(vUp.y + .001) * .35'} + (viewMatrix * vec4(0., 1., 0., 0.)).xyz); vec3 geometryNormal = normal;`);   // 明暗は画面処理(real-film.js)が付けるので、ここではゆるく
     };
     m.customProgramCacheKey = () => key + '-akagi-' + kind; dressed.set(id, m); return m;
   };
@@ -133,10 +140,12 @@ export function dressAkagi(course, scene, sun) {
     const name = o.material.name;
     if (name === 'GunmaRoad' || name === 'GunmaShoulder') { const band = lanes(o.geometry); if (!band) extra(o.geometry, flat(0)); o.material = dress(o.material, band ? 'road' : 'lot'); }
     else if (name === 'GunmaCenterLine' || name === 'GunmaEdgeLine') { extra(o.geometry, flat(0)); o.material = dress(o.material, 'line'); }
+    else if (name === 'GunmaGrass' && o.geometry.getAttribute('bank')) o.material = dress(o.material, 'bank');
     else if (name === 'GunmaGrass') { extra(o.geometry, flat(1)); o.material = dress(o.material, 'ground'); }
     else if (name === 'GunmaGuardrail' && o.material.visible !== false) { const h = [0, 0, 1, 0, 1, 1]; extra(o.geometry, o.isInstancedMesh ? flat(-1) : (a, i) => { a[i * 3] = h[i % 6]; }); o.material = dress(o.material, 'rail'); o.material.emissive.setHex(0x0c0c0c); }
     else if (o.name === 'AkagiFarGround') { extra(o.geometry, (a, i) => { a[i * 3] = 1; a[i * 3 + 2] = 999; }); o.material = dress(o.material, 'ground'); o.renderOrder = .6; }
   };
+  smoothBanks(course);
   group.traverse(surface); scenery.traverse(surface);
   scenery.traverse((o) => { if (o.name === 'akagi-roadside') o.renderOrder = .4; });
 
@@ -148,7 +157,8 @@ export function dressAkagi(course, scene, sun) {
   // ---- 木 ---- 位置・高さ・本数は今のまま。近い木だけを選び、手前から順に並べて 1 回で描く
   for (const o of course.treesOn) { scenery.remove(o); o.dispose?.(); }
   const hash = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
-  const all = course.treePts.concat(course.treeFill).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, w: wide ? Math.max(.62, Math.min(1, wide / (h * TREE_SIZE * .92))) : 1, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
+  const exact = new Set(course.treesExact.map(([x, z]) => x + ',' + z));   // 座標で決めた木は、いつも残す
+  const all = course.treePts.concat(course.treeFill).filter(([x, , z, , d]) => (d ?? 0) < BELT || exact.has(x + ',' + z)).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, w: wide ? Math.max(.62, Math.min(1, wide / (h * TREE_SIZE * .92))) : 1, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
   // 絵の種類の選び方と明るさのばらつきも、もとの treeBillboards(osm-city.js)と同じ
   for (const t of all) { t.kind = ((Math.round(t.x * 31 + t.z * 17) % 6) + 6) % 6; t.tone = .85 + hash(t.x, t.z, 5) * .2; }
   const leafMap = lowerCrowns(course.treesOn[0].material.map);
@@ -193,6 +203,8 @@ export function dressAkagi(course, scene, sun) {
     trees.count = pick.length; trees.instanceMatrix.needsUpdate = looks.needsUpdate = true;
   };
 
+  // 道わきの霧など、すける物が重なっても、斜面から画面処理へ渡す日当たり(不透明度)を書き換えない
+  let clear = false; const keepAlpha = () => scene.traverse((o) => { const m = o.name === 'MoorGroundFog' && o.material; if (!m) return; clear = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; m.needsUpdate = true; });
   let night = false;
   // ---- 長い草 ---- 従来の 2D の草の株(akagi-grass-tufts)と同じ絵を長くした物。道のふちから 1.5m より奥の森の足元に(利用者の指示)。40m 四方ごとに、近くだけ描く
   const meadow = [];
@@ -209,6 +221,7 @@ export function dressAkagi(course, scene, sun) {
   return {
     trees, land,
     update(camera, isNight) {
+      if (!clear) { keepAlpha(); clear = true; }
       const p = camera.position, R = isNight ? NIGHT_RANGE : DAY_RANGE; night = isNight; shape.value = night ? .35 : 1;
       if (Math.hypot(p.x - last.x, p.z - last.z) > 10 || lastRange !== R) { last.copy(p); lastRange = R; relay(p.x, p.z); }
       for (const [m, x, z] of meadow) m.visible = Math.hypot(x - p.x, z - p.z) < (night ? 70 : 125);
@@ -257,7 +270,8 @@ function lowerCrowns(map) {
   const src = map.image, S = src.height, cv = document.createElement('canvas'); cv.width = src.width; cv.height = S; const c = cv.getContext('2d'); let s = 1226;
   const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296), between = (a, b) => a + (b - a) * rnd();
   c.lineCap = 'round';
-  CROWNS.forEach(([w, top, bot, hue], k) => {
+  CROWNS.forEach((own, k) => {
+    const from = [0, 1, 2, 5, 1, 5][k], mirror = k === 3 || k === 4 ? -1 : 1, [w, top, bot, hue] = CROWNS[from], sx = from * S;   // 箱形(3)ときのこ形(4)の木は使わず、形のよい木を左右逆にして使う(利用者の指摘)
     const ox = k * S, mid = ox + S / 2, cut = Math.round((bot + .03) * S), trunk = S - cut, down = trunk * .4;
     c.save(); c.beginPath(); c.rect(ox + 3, 0, S - 6, S); c.clip();
     const bell = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
@@ -265,16 +279,48 @@ function lowerCrowns(map) {
     const leaf = (x, y, light) => { const r = S * between(.007, .015); c.fillStyle = `hsl(${Math.round((hue + between(-.022, .022)) * 360)},${Math.round(between(46, 68))}%,${Math.round((light + between(-.045, .045)) * 100)}%)`; c.beginPath(); c.ellipse(x, y, r, r * between(.5, .8), rnd() * 3.14, 0, 6.3); c.fill(); };
     const low = cut + down;
     // てっぺんは元の高さのまま。同じ葉の茂みを、下げた位置(奥、少し暗く)と元の位置(手前)に 2 枚重ねて、下へ長い樹冠にする
-    const one = document.createElement('canvas'); one.width = S; one.height = cut; const o = one.getContext('2d'); o.drawImage(src, ox, 0, S, cut, 0, 0, S, cut);
+    const one = document.createElement('canvas'); one.width = S; one.height = cut; const o = one.getContext('2d'); if (mirror < 0) { o.translate(S, 0); o.scale(-1, 1); } o.drawImage(src, sx, 0, S, cut, 0, 0, S, cut); o.setTransform(1, 0, 0, 1, 0, 0);
     o.globalCompositeOperation = 'destination-out'; for (let q = 0; q < 260; q++) { const e = rnd() < .5 ? 0 : S; o.beginPath(); o.ellipse(e + (e ? -1 : 1) * S * .055 * rnd() * rnd(), rnd() * cut, S * between(.012, .034), S * between(.008, .022), rnd() * 3.14, 0, 6.3); o.fill(); }   // 元の絵の左右のまっすぐな切れ目を、葉の形に欠けさせる
-    const crown = (dy) => c.drawImage(one, 0, 0, S, cut, mid - S * .47, dy, S * .94, cut);
-    c.drawImage(src, ox, cut, S, trunk, ox, low, S, trunk * .6);
+    const crown = (dy, wide = .94) => { c.save(); c.translate(mid, dy); c.scale(wide < 0 ? -1 : 1, 1); c.drawImage(one, 0, 0, S, cut, -S * Math.abs(wide) / 2, 0, S * Math.abs(wide), cut); c.restore(); };   // wide < 0: 左右逆
+    c.drawImage(src, sx, cut, S, trunk, ox, low, S, trunk * .6);
     c.fillStyle = '#43352a'; c.fillRect(mid - S * .014, cut * .8, S * .028, low - cut * .8 + 2);
-    c.filter = 'brightness(.62)'; crown(down); c.filter = 'brightness(.80)'; crown(down * .55); c.filter = 'none'; crown(0);
+    c.filter = 'brightness(.50)'; crown(down, -.74); c.filter = 'brightness(.66)'; crown(down * .62, .84); c.filter = 'brightness(.84)'; crown(down * .30, -.90); c.filter = 'none'; crown(0);   // 下の段は左右逆・すこし細く(同じ形が 2 段に重なって見えない)
     // 丸い輪郭を、はみ出す葉で崩す
     const midY = S * (top + bot) / 2, ry = S * (bot - top) / 2, rx = S * w / 2 * .92;
     for (let q = 0; q < 70; q++) { const a = rnd() * 6.283, dy = Math.sin(a) > 0 ? down : 0, x = mid + Math.cos(a) * rx * between(.80, 1.0), y = midY + dy * rnd() + Math.sin(a) * ry * between(.80, 1.02) + (Math.sin(a) > .5 ? dy * .5 : 0); for (let m = between(3, 12); m > 0; m--) leaf(x + bell() * S * .032, y + bell() * S * .024, y < midY ? .32 : .21); }
     c.restore();
   });
   const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.anisotropy = 4; return out;
+}
+
+// 道わきの斜面の点ごとに、まわりとならした向き(xyz)と、コンクリートの割合(w)、道のりを持たせる。面の形は変えない
+function smoothBanks(course) {
+  const { route, routeS, scenery } = course, all = [], id = new Map(), N = [], W = [], A = [], K = [], KA = [], links = [], key = (p, i) => Math.round(p.getX(i) * 50) + ',' + Math.round(p.getY(i) * 50) + ',' + Math.round(p.getZ(i) * 50);
+  scenery.traverse((o) => { if (o.isMesh && o.userData.level) all.push(o); });
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const o of all) {
+    if (o.userData.level !== 'fine') continue;
+    const p = o.geometry.getAttribute('position'), k = o.geometry.getAttribute('color');
+    for (let t = 0; t < p.count; t += 3) {
+      a.fromBufferAttribute(p, t); b.fromBufferAttribute(p, t + 1).sub(a); c.fromBufferAttribute(p, t + 2).sub(a); b.cross(c); const area = b.length(); if (area < .02) continue; if (b.y < 0) b.negate();
+      const wall = k.getY(t) < k.getX(t) * 1.2 ? 1 : 0   /* 崖の色は濃淡があるので、明るさでは決めない */, v = [0, 1, 2].map((q) => { const n = key(p, t + q); let g = id.get(n); if (g === undefined) { id.set(n, g = A.length); N.push(0, 0, 0); W.push(0); A.push(0); K.push(0, 0, 0); KA.push(0); links.push(new Set()); } return g; });
+      for (const g of v) { N[g * 3] += b.x; N[g * 3 + 1] += b.y; N[g * 3 + 2] += b.z; W[g] += wall * area; A[g] += area; if (!wall) { K[g * 3] += k.getX(t) * area; K[g * 3 + 1] += k.getY(t) * area; K[g * 3 + 2] += k.getZ(t) * area; KA[g] += area; } for (const h of v) if (h !== g) links[g].add(h); }
+    }
+  }
+  for (let g = 0; g < A.length; g++) { const l = Math.hypot(N[g * 3], N[g * 3 + 1], N[g * 3 + 2]) || 1; N[g * 3] /= l; N[g * 3 + 1] /= l; N[g * 3 + 2] /= l; W[g] /= A[g] || 1; }
+  for (let pass = 0; pass < 4; pass++) {   // となりの点とならす(割合は 1 回だけ)
+    const M = N.slice(), V = W.slice();
+    links.forEach((set, g) => { if (!set.size) return; for (let q = 0; q < 3; q++) { let s = 0; for (const h of set) s += M[h * 3 + q]; N[g * 3 + q] = M[g * 3 + q] * .4 + s / set.size * .6; } if (!pass) { let s = 0; for (const h of set) s += V[h]; W[g] = V[g] * .65 + s / set.size * .35; } });
+  }
+  // 草・茂み・森の色も、点ごとにならす(面ごとの四角い色分けを残さない)。崖だけの点は、まわりの草の色をもらう
+  for (let g = 0; g < KA.length; g++) if (KA[g]) for (let q = 0; q < 3; q++) K[g * 3 + q] /= KA[g];
+  for (let pass = 0; pass < 6; pass++) { const M = K.slice(), H = KA.slice(); links.forEach((set, g) => { let m = 0; const s = [0, 0, 0]; for (const h of set) if (H[h]) { m++; for (let q = 0; q < 3; q++) s[q] += M[h * 3 + q]; } if (!m) return; if (!H[g]) { for (let q = 0; q < 3; q++) K[g * 3 + q] = s[q] / m; KA[g] = 1; } else if (pass < 2) for (let q = 0; q < 3; q++) K[g * 3 + q] = M[g * 3 + q] * .5 + s[q] / m * .5; }); }
+  // 道のり: いちばん近い道の点から
+  const G = 24, cells = new Map(); route.forEach((q, i) => { const k = Math.floor(q.x / G) + ',' + Math.floor(q.z / G); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
+  const along = new Map(), dist = (x, z) => { const k = x.toFixed(1) + ',' + z.toFixed(1); if (along.has(k)) return along.get(k); let bd = 1e9, bi = 0; const I = Math.floor(x / G), J = Math.floor(z / G); for (let u = -2; u <= 2; u++) for (let w = -2; w <= 2; w++) for (const i of cells.get((I + u) + ',' + (J + w)) || []) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < bd) { bd = d; bi = i; } } const n = route[Math.min(route.length - 1, bi + 1)], q = route[Math.max(0, bi - 1)], l = Math.hypot(n.x - q.x, n.z - q.z) || 1, s = routeS[bi] + ((x - route[bi].x) * (n.x - q.x) + (z - route[bi].z) * (n.z - q.z)) / l; along.set(k, s); return s; };
+  for (const o of all) {
+    const p = o.geometry.getAttribute('position'), m = p.count, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3);
+    for (let i = 0; i < m; i++) { const g = id.get(key(p, i)); if (g === undefined) bank[i * 4 + 1] = 1; else { for (let q = 0; q < 3; q++) bank[i * 4 + q] = N[g * 3 + q]; bank[i * 4 + 3] = W[g]; const c = KA[g] ? K.slice(g * 3, g * 3 + 3) : [.11, .17, .055]; o.geometry.getAttribute('color').setXYZ(i, c[0], c[1], c[2]); } extra[i * 3] = 1; extra[i * 3 + 1] = dist(p.getX(i), p.getZ(i)); }
+    o.geometry.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); o.geometry.setAttribute('extra', new THREE.BufferAttribute(extra, 3));
+  }
 }
