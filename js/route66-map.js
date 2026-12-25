@@ -4,7 +4,7 @@
 //   createRoute66Desert(): 近くの石ころと、道ばたの枯れ草(カメラの近くだけ)
 // 初期開発版は game-config.js の route66Original(js/route66-scenery.js)。
 import * as THREE from '../lib/three.module.js';
-import { LOTS, TOWN, lotAt, buildTown } from './route66-town.js?v=8';
+import { LOTS, TOWN, lotAt, buildTown } from './route66-town.js?v=9';
 
 const P = 12000, STEP = 8, FAR_STEP = 24, COLS = P / STEP, HALF = 4.5;   // HALF: 舗装の半分の幅
 export const LANE = 1.86;                                                  // 中央線から車線の中央まで
@@ -109,7 +109,7 @@ export function buildRoute66Map() {
   const spot = (x, v) => { const i = Math.floor(x / STEP), t = x / STEP - i, [ax, , az] = at(i), [bx, , bz] = at(i + 1), r = R[mod(i, COLS)], px = lerp(ax, bx, t) + r[0] * v, pz = lerp(az, bz, t) + r[1] * v; return { x: px, z: pz, y: Math.abs(v) < HALF ? lerp(Y[mod(i, COLS)], Y[mod(i + 1, COLS)], t) - Math.abs(v) * .012 : groundHeightAt(px, pz), turn: Math.atan2(r[1], -r[0]) }; };   // turn: 進む向き(東 = π/2)
   const span = [-1, 0, 1];
   scenery.add(shields(spot, uniforms, span));
-  const lines = poles(scenery, spot, span);
+  const line = poles(scenery, spot, span);
   bushes(scenery, surface, span);
   const town = buildTown(scenery, spot, groundHeightAt, span, P, billboard);
   const ridge = new THREE.Group(); ridge.name = 'Route66Ridges'; const tones = [];
@@ -119,10 +119,10 @@ export function buildRoute66Map() {
   }
   scenery.add(ridge);
   const mistColor = new THREE.Color();
-  return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: lines,
+  return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: line.lines,
     groundHeightAt, groundNormalAt, surface, gridBounds: { minX: -1500, maxX: P + 1500, minZ: -2300, maxZ: 2300 }, uniforms,
     setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; const air = uniforms.airColor.value; for (const [c, k] of tones) c.setRGB((.26 * shade) * (1 - k) + air.r * .66 * k, (.21 * shade) * (1 - k) + air.g * .76 * k, (.18 * shade) * (1 - k) + air.b * .92 * k); town.lights(shade < .3); },
-    updateTufts(x, z) { town.near(x); ridge.position.set(x, 0, z); } };
+    updateTufts(x, z) { town.near(x); line.near(x); ridge.position.set(x, 0, z); } };
 }
 
 // ---- 質感のもと ----
@@ -288,20 +288,43 @@ function wireMaterial() {
   return m;
 }
 
-// 木の電柱と電線(今までのルート66と同じく道の左側)
+// 木の電柱と電線(今までのルート66と同じく道の左側)。写真をもとに: 日にさらされて灰色になった丸太、腕木に白い碍子 3 つ、斜めの金具、足場の釘、下の段の電線。5 本に 1 本は変圧器つき
+function poleWood() {
+  const W = 256, H = 1024, canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; const c = canvas.getContext('2d'), rnd = seeded(41); c.fillStyle = '#8b7a66'; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 520; i++) { const x = rnd() * W, y = rnd() * H, l = 60 + rnd() * 420, v = rnd(); c.strokeStyle = v < .5 ? `rgba(58,42,28,${.08 + rnd() * .22})` : v < .8 ? `rgba(186,170,148,${.08 + rnd() * .20})` : `rgba(140,98,60,${.10 + rnd() * .20})`; c.lineWidth = .8 + rnd() * 2.4; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + (rnd() - .5) * 8, y + l / 2, x + (rnd() - .5) * 6, y + l); c.stroke(); }
+  for (let i = 0; i < 26; i++) { let x = rnd() * W, y = rnd() * H; c.strokeStyle = 'rgba(24,15,9,.82)'; c.lineWidth = 1.2 + rnd() * 2.2; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 6; k++) c.lineTo(x += (rnd() - .5) * 5, y += 20 + rnd() * 34); c.stroke(); }   // たての割れ目
+  for (let i = 0; i < 22; i++) { const x = rnd() * W, y = rnd() * H, r = 3 + rnd() * 6; c.fillStyle = 'rgba(40,24,14,.75)'; c.beginPath(); c.ellipse(x, y, r * .7, r, 0, 0, TAU); c.fill(); }   // 節
+  c.fillStyle = 'rgba(20,14,10,.7)'; for (let i = 0; i < 90; i++) c.fillRect(rnd() * W, rnd() * H, 2.4, 3.4);   // 釘の穴
+  const g = c.createLinearGradient(0, H, 0, H * .78); g.addColorStop(0, 'rgba(34,22,14,.70)'); g.addColorStop(1, 'rgba(34,22,14,0)'); c.fillStyle = g; c.fillRect(0, H * .78, W, H * .22);
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4; return map;
+}
+function joined(list) {   // 部品をまとめて 1 つの形に: [形, 色, x, y, z, 回転x, y, z]
+  const pos = [], nor = [], uv = [], col = [], tint = new THREE.Color();
+  for (const [g0, colour, x, y, z, rx = 0, ry = 0, rz = 0] of list) { const g = (g0.index ? g0.toNonIndexed() : g0.clone()).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z); tint.set(colour); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array); for (let i = 0; i < g.attributes.position.count; i++) col.push(tint.r, tint.g, tint.b); }
+  const g = new THREE.BufferGeometry(); for (const [name, a, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n)); return g;
+}
 function poles(scenery, spot, span) {
-  const list = [], GAP = 60; for (let x = 0; x < P; x += GAP) list.push(x);
-  const wood = new THREE.MeshLambertMaterial({ color: 0x5d4632 }), pole = new THREE.CylinderGeometry(.11, .17, 9.4, 7), arm = new THREE.BoxGeometry(.13, .15, 2.5), count = list.length * span.length;
-  const a = new THREE.InstancedMesh(pole, wood, count), b = new THREE.InstancedMesh(arm, wood, count), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), wires = []; let n = 0;
-  for (const k of span) { let last = null; for (const x of list) {
-    const p = spot(x + k * P, -15.5 - hash(x, 5) * .6), lean = new THREE.Quaternion().setFromEuler(new THREE.Euler((hash(x, 1) - .5) * .06, 0, (hash(x, 2) - .5) * .06)); q.setFromAxisAngle(up, p.turn - Math.PI / 2);
-    a.setMatrixAt(n, M.compose(new THREE.Vector3(p.x, p.y + 4.4, p.z), lean, one)); b.setMatrixAt(n++, M.compose(new THREE.Vector3(p.x, p.y + 8.5, p.z), q, one));
-    const top = [-1.1, -.35, 1.1].map((e) => new THREE.Vector3(p.x + Math.cos(p.turn) * -e, p.y + 8.66, p.z + Math.sin(p.turn) * e));
-    if (last && x - last.x <= GAP) for (let w = 0; w < 3; w++) for (let i = 0; i < 6; i++) for (const t of [i / 6, (i + 1) / 6]) { const v = last.top[w].clone().lerp(top[w], t); v.y -= 4 * t * (1 - t) * .75; wires.push(v.x, v.y, v.z); }
-    last = { x, top };
+  const Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n, 1), Box = (x, y, z) => new THREE.BoxGeometry(x, y, z), TOP = 9.1, ARM = 8.6, PINS = [-1.08, .42, 1.08], LOW = [7.35, 7.17, 6.99];
+  const white = '#e9e7df', steel = '#77736b', dark = '#2c2824';
+  const pin = (z, y) => [[Cyl(.012, .012, .16, 5), steel, 0, y + .06, z], [Cyl(.052, .075, .07, 9), white, 0, y + .16, z], [Cyl(.034, .050, .06, 9), white, 0, y + .22, z], [Cyl(.050, .046, .035, 9), white, 0, y + .265, z]];
+  const strut = (z0, y0, z1, y1, w = .035) => { const l = Math.hypot(z1 - z0, y1 - y0); return [Box(.012, l, w), steel, -.08, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(z1 - z0, y1 - y0)]; };
+  const wood = (extra) => joined([[Cyl(.105, .165, TOP + .5, 11), '#ffffff', 0, (TOP - .5) / 2, 0], [Box(.10, .12, 2.5), '#c9bdac', -.13, ARM, 0], ...(extra ? [[Box(.10, .12, 2.1), '#c9bdac', -.13, 7.86, .1]] : [])]);
+  const parts = (extra) => { const l = [...PINS.flatMap((z) => pin(z, ARM).map((q) => (q[2] = -.13, q))), strut(0, 7.95, -.72, ARM), strut(0, 7.95, .72, ARM), [Box(.02, .16, .10), white, -.155, 4.2, .02], [Box(.015, .11, .08), '#c9a53a', -.165, 1.9, 0]];
+    for (const y of LOW) l.push([Cyl(.035, .035, .07, 8), white, -.03, y, .20]); l.push([Box(.03, .56, .03), steel, -.02, 7.17, .145]); for (let i = 0; i < 13; i++) l.push([Cyl(.009, .009, .20, 4), steel, 0, 2.4 + i * .36, (i % 2 ? 1 : -1) * (.21 - i * .003), Math.PI / 2]);   // 足場の釘
+    if (extra) l.push([Cyl(.235, .235, .74, 14), '#a9aba6', -.05, 7.55, -.48], [Cyl(.12, .235, .09, 14), '#a9aba6', -.05, 7.965, -.48], [Cyl(.03, .045, .17, 7), white, -.05, 8.08, -.40], [Box(.16, .06, .34), steel, -.02, 7.75, -.22], [Box(.16, .06, .34), steel, -.02, 7.35, -.22], [Cyl(.010, .010, 7.2, 4), dark, -.16, 3.6, .05], [Cyl(.008, .008, .62, 4), dark, -.09, 8.37, -.42]);
+    return joined(l); };
+  const far = joined([[Cyl(.105, .165, TOP + .5, 5), '#8b7a66', 0, (TOP - .5) / 2, 0], [Box(.10, .12, 2.5), '#766854', -.13, ARM, 0], ...PINS.map((z) => [Box(.09, .15, .09), white, -.13, ARM + .16, z])]);
+  const timber = new THREE.MeshLambertMaterial({ map: poleWood(), vertexColors: true }), plain = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), all = [], wires = [], GAP = 60;
+  for (const k of span) { let last = null; for (let x = 0; x < P; x += GAP) {
+    const p = spot(x + k * P, -15.5 - hash(x, 5) * .5), m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((hash(x, 1) - .5) * .05, 0, (hash(x, 2) - .5) * .04)), new THREE.Vector3(1, .97 + hash(x, 3) * .05, 1)); all.push({ x: p.x, m, kind: hash(x, 8) < .2 ? 1 : 0 });
+    const ends = [...PINS.map((z) => [-.13, ARM + .27, z, .75]), ...LOW.map((y, i) => [-.03, y, .235, .95 + i * .04])].map(([a, b, c, sag]) => ({ v: new THREE.Vector3(a, b, c).applyMatrix4(m), sag }));
+    if (last) ends.forEach((e, w) => { for (let i = 0; i < 8; i++) for (const t of [i / 8, (i + 1) / 8]) { const v = last[w].v.clone().lerp(e.v, t); wires.push(v.x, v.y - 4 * t * (1 - t) * e.sag, v.z); } }); last = ends;
   } }
-  for (const m of [a, b]) { m.name = 'Route66Pole'; m.frustumCulled = false; m.raycast = () => {}; scenery.add(m); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, wireMaterial()); l.name = 'Route66Wires'; l.raycast = () => {}; scenery.add(l); return l;
+  // 近く(200 m まで)は細かい形、その先は簡単な形
+  const mesh = (g, material, n) => { const o = new THREE.InstancedMesh(g, material, n); o.count = 0; o.name = 'Route66Pole'; o.frustumCulled = false; o.raycast = () => {}; o.computeBoundingBox = function () { this.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, 0, -1e5), new THREE.Vector3(1e5, 10, 1e5)); }; scenery.add(o); return o; };   // 箱が大きいのは、動いても影を落とす物に入るように
+  const close = [0, 1].map((e) => [mesh(wood(e), timber, 12), mesh(parts(e), plain, 12)]), away = mesh(far, plain, 110); let was = Infinity;
+  const near = (x) => { if (Math.abs(x - was) < 25) return; was = x; for (const o of [away, ...close.flat()]) o.count = 0; for (const q of all) { const d = Math.abs(q.x - x); if (d > 3000) continue; if (d < 200) for (const o of close[q.kind]) o.setMatrixAt(o.count++, q.m); else if (away.count < 110) away.setMatrixAt(away.count++, q.m); } for (const o of [away, ...close.flat()]) o.instanceMatrix.needsUpdate = true; };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, wireMaterial()); l.name = 'Route66Wires'; l.raycast = () => {}; scenery.add(l); return { lines: l, near };
 }
 
 // たまに生えているブッシュ。いつもこちらを向く板に、枝と葉の絵

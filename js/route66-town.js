@@ -169,7 +169,7 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
       for (const a of [-.55, .55]) K.tube('metal', '#5c7a68', [13.9, 0, f + 6 + a], [13.9, 2.5, f + 6 + a], .04, .04, 6); K.box('metal', '#9a9c96', 13.9, 1.85, f + 6, .04, .7, 1.4); K.sign('cafe_blue', [13.9, 1.85, f + 6], AHEAD, 1.4, .7, true, false);
       // 丸太のくいの列
       for (let i = 0; i < 9; i++) { const u = -11 + i * 3 + (rnd() - .5) * .5, h = .75 + rnd() * .35, t = (rnd() - .5) * .14; K.tube('wood', i % 3 ? '#b09a7c' : '#8a7458', [u, -.1, f + 8.6], [u + t, h, f + 8.6 + t], .17, .15, 9); }
-      K.tube('metal', '#a8a8a4', [3.6, 3.0, f - 1.5], [3.6, 6.4, f - 1.5], .025, .02, 5); K.tube('metal', '#a8a8a4', [3.1, 6.0, f - 1.5], [4.1, 6.2, f - 1.5], .015, .015, 4); K.box('metal', '#b9b5aa', 8.5, 3.1, f - 5, 1.6, .9, 1.4);
+      K.tube('metal', '#a8a8a4', [3.6, 3.0, f - 1.5], [3.6, 6.4, f - 1.5], .025, .02, 5); K.tube('metal', '#a8a8a4', [3.1, 6.0, f - 1.5], [4.1, 6.2, f - 1.5], .015, .015, 4);
       trees(scenery, K, [[15.5, -35.5, 7.6], [19.5, -32.5, 6.4], [-14, -36, 6.8], [9, -38, 7.8], [22, -37, 7]], span, P, billboard);
     } else if (lot.kind === 'diner') {   // 五角形の角のダイナー(もとの sa08): 石の腰壁、大きな窓、屋上の看板
       const foot = [[-7, -31.5], [-7, -23.8], [-3.6, -21], [6.4, -21], [6.4, -31.5]], inner = foot.map(([a, b]) => [a * .985, -26.2 + (b + 26.2) * .985]); K.poly('stone', '#ffffff', foot, 0, .85, false); K.poly('stucco', '#cfc6b4', inner, .85, 2.6, false); K.poly('wood', '#8a6a44', foot.map(([a, b]) => [a * 1.05, -26.2 + (b + 26.2) * 1.06]), 3.35, .5, true, 'concrete', '#aca598');
