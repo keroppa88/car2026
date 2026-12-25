@@ -469,7 +469,7 @@ export function buildOsakaMap(data, opt = {}) {
       gPanels.push({ k, w, h, pos: [...LB, ...RB, ...RT, ...LB, ...RT, ...LT] });
     };
     if (gt.k === 'gore') {   // 分かれ目(高欄が合わさる所)の柱の看板: 〇〇 出口(JCT)と分かれる向きの矢印
-      const yb = gt.y ?? y, Pg = (h, f = 0) => [cx + tx * f, yb + h, cz + tz * f];
+      const yb = y, Pg = (h, f = 0) => [cx + tx * f, yb + h, cz + tz * f];
       seg(gFrame, Pg(-0.2), Pg(3.9), 0.22);
       const k = 'gore|' + gt.t[0] + '|' + gt.t[1], c = Pg(3.25, -0.2), hw = 1.05, hh = 0.75;
       { const b = []; box(b, ...Pg(3.25, -0.13), 2.1, 1.5, 0.1, ux, uz); gFrame.push(...b); }
@@ -748,6 +748,7 @@ export function buildOsakaMap(data, opt = {}) {
   const GPAL = [0xffffff, 0xe6eef5, 0xcfd9e2, 0xf2f2f2];   // ガラス張りの色の幅(模様にかける)
   const WS = [0, 1, 2, 3, 4, 5].map(() => ({ v: [], c: [], u: [], l: [] }));   // l: 夜の灯り(種類 L、ビルごとの乱数)   // 見た目ごとの壁(0〜2: 高い建物、3〜5: 40m 未満の建物 = 遠くでは描かない)
   const rvL = [], rcL = [];
+  const topRow = (y) => 8 * Math.max(0, Math.floor(y / 3.6 - 0.78));   // 最上階(窓がまるごと入る、いちばん上の段)の番号。灯りの種類 L(0〜5)といっしょに 1 つの数に入れる
   const wv = WS[0].v, wc = WS[0].c, wu = WS[0].u, rv = [], rc = [];
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const b of data.buildings || []) {
@@ -764,7 +765,7 @@ export function buildOsakaMap(data, opt = {}) {
       if (hid && hid.has(rev ? (2 * nP - 2 - k) % nP : k)) { u0 = u1; continue; }   // 見えない壁は作らない
       W.v.push(x1, y0, z1, x2, y0, z2, x2, y1, z2, x1, y0, z1, x2, y1, z2, x1, y1, z1);
       W.u.push(u0, y0 / 3.6, u1, y0 / 3.6, u1, y1 / 3.6, u0, y0 / 3.6, u1, y1 / 3.6, u0, y1 / 3.6);
-      for (let r = 0; r < 6; r++) { W.c.push(col.r, col.g, col.b); W.l.push(b.L || 0, litSeed); }
+      for (let r = 0; r < 6; r++) { W.c.push(col.r, col.g, col.b); W.l.push((b.L || 0) + topRow(y1), litSeed); }
       u0 = u1;
     }
     const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
@@ -832,7 +833,8 @@ export function buildOsakaMap(data, opt = {}) {
       if (xw?.has(pi) || floatOut(poly)) continue;
       const { tris, n } = flatTris(poly), hl = Math.hypot(n[0], n[2]) || 1, tx = -n[2] / hl, tz = n[0] / hl;   // 壁の横の向き(窓を横に並べる)
       const Wt = lm._keep ? WS[0] : WS[1], lmSeed = lm._seed ?? (lm._seed = Math.floor(rnd() * 97));   // 城・塔は元のまま(窓の模様の壁は城では使わない)   // 窓はなし(大阪は夕方・夜・夜明けだけで、ビルは常に薄暗い。利用者の指示)
-      for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; Wt.v.push(x, y, z); Wt.u.push((x * tx + z * tz) / 3, y / 3.6); Wt.c.push(col.r, col.g, col.b); Wt.l.push(lm.L || 0, lmSeed); }
+      const lit = (lm.L || 0) + topRow(Math.max(...poly.map((q) => q[1])));
+      for (const t of tris) for (const k of t) { const [x, y, z] = poly[k]; Wt.v.push(x, y, z); Wt.u.push((x * tx + z * tz) / 3, y / 3.6); Wt.c.push(col.r, col.g, col.b); Wt.l.push(lit, lmSeed); }
     }
     for (const [pi, poly] of lm.r.entries()) { if (xr?.has(pi) || floatOut(poly)) continue; const { tris } = flatTris(poly); for (const t of tris) for (const k of t) { rv.push(...poly[k]); rc.push(rcol.r, rcol.g, rcol.b); } }
   }
@@ -879,7 +881,7 @@ export function buildOsakaMap(data, opt = {}) {
         float lh(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
-          float L = floor(vLit.x + 0.5), sd = floor(vLit.y + 0.5); vec2 c = floor(vWinUv), f = fract(vWinUv);   // sd: ビルごとの乱数(整数に戻して、画面の点ごとのずれで窓の中が点々にならないように)
+          float top = floor((vLit.x + 0.5) / 8.0), L = floor(vLit.x + 0.5) - 8.0 * top, sd = floor(vLit.y + 0.5); vec2 c = floor(vWinUv), f = fract(vWinUv);   // sd: ビルごとの乱数(整数に戻して、画面の点ごとのずれで窓の中が点々にならないように)
           float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.28, f.y) * step(f.y, 0.78);
           float fl = lh(vec3(c.y, sd, 1.7)), wn = lh(vec3(c.x, c.y, sd));
           float rate = 0.10 + 0.10 * fract(sd * 0.6180339);   // 点く窓の割合: ビルごとに 10〜20%(利用者の指示)
@@ -896,7 +898,7 @@ export function buildOsakaMap(data, opt = {}) {
           else if (L > 2.5 && L < 3.5) on = step(fl, rate * 3.0) * step(mod(c.x + floor(fl * 40.0), 9.0), 2.5);   // フロアの 3 分の 1
           else if (L > 3.5 && L < 4.5) on = step(wn, rate);                             // 遠くの大きなビルのまばら
           else if (L > 4.5) { float A = 3.0 + mod(sd, 5.0), B = A + 2.0 + mod(sd * 3.0, 3.0); on = (abs(c.y - A) < 0.5 || abs(c.y - B) < 0.5) ? 1.0 : 0.0; }   // 2 フロアだけ全部(利用者の指示: 大阪市役所)
-          on *= step(1.0, c.y) * win;                                                   // 1 階より上の窓だけ
+          on *= step(1.0, c.y) * step(c.y, top - 0.5) * win;                                                   // 1 階より上で、最上階より下の窓だけ(最上階は点けない。利用者の指示)
           vec3 lc = fract(sd * 0.3819660 + 0.11) < 0.2 ? vec3(1.0, 0.8, 0.52) : vec3(0.95, 0.97, 1.0);   // 色はビルごと: 白 8 割・暖色 2 割
           ${opt.real ? `
           float roomy = lh(vec3(c.x, c.y, sd + 3.3)); lc *= mix(0.30, 1.0, roomy * roomy) * mix(0.62, 1.0, smoothstep(0.28, 0.72, f.y));   // 部屋ごとの明るさの差と、天井側が明るい室内
