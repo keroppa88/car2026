@@ -4,7 +4,8 @@ import * as T from '../lib/three.module.js';
 const X=1304.1,Z=-1439.5,YAW=.184,W=1.12,H=1.86,D=.76;   // 指定の赤い所の真ん中。正面は道のある南
 const local=(u,v)=>[X+u*Math.cos(YAW)+v*Math.sin(YAW),Z-u*Math.sin(YAW)+v*Math.cos(YAW)];
 export const glowAt=[...local(0,D/2+1),4.6];   // 夜、正面の草に光が届く所
-export const vending={pole:[1293.5,-1441.75],top:local(-W/2+.1,-D/2+.1)};
+const PU=W/2+.27,PV=.16;   // 電柱: 機械のすぐ右わき
+export const vending={pole:local(PU,PV),top:local(W/2-.12,-D/2+.12)};
 
 // 正面の絵。lit は夜の光り方: 商品の後ろの白い面が明るく、手前の商品は暗めに残る
 function front(){
@@ -59,7 +60,7 @@ export function vendingGrass(){
   for(let u=-7;u<=7;u+=.5)for(let v=-7;v<=7;v+=.5){
     const a=u+(rnd()-.5)*.5,b=v+(rnd()-.5)*.5,far=Math.hypot(a,b);
     if(far>7||rnd()<.25+Math.max(0,(far-1.5)/5.5)*.75)continue;
-    if(a>-W/2-.12&&a<W/2+.6&&Math.abs(b)<D/2+.1)continue;          // 機械の下
+    if(a>-W/2-.6&&a<W/2+.45&&Math.abs(b)<D/2+.1)continue;          // 機械の下
     const step=Math.abs(a)<.75&&b>0&&b<2.6;                       // 正面の、人が立つ所は短くまばら
     if(step&&rnd()<.6)continue;
     spots.push([...local(a,b),(step?.35:.62)*(1-.06*far)]);
@@ -74,14 +75,20 @@ export function vendingMachine(root,height){
     const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color}));
     m.position.set(px,py,pz);group.add(m);return m;
   };
-  box(1.5,.4,1.1,0x9b9a93,.12,-.18,.04);       // コンクリートの土台。地面から 2 cm だけ出る薄い板
+  box(1.5,.4,1.1,0x9b9a93,-.12,-.18,.04);       // コンクリートの土台。地面から 2 cm だけ出る薄い板
   const foot=.02;
   box(W,H,D,0xc51f2a,0,foot+H/2,0);
   box(W+.02,.05,D+.02,0xe9ebeb,0,foot+H,0);
   box(.03,H*.86,.05,0xf2f3f3,-W/2-.01,foot+H/2,D/2-.09);
   box(.03,H*.86,.05,0xf2f3f3,W/2+.01,foot+H/2,D/2-.09);
-  box(.34,.66,.4,0x4a6f9c,W/2+.34,foot+.3,.1);  // 空き缶入れ
-  box(.36,.1,.42,0xdfe3e4,W/2+.34,foot+.66,.1);
+  box(.34,.66,.4,0x4a6f9c,-W/2-.34,foot+.3,.1);  // 空き缶入れ
+  box(.36,.1,.42,0xdfe3e4,-W/2-.34,foot+.66,.1);
+  // 電柱に付いた電力計と開閉器の箱、そこから機械へ下りる管
+  box(.28,.36,.17,0xd8d6c8,PU+.02,2.02,PV+.2);
+  box(.17,.17,.04,0x3b4247,PU+.02,2.06,PV+.3);
+  box(.3,.42,.18,0xb9b39c,PU,1.5,PV+.2);
+  box(.05,1.3,.05,0x55595c,PU-.08,.66,PV+.14);
+  box(.16,.05,.05,0x55595c,PU-.16,.3,PV+.14);
   const [map,lit]=front();
   const face=new T.MeshLambertMaterial({map,emissive:0xffffff,emissiveMap:lit,emissiveIntensity:0});
   const panel=new T.Mesh(new T.PlaneGeometry(W-.04,H-.04),face);
@@ -109,7 +116,7 @@ export function vendingMachine(root,height){
     blocked:(x,z,r=0)=>{
       if(Math.abs(x-X)>3+r||Math.abs(z-Z)>3+r)return false;
       const c=Math.cos(YAW),s=Math.sin(YAW),u=(x-X)*c-(z-Z)*s,v=(x-X)*s+(z-Z)*c;
-      return u>-W/2-r&&u<W/2+.52+r&&Math.abs(v)<D/2+r;
+      return u>-W/2-.52-r&&u<W/2+.42+r&&Math.abs(v)<D/2+r;
     },
     update(camera,night){
       group.visible=camera.position.distanceToSquared(group.position)<700**2;
