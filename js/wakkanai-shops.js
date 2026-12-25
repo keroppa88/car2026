@@ -1068,7 +1068,7 @@ function buildSubaru(height,box,face,group){
 // boxes, blue over orange. Its width
 // and heading follow the drawn quadrilateral.
 function buildTwinSign(height,box,face){
-  const site={x:-1808.2,z:1621.4,yaw:.2765},w=8.16,thick=2.4;
+  const site={x:-1808.2,z:1621.4,yaw:.2765},w=8.16,thick=1.2;
   const foot=Math.min(...[-2.6,2.6].map(u=>height(...world(site,u,0))));
   function part(u,y,wide,high,deep,color,solid=false){
     const [px,pz]=world(site,u,0);
