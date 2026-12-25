@@ -4,6 +4,7 @@
 import * as THREE from '../lib/three.module.js';
 
 const DAY_RANGE = 430, NIGHT_RANGE = 170;       // 木を描く距離 m(昼, 夜)
+const TREE_SIZE = 1.0;                           // 木の大きさ(もとの高さに対して)
 const TILE = 36;                                // 地面の 1 区画(6m 升目の数)
 
 export function dressAkagi(course, scene, sun) {
@@ -16,10 +17,10 @@ export function dressAkagi(course, scene, sun) {
   const GLSL = `
     varying vec3 vAt; varying vec3 vUp; varying vec3 vExtra; uniform sampler2D akA, akB;
     vec3 akForest(vec2 w, float d, float fold, float away){   // away: 道からの距離
-      float stand = texture2D(akB, w / 330.).b, k = smoothstep(150., 300., d) * smoothstep(60., 115., away); vec3 floorC = vec3(0.), woods = vec3(0.);
+      float stand = texture2D(akB, w / 330.).b, k = smoothstep(120., 230., d) * max(smoothstep(60., 115., away), smoothstep(320., 430., d)); vec3 floorC = vec3(0.), woods = vec3(0.);
       if (k < 1.) {   // 近く
         float n2 = texture2D(akB, w.yx / 41.).b, blade = texture2D(akA, w / 5.1).b;
-        floorC = mix(vec3(.027, .040, .014), vec3(.034, .054, .017), n2 * .6 + stand * .4) * mix(.55, 1.40, mix(blade, .5, smoothstep(40., 120., d)));   // 近く: 落ち着いた下草だけ(まだら模様は出さない)
+        floorC = mix(vec3(.0045, .0065, .0035), vec3(.006, .010, .0045), n2 * .6 + stand * .4) * mix(.55, 1.40, mix(blade, .5, smoothstep(40., 120., d)));   // 近く: 落ち着いた下草だけ(まだら模様は出さない)
       }
       if (k > 0.) {   // 遠く: 上から見た森。丸い樹冠が並ぶ
         vec3 a = texture2D(akA, w / 118.).rgb; float big = texture2D(akA, vec2(w.x * .82 - w.y * .57, w.x * .57 + w.y * .82) / 330.).r;
@@ -31,7 +32,7 @@ export function dressAkagi(course, scene, sun) {
     // 頂点の色から、草地・森・コンクリートの斜面・塗った舗装を見分ける
     ground: `
       vec3 k0 = diffuseColor.rgb; vec2 w = vAt.xz; float d = length(vViewPosition);
-      float gray = 1. - smoothstep(1.10, 1.30, k0.g / max(k0.r, 1e-4)), wall = gray * step(.095, k0.r), paved = gray * (1. - step(.095, k0.r)), lawn = smoothstep(.05, .15, k0.r) * (1. - gray);
+      float gray = 1. - smoothstep(1.10, 1.30, k0.g / max(k0.r, 1e-4)), wall = gray * step(.095, k0.r), paved = gray * (1. - step(.095, k0.r)), lawn = smoothstep(.075, .16, k0.r) * (1. - gray);   // 道ぎわの草地。すぐ奥は森の日陰
       float m2 = texture2D(akB, w / 23.).b;
       vec3 c = akForest(w, d, vExtra.x, vExtra.z);
       if (lawn > 0.) {
@@ -139,37 +140,39 @@ export function dressAkagi(course, scene, sun) {
   // ---- 木 ---- 位置・高さ・本数は今のまま。近い木だけを選び、手前から順に並べて 1 回で描く
   for (const o of course.treesOn) { scenery.remove(o); o.dispose?.(); }
   const hash = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
-  const all = course.treePts.map(([x, y, z, h]) => ({ x, y, z, h }));
+  const all = course.treePts.concat(course.treeFill).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, w: wide ? Math.max(.62, Math.min(1, wide / (h * TREE_SIZE * .92))) : 1, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
   // 絵の種類の選び方と明るさのばらつきも、もとの treeBillboards(osm-city.js)と同じ
   for (const t of all) { t.kind = ((Math.round(t.x * 31 + t.z * 17) % 6) + 6) % 6; t.tone = .85 + hash(t.x, t.z, 5) * .2; }
-  const leafMap = course.treesOn[0].material.map;
+  const leafMap = lowerCrowns(course.treesOn[0].material.map);
   const shape = { value: 1 };
   const leaf = new THREE.MeshLambertMaterial({ map: leafMap, alphaTest: .5, side: THREE.DoubleSide });
   leaf.onBeforeCompile = (sh) => {
     sh.uniforms.sun = { value: sun }; sh.uniforms.shape = shape;
-    sh.vertexShader = 'attribute vec2 look; uniform vec3 sun; varying float vTone; varying vec3 vSun; varying vec2 vPart;\n' + sh.vertexShader
+    sh.vertexShader = 'attribute vec3 look; uniform vec3 sun; varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart;\n' + sh.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = vec2(look.x / 6. + mix(.004, 1. / 6. - .004, uv.x), uv.y);')
       .replace('#include <project_vertex>', `
-        vec4 foot = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float size = length(instanceMatrix[1].xyz);
+        vec4 foot = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float size = length(instanceMatrix[1].xyz), wide = length(instanceMatrix[0].xyz);
         vec3 right = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]) + vec3(1e-5, 0., 0.));
-        vec4 mvPosition = viewMatrix * vec4(foot.xyz + right * position.x * size + vec3(0., position.y * size, 0.), 1.);
-        gl_Position = projectionMatrix * mvPosition; vTone = look.y; vPart = vec2(position.x * 2., position.y);
+        vec4 mvPosition = viewMatrix * vec4(foot.xyz + right * position.x * wide + vec3(0., position.y * size, 0.), 1.);
+        gl_Position = projectionMatrix * mvPosition; vTone = look.y; vDeep = look.z; vPart = vec2(position.x * 2., position.y);
         vec3 back = normalize(vec3(viewMatrix[0][2], 0., viewMatrix[2][2]) + vec3(0., 0., 1e-5)); vSun = vec3(dot(right, sun), sun.y, dot(back, sun));   // 太陽の向き(木の絵から見て 右, 上, 手前)`);
-    sh.fragmentShader = 'varying float vTone; varying vec3 vSun; varying vec2 vPart; uniform float shape;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart; uniform float shape;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         if (diffuseColor.a < .5) discard;   // 葉のない所は、明暗を計算する前に終わる
         // 2D の絵に立体の明暗を付ける: 樹冠を丸い形とみなして、太陽の側を明るく、反対側・下・内側を暗く
-        vec2 q = vec2(vPart.x * 1.05, (vPart.y - .66) * 2.7); float rr = min(dot(q, q), 1.); vec3 round = vec3(q * inversesqrt(max(dot(q, q), 1.)), sqrt(1. - rr));
+        vec2 q = vec2(vPart.x * 1.05, (vPart.y - .58) * 2.3); float rr = min(dot(q, q), 1.); vec3 round = vec3(q * inversesqrt(max(dot(q, q), 1.)), sqrt(1. - rr));
         float face = dot(round, vSun);
         // 葉のかたまりごとの明暗: 絵をぼかしたもので、太陽の側に葉がない所(ふち)を明るく、かたまりの陰を暗く
         vec4 soft = texture2D(map, vMapUv + normalize(vSun.xy + 1e-4) * vec2(.055 / 6., .055), 3.5); float open = 1. - soft.a, clump = dot(diffuseColor.rgb - soft.rgb, vec3(.8));
         float shade = mix(.32, 1.08, smoothstep(-.55, 1., face)) * (1. + open * .30) * (1. + clamp(clump * 2.2, -.30, .35));
-        diffuseColor.rgb *= vTone * mix(1., shade, shape);`)
+        diffuseColor.rgb *= vTone * mix(1., shade, shape);
+        // 森の奥は、昼でも下のほうが暗い
+        diffuseColor.rgb *= mix(1., mix(.10, 1., smoothstep(.34, .90, vPart.y)), vDeep);`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');   // 裏表で明るさを変えない
   };
   leaf.customProgramCacheKey = () => 'akagi-leaf';
   const quad = new THREE.BufferGeometry();
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); quad.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); quad.setIndex([0, 1, 2, 0, 2, 3]);
-  const looks = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 2), 2).setUsage(THREE.DynamicDrawUsage); quad.setAttribute('look', looks);
+  const looks = new THREE.InstancedBufferAttribute(new Float32Array(all.length * 3), 3).setUsage(THREE.DynamicDrawUsage); quad.setAttribute('look', looks);
   const trees = new THREE.InstancedMesh(quad, leaf, all.length); trees.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   trees.computeBoundingBox = () => { trees.boundingBox = new THREE.Box3(new THREE.Vector3(-900, 0, -900), new THREE.Vector3(900, 400, 900)); }; trees.computeBoundingSphere = () => { trees.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); };   // 影を落とす物を集める時の大きさ(中身は動く)
   trees.name = 'akagi-trees'; trees.frustumCulled = false; scenery.add(trees);
@@ -178,16 +181,29 @@ export function dressAkagi(course, scene, sun) {
     const R = lastRange, pick = [];
     for (const t of all) { const d = Math.hypot(t.x - x, t.z - z); if (d < R) { t.d = d; pick.push(t); } }
     pick.sort((a, b) => a.d - b.d);
-    pick.forEach((t, i) => { const s = t.h * Math.min(1, .15 + (R - t.d) / 50), o = i * 16; M.fill(0, o, o + 16); M[o] = M[o + 5] = M[o + 10] = s; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXY(i, t.kind, t.tone); });   // 遠くの端では小さく(急に出ない)
+    pick.forEach((t, i) => { const s = t.h * Math.min(1, .15 + (R - t.d) / 50), o = i * 16; M.fill(0, o, o + 16); M[o] = s * t.w; M[o + 5] = M[o + 10] = s; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXYZ(i, t.kind, t.tone, t.deep); });   // 遠くの端では小さく(急に出ない)
     trees.count = pick.length; trees.instanceMatrix.needsUpdate = looks.needsUpdate = true;
   };
 
   let night = false;
+  // ---- 長い草 ---- 従来の 2D の草の株(akagi-grass-tufts)と同じ絵を長くした物。道のふちから 1.5m より奥の森の足元に(利用者の指示)。40m 四方ごとに、近くだけ描く
+  const meadow = [];
+  if (course.longGrass.length) { let tuft = null; scenery.traverse((o) => { if (!tuft && o.name === 'akagi-grass-tufts') tuft = o; });
+    const cells = new Map(); for (const g of course.longGrass) { const k = Math.floor(g[0] / 40) + ',' + Math.floor(g[2] / 40); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(g); }
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Z = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), blade = tuft.material.clone(); blade.onBeforeCompile = tuft.material.onBeforeCompile; blade.customProgramCacheKey = tuft.material.customProgramCacheKey; blade.color.setRGB(.40, .44, .28);
+    for (const list of cells.values()) {
+      const m = new THREE.InstancedMesh(tuft.geometry, blade, list.length); let x = 0, z = 0;
+      list.forEach(([a, y, b, h, d], i) => { const w = h * (1.1 + hash(a, b, 2) * .7), shade = (1 - .78 * THREE.MathUtils.smoothstep(d, 4, 11)) * (.82 + hash(a, b, 3) * .30), dry = hash(a, b, 4); m.setMatrixAt(i, M4.compose(V.set(a, y, b), Q.setFromAxisAngle(Y, hash(a, b, 1) * 3.14), Z.set(w, h, w))); m.setColorAt(i, C.setRGB(shade * (1 + dry * .18), shade, shade * (1 - dry * .12))); x += a; z += b; });
+      m.name = 'akagi-long-grass'; m.computeBoundingSphere(); m.visible = false; scenery.add(m); meadow.push([m, x / list.length, z / list.length]);
+    } }
+
+  document.body.dataset.akagiTrees = all.length;
   return {
     trees, land,
     update(camera, isNight) {
       const p = camera.position, R = isNight ? NIGHT_RANGE : DAY_RANGE; night = isNight; shape.value = night ? .35 : 1;
       if (Math.hypot(p.x - last.x, p.z - last.z) > 10 || lastRange !== R) { last.copy(p); lastRange = R; relay(p.x, p.z); }
+      for (const [m, x, z] of meadow) m.visible = Math.hypot(x - p.x, z - p.z) < (night ? 70 : 125);
       for (const [o, x, z, r] of parts) o.visible = Math.hypot(x - p.x, z - p.z) - r < (night ? 130 : 320);
     },
   };
@@ -224,4 +240,33 @@ function extendEnds(course) {
     const offs = [-34, -24, -16, -10, -EDGE - 1, -EDGE, EDGE, EDGE + 1, 10, 16, 24, 34], grass = [.17, .26, .08], wood = [.02, .035, .015];
     add('akagi-roadside', ribbon(offs, (k, o, x, z) => { const d = Math.abs(o) - EDGE, h = course.groundHeightAt(x, z); if (d <= 0) return y[k] - .06; const down = Math.max(h - .15, y[k] - .1 - .7 * d); return Math.abs(o) >= 34 ? Math.min(h, down) - .6 : down; }, (o) => (Math.abs(o) < 9 ? grass : wood)), soil, scenery);
   }
+}
+
+// 従来の 2D の木の絵(6 種)を元に: 幹だけの部分を 6 割に縮めて葉の茂みを低い所まで下げる(枝は足さない。木の高さは変えない)。
+// 丸い輪郭は、ふちから飛び出す葉で崩す(利用者の指示)。元の絵(osm-city.js)とほかのマップは変えない
+const CROWNS = [[.92, .06, .55, .27], [.80, .03, .62, .25], [.55, .03, .70, .22], [.95, .14, .55, .29], [.70, .05, .66, .30], [.85, .08, .58, .24]];   // [幅, 上, 下, 色あい]: osm-city.js の TREE_KINDS と同じ
+function lowerCrowns(map) {
+  const src = map.image, S = src.height, cv = document.createElement('canvas'); cv.width = src.width; cv.height = S; const c = cv.getContext('2d'); let s = 1226;
+  const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296), between = (a, b) => a + (b - a) * rnd();
+  c.lineCap = 'round';
+  CROWNS.forEach(([w, top, bot, hue], k) => {
+    const ox = k * S, mid = ox + S / 2, cut = Math.round((bot + .03) * S), trunk = S - cut, down = trunk * .4;
+    c.save(); c.beginPath(); c.rect(ox + 3, 0, S - 6, S); c.clip();
+    const bell = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+    // 葉 1 枚: 元の絵と同じ大きさ・色あい
+    const leaf = (x, y, light) => { const r = S * between(.007, .015); c.fillStyle = `hsl(${Math.round((hue + between(-.022, .022)) * 360)},${Math.round(between(46, 68))}%,${Math.round((light + between(-.045, .045)) * 100)}%)`; c.beginPath(); c.ellipse(x, y, r, r * between(.5, .8), rnd() * 3.14, 0, 6.3); c.fill(); };
+    const low = cut + down;
+    // てっぺんは元の高さのまま。同じ葉の茂みを、下げた位置(奥、少し暗く)と元の位置(手前)に 2 枚重ねて、下へ長い樹冠にする
+    const one = document.createElement('canvas'); one.width = S; one.height = cut; const o = one.getContext('2d'); o.drawImage(src, ox, 0, S, cut, 0, 0, S, cut);
+    o.globalCompositeOperation = 'destination-out'; for (let q = 0; q < 260; q++) { const e = rnd() < .5 ? 0 : S; o.beginPath(); o.ellipse(e + (e ? -1 : 1) * S * .055 * rnd() * rnd(), rnd() * cut, S * between(.012, .034), S * between(.008, .022), rnd() * 3.14, 0, 6.3); o.fill(); }   // 元の絵の左右のまっすぐな切れ目を、葉の形に欠けさせる
+    const crown = (dy) => c.drawImage(one, 0, 0, S, cut, mid - S * .47, dy, S * .94, cut);
+    c.drawImage(src, ox, cut, S, trunk, ox, low, S, trunk * .6);
+    c.fillStyle = '#43352a'; c.fillRect(mid - S * .014, cut * .8, S * .028, low - cut * .8 + 2);
+    c.filter = 'brightness(.62)'; crown(down); c.filter = 'brightness(.80)'; crown(down * .55); c.filter = 'none'; crown(0);
+    // 丸い輪郭を、はみ出す葉で崩す
+    const midY = S * (top + bot) / 2, ry = S * (bot - top) / 2, rx = S * w / 2 * .92;
+    for (let q = 0; q < 70; q++) { const a = rnd() * 6.283, dy = Math.sin(a) > 0 ? down : 0, x = mid + Math.cos(a) * rx * between(.80, 1.0), y = midY + dy * rnd() + Math.sin(a) * ry * between(.80, 1.02) + (Math.sin(a) > .5 ? dy * .5 : 0); for (let m = between(3, 12); m > 0; m--) leaf(x + bell() * S * .032, y + bell() * S * .024, y < midY ? .32 : .21); }
+    c.restore();
+  });
+  const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.anisotropy = 4; return out;
 }
