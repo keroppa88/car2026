@@ -1,10 +1,10 @@
-// ルート66(リアル版): モハベ砂漠をまっすぐ抜ける、古びた 2 車線の道。
+// ルート66(リアル版): モハベ砂漠をまっすぐ抜ける、古びた 2 車線の道。原型(初期開発版)と同じく、平らで一直線。山は遠景だけ。
 // 1 周 12 km(東向き)。端まで来たら、同じ景色の反対の端へ移る(嵐が丘と同じ作り)。毎回同じ道。
 //   buildRoute66Map(): 地面・山・道・標識・電柱
 //   createRoute66Desert(): 近くの石ころと、道ばたの枯れ草(カメラの近くだけ)
 // 初期開発版は game-config.js の route66Original(js/route66-scenery.js)。
 import * as THREE from '../lib/three.module.js';
-import { LOTS, TOWN, CHECK, ROCK_SIGNS, lotAt, photo, buildTown } from './route66-town.js?v=5';
+import { LOTS, TOWN, lotAt, buildTown } from './route66-town.js?v=7';
 
 const P = 12000, STEP = 8, FAR_STEP = 24, COLS = P / STEP, HALF = 4.5;   // HALF: 舗装の半分の幅
 export const LANE = 1.86;                                                  // 中央線から車線の中央まで
@@ -19,19 +19,9 @@ function noise(x, z, cell, k) {
 }
 const seeded = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 
-// 道の向き [位置 m, 東から南へ何度]。間はなめらかにつなぐ。長い直線と、岩山のすそを縫うカーブ
-const TURNS = [[0, 0], [1900, 0], [2500, 12], [4500, 12], [4900, -13], [5080, -13], [5400, 19], [5560, 19], [5900, -9], [8300, -9], [8900, 5], [10700, 5], [11400, 0], [12000, 0]];
-// 岩山 [位置, 道からの横の距離(+ = 南), 東西の半径, 南北の半径, 高さ]
-const HILLS = [[5080, 190, 330, 165, 74], [5560, -215, 300, 185, 62], [4660, 330, 260, 190, 88], [1250, -620, 420, 300, 120], [2950, 560, 460, 330, 135], [3900, -760, 520, 380, 165], [7300, 640, 520, 380, 150], [6500, -520, 330, 260, 92], [8900, -600, 480, 330, 140], [10100, 700, 560, 420, 170], [11300, -900, 520, 460, 180]];
-const ROCKY = [4500, 5950];   // 岩山のすその区間(岩注意の標識・白い柵)
-
 export function buildRoute66Map() {
   // ---- 道の線 ----
-  const angle = (x) => { let i = 0; while (i < TURNS.length - 2 && TURNS[i + 1][0] <= x) i++; const [a, p] = TURNS[i], [b, q] = TURNS[i + 1]; return lerp(p, q, smooth(a, b, x)) * Math.PI / 180; };
-  const Z = new Float64Array(COLS + 1); for (let i = 0; i < COLS; i++) Z[i + 1] = Z[i] + Math.tan(angle((i + .5) * STEP)) * STEP;
-  const drift = Z[COLS] / COLS; for (let i = 0; i <= COLS; i++) Z[i] -= drift * i;
-  const long = (x) => { const w = TAU * x / P; return 40 + 15 * Math.sin(w + .6) + 8 * Math.sin(3 * w + 2.1) + 3.4 * Math.sin(7 * w + 4); };
-  const dips = (x) => CHECK ? 0 : (4.6 * smooth(6000, 6500, x) * (1 - smooth(8000, 8500, x)) + 2.2 * smooth(2300, 2900, x) * (1 - smooth(4000, 4500, x))) * Math.sin(TAU * x / (P / 34)) + 1.1 * Math.sin(TAU * x / (P / 23));   // 波うつ道
+  const Z = new Float64Array(COLS + 1), long = () => 0, dips = () => 0;   // 横のずれ・起伏なし
   const Y = new Float64Array(COLS + 1); for (let i = 0; i <= COLS; i++) Y[i] = long(mod(i, COLS) * STEP) + dips(mod(i, COLS) * STEP);
   const at = (i) => { const k = mod(i, COLS); return [i * STEP, Y[k], Z[k]]; };
   const right = (i) => { const a = Z[mod(i - 1, COLS)], b = Z[mod(i + 1, COLS)], l = Math.hypot(2 * STEP, b - a); return [-(b - a) / l, 2 * STEP / l]; };   // 進む向きの右(南)
@@ -41,23 +31,19 @@ export function buildRoute66Map() {
 
   // ---- 地面 ---- 横の並びは道にそい、道の近くほど細かい
   const NEAR = [HALF - .40, HALF - .03, 5.6, 7.5, 10, 13.5, 18, 24, 32, 43, 56], OUT = [56];
-  for (let v = 56, d = 15; v < 1250; d = Math.min(46, d * 1.1)) OUT.push(v = v + d); for (let v = OUT[OUT.length - 1]; v < 1500;) OUT.push(v += 85); for (let v = OUT[OUT.length - 1]; v < 4700;) OUT.push(v += 72);
+  for (let v = 56, d = 15; v < 900; d *= 1.16) OUT.push(v = v + d); for (let v = OUT[OUT.length - 1]; v < 2900;) OUT.push(v += 230); for (let v = OUT[OUT.length - 1]; v < 6500;) OUT.push(v += 100);
   const EDGE = 56;
   const place = (i, v) => { const [px, , pz] = at(i), [rx, rz] = R[mod(i, COLS)], w = clamp(v, -EDGE, EDGE); return [px + rx * w, pz + rz * w + (v - w)]; };
   const ridged = (x, z, k, least = 75) => { let sum = 0, amp = 1, keep = 1; for (const cell of [1200, 600, 300, 150, 75]) { if (cell < least) break; const r = 1 - Math.abs(2 * noise(x + 37 * cell / 75, z, cell, k + cell) - 1), t = r * r; sum += t * amp * keep; keep = clamp(t * 1.7, 0, 1); amp *= .52; } return sum / 1.75; };
-  let stony = 0;   // height() が最後に計算した場所の、岩山らしさ(0〜1)
-  const height = (x0, v) => { stony = 0;   // x0: 道の位置(m)、v: 横の距離
+  let stony = 0;   // 岩山らしさ(近くの岩山はなくしたので 0)
+  const height = (x0, v) => {   // x0: 道の位置(m)、v: 横の距離
     const x = mod(x0, P), a = Math.abs(v), road = long(x) + dips(x);
     if (a < HALF - .1) return road - .34;
     const far = smooth(40, 420, a), rough = smooth(7, 60, a); let y = lerp(road, long(x), far) - .058 - .20 * smooth(HALF, 8, a) + smooth(8, 26, a) * .16;
-    y += rough * ((noise(x, v, 40, 3) - .5) * 1.5 + (noise(x, v, 150, 4) - .5) * 4 * far);
-    // 山すそへ、ゆるく上る。その先は岩山の連なり
-    const side = v > 0 ? 1 : 0, foot = 1350 + 700 * noise(x, side * 900, 1500, 7), up = Math.max(0, a - foot);
-    y += smooth(250, foot, a) * 34 + smooth(0, 1500, up) * (150 + 470 * noise(x, side * 700, 1000, 9)) * (.42 + ridged(x, v, 20, 150) * .95) * (1 - smooth(4100, 4700, a) * .8);
-    for (const [hx, hv, lx, lv, h] of HILLS) { if (CHECK && Math.abs(hv) < 400) continue;
-      const dx = mod(x - hx + P / 2, P) - P / 2, d = Math.hypot(dx / lx, (v - hv) / lv) * (1 + (noise(x, v, 120, 31) - .5) * .5); if (d >= 1.25) continue;
-      const add = h * Math.pow(1 - smooth(0, 1.25, d), 1.15) * (.20 + ridged(x, v, 40) * 1.6 + (noise(x, v, 60, 44) - .5) * .30) * smooth(9, 40, a); y += add; stony = Math.max(stony, smooth(1.5, 9, add));
-    }
+    y += rough * ((noise(x, v, 40, 3) - .5) * .7 + (noise(x, v, 150, 4) - .5) * 1.4 * far);
+    // 山は 3 km より遠くだけ
+    const side = v > 0 ? 1 : 0, foot = 3000 + 700 * noise(x, side * 900, 1500, 7), up = Math.max(0, a - foot);
+    if (up > 0) y += smooth(0, 1100, up) * (70 + 330 * noise(x, side * 700, 1000, 9)) * (.40 + ridged(x, v, 20, 150) * .95) * (1 - smooth(5700, 6500, a) * .8);
     for (const l of LOTS) {   // 建物の敷地: 平らにならし、道の側と外側へなだらかにつなぐ
       if (v * l.to < 0) continue; const off = mod(x - l.x + TOWN / 2, TOWN) - TOWN / 2, d = Math.abs(off), centre = mod(x - off, P), k = (1 - smooth(l.half, l.half + 18, d)) * smooth(Math.min(7.5, Math.abs(l.from) - 1), Math.max(14, Math.abs(l.from) - 6) + .01, a) * (1 - smooth(Math.abs(l.to), Math.abs(l.to) + 20, a));
       if (k > 0) { y = lerp(y, long(centre) + dips(centre) - (l.bare ? 0 : .12), k); stony *= 1 - k; }
@@ -124,14 +110,19 @@ export function buildRoute66Map() {
   const span = [-1, 0, 1];
   scenery.add(shields(spot, uniforms, span));
   const lines = poles(scenery, spot, span);
-  roadside(scenery, spot, span);
   bushes(scenery, surface, span);
   const town = buildTown(scenery, spot, groundHeightAt, span, P, billboard);
+  const ridge = new THREE.Group(); ridge.name = 'Route66Ridges'; const tones = [];
+  for (const [radius, tall, seed, mist] of [[9000, 420, 3, .80], [11000, 640, 8, .90]]) {
+    const n = 720, pos = [], index = []; for (let i = 0; i <= n; i++) { const t = i / n, u = t * P; let h = 0, amp = 1; for (const cell of [1500, 750, 375, 150]) { h += amp * (1 - Math.abs(2 * noise(u, 0, cell, seed + cell) - 1)); amp *= .5; } h = tall * (.10 + .55 * Math.pow(h / 1.9, 1.9) + .35 * noise(u, 5, 2000, seed)); const a = t * TAU, x = Math.cos(a) * radius, z = Math.sin(a) * radius; pos.push(x, -60, z, x, h, z); if (i < n) { const k = i * 2; index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; m.raycast = () => {}; m.name = 'Route66GroundRidge'; m.renderOrder = .7; ridge.add(m); tones.push([m.material.color, mist]);
+  }
+  scenery.add(ridge);
   const mistColor = new THREE.Color();
   return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: lines,
     groundHeightAt, groundNormalAt, surface, gridBounds: { minX: -1500, maxX: P + 1500, minZ: -2300, maxZ: 2300 }, uniforms,
-    setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; town.lights(shade < .3); },
-    updateTufts(x) { town.near(x); } };
+    setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; const air = uniforms.airColor.value; for (const [c, k] of tones) c.setRGB((.26 * shade) * (1 - k) + air.r * .66 * k, (.21 * shade) * (1 - k) + air.g * .76 * k, (.18 * shade) * (1 - k) + air.b * .92 * k); town.lights(shade < .3); },
+    updateTufts(x, z) { town.near(x); ridge.position.set(x, 0, z); } };
 }
 
 // ---- 質感のもと ----
@@ -149,10 +140,10 @@ function desertUniforms() {
     const o = (x + y * M) * 4, gap = clamp((d2 - d1) * 2.6, 0, 1); stone[o] = best[2] * 255; stone[o + 1] = gap * 255; stone[o + 2] = clamp(.5 + (bx * .8 + by * .6) * 1.1, 0, 1) * gap * 255; stone[o + 3] = best[3] * 255;
   }
   const chips = new THREE.DataTexture(stone, M, M, THREE.RGBAFormat); finish(chips, 4);
-  return shared = { mottle: { value: mottle }, chips: { value: chips }, cracks: { value: crackMap() }, airColor: { value: new THREE.Color(.75, .82, .88) }, shade: { value: 1 }, sunWay: { value: new THREE.Vector3(-.5, .62, .6).normalize() }, lots: { value: LOTS.map((l) => new THREE.Vector4(l.x, l.half, (l.from + l.to) / 2, Math.abs(l.to - l.from) / 2 * (l.bare ? -1 : 1))) } };
+  return shared = { mottle: { value: mottle }, chips: { value: chips }, cracks: { value: crackMap() }, airColor: { value: new THREE.Color(.75, .82, .88) }, shade: { value: 1 }, sunWay: { value: new THREE.Vector3(-.5, .62, .6).normalize() }, lots: { value: LOTS.map((l) => new THREE.Vector4(l.x, l.half, (l.from + l.to) / 2, Math.abs(l.to - l.from) / 2 * (l.bare ? -1 : 1) + (l.gravel ? 1000 : 0))) } };
 }
 function finish(t, aniso) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; }
-// ひび割れの絵 4 種(横 4 列)。1 枚 = 幅 9 m × 長さ 18 m。R 細いひび G 補修のタール(黒くうねる線)B 亀の甲のひび
+// ひび割れの絵 4 種(横 4 列)。1 枚 = 幅 9 m × 長さ 18 m。R 細いひび B 亀の甲のひび
 function crackMap() {
   const W = 512, H = 1024, canvas = document.createElement('canvas'); canvas.width = W * 4; canvas.height = H; const c = canvas.getContext('2d'), rnd = seeded(1926); c.fillStyle = '#000'; c.fillRect(0, 0, W * 4, H); c.globalCompositeOperation = 'lighter'; c.lineCap = c.lineJoin = 'round';
   for (let k = 0; k < 4; k++) {
@@ -160,11 +151,11 @@ function crackMap() {
     const walk = (x, y, a, length, width, colour, wander, branch) => {   // ぎざぎざに折れながら伸びる線
       const home = a; for (let d = 0; d < length;) { const l = 5 + rnd() * 13, nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l; c.strokeStyle = colour; c.lineWidth = width * (.55 + rnd() * .9); c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke(); x = nx; y = ny; d += l; a = home + (a - home) * .55 + (rnd() - .5) * wander; if (rnd() < branch) walk(x, y, a + (rnd() < .5 ? -1 : 1) * (.6 + rnd() * .7), length * .22, width * .65, colour, wander, 0); }
     };
-    const red = 'rgb(255,0,0)', tar = 'rgb(0,255,0)', mesh = 'rgb(0,0,255)', edge = 90;
-    if (k === 0) { walk(-10, 330, .05, 560, 1.9, red, 1.3, .05); walk(-10, 780, -.08, 560, 1.7, red, 1.4, .04); walk(250, 330, 1.5, 470, 1.6, red, .9, .05); }             // 横に走るひび
-    if (k === 1) { walk(150, edge, 1.62, 830, 1.9, red, .9, .07); walk(372, 200, 1.5, 560, 1.6, red, 1, .05); walk(-10, 560, 0, 190, 1.6, red, 1.2, 0); }                       // 縦のひび
-    if (k === 2) { walk(-10, 260, .12, 560, 9, tar, .9, .05); walk(205, 300, 1.45, 560, 8, tar, .8, .06); walk(200, 700, -.1, 340, 9, tar, .9, .03); walk(330, 250, 1.4, 330, 6, tar, 1, 0); }   // タールの補修
-    if (k === 3) { for (let n = 0; n < 2; n++) { const cx = n ? 385 : 130, cy = n ? 640 : 380; for (let i = 0; i < 46; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()); walk(cx + Math.cos(a) * r * 62, cy + Math.sin(a) * r * 150, rnd() * TAU, 46 + rnd() * 40, 2, mesh, 1.5, 0); } } walk(-10, 860, .04, 560, 1.8, red, 1.3, .05); }
+    const red = 'rgb(190,0,0)', faint = 'rgb(120,0,0)', mesh = 'rgb(0,0,150)';
+    if (k === 0) walk(-10, 520, .02, 540, .95, red, 1.5, .015);                                                             // 横に細く 1 本
+    if (k === 1) { walk(168, 120, 1.57, 520, .9, red, 1.0, .02); walk(395, 420, 1.55, 300, .8, faint, 1.2, 0); }                // 車輪の跡にそって、たてに
+    if (k === 2) { walk(-10, 300, .03, 250, .85, red, 1.5, 0); walk(300, 760, -.04, 220, .85, faint, 1.5, .02); }             // 途中で消える短いひび
+    if (k === 3) { const cx = 392, cy = 560; for (let i = 0; i < 40; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()); walk(cx + Math.cos(a) * r * 40, cy + Math.sin(a) * r * 170, rnd() * TAU, 26 + rnd() * 26, .8, mesh, 1.6, 0); } }   // 車輪の跡の、細かい亀の甲
     c.restore();
   }
   const map = new THREE.CanvasTexture(canvas); finish(map, 4); map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; return map;
@@ -209,11 +200,11 @@ function desertMaterial(uniforms) {
         }
         if (vFar < 900.) {   // 建物の敷地: 日に焼けて砂をかぶった、古いコンクリートと砂利
           float xx = mod(vPos.x, ${TOWN}.);
-          for (int i = 0; i < ${LOTS.length}; i++) if (lots[i].w > 0.) { vec2 d = vec2(abs(xx - lots[i].x) - lots[i].y, abs(vAcross.x - lots[i].z) - lots[i].w); float reach = max(d.x, d.y);
+          for (int i = 0; i < ${LOTS.length}; i++) if (lots[i].w > 0.) { float gravel = step(500., lots[i].w); vec2 d = vec2(abs(xx - lots[i].x) - lots[i].y, abs(vAcross.x - lots[i].z) - lots[i].w + 1000. * gravel); float reach = max(d.x, d.y);
             float drive = max(abs(abs(xx - lots[i].x) - lots[i].y * .62) - 4.2, max(-vAcross.x - 12., vAcross.x + 4.));   // 道からの出入口
             float k = max(1. - smoothstep(-2.4, .6, reach + (some.r - .5) * 3. + (fine.g - .5) * 1.6), 1. - smoothstep(-1.4, .6, drive + (some.g - .5) * 2.)) ; if (k <= 0.) continue;
             vec2 slab = abs(fract(vec2(xx, vAcross.x) / 4.6) - .5); float joint = smoothstep(.488, .496, max(slab.x, slab.y));
-            vec3 floorColour = vec3(.300, .272, .228) * mix(.72, 1.22, fine.r) * mix(.80, 1.15, some.b) * mix(.80, 1.08, grit.g); floorColour *= 1. - .45 * joint * (1. - smoothstep(60., 160., vFar)); floorColour *= 1. - .30 * smoothstep(.60, .74, some.a * .6 + fine.b * .4);
+            vec3 floorColour = vec3(.300, .272, .228) * mix(.72, 1.22, fine.r) * mix(.80, 1.15, some.b) * mix(.80, 1.08, grit.g); floorColour = mix(floorColour, vec3(.235, .212, .182) * mix(.55, 1.35, grit.r) * mix(.45, 1.1, grit.g) * mix(.8, 1.2, some.b), gravel); floorColour *= 1. - .45 * (1. - gravel) * joint * (1. - smoothstep(60., 160., vFar)); floorColour *= 1. - .30 * smoothstep(.60, .74, some.a * .6 + fine.b * .4);
             sand = mix(sand, mix(floorColour, sand, .20 + .45 * smoothstep(.50, .72, some.r)), k); }
         }
         diffuseColor.rgb = sand;`)
@@ -225,7 +216,7 @@ function desertMaterial(uniforms) {
         float air = 1. - exp(-max(vFar - 500., 0.) / 5200.); outgoingLight = mix(outgoingLight, airColor * vec3(.66, .76, .92), air * .92);
         #include <output_fragment>`);
   };
-  material.customProgramCacheKey = () => 'route66-ground-2'; return material;
+  material.customProgramCacheKey = () => 'route66-ground-3'; return material;
 }
 
 // 古い舗装: 粗い砕石がむき出しで、日に焼けた茶色っぽい灰色。ときどきひび割れ。線はかすれている
@@ -248,16 +239,15 @@ function roadMaterial(uniforms) {
         float track = exp(-pow((side - 1.05) / .36, 2.)) + exp(-pow((side - 2.70) / .36, 2.)); c *= mix(.80, 1.16, bitty.b) * (1. - track * .13); c *= 1. - exp(-pow((side - 1.86) / .30, 2.)) * .10 * broad.g;   // 車輪の跡と、油の筋
         // ひび割れ: 18 m ごとの区切りの、およそ 3 つに 1 つ
         float block = floor(s / 18.), pick = rnd(mod(block, 660.) + 3.), kind = floor(rnd(mod(block, 660.) + 71.) * 4.); vec2 q = vec2(clamp(x / 9. + .5, .003, .997), fract(s / 18.)); if (pick < .17) q.x = 1. - q.x;
-        vec3 cut = pick < .42 ? texture2DGradEXT(cracks, vec2((q.x + kind) * .25, q.y), vec2(dFdx(x) / 36., dFdx(s) / 18.), vec2(dFdy(x) / 36., dFdy(s) / 18.)).rgb : vec3(0.);
-        float split = max(smoothstep(.08, .42, cut.r), smoothstep(.12, .6, cut.b) * .9), tar = smoothstep(.15, .5, cut.g);
-        c = mix(c, vec3(.016, .014, .012), split * .88); c = mix(c, vec3(.028, .027, .027) * mix(.7, 1.3, chip.r), tar * .92);
-        c *= 1. - .16 * smoothstep(.05, .5, cut.r + cut.b * .8) * (1. - split);
+        vec3 cut = pick < .30 && mod(s, 12000.) > 250. ? texture2DGradEXT(cracks, vec2((q.x + kind) * .25, q.y), vec2(dFdx(x) / 36., dFdx(s) / 18.), vec2(dFdy(x) / 36., dFdy(s) / 18.)).rgb : vec3(0.);
+        float split = max(smoothstep(.04, .50, cut.r), smoothstep(.05, .50, cut.b) * .8);
+        c = mix(c, vec3(.030, .026, .022), split * .72);
         // 線: 石の頭にだけ塗料が残り、はげて、ひびで切れている
         float wear = some.g * .36 + broad.b * .26 + bitty.g * .30 + rough.r * .12, hold = smoothstep(.12, .42, chip.g + (1. - near) * .3);
         float yellow = band(x, -.135, .115, soft) + band(x, .135, .115, soft), white = band(side, 3.72, .11, soft);
         float hair = smoothstep(.030, .012, abs(bitty.r - .5)) + smoothstep(.024, .010, abs(some.r - .47));   // 塗料だけに入った細かなひび
         float keepY = smoothstep(.585, .435, wear) * mix(.30, 1., hold) * smoothstep(.10, .34, chip.r + (1. - near) * .2) * (1. - .8 * clamp(hair, 0., 1.)), keepW = smoothstep(.640, .480, wear) * mix(.45, 1., hold) * (1. - .6 * clamp(hair, 0., 1.));
-        float gone = 1. - max(split, tar);
+        float gone = 1. - split;
         c = mix(c, vec3(.600, .205, .014) * mix(.66, 1.10, some.r) * mix(.78, 1.12, chip.b), yellow * (keepY * .94 + .09) * gone);
         c = mix(c, vec3(.600, .585, .540) * mix(.72, 1.08, some.a), white * (keepW * .90 + .06) * gone);
         // ふちは欠けて、砂がかぶる
@@ -266,7 +256,7 @@ function roadMaterial(uniforms) {
       .replace('#include <output_fragment>', `float air = 1. - exp(-max(vFar - 500., 0.) / 5200.), away = smoothstep(420., 1100., vFar); outgoingLight = mix(outgoingLight, diffuseColor.rgb * vec3(1.02, .95, .88) * shade, away); outgoingLight = mix(outgoingLight, airColor * vec3(.66, .76, .92), air * .92);\n#include <output_fragment>`);
     sh.fragmentShader = sh.fragmentShader.replaceAll('texture2DGradEXT', 'textureGrad');
   };
-  material.customProgramCacheKey = () => 'route66-road'; return material;
+  material.customProgramCacheKey = () => 'route66-road-2'; return material;
 }
 
 // 路面に白で描いた盾形の印(ROUTE / 66)。どちらの車線にも、走る人から読める向きで
@@ -279,7 +269,7 @@ function shields(spot, uniforms, span) {
   c.globalCompositeOperation = 'destination-out'; c.fillRect(0, 392, W, 9); c.fillRect(0, 232, W, 7); for (const x of [150, 362]) c.fillRect(x, 0, 7, 100);   // 型板のつなぎ目
   const map = new THREE.CanvasTexture(canvas); map.anisotropy = 8;
   const pos = [], uv = [], lane = [], index = [];
-  for (const k of span) for (const x0 of [140, 1560, 3150, 4700, 6900, 8650, 10350]) for (const dir of [1, -1]) {
+  for (const k of span) for (const x0 of [6930]) for (const dir of [1, -1]) {
     const from = x0 + k * P + (dir > 0 ? 0 : 26), base = pos.length / 3, n = 4;
     for (let i = 0; i <= n; i++) for (const e of [-1, 1]) { const q = spot(from + dir * i / n * 5.4, dir * (LANE + .06) + dir * e * 1.45); pos.push(q.x, q.y + .014, q.z); uv.push(e < 0 ? 0 : 1, i / n); lane.push(dir * LANE + e * 1.45, from + i / n * 5.4); }
     for (let i = 0; i < n; i++) { const a = base + i * 2; index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
@@ -291,9 +281,16 @@ function shields(spot, uniforms, span) {
   const m = new THREE.Mesh(g, material); m.name = 'Route66Shield'; m.renderOrder = 1; m.raycast = () => {}; return m;
 }
 
-// 木の電柱と電線(今までのルート66と同じく道の左側)。岩山の区間は離れて通る
+// 電線: 線は 1 ドットより細く描けないので、細さのぶんだけ薄くする(太さ 1.5cm の線が占める割合。遠いほど薄い)
+function wireMaterial() {
+  const m = new THREE.LineBasicMaterial({ color: 0x3a3632, transparent: true, opacity: 1, depthWrite: false });
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying float vFar;').replace('#include <project_vertex>', '#include <project_vertex>\n vFar = -mvPosition.z;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying float vFar;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, clamp(5. / max(vFar, 1.), .07, .34) );'); };
+  return m;
+}
+
+// 木の電柱と電線(今までのルート66と同じく道の左側)
 function poles(scenery, spot, span) {
-  const list = [], GAP = 60; for (let x = 0; x < P; x += GAP) if (x < ROCKY[0] - 100 || x > ROCKY[1] + 60) list.push(x);
+  const list = [], GAP = 60; for (let x = 0; x < P; x += GAP) list.push(x);
   const wood = new THREE.MeshLambertMaterial({ color: 0x5d4632 }), pole = new THREE.CylinderGeometry(.11, .17, 9.4, 7), arm = new THREE.BoxGeometry(.13, .15, 2.5), count = list.length * span.length;
   const a = new THREE.InstancedMesh(pole, wood, count), b = new THREE.InstancedMesh(arm, wood, count), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), wires = []; let n = 0;
   for (const k of span) { let last = null; for (const x of list) {
@@ -304,22 +301,7 @@ function poles(scenery, spot, span) {
     last = { x, top };
   } }
   for (const m of [a, b]) { m.name = 'Route66Pole'; m.frustumCulled = false; m.raycast = () => {}; scenery.add(m); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2b2622, transparent: true, opacity: .55 })); l.name = 'Route66Wires'; l.raycast = () => {}; scenery.add(l); return l;
-}
-
-// 岩注意の標識と、白い木の柵(岩山の区間)
-function roadside(scenery, spot, span) {
-  const add = (geometry, material, list, name) => { const m = new THREE.InstancedMesh(geometry, material, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.name = name; m.frustumCulled = false; m.raycast = () => {}; scenery.add(m); };
-  const T4 = (p, dy, yaw, scale = [1, 1, 1], roll = 0) => new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y + dy, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, roll, 'YXZ')), new THREE.Vector3(...scale));
-  const signs = [], backs = [], posts = [], rails = [], stakes = [];
-  for (const k of span) {
-    for (let n = 0; n < P / TOWN; n++) for (const [x0, v, dir] of ROCK_SIGNS) { const x = x0 + n * TOWN; const p = spot(x + k * P, v), yaw = p.turn + (dir > 0 ? Math.PI : 0); signs.push(T4({ x: p.x + Math.sin(yaw) * .06, y: p.y, z: p.z + Math.cos(yaw) * .06 }, 2.35, yaw, [1, 1, 1], Math.PI / 4)); backs.push(T4(p, 2.35, yaw, [1, 1, 1], Math.PI / 4)); posts.push(T4(p, 1.35, yaw)); }
-    for (let x = 5290; x < 5410; x += 3) { const p = spot(x + k * P, -7.6), q = spot(x + 3 + k * P, -7.6), h = hash(x, 3); stakes.push(T4(p, .55, p.turn, [1, .9 + h * .2, 1], (h - .5) * .12)); const len = Math.hypot(q.x - p.x, q.z - p.z), yaw = Math.atan2(q.x - p.x, q.z - p.z); for (const y of [.46, .92]) if (hash(x, y * 100) > .07) rails.push(new THREE.Matrix4().compose(new THREE.Vector3((p.x + q.x) / 2, (p.y + q.y) / 2 + y + (hash(x, y * 50) - .5) * .06, (p.z + q.z) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.atan2(q.y - p.y, len) + (hash(x, y * 70) - .5) * .05, yaw, 0, 'YXZ')), new THREE.Vector3(1, 1, len))); }
-  }
-  const steel = new THREE.MeshLambertMaterial({ color: 0x8b8d88 }), white = new THREE.MeshLambertMaterial({ color: 0xc9c4b6 });
-  const face = new THREE.PlaneGeometry(1.0, 1.0); face.setAttribute('uv', new THREE.Float32BufferAttribute([0, .5, .5, 1, .5, 0, 1, .5], 2));   // ひし形の板に、絵を正立で貼る(四すみは切れる)
-  add(face, photo('road_rocks'), signs, 'Route66Sign'); add(new THREE.BoxGeometry(1.0, 1.0, .04), steel, backs, 'Route66SignBack'); add(new THREE.BoxGeometry(.07, 2.9, .05), steel, posts, 'Route66SignPost');
-  add(new THREE.BoxGeometry(.15, 1.3, .15), white, stakes, 'Route66Fence'); add(new THREE.BoxGeometry(.05, .15, 1), white, rails, 'Route66Fence');
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, wireMaterial()); l.name = 'Route66Wires'; l.raycast = () => {}; scenery.add(l); return l;
 }
 
 // たまに生えているブッシュ。いつもこちらを向く板に、枝と葉の絵
@@ -360,8 +342,8 @@ function bushes(scenery, surface, span) {
     const x = rnd() * P, v = (rnd() < .5 ? -1 : 1) * (10 + Math.pow(rnd(), 1.6) * 560); const z0 = surfaceZ(surface, x, v); const few = rnd() < .22 ? 2 + Math.floor(rnd() * 5) : 1;
     for (let k = 0; k < few; k++) { const kind = rnd() < .5 ? 0 : rnd() < .5 ? 1 : 2; put(x + (k ? (rnd() - .5) * 16 : 0), z0 + (k ? (rnd() - .5) * 16 : 0), .55 + rnd() * rnd() * 1.5, kind, 1.05 + rnd() * .55); }
   }
-  // 道ばたの枯れ草。岩山のすそには多め
-  for (let n = 0; n < 900; n++) { const hill = n % 2, x = hill ? ROCKY[0] + rnd() * (ROCKY[1] - ROCKY[0]) : rnd() * P, v = (rnd() < .5 ? -1 : 1) * (8.8 + rnd() * rnd() * (hill ? 34 : 8)); put(x, surfaceZ(surface, x, v), .32 + rnd() * .42, hill && rnd() < .35 ? 1 : 3, 1.1 + rnd() * .4); }
+  // 道ばたの枯れ草
+  for (let n = 0; n < 450; n++) { const x = rnd() * P, v = (rnd() < .5 ? -1 : 1) * (8.8 + rnd() * rnd() * 8); put(x, surfaceZ(surface, x, v), .32 + rnd() * .42, 3, 1.1 + rnd() * .4); }
   lists.forEach((list) => {
     const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.attributes.position = quad.attributes.position; g.attributes.uv = quad.attributes.uv; g.attributes.normal = quad.attributes.normal; g.instanceCount = list.length;
     g.setAttribute('spotAt', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((b) => b.slice(0, 4))), 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((b) => [b[4], b[5], b[6]])), 3));
@@ -384,7 +366,7 @@ export function createRoute66Desert(scene, course) {
   const lay = (a, b, k) => {   // 1 マスに 1 つまで。一度計算したら覚えておく
     keyA[k] = a; keyB[k] = b; live[k] = 0; const w = mod(a, wx), x = (a + hash(w, b, 11) - .5) * CELL, z = (b + hash(w, b, 23) - .5) * CELL; if (hash(w, b, 3) > .60) return;
     const { y, v } = course.surface(x, z), away = Math.abs(v); if (away < 5.6 || lotAt(mod(x, P), v, 1)) return;
-    const big = hash(w, b, 71), rocky = mod(x, P) > ROCKY[0] && mod(x, P) < ROCKY[1], r = (.05 + hash(w, b, 37) * .15) * (big > (rocky ? .90 : .975) && away > 9 ? 2.2 + hash(w, b, 73) * (rocky ? 3 : 1.6) : 1) * (away < 8 ? .6 : 1);
+    const big = hash(w, b, 71), r = (.05 + hash(w, b, 37) * .15) * (big > .975 && away > 9 ? 2.2 + hash(w, b, 73) * 1.6 : 1) * (away < 8 ? .6 : 1);
     size.set(r * (.8 + hash(w, b, 43) * .6), r * (.5 + hash(w, b, 41) * .45), r * (.8 + hash(w, b, 47) * .6)); e.set((hash(w, b, 53) - .5) * .7, hash(w, b, 59) * TAU, (hash(w, b, 61) - .5) * .7); M.compose(at.set(x, y + size.y * .35, z), q.setFromEuler(e), size); kept.set(M.elements, k * 19);
     const c = colours[Math.floor(hash(w, b, 67) * colours.length)], l = .72 + hash(w, b, 69) * .5; kept.set([c.r * l, c.g * l, c.b * l], k * 19 + 16); live[k] = 1;
   };

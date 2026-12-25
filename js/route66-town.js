@@ -5,26 +5,25 @@ import * as THREE from '../lib/three.module.js';
 
 const TAU = Math.PI * 2;
 // 敷地 [道の位置, 半分の長さ, 手前の横, 奥の横, 種類]。地面はここだけ平らにし、古いコンクリートの色にする(route66-map.js)
-// ★ 建物の確認用の並び。true: 600 m ごとに全部の建物と看板がくり返し出てくる(道の波と、道ぎわの岩山はなし)。false: 本番の並び
+// ★ 建物の確認用の並び。true: 600 m ごとに全部の建物と看板がくり返し出てくる。false: 本番の並び
 export const CHECK = true;
 export const TOWN = CHECK ? 600 : 12000;   // 建物の並びがくり返す長さ(1 周 12000 を割り切る数)
 export const LOTS = CHECK ? [
   { x: 150, half: 27, from: -8, to: -46, kind: 'gas' },
   { x: 270, half: 34, from: -8, to: -48, kind: 'gasAndChicken' },
-  { x: 390, half: 25, from: -8, to: -44, kind: 'cafe' },
+  { x: 390, half: 25, from: -8, to: -44, kind: 'cafe', gravel: true },
   { x: 450, half: 96, from: 62, to: 190, kind: 'base', bare: true },
   { x: 510, half: 19, from: -8, to: -36, kind: 'diner' },
 ] : [
   { x: 1770, half: 27, from: -8, to: -46, kind: 'gas' },
   { x: 3630, half: 34, from: -8, to: -48, kind: 'gasAndChicken' },
-  { x: 9390, half: 25, from: -8, to: -44, kind: 'cafe' },
+  { x: 9390, half: 25, from: -8, to: -44, kind: 'cafe', gravel: true },
   { x: 10590, half: 96, from: 62, to: 190, kind: 'base', bare: true },
   { x: 11310, half: 19, from: -8, to: -36, kind: 'diner' },
 ];
 // 標識 [位置, 横(+ = 進む車から見て右、- = 対向車向き)]
 const NUMBER_SIGNS = CHECK ? [[70, 6.6]] : [[340, 6.6], [2560, 6.6], [6240, 6.6], [9080, 6.6], [11620, 6.6], [820, -6.6], [4130, -6.6], [8420, -6.6]];
 const SPEED_SIGNS = CHECK ? [[325, 6.6]] : [[980, 6.6], [4380, 6.6], [7420, 6.6], [10190, 6.6], [1330, -6.6], [6100, -6.6], [9720, -6.6]];
-export const ROCK_SIGNS = CHECK ? [[570, 7.2, 1]] : [[4560, 7.4, 1], [5230, 7.2, 1], [5960, -7.4, -1]];
 const BILLBOARDS = CHECK ? [210] : [2880];
 export const lotAt = (x, v, margin = 0) => LOTS.some((l) => Math.abs((((x - l.x + TOWN / 2) % TOWN) + TOWN) % TOWN - TOWN / 2) < l.half + margin && Math.sign(v) === Math.sign(l.to) && Math.abs(v) > Math.abs(l.from) - margin && Math.abs(v) < Math.abs(l.to) + margin);
 
@@ -47,6 +46,11 @@ function textures() {
     brick: make(2, '#8f8272', (c, k) => { for (let r = 0; r < 27; r++) for (let i = -1; i < 9; i++) { const v = .72 + rnd() * .42; c.fillStyle = `rgb(${152 * v},${82 * v},${58 * v})`; c.fillRect((i + (r % 2) / 2) * .23 * k * 1.087 + 2, r * k * 2 / 27 + 2, .23 * k * 1.087 - 4, k * 2 / 27 - 4); } }),
     stone: make(2.4, '#6d6455', (c, k) => { for (let r = 0; r < 12; r++) { let x = -rnd() * 60; while (x < 512) { const w = 40 + rnd() * 74, v = .75 + rnd() * .5; c.fillStyle = `rgb(${158 * v},${140 * v},${112 * v})`; c.fillRect(x + 2, r * 512 / 12 + 2, w - 4, 512 / 12 - 4); x += w; } } }),
     shingle: make(3, '#4c4844', (c) => { for (let r = 0; r < 20; r++) for (let i = -1; i < 14; i++) { const v = 62 + rnd() * 48; c.fillStyle = `rgb(${v * 1.06},${v},${v * .94})`; c.fillRect((i + (r % 2) / 2) * 38 + 1, r * 25.6, 36, 23); c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect((i + (r % 2) / 2) * 38, r * 25.6 + 22, 38, 3.6); } }),
+    // 手割りのこけら板: 幅も長さもふぞろい、日に焼けた黄土〜こげ茶。段ごとに影
+    shake: make(3, '#4a3420', (c) => { for (let row = 11; row >= -1; row--) { let x = -rnd() * 30; while (x < 512) { const w = 13 + rnd() * 26, v = .55 + rnd() * .62, l = 46 + rnd() * 13, y = row * 42.67; c.fillStyle = 'rgba(20,12,6,.75)'; c.fillRect(x, y + l - 2, w, 8); c.fillStyle = `rgb(${150 * v},${112 * v},${76 * v})`; c.fillRect(x + 1, y, w - 2, l); c.strokeStyle = 'rgba(50,30,14,.35)'; c.lineWidth = 1; for (let i = 0; i < 3; i++) { const q = x + 2 + rnd() * (w - 4); c.beginPath(); c.moveTo(q, y + 4); c.lineTo(q + (rnd() - .5) * 3, y + l - 2); c.stroke(); } x += w; } } }),
+    boards: make(2.4, '#d8d4cc', (c) => { for (let i = 0; i < 12; i++) { const v = 196 + rnd() * 52; c.fillStyle = `rgb(${v},${v * .98},${v * .95})`; c.fillRect(i * 42.67 + 2, 0, 40, 512); c.fillStyle = 'rgba(0,0,0,.42)'; c.fillRect(i * 42.67, 0, 2.6, 512); } for (let i = 0; i < 34; i++) { c.fillStyle = `rgba(${rnd() < .5 ? '255,236,214' : '40,20,14'},${.10 + rnd() * .20})`; c.fillRect(rnd() * 512, rnd() * 512, 2 + rnd() * 10, 14 + rnd() * 90); } }),
+    // 入口や窓をうめつくす、旅行者のステッカーと写真(絵柄はなし。色の四角だけ)
+    stickers: make(1.6, '#3a2420', (c) => { const tint = ['#e8e4da', '#d9c24a', '#b8342c', '#2f5f9a', '#3a7a4a', '#e6e0c8', '#c9773a', '#f0eee6', '#1f2430']; for (let i = 0; i < 330; i++) { const w = 14 + rnd() * 42, h = 12 + rnd() * 34, x = rnd() * 512, y = rnd() * 512; c.save(); c.translate(x, y); c.rotate((rnd() - .5) * .5); c.fillStyle = tint[Math.floor(rnd() * tint.length)]; if (rnd() < .25) { c.beginPath(); c.arc(0, 0, h * .6, 0, TAU); c.fill(); } else c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = tint[Math.floor(rnd() * tint.length)]; c.fillRect(-w * .32, -h * .12, w * .64, h * .2); c.restore(); } }),
     metal: make(2.4, '#c9c8c2', (c) => { for (let i = 0; i < 20; i++) { const x = i * 25.6, g = c.createLinearGradient(x, 0, x + 25.6, 0); g.addColorStop(0, grey(150)); g.addColorStop(.35, grey(226)); g.addColorStop(.6, grey(200)); g.addColorStop(1, grey(142)); c.fillStyle = g; c.fillRect(x, 0, 25.6, 512); } for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(122,64,28,${rnd() * .22})`; c.fillRect(rnd() * 512, rnd() * 512, 4 + rnd() * 20, 20 + rnd() * 90); } }),
     wood: make(2, '#a8907a', (c) => { for (let i = 0; i < 14; i++) { const v = .78 + rnd() * .36; c.fillStyle = `rgb(${198 * v},${176 * v},${150 * v})`; c.fillRect(0, i * 36.6, 512, 34); c.strokeStyle = 'rgba(70,50,34,.22)'; for (let j = 0; j < 6; j++) { const y = i * 36.6 + rnd() * 34; c.beginPath(); c.moveTo(0, y); c.lineTo(512, y); c.stroke(); } } }),
     concrete: make(4, '#aaa59a', (c) => { c.strokeStyle = 'rgba(50,46,40,.5)'; c.lineWidth = 3; c.strokeRect(0, 0, 512, 512); }),
@@ -132,14 +136,41 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
       K.poly('paint', '#a8231c', [[u - W / 2 - .15, f], [u + W / 2 + .15, f], [u + W / 2 + .15, f + .06], [u - W / 2 - .15, f + .06]], 2.75, .72); for (let i = 0; i < 15; i++) { const a = u - W / 2 + i, c = i % 2 ? '#e9e0cc' : '#a8231c'; K.poly('paint', c, [[a, f], [a + 1, f], [a + 1, f + 1.15], [a, f + 1.15]], 2.72 - .001 * i, .05); }   // 赤と白のひさし
       K.sign('chicken_roof', [u, H - .18, f + .16], LEFT_LOT, 6.2, .95); cooler(K, u + 4.2, H + .4, v - 2); for (const a of [-2.4, 2.6]) { K.box('wood', '#8a5a3a', u + a, .72, f + 3.4, 1.7, .07, .8); for (const b of [-.75, .75]) K.box('wood', '#8a5a3a', u + a, .42, f + 3.4 + b, 1.7, .06, .28); K.box('wood', '#6e4a32', u + a, 0, f + 3.4, .1, .72, 1.5); }
       K.box('stone', '#ffffff', 1.5, 0, -19.4, 1.5, .7, 3.4); polePair(K, 1.5, -19.4, 7.4); K.box('paint', '#e6e2d6', 1.5, 6.05, -19.4, .18, 1.35, 4.2); K.sign('chicken_pole', [1.5, 6.1, -19.4], AHEAD, 4.1, 1.25, true); K.box('paint', '#e6e2d6', 1.5, 3.3, -19.4, .18, 2.4, 1.85); K.sign('gas2_pole', [1.5, 3.35, -19.4], AHEAD, 1.75, 2.3, true);
-    } else if (lot.kind === 'cafe') {   // バグダッド・カフェ(もとの sa07): 黄土色の壁、こけら屋根、斜めの柱
-      const wall = '#d9a23c', v = -34; K.box('stucco', wall, -4.5, 0, v, 13, 2.75, 7.4); K.gable('shingle', 'stucco', wall, -4.5, v, 13, 7.4, 2.75, 4.7, .9); K.box('stucco', wall, 7.6, 0, v - .4, 8.2, 2.6, 6.6); K.gable('shingle', 'stucco', wall, 7.6, v - .4, 8.2, 6.6, 2.6, 4.2, .9); K.box('stucco', wall, 9.6, 0, v - 5, 5, 2.6, 3.4, 0, ['concrete', '#a9a294']);
-      K.box('stucco', wall, 1.8, 0, v + 1.3, 5, 2.9, 8.6); K.gable('shingle', 'stucco', wall, 1.8, v + 1.3, 8.6, 5, 2.9, 5.3, .8, true);
-      const f = v + 3.7; K.window(-8.6, .85, f, 2.2, 1.35, 1, 1, '#efe6d0'); K.window(-4.9, .85, f, 2.2, 1.35, 1, 1, '#efe6d0'); K.window(7.0, .85, v + 2.9, 2.2, 1.35, 1, 1, '#efe6d0'); K.window(9.9, .85, v + 2.9, 1.5, 1.35, 1, 0, '#efe6d0'); K.box('wood', '#7c4a28', 1.8, .02, v + 5.62, 1.15, 2.15, .08); K.window(.35, .85, v + 5.6, .9, 1.3, 1, 0, '#efe6d0'); K.window(3.3, .85, v + 5.6, .9, 1.3, 1, 0, '#efe6d0');
-      for (const u of [-10.4, -6.8, -3.2]) K.tube('wood', '#a8763a', [u, 0, f + 2.1], [u, 2.55, f + .7], .10, .09, 7); for (const u of [5.4, 8.4, 11.2]) K.tube('wood', '#a8763a', [u, 0, v + 4.9], [u, 2.4, v + 3.6], .10, .09, 7); for (const u of [-1.0, 4.6]) K.tube('wood', '#8a5a30', [u, 0, v + 8.4], [u, 2.7, v + 6.5], .12, .11, 7);
-      for (const [u, z, h] of [[-3.4, -22.6, .7], [-.6, -21.4, .85], [2.2, -21.2, .6], [5, -21.8, .8], [7.6, -23, .7]]) K.tube('wood', '#b98a42', [u, 0, z], [u, h, z], .17, .16, 9);
-      polePair(K, 6.6, -20.8, 4.4); K.box('wood', '#8c5a1c', 6.6, 2.6, -20.8, .16, 1.95, 2.95); K.sign('cafe_sign', [6.6, 2.65, -20.8], AHEAD, 2.8, 1.85, true); K.box('metal', '#c8c4ba', -9.4, 0, v - 4.8, 1.4, 1.5, 1.0); K.tube('metal', '#cfcac0', [-10.6, 0, v - 6], [-10.6, 1.9, v - 6], .75, .75, 14);
-      trees(scenery, K, [[15.5, -36, 4.8], [18, -31.5, 5.4], [20.5, -36.5, 4.4], [16.5, -41, 5], [21.5, -30, 4.2], [-15, -39, 5.2], [-17.5, -35, 4.3]], span, P, billboard);
+    } else if (lot.kind === 'cafe') {   // バグダッド・カフェ(写真をもとに): 赤い板壁、こけら板の急な屋根、道へ突き出た三角の玄関と看板、斜めの柱、丸太のくい
+      let q = 7; const rnd = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296);
+      const RED = '#74302a', POST = '#8a5a34', DARK = '#3a281c', f = -24, back = -32.6, L = -9, R2 = 11.6, bulb = (u, y, v) => K.box('glass', '#fff6dc', u, y, v, .05, .07, .05);
+      K.box('boards', RED, (L + R2) / 2, 0, (f + back) / 2, R2 - L, 3.35, f - back, 0, ['concrete', '#a39a8a']); K.box('concrete', '#c6bca8', 1.3, -.06, f + 2.7, 22.4, .16, 5.5);
+      // 左右の屋根: 手前だけの急なこけら屋根。うしろは平らな屋上
+      for (const [a0, a1] of [[L - .45, 0], [0, R2 + .45]]) {
+        K.face('shake', '#ffffff', [[a0, 2.2, f + 1.3], [a1, 2.2, f + 1.3], [a1, 4.35, f - .35], [a0, 4.35, f - .35]]); K.face('wood', DARK, [[a0, 2.12, f + 1.26], [a1, 2.12, f + 1.26], [a1, 2.9, f], [a0, 2.9, f]]); K.face('wood', DARK, [[a0, 4.35, f - .37], [a1, 4.35, f - .37], [a1, 3.3, f - .37], [a0, 3.3, f - .37]]);
+        const e = a0 < 0 ? a0 : a1; K.face('wood', '#5c4028', [[e, 2.12, f + 1.3], [e, 2.9, f], [e, 3.35, f - .37], [e, 4.35, f - .35]]);
+        for (let u = a0; u < a1 - .2;) { const w = .10 + rnd() * .16, h = rnd() * .15; K.face('shake', '#e8dcc8', [[u, 4.28, f - .30], [u + w, 4.28, f - .30], [u + w, 4.36 + h, f - .36 - h * .7], [u, 4.36 + h, f - .36 - h * .7]]); u += w + (rnd() < .2 ? .12 : .01); }   // 上のふちは、ぎざぎざ
+        for (let u = a0 + .2; u < a1; u += .42) if (Math.abs(u) > 3) bulb(u, 2.03, f + 1.32);
+      }
+      // 三角の玄関: 棟は道の側へ高く突き出す
+      for (const s1 of [-1, 1]) {
+        const panel = (d) => [[s1 * (3.25 - d), 1.95 - d * .3, f + 3.7], [0, 6.05 - d * 1.5, f + 5.1 - d * .5], [0, 4.75 - d * 1.5, f - 1.4], [s1 * (3.25 - d), 1.95 - d * .3, f - .1]]; K.face('shake', '#ffffff', panel(0)); K.face('wood', DARK, panel(.12));
+        K.tube('wood', '#6a4a2c', [s1 * 3.28, 1.88, f + 3.72], [0, 6.0, f + 5.12], .10, .10, 6); K.tube('wood', POST, [s1 * 3.75, 0, f + 5.2], [s1 * 1.35, 4.15, f + 4.45], .13, .12, 7); K.tube('wood', POST, [s1 * 2.35, 0, f + 3.5], [s1 * 2.25, 3.05, f + 3.6], .11, .10, 7); K.tube('wood', POST, [s1 * 3.55, 0, f + 1.9], [s1 * 3.05, 2.05, f + 1.7], .10, .09, 7);
+        for (let i = 1; i < 11; i++) bulb(s1 * 3.3 * (1 - i / 11), 1.84 + 4.1 * i / 11, f + 3.75 + 1.4 * i / 11);
+      }
+      K.tube('wood', '#6a4a2c', [-2.5, 2.98, f + 3.62], [2.5, 2.98, f + 3.62], .10, .10, 7); K.tube('wood', '#6a4a2c', [0, 5.8, f + 5.4], [0, 4.6, f - 1], .09, .09, 6);
+      K.face('boards', '#4c211d', [[-3.1, .1, f + .04], [3.1, .1, f + .04], [3.1, 2.1, f + .04], [0, 4.9, f + .04], [-3.1, 2.1, f + .04]]); K.box('wood', '#d6cfbe', .5, .1, f + .10, 1.12, 2.2, .10); K.face('stickers', '#ffffff', [[.04, .3, f + .17], [.96, .3, f + .17], [.96, 2.2, f + .17], [.04, 2.2, f + .17]]);
+      K.face('stickers', '#ffffff', [[-2.4, .7, f + .08], [-.25, .7, f + .08], [-.25, 2.5, f + .08], [-2.4, 2.5, f + .08]]); K.face('stickers', '#ffffff', [[1.2, .8, f + .08], [2.8, .8, f + .08], [2.8, 2.2, f + .08], [1.2, 2.4, f + .08]]); K.box('paint', '#d9d6cc', .5, 2.42, f + .22, 1.0, .32, .36);
+      // 斜めの柱: 上は軒先、下は外へ開く
+      for (const u of [-9.1, -7.2, -5.3]) K.tube('wood', POST, [u - .55, 0, f + 1.75], [u, 2.2, f + 1.2], .10, .09, 7); for (const u of [5.0, 7.1, 9.2, 11.3]) K.tube('wood', POST, [u + .55, 0, f + 1.75], [u, 2.2, f + 1.2], .10, .09, 7);
+      // 左: 窓、丸い看板、車輪。右: ステッカーの窓、赤い長いす
+      K.window(-7.6, .95, f, 1.5, 1.2, 1, 1, '#6a2a22'); K.sign('cafe_round', [-5.1, .75, f + .12], LEFT_LOT, 1.3, 1.3); K.window(5.9, .95, f, 3.6, 1.3, 1, 2, '#6a2a22'); K.face('stickers', '#ffffff', [[4.15, .98, f + .07], [7.65, .98, f + .07], [7.65, 1.62, f + .07], [4.15, 1.62, f + .07]]); K.window(10.0, .95, f, 1.7, 1.3, 1, 1, '#6a2a22');
+      for (const u of [-6.6, -3.9]) { const w = f + .72; for (let i = 0; i < 14; i++) { const t = i / 14 * TAU, n = (i + 1) / 14 * TAU, at2 = (t2, g) => [u + Math.cos(t2) * g, .72 + Math.sin(t2) * g, w - Math.sin(t2) * g * .18]; K.tube('wood', '#d8d2c4', at2(t, .6), at2(n, .6), .035, .035, 4); if (i % 2) K.tube('wood', '#d8d2c4', at2(t, .05), at2(t, .6), .022, .022, 4); } }
+      K.box('paint', '#b3352c', 7.2, .38, f + .72, 5.2, .16, .62); K.box('paint', '#b3352c', 7.2, .5, f + .42, 5.2, .55, .12); for (const u of [4.8, 7.2, 9.6]) K.box('metal', '#c8c4ba', u, .1, f + .72, .08, .3, .5);
+      K.tube('paint', '#e6e2d8', [4.3, .1, f + 2.8], [4.3, .78, f + 2.8], .04, .04, 6); K.tube('paint', '#e6e2d8', [4.3, .78, f + 2.8], [4.3, .82, f + 2.8], .48, .48, 14); for (const [u, w] of [[3.4, 2.5], [5.2, 3.1]]) { K.box('paint', '#e6e2d8', u, .5, f + w, .42, .05, .42); K.box('paint', '#e6e2d8', u + (u < 4 ? -.2 : .2), .5, f + w, .04, .48, .42); for (const a of [-.18, .18]) for (const c of [-.18, .18]) K.box('paint', '#e6e2d8', u + a, .1, f + w + c, .04, .4, .04); }
+      K.box('metal', '#8d9298', -2.75, .1, f + 2.5, .95, 1.9, .75); K.window(-2.75, .75, f + 2.88, .75, 1.1, 1, 0, '#6d7278');
+      // 看板: 玄関の棟の先から、道の側へ突き出す。両方の車から読める
+      K.box('wood', '#7a5230', 0, 3.72, f + 6.35, .13, 2.02, 3.3); for (const [y, h] of [[3.72, .13], [5.61, .13]]) K.box('wood', '#6a4526', 0, y, f + 6.35, .26, h, 3.3); for (const a of [-1.58, 1.58]) K.box('wood', '#6a4526', 0, 3.72, f + 6.35 + a, .26, 2.02, .13); K.sign('cafe_sign', [0, 3.86, f + 6.35], AHEAD, 3.0, 1.74, true); K.tube('wood', '#6a4a2c', [0, 5.95, f + 4.6], [0, 5.72, f + 7.9], .08, .08, 6); K.tube('wood', POST, [0, 3.8, f + 7.2], [-.9, 2.98, f + 3.7], .07, .07, 6); K.tube('wood', POST, [0, 3.8, f + 7.2], [.9, 2.98, f + 3.7], .07, .07, 6);
+      for (const a of [-.55, .55]) K.tube('metal', '#5c7a68', [13.9, 0, f + 6 + a], [13.9, 2.62, f + 6 + a], .04, .04, 6); K.box('metal', '#9a9c96', 13.9, 1.85, f + 6, .04, .8, 1.6); K.sign('cafe_blue', [13.9, 1.85, f + 6], AHEAD, 1.6, .8, true, false);
+      // 丸太のくいの列
+      for (let i = 0; i < 9; i++) { const u = -11 + i * 3 + (rnd() - .5) * .5, h = .75 + rnd() * .35, t = (rnd() - .5) * .14; K.tube('wood', i % 3 ? '#b09a7c' : '#8a7458', [u, -.1, f + 8.6], [u + t, h, f + 8.6 + t], .17, .15, 9); }
+      K.tube('metal', '#a8a8a4', [3.6, 3.3, f - 1.5], [3.6, 7.0, f - 1.5], .025, .02, 5); K.tube('metal', '#a8a8a4', [3.1, 6.6, f - 1.5], [4.1, 6.8, f - 1.5], .015, .015, 4); K.box('metal', '#b9b5aa', 8.5, 3.35, f - 5, 1.6, .9, 1.4);
+      trees(scenery, K, [[15.5, -35.5, 7.6], [19.5, -32.5, 6.4], [-14, -36, 6.8], [9, -38, 7.8], [22, -37, 7]], span, P, billboard);
     } else if (lot.kind === 'diner') {   // 五角形の角のダイナー(もとの sa08): 石の腰壁、大きな窓、屋上の看板
       const foot = [[-7, -31.5], [-7, -23.8], [-3.6, -21], [6.4, -21], [6.4, -31.5]], inner = foot.map(([a, b]) => [a * .985, -26.2 + (b + 26.2) * .985]); K.poly('stone', '#ffffff', foot, 0, .85, false); K.poly('stucco', '#cfc6b4', inner, .85, 2.6, false); K.poly('wood', '#8a6a44', foot.map(([a, b]) => [a * 1.05, -26.2 + (b + 26.2) * 1.06]), 3.35, .5, true, 'concrete', '#aca598');
       K.window(-.9, .9, -21.08, 4.6, 2.3, 1, 1, '#8c8a80'); K.box('wood', '#8a4a26', 3.5, .02, -21.0, 1.1, 2.25, .12); K.window(5.3, 1.1, -21.08, 1.3, 1.7, 1, 0, '#8c8a80');
