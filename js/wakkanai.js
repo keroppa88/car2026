@@ -5,13 +5,13 @@ import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOff
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=27';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=15';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=16';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261224-local1';
 import { parkedCars } from './wakkanai-parking.js?v=9';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-sbend1';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261225-ito3';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261225-mz3';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';

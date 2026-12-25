@@ -29,6 +29,7 @@ const signImages = new Map([
   ['SUBARU', 'subaru.png'],
   ['三菱自動車', 'mitsubishi.png'],
   ['伊藤商会', 'ito-shokai.png'],
+  ['MAZDA', 'mazda.png'],
 ]);
 const cache = new Map();
 function signFace(style) {
