@@ -6922,7 +6922,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261225-jitai')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261225-r2')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -8503,6 +8503,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     document.body.dataset.demoNextCar = nextCar;
     // 次のマップへは中から移るので、タイトルへ戻されないよう印を残す(index.html の markInAppNav と同じ)
     try { sessionStorage.setItem('car2026.inAppNav', String(Date.now())); } catch { /* 使えなければ確かめない */ }
+    nextQuery.set('t', String(Date.now()));   // 古いページを使い回さないように(index.html の fresh と同じ)
     location.replace(`${location.pathname}?${nextQuery}`);
   }
 

@@ -643,6 +643,11 @@
   import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261225-osaka';
 
   const query = new URLSearchParams(location.search);
+  // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
+  // 付けないと、ブラウザが古いページを 10 分ほど使い続け、直した所が出てこない。
+  const fresh = (params) => { params.set('t', String(Date.now())); return `${location.pathname}?${params}`; };
+  // タイトルのページも、次に開く時は新しい物になるように裏で取り直しておく
+  if (!location.search) fetch(location.pathname, { cache: 'reload' }).catch(() => {});
   const requestedCar = query.get('car');
   const requestedCourse = query.get('course');
   const isDemoShell = query.get('demoShell') === '1';
@@ -723,7 +728,7 @@
       q.set('car', carKeys[Math.floor(Math.random() * carKeys.length)]);
       q.set('course', entry.course); q.set('demo', '1'); q.set('demoEmbedded', '1');
       if (query.get('debugMap') === '1') q.set('debugMap', '1');
-      demoFrame.src = `${location.pathname}?${q}`;
+      demoFrame.src = fresh(q);
       document.body.dataset.demoCourse = entry.course;
       document.body.dataset.demoTrackId = entry.video;
     };
@@ -800,7 +805,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261225-jitai');
+    import('./js/main.js?v=20261225-r2');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -842,7 +847,7 @@
       if (byTap) demoQuery.set('demoTap', '1');
       if (query.get('debugMap') === '1') demoQuery.set('debugMap', '1');
       markInAppNav();
-      location.href = `${location.pathname}?${demoQuery}`;
+      location.href = fresh(demoQuery);
     };
 
     // タイトルを60秒操作しないと、全コースからランダムに巡るアトラクトデモを開始する。
@@ -963,7 +968,7 @@
       next.set('demo', '1');
       next.set('demoStay', '1');
       markInAppNav();
-      location.href = `${location.pathname}?${next}`;   // 音は鳴らさない
+      location.href = fresh(next);   // 音は鳴らさない
     };
     // 同じカードを続けて 2 回タップしたか(スマホのダブルタップ)
     const DOUBLE_TAP_MS = 400;
@@ -1116,7 +1121,7 @@
       next.set('course', courseKey());
       if (stage === 'start') next.set('start', MAP_CONFIGS[courseKey()].starts[startIndex].key);
       if (query.get('debugMap') === '1') next.set('debugMap', '1');
-      const destination = `${location.pathname}?${next}`;
+      const destination = fresh(next);
       playSelectionClick();
       // 生成音は約0.04秒。音を切らず、体感遅延のない60ms後に遷移する。
       setTimeout(() => { markInAppNav(); location.href = destination; }, 60);
