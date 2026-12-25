@@ -1759,8 +1759,6 @@ function buildRoadsideLandmark(site,height,box,face,group) {
         glazing(f*17.05,y,front+.1,7.5,1.5,5);
         glazing(f*8.35,y,front+1.46,6.45,1.75,4);
       }
-      // 玄関ひさしを支える、A の字のコンクリート柱
-      {const [px,pz]=world(site,f*.62,front+4.6);box(px,base+1.6,pz,.62,4,.5,0xa9a49b,true,yaw+Math.PI/2,-f*.27)}
       part(f*9,10.95,0,.09,3, .09,black);
     }
     glazing(0,7,front+1.46,4,1.72,3);
