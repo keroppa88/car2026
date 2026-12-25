@@ -368,6 +368,18 @@ function signFace(style) {
       c.lineWidth=7;c.lineJoin='round';c.strokeStyle='#17181b';c.strokeText('紳 士 服',0,436,640);
       c.restore();
       break;
+    case '伊藤商会':
+      // 横に長い古いトタンの看板(約 8:1)
+      canvas.width=2048;canvas.height=256;
+      fill(0xdde1e1,0,0,2048,256);
+      for(let i=1;i<14;i++)fill(0xc3c9ca,i*146,0,3,256);
+      for(let i=0;i<46;i++)fill(0xc9c3b8,(i*577)%2040,(i*37)%30?0:226,3+i%4,14+(i*13)%34);
+      for(const [str,x,wide,col] of [['スズキ',390,560,'#c8456a'],['トーハツ',990,590,'#3a5cad'],['船外機',1610,560,'#c8456a']]){
+        label(str,x,96,172,wide,col);
+        c.lineWidth=9;c.lineJoin='round';c.strokeStyle=col;c.strokeText(str,x,96,wide);
+      }
+      label('(有)  伊  藤  商  会',890,218,62,860,'#26282b');
+      break;
     case 'haruyama':
       fill(0xe3e5e4);
       c.save();c.translate(512,250);c.scale(.62,1);
@@ -849,6 +861,8 @@ export const roadsideLandmarks = [
   {name:'MARUHAN',x:-3495,z:42.6,yaw:-.429,w:43.5,d:54.5,h:10,edge:39},
   {name:'稚内警察署',x:-3667.5,z:-68.2,yaw:-.56,w:42.8,d:24.5,h:9.6,edge:49},
   {name:'はるやま',x:-3619.2,z:-5.5,yaw:-.58,w:20.7,d:40.3,h:6.2,edge:22},
+  {name:'伊藤商会',x:-3366.6,z:127.5,yaw:-.36,w:13.1,d:20.6,h:3.5,edge:11.7},
+  {name:'白い3階建て',x:-3375.9,z:112.2,yaw:-.40,w:14.3,d:37.2,h:10.3,edge:22},
   {name:'すき家',x:-3321.1,z:192.7,yaw:2.70,w:14.8,d:9.8,h:4.5,edge:13},
   {name:'ツルハドラッグ',x:-3569.1,z:128.7,yaw:2.74,w:40.5,d:31.2,h:6.5,edge:50},
 ];
@@ -1164,6 +1178,99 @@ function buildRoadsideLandmark(site,height,box,face,group) {
       part(px,foot+y,pz,.54,H,W,white);
       for(const f of [-1,1])panel(px+f*.28,foot+y,pz,W,H,title,f*Math.PI/2);
     }
+    return;
+  }
+  if(name==='白い3階建て'){
+    // 伊藤商会の西どなり。指定の赤枠(14.6 x 37.2 m)のうち、道側 6.5 m は写真のとおり車を置く空き地。
+    const L=-7.9,R=6,F=15.5,B=-15.2,H=10.3;
+    const wall=0xe3e4e0,line=0xc2c4c0,frame=0xb9bfbe,glass=0x55676c,pale=0x73868a,wood=0x6b5847,shut=0xc3c7c6;
+    const slab=(u0,u1,y0,y1,v0,v1,color,solid=false)=>part((u0+u1)/2,(y0+y1)/2,(v0+v1)/2,u1-u0,y1-y0,v1-v0,color,solid);
+    slab(L,R,-1.2,H,B,F,wall,true);
+    slab(L-.05,R+.05,H,H+.14,B-.05,F+.05,ROOF);
+    // 2・3階: 左右いっぱいの連窓と、その下の張り出した白い腰壁
+    const a=L+1.05,b=R-1.2,bay=(b-a)/5;
+    for(const y of [5.5,8.65]){
+      slab(a-.12,b+.12,y-.86,y+.86,F,F+.05,0x7f8785);
+      for(let i=0;i<5;i++){
+        const u=a+i*bay;
+        for(const [p,q] of [[0,.5],[.5,1]]){
+          slab(u+bay*p+.09,u+bay*q-.05,y-.08,y+.76,F,F+.09,(i+p*2)%3?glass:pale);
+          slab(u+bay*p+.09,u+bay*q-.05,y-.76,y-.16,F,F+.09,(i+p*2)%3===1?pale:glass);
+        }
+        slab(u-.07,u+.07,y-.86,y+.86,F,F+.14,frame);
+      }
+      slab(b-.07,b+.07,y-.86,y+.86,F,F+.14,frame);
+      slab(a-.2,b+.2,y+.86,y+.98,F,F+.2,wall);
+      slab(a-.2,b+.2,y-1.75,y-.86,F,F+.2,wall);
+    }
+    for(const y of [3.35,6.75,9.85])slab(L,R,y-.03,y+.03,F,F+.03,line);
+    // 1階: 縦格子と、右のシャッター
+    const c=L+1.05,e=L+9.6;
+    slab(c,e,.05,2.85,F,F+.05,0x2d2f30);
+    for(let u=c+.1;u<e;u+=.36)slab(u-.045,u+.045,.05,2.85,F+.05,F+.14,0x8a7f72);
+    slab(e+.75,R-1.05,.02,2.9,F,F+.06,shut);
+    for(let i=1;i<9;i++)slab(e+.75,R-1.05,i*.32,i*.32+.025,F,F+.09,0xa6abaa);
+    // 右の壁: 小さい窓と換気フード、1階の板張りの窓
+    for(const v of [12.2,7.2,2.2,-3.6,-9.4]){
+      for(const y of [5.45,8.6]){
+        slab(R,R+.05,y-.75,y+.75,v-.55,v+.55,frame);
+        slab(R,R+.08,y-.67,y+.67,v-.47,v+.47,v===7.2?pale:glass);
+      }
+      if(v<8)slab(R,R+.1,1.1,2.4,v-.7,v+.7,wood);
+    }
+    for(const [y,v] of [[9.75,12.6],[7.7,9.9],[6.65,12.6],[9.3,4.6]])slab(R,R+.42,y-.18,y+.18,v-.28,v+.28,0xb7a891);
+    slab(R,R+.5,3.3,4.1,5.2,6.2,0x9da2a2);
+    // 左の壁の窓
+    for(const v of [9,1,-7])for(const y of [5.45,8.6]){
+      slab(L-.05,L,y-.75,y+.75,v-.8,v+.8,frame);
+      slab(L-.08,L,y-.67,y+.67,v-.72,v+.72,glass);
+    }
+    return;
+  }
+  if(name==='伊藤商会'){
+    // 船外機の店: 指定の水色枠(道側の幅 13.1 m、奥行 20.6 m)。左半分は赤いトタンの事務所、右半分は柱1本の車庫。
+    const L=-7.75,R=5.35,F=9.95,B=-10.65,cut=L+5.7,back=F-4.4;
+    const red=0xc25a5c,rib=0xa54648,grey=0x8d8f8d,dark=0x2c3136,frame=0xe3e6e6,glass=0x46525a,blue=0x3e6b8f;
+    const slab=(u0,u1,y0,y1,v0,v1,color,solid=false)=>part((u0+u1)/2,(y0+y1)/2,(v0+v1)/2,u1-u0,y1-y0,v1-v0,color,solid);
+    slab(L,R,-1,3.4,B,back,grey,true);
+    slab(L,cut,-1,3.4,back,F,red,true);
+    slab(cut,R,3.05,3.4,back,F,red);
+    slab(R-.62,R,-.8,3.1,F-.62,F,red,true);
+    slab(R-.5,R+.03,-.8,3.1,back,back+.5,red);
+    slab(cut,R,-.8,.05,back,F,0x8f908d);
+    // トタンの筋
+    for(let u=L+.4;u<cut;u+=.42)slab(u-.03,u+.03,0,3.1,F,F+.035,rib);
+    for(let v=back+.3;v<F;v+=.42)for(const u of [L-.035,cut])slab(u,u+.035,0,3.1,v-.03,v+.03,rib);
+    // 車庫の奥のシャッター
+    for(const [a,b] of [[cut+.12,cut+3.4],[cut+3.55,R-.55]]){
+      slab(a,b,.05,2.9,back,back+.08,dark);
+      for(let i=1;i<9;i++)slab(a,b,i*.32,i*.32+.03,back,back+.1,0x454b50);
+    }
+    // 事務所の引き戸と、車庫側の窓
+    slab(L+1,L+3.05,.02,2.12,F,F+.07,frame);
+    for(const u of [L+1.1,L+2.07])slab(u,u+.88,.88,2.02,F,F+.1,glass);
+    slab(cut,cut+.06,1.2,2.2,F-2.9,F-1.5,frame);
+    slab(cut,cut+.09,1.28,2.12,F-2.82,F-1.58,glass);
+    // 横の壁の窓
+    for(const v of [1.8,-2.2,-6.2]){
+      slab(L-.06,L,1.05,2.2,v-.95,v+.95,frame);
+      slab(L-.09,L,1.13,2.12,v-.87,v+.87,glass);
+    }
+    // さびたトタンのゆるい屋根と青い縁
+    const mid=(L+R)/2,half=(R-L)/2+.25;
+    const roof=new T.Mesh(new T.ExtrudeGeometry(new T.Shape([[-half,0],[half,0],[0,1.05]].map(p=>new T.Vector2(...p))),
+      {depth:F-.15-B,bevelEnabled:false}),new T.MeshLambertMaterial({color:0x75625b}));
+    const [ox,oz]=world(site,mid,B);
+    roof.position.set(ox+2300,base+3.4,oz-450);
+    roof.rotation.y=yaw;
+    group.add(roof);
+    for(const u of [L-.27,R+.2])slab(u,u+.07,3.3,3.52,B,F-.1,blue);
+    // 道側いっぱいの看板
+    slab(L-.12,R+.12,3.05,4.7,F-.02,F+.16,0xcfd4d4);
+    panel(mid,3.875,F+.16,R-L+.2,1.62,name);
+    for(let i=0;i<5;i++)slab(L+.8+i*2.85,L+.88+i*2.85,3.4,4.6,F-.5,F-.02,zinc);
+    // 車庫の右奥の室外機
+    slab(R-1.7,R-.75,.35,1.2,back+.15,back+.55,0xd3d5d1);
     return;
   }
   if(name==='はるやま'){
