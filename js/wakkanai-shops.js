@@ -1198,11 +1198,11 @@ function goldStar(r){
   return star;
 }
 
-export const policePlanters=[
-  [[-3697,-32.5],[-3696.25,-34.25],[-3693.75,-31.5],[-3695,-31]],
-  [[-3687.75,-27.25],[-3686.5,-29],[-3683.75,-28],[-3684,-26],[-3687,-26.5]],
+// 出入口の両わきの緑地(指定された黄緑の枠)。木は wakkanai-groves.js
+export const policeLawns=[
+  [[-3692,-43.25],[-3698.75,-32.75],[-3694.5,-30.25],[-3689,-39.25],[-3689.5,-41.75],[-3690.75,-42.5]],
+  [[-3686.75,-25.25],[-3687,-25.5],[-3681.5,-34.5],[-3680.5,-35.25],[-3678.5,-35.1],[-3677,-34],[-3683.25,-23.75]],
 ];
-const PLANTER=1.3;
 function policeYard(site,base,height,part,box,face,group){
   const stone=0x959089,cap=0xa7a29b,joint=0x736e67,yaw=site.yaw,grey=0xb9bdbd,rib=0xc4cacc,pale=0xe3e8ea;
   const wall=(ax,az,bx,bz,high,thick,seams)=>{
@@ -1223,16 +1223,23 @@ function policeYard(site,base,height,part,box,face,group){
     const [a,b]=[line[i-1],line[i]];
     wall(...a,...b,1.25,.4,(line===policeWalls[0]&&i===2)||(line===policeWalls[1]&&i===1));
   }
-  // 出入口の両わき: 指定された黄緑の形の植え込み。木は wakkanai-groves.js
-  for(const ring of policePlanters){
-    const low=Math.min(...ring.map(p=>height(...p))),top=low+PLANTER;
-    const slab=(from,to,color)=>{
-      const m=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(ring.map(([x,z])=>new T.Vector2(x-site.x,z-site.z))),
-        {depth:to-from,bevelEnabled:false}),new T.MeshLambertMaterial({color}));
-      m.rotation.x=Math.PI/2;m.position.set(site.x+2300,to,site.z-450);group.add(m);
-    };
-    slab(low-.4,top-.12,0x5d5140);
-    ring.forEach((a,i)=>{const b=ring[(i+1)%ring.length];wall(...a,...b,PLANTER,.3,true)});
+  // 緑地: 芝と、まわりの低い縁石
+  const lawn=new T.MeshLambertMaterial({color:0x6f9c4e,side:T.DoubleSide});
+  for(const ring of policeLawns){
+    const flat=new T.ShapeGeometry(new T.Shape(ring.map(([x,z])=>new T.Vector2(x-site.x,z-site.z)))),at=flat.attributes.position;
+    for(let i=0;i<at.count;i++){
+      const u=at.getX(i),v=at.getY(i);
+      at.setXYZ(i,u,height(site.x+u,site.z+v)+.09,v);
+    }
+    const order=flat.index.array;   // 表が上を向く順に
+    for(let i=0;i<order.length;i+=3)[order[i],order[i+1]]=[order[i+1],order[i]];
+    flat.computeVertexNormals();
+    const m=new T.Mesh(flat,lawn);
+    m.position.set(site.x+2300,0,site.z-450);group.add(m);
+    ring.forEach((a,i)=>{
+      const b=ring[(i+1)%ring.length],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+      box(x,height(x,z)+.02,z,.15,.26,Math.hypot(b[0]-a[0],b[1]-a[1])+.12,0xb3b1aa,false,Math.atan2(b[0]-a[0],b[1]-a[1]));
+    });
   }
   // 掲示板
   part(-6.6,.5,46.9,1,1.6,.5,stone);

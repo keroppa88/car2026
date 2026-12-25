@@ -3,6 +3,7 @@ import * as T from '../lib/three.module.js';
 
 const X=1304.1,Z=-1439.5,YAW=.184,W=1.12,H=1.86,D=.76;   // 指定の赤い所の真ん中。正面は道のある南
 const local=(u,v)=>[X+u*Math.cos(YAW)+v*Math.sin(YAW),Z-u*Math.sin(YAW)+v*Math.cos(YAW)];
+export const glowAt=[...local(0,D/2+1),4.6];   // 夜、正面の草に光が届く所
 export const vending={pole:[1293.5,-1441.75],top:local(-W/2+.1,-D/2+.1)};
 
 // 正面の絵。lit は夜の光り方: 商品の後ろの白い面が明るく、手前の商品は暗めに残る
@@ -51,6 +52,21 @@ function front(){
   return [canvas,lit].map(k=>{const t=new T.CanvasTexture(k);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t});
 }
 
+// まわりに生やす草の株 [x, z, 背の高さの倍率]。機械に近いほど多く、7 m 先でなくなる
+export function vendingGrass(){
+  let seed=771;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),spots=[];
+  for(let u=-7;u<=7;u+=.5)for(let v=-7;v<=7;v+=.5){
+    const a=u+(rnd()-.5)*.5,b=v+(rnd()-.5)*.5,far=Math.hypot(a,b);
+    if(far>7||rnd()<.25+Math.max(0,(far-1.5)/5.5)*.75)continue;
+    if(a>-W/2-.12&&a<W/2+.6&&Math.abs(b)<D/2+.1)continue;          // 機械の下
+    const step=Math.abs(a)<.75&&b>0&&b<2.6;                       // 正面の、人が立つ所は短くまばら
+    if(step&&rnd()<.6)continue;
+    spots.push([...local(a,b),(step?.35:.62)*(1-.06*far)]);
+  }
+  return spots;
+}
+
 export function vendingMachine(root,height){
   const y=height(X,Z),group=new T.Group();
   group.position.set(X,y,Z);group.rotation.y=YAW;
@@ -58,8 +74,8 @@ export function vendingMachine(root,height){
     const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color}));
     m.position.set(px,py,pz);group.add(m);return m;
   };
-  box(1.9,.5,1.5,0xa3a29c,0,-.13,.1);          // コンクリートの土台
-  const foot=.16;
+  box(1.5,.4,1.1,0x9b9a93,.12,-.18,.04);       // コンクリートの土台。地面から 2 cm だけ出る薄い板
+  const foot=.02;
   box(W,H,D,0xc51f2a,0,foot+H/2,0);
   box(W+.02,.05,D+.02,0xe9ebeb,0,foot+H,0);
   box(.03,H*.86,.05,0xf2f3f3,-W/2-.01,foot+H/2,D/2-.09);
@@ -82,11 +98,11 @@ export function vendingMachine(root,height){
   const at=pool.attributes.position;
   for(let i=0;i<at.count;i++){
     const u=at.getX(i),v=at.getZ(i),[px,pz]=local(u,v);
-    at.setY(i,height(px,pz)-y+.05);
+    at.setY(i,height(px,pz)-y+.012);
   }
-  const glow=new T.Mesh(pool,new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true,depthWrite:false,
-    blending:T.AdditiveBlending,opacity:.42,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-  glow.visible=false;group.add(glow);
+  const glow=new T.Mesh(pool,new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),depthWrite:false,
+    blending:T.AdditiveBlending,opacity:.42,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  glow.visible=false;glow.renderOrder=.6;group.add(glow);   // 地面(.5)のあと、草(.7)より先に描く
   root.add(group);
   let was=null;
   return {

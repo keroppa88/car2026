@@ -268,7 +268,6 @@ export function parkedCars(root,height,free,lots,inside,paved){
     [-3691.25,-61.75,-3693,-59.25,1],
     [-3694.75,-51.25,-3698.25,-47.25,1],
     [-3688,-47,-3691,-42.75,0],
-    [-3693.75,-39,-3696,-35,1],
     [-3678.25,-40.5,-3681,-36.5,0],
   ])car('稚内警察署',(x+u)/2,(z+v)/2,Math.atan2(u-x,v-z),undefined,type);
   const refresh=batches.map((list,type)=>{
