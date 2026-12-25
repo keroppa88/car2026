@@ -36,8 +36,16 @@ export function dressAkagi(course, scene, sun) {
       float m2 = texture2D(akB, w / 23.).b;
       vec3 c = akForest(w, d, vExtra.x, vExtra.z);
       if (lawn > 0.) {
-        float blade = texture2D(akA, w / 2.7).b * .6 + texture2D(akA, w.yx / 8.3).b * .4;
-        vec3 g = mix(vec3(.036, .060, .014), vec3(.080, .098, .028), smoothstep(.25, .80, m2)) * mix(.40, 1.60, blade); c = mix(c, g, lawn);
+        // 葉が立って見える草: 目の方向へずらしながら、葉の先の高さから根元へ 6 段しらべ、最初に当たった葉の高さで明暗を決める(先は明るく、根元は暗い)
+        vec3 V = (vec4(vViewPosition, 0.) * viewMatrix).xyz; vec2 lean = V.xz / max(abs(V.y), .001); lean *= min(1., 3.2 / max(length(lean), .001));
+        float close = 1. - smoothstep(26., 60., d), tall = 0.;
+        if (close > 0.) for (int i = 0; i < 6; i++) {
+          float h = 1. - float(i) / 6.; vec2 q = w + lean * h * .20;                                       // 草たけ 20cm
+          float top = texture2D(akB, q / 1.9).r * .50 + texture2D(akB, q.yx / 4.3).g * .62; if (top > h) { tall = h; break; }
+        }
+        float tuft = texture2D(akB, w / 5.3).g * .5 + texture2D(akA, w / 8.3).b * .5, dry = texture2D(akB, w.yx / 9.7).b;   // 株ごとの明暗と、枯れ葉まじり
+        vec3 g = mix(vec3(.034, .062, .014), vec3(.074, .098, .026), smoothstep(.25, .80, m2)); g = mix(g, vec3(.128, .116, .050), smoothstep(.52, .84, dry) * .55);
+        g *= mix(mix(.50, 1.45, tuft), mix(.16, 1.95, tall * tall * .6 + tall * .4) * mix(.72, 1.24, tuft), close); c = mix(c, g, lawn);
       }
       if (wall > 0.) {   // ザラザラの濃いグレーのコンクリート。上から水の筋、ふちに苔
         vec3 a = abs(normalize(vUp)); float s = smoothstep(.40, .60, a.x / (a.x + a.z + 1e-4)); vec2 u = vec2(mix(w.x, w.y, s), vAt.y);

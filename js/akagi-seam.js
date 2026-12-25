@@ -28,9 +28,28 @@ export function fillSeams({ v, ind, height, paved, near, colour, route, reach })
   }
   const bare = new Set();
   for (const [k, [i, j]] of spots) if (!top.has(k) && near(i * S, j * S) < reach && near(i * S, j * S) > 0 && !paved(i * S, j * S)) bare.add(k);
+  // ---- 細かい地面のふち ----  三角形 1 枚だけが使う辺 = ふち(同じ場所に重なった頂点は 1 つとみなす)
+  const name = (q) => Math.round(v[q * 3] * 50) + ',' + Math.round(v[q * 3 + 1] * 50) + ',' + Math.round(v[q * 3 + 2] * 50), names = [], edges = new Map();
+  for (const q of ind) names[q] ??= name(q);
+  // つづら折りのまん中でつぶれた三角形(3 点が 1 本の線に並ぶ)は、面がないので数えない(数えると、本当の端を見落とす)
+  const flat = (t) => { const [A, B, C] = [ind[t] * 3, ind[t + 1] * 3, ind[t + 2] * 3], ux = v[B] - v[A], uy = v[B + 1] - v[A + 1], uz = v[B + 2] - v[A + 2], wx = v[C] - v[A], wy = v[C + 1] - v[A + 1], wz = v[C + 2] - v[A + 2]; return Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) < .01; };
+  for (let t = 0; t < ind.length; t += 3) if (!flat(t)) for (let e = 0; e < 3; e++) {
+    const a = ind[t + e], b = ind[t + (e + 1) % 3]; if (names[a] === names[b]) continue;
+    const k = names[a] < names[b] ? names[a] + '|' + names[b] : names[b] + '|' + names[a], was = edges.get(k);
+    if (was) was[2]++; else edges.set(k, [a, b, 1, ind[t + (e + 2) % 3]]);
+  }
   // 升目: 何もない点から 2 升ぶん広げる
   const cells = new Map();
   for (const k of bare) { const [i, j] = spots.get(k); for (let a = -2; a <= 1; a++) for (let b = -2; b <= 1; b++) cells.set(key(i + a, j + b), [i + a, j + b]); }
+  // 升目より細い割れ目も残さない: 細かい地面のふちに沿って、必ず下敷きを入れる
+  for (const [a, b, n] of edges.values()) {
+    if (n > 1) continue;
+    const A = a * 3, B = b * 3, L = Math.hypot(v[A] - v[B], v[A + 2] - v[B + 2]), m = Math.max(1, Math.ceil(L / 1));
+    for (let q = 0; q <= m; q++) {
+      const x = v[A] + (v[B] - v[A]) * q / m, z = v[A + 2] + (v[B + 2] - v[A + 2]) * q / m, d = near(x, z); if (d < .1 || d > reach) continue;
+      const i = Math.floor(x / S), j = Math.floor(z / S); for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) cells.set(key(i + e, j + f), [i + e, j + f]);
+    }
+  }
   const id = new Map(), pos = [], col = [], idx = [];
   const point = (i, j) => {
     const k = key(i, j); if (id.has(k)) return id.get(k);
@@ -39,14 +58,7 @@ export function fillSeams({ v, ind, height, paved, near, colour, route, reach })
     id.set(k, pos.length / 3); pos.push(x, y, z); col.push(...colour(x, z)); return pos.length / 3 - 1;
   };
   for (const [i, j] of cells.values()) { const a = point(i, j), b = point(i, j + 1), c = point(i + 1, j), d = point(i + 1, j + 1); idx.push(a, b, c, c, b, d); }
-  // ---- 細かい地面のふちの幕 ----  三角形 1 枚だけが使う辺 = ふち(同じ場所に重なった頂点は 1 つとみなす)
-  const name = (q) => Math.round(v[q * 3] * 50) + ',' + Math.round(v[q * 3 + 1] * 50) + ',' + Math.round(v[q * 3 + 2] * 50), names = [], edges = new Map();
-  for (const q of ind) names[q] ??= name(q);
-  for (let t = 0; t < ind.length; t += 3) for (let e = 0; e < 3; e++) {
-    const a = ind[t + e], b = ind[t + (e + 1) % 3]; if (names[a] === names[b]) continue;
-    const k = names[a] < names[b] ? names[a] + '|' + names[b] : names[b] + '|' + names[a], was = edges.get(k);
-    if (was) was[2]++; else edges.set(k, [a, b, 1, ind[t + (e + 2) % 3]]);
-  }
+  // ---- 細かい地面のふちの幕 ----
   for (const [a, b, n, c] of edges.values()) {
     if (n > 1) continue;
     const inner = (v[b * 3] - v[a * 3]) * (v[c * 3 + 2] - v[a * 3 + 2]) - (v[b * 3 + 2] - v[a * 3 + 2]) * (v[c * 3] - v[a * 3]);   // 地面がある側。幕の表を外へ向ける(裏は暗く写る)

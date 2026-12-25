@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.js';
 import { himeyuriEntrance } from './akagi-himeyuri.js?v=1';
-import { fillSeams } from './akagi-seam.js?v=1';
+import { fillSeams } from './akagi-seam.js?v=2';
 import { treeBillboards } from './osm-city.js?v=20261219-st1';
 
 // 赤城山(県道4号 前橋赤城線、赤城山総合観光案内所の前 → 姫百合駐車場の前)。
@@ -890,7 +890,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       });
       qInfo.forEach(([sd, i], q) => { if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
       const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
-      for (const C of chunks.values()) { if (data.roadBlend) { mk(C.fine); continue; } const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かい作りを 1 枚だけ(粗い作りの継ぎ目に黒いすき間が出ないように。同じものを 2 枚持たない)
+      for (const C of chunks.values()) { if (data.roadBlend) { mk(C.fine); continue; } const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; f.userData.level = 'fine'; c2.userData.level = 'coarse'; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かい作りを 1 枚だけ(粗い作りの継ぎ目に黒いすき間が出ないように。同じものを 2 枚持たない)
     }
     // 赤城山: 細かい地面が張られていない所(つづら折りの上下の道の間など)を、切れ目なくふさぐ(利用者の指示: 斜面の割れ目の根本対応)
     if (akagi) {
@@ -901,9 +901,19 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const tint = (x, z) => { if (meadowCol(x, z)) return MEADOW; if (inAny(bushes, x, z)) return BUSHY; const far = THREE.MathUtils.smoothstep(edgeAt(x, z), 2.5, 7); return grass.map((q, j) => q + (forest[j] - q) * far); };
       const fillMat = new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
       for (const g of fillSeams({ v, ind, height: H, paved, near: edgeAt, colour: tint, route, reach: STRIP - 2 })) { const f = new THREE.Mesh(g, fillMat); f.name = 'akagi-roadside'; scenery.add(f); }
-      // 道のまわり 20m は、これで上から全部ふさがったので、6m 下げてある粗い地面は描かない(軽くなる)
-      const gi = groundGeo.getIndex().array, keep = []; for (let t = 0; t < gi.length; t += 3) if (Math.max(dRoad[gi[t]], dRoad[gi[t + 1]], dRoad[gi[t + 2]]) > EDGE + 20 || [0, 1, 2].some((q) => paved(verts[gi[t + q] * 3], verts[gi[t + q] * 3 + 2]))) keep.push(gi[t], gi[t + 1], gi[t + 2]);
-      groundGeo.setIndex(keep);
+      // 道の下敷き: 路面・路肩・草地のつなぎ目(1cm ほどの段差)から空が見えないように、舗装の色の帯を 7cm 下に敷く
+      { const p = [], c = [], q = [], cut = [[-EDGE - .3, -.45], [-EDGE, -.07], [0, -.07], [EDGE, -.07], [EDGE + .3, -.45]];   // 両はしは草地の下へもぐらせる
+        for (let i = 0; i < n; i++) { const a = route[i], t = tangents[i]; for (const [o, y] of cut) { p.push(a.x + t.x * o, a.y + y, a.z + t.z * o); c.push(.069, .073, .070); } if (i + 1 < n) for (let k = 0; k < 4; k++) { const b = i * 5 + k; q.push(b, b + 5, b + 1, b + 1, b + 5, b + 6); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(q); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 3 })); m.name = 'akagi-under'; scenery.add(m); }
+      // 6m 下げてある粗い地面は、もっと粗く(12m 升目)して下に残す: 針の穴ほどのすき間が残っても、空ではなく暗い地面が見える
+      { const gi = groundGeo.getIndex().array, W = cols + 1, keep = [], deep = (a) => dRoad[a] <= EDGE + 20, swap = new Set();
+        const whole = (x, z) => { for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { const q = (z + b) * W + x + a; if (x + 2 > cols || (z + b) > lines || !deep(q)) return false; } return true; };
+        for (let t = 0; t < gi.length; t += 3) {
+          const ix = Math.min(gi[t] % W, gi[t + 1] % W, gi[t + 2] % W), iz = Math.floor(Math.min(gi[t], gi[t + 1], gi[t + 2]) / W), x = ix - ix % 2, z = iz - iz % 2, k = z * W + x;
+          if (!whole(x, z)) keep.push(gi[t], gi[t + 1], gi[t + 2]); else if (!swap.has(k)) { swap.add(k); keep.push(k, k + 2 * W, k + 2, k + 2, k + 2 * W, k + 2 * W + 2); }
+        }
+        groundGeo.setIndex(keep); }
     }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
