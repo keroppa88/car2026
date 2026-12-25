@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=9';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=10';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -195,7 +195,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
         sky = lay(sky, topSky * vec3(.90, .95, 1.), smoothstep(.2, .8, h));
         vec2 turnTo = vec2(atan(e.x, e.z) / 6.2831853 + .5, sqrt(h));   // 雲は流れる。低い雲はゆっくり、うすい雲は少し速く
         vec3 k = vec3(textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed)}, 0.), 0.).rg, textureLod(clouds, turnTo + vec2(drift * ${f(L.clouds.speed * 2.1)}, 0.), 0.).b);   // x: 低い雲, y: 明るさ, z: うすい雲
-        sky = lay(sky, mix(${v(L.clouds.shade)} * sqrt(tintSky), min(vec3(1.), ${v(L.clouds.light)} * sqrt(tintSun)), k.y), k.x * .88);
+        sky = lay(sky, mix(${v(L.clouds.shade)} * sqrt(tintSky), min(vec3(1.), ${v(L.clouds.light)} * sqrt(tintSun)), k.y), k.x * ${f(L.clouds.amount ?? .88)});
         sky = lay(sky, min(vec3(1.), vec3(.93, .95, .97) * sqrt(tintSun)), k.z);
         gl_FragColor = sky * day;
       }` }));

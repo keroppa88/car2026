@@ -946,6 +946,23 @@ export const MAP_CONFIGS = {
   },
 };
 
+// ルート66(初期開発)は元の区間 GLB の版をそのまま残す(メニューは Others)。route66 は作り直したリアル版(js/route66-map.js)
+MAP_CONFIGS.route66Original = { ...MAP_CONFIGS.route66, label: 'ルート66(初期開発)' };
+MAP_CONFIGS.route66 = {
+  ...MAP_CONFIGS.moor,
+  label: 'ルート66',
+  realLook: 'desert',
+  file: 'procedural:route66',
+  preview: 'picture/root66.png',
+  desertShake: true,
+  nonWallMaterialAliases: ['GunmaRoad'], drivableMaterialAliases: [],
+  sandMaterialAliases: [],
+  spawnReferenceX: 30,
+  spawnReferenceZ: 0,
+  // 右側通行。中央線から車線の中央まで 1.86m(進む向きの左が +)
+  laneOffset: -1.86,
+  spawnOffsetRight: -1.86,
+};
 MAP_CONFIGS.neoOriginal = { ...MAP_CONFIGS.neo, label: '街並み' };
 
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
@@ -957,7 +974,7 @@ export const MENU_GROUPS = [
     ['osaka', '地理データ、大阪の環状線'], ['wakkanai', '稚内の港町と丘陵、ノシャップ岬を巡る海岸線'], ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['neo', '日本の街中・全12地区'], ['shonan', '地理データ、海沿いの道'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['neoOriginal', '日本の街中・初代'], ['nihonbashi', '地理データ、東京駅エリア'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
+    ['neoOriginal', '日本の街中・初代'], ['route66Original', 'アメリカ・モハベ砂漠・初代'], ['nihonbashi', '地理データ、東京駅エリア'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'],
   ] },
 ];
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている

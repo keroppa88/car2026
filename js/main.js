@@ -9,14 +9,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
-import { realFilm } from './real-film.js?v=10';
-import { LOOKS } from './real-looks.js?v=9';
+import { realFilm } from './real-film.js?v=11';
+import { LOOKS } from './real-looks.js?v=10';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-moor';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-r66';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -34,6 +34,7 @@ import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20261225-1';
 import { createMoorGrass } from './moor-real.js?v=1';
 import { createMoorFog } from './moor-fog.js?v=thin1';
+import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=3';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
@@ -71,13 +72,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const FUJI_COURSE = COURSE_KEY === 'fuji' || OSAKA_COURSE;   // 富士スピードウェイ(閉じたサーキット)
   // 赤城山(県道4号の下り)と、同じ作りの筑波山(フルーツライン)・榛名山(県道33号)。はじめと終わりがある1本道
   const AKAGI_COURSE = COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako';   // 榛名湖も同じ作り(一周の輪)
-  const GRID_GROUND_COURSE = COURSE_KEY === 'moor' || FUJI_COURSE || AKAGI_COURSE;   // 地面の高さを格子から直接読むコース
-  const TOUGE_COURSE = COURSE_KEY === 'gunma' || COURSE_KEY === 'moor' || NEO_COURSE || FUJI_COURSE || AKAGI_COURSE;
+  const GRID_GROUND_COURSE = COURSE_KEY === 'moor' || COURSE_KEY === 'route66' || FUJI_COURSE || AKAGI_COURSE;   // 地面の高さを格子から直接読むコース
+  const TOUGE_COURSE = COURSE_KEY === 'gunma' || COURSE_KEY === 'moor' || COURSE_KEY === 'route66' || NEO_COURSE || FUJI_COURSE || AKAGI_COURSE;
   // 地図を見るための視点(ホイールで遠くまで引ける・真上まで振れる・指している所の座標)。日本橋・湘南・富士
   const MAP_VIEW_COURSE = OSM_COURSE || FUJI_COURSE || AKAGI_COURSE;
   const WIDE_ZOOM_COURSE = MAP_VIEW_COURSE || COURSE_KEY === 'tokyo' || COURSE_KEY === 'gunma';   // マウスホイールで全体が見えるところまで引ける(首都高速・ぐんまーも)
   // 海岸線とルート66: 直線の区間をつなぐコース。CPU車の走らせ方を共有する。
-  const ROUTE66_COURSE = COURSE_KEY === 'route66';
+  const ROUTE66_COURSE = COURSE_KEY === 'route66Original';   // 初期開発版
+  const DESERT_COURSE = COURSE_KEY === 'route66';              // リアル版(js/route66-map.js。嵐が丘と同じ走り方)
   const STRAIGHT_SEQUENCE_COURSE = COURSE_KEY === 'sea' || ROUTE66_COURSE;
   const DEBUG_MAP = pageQuery.get('debugMap') === '1';
   const DEMO_SEQUENCE = DEMO_MAPS.map((d) => d.course);   // デモのマップ(game-config.js の DEMO_MAPS。曲・空・昼夜もそこに)
@@ -111,7 +113,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let gunmaAtmosphere = null;
   let moorScenery = null, moorGrass = null;
   let moorFog = null;
-  let route66Scenery = null;
+  let route66Scenery = null, route66Desert = null;
   let neoCity = null;
   let tokyoEkiCity = null;   // 東京駅: 建物の窓など(decorateTokyoEki)
   let neoLastFreePos = null;   // 街並み: 建物にぶつかる前の最後の位置
@@ -623,7 +625,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 嵐が丘は低い雲の曇り空。
   // ルート66は元ゲームの初期色(#9bbae8、上空はその0.42倍)。霧は砂漠の茶色で、
   // 遠くの地面が空に溶けず地平線がくっきり出るようにする。
-  const SKY = COURSE_KEY === 'moor' ? 0x9aa2a6 : ROUTE66_COURSE ? 0x414e61
+  const SKY = COURSE_KEY === 'moor' ? 0x9aa2a6 : DESERT_COURSE ? 0x7db8e6 : ROUTE66_COURSE ? 0x414e61
     : 0x8ecbef;
   scene.background = new THREE.Color(SKY);
   scene.fog = ROUTE66_COURSE
@@ -633,7 +635,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       : new THREE.Fog(SKY, 130, 480);
 
   // near=0.5 keeps enough depth precision at 300 m for the thin road layers
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : DESERT_COURSE ? 14000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
 
   // 色付きの強い環境光はマテリアル色を青白く飽和させるため、昼は中立色で抑える。
   const hemi = new THREE.HemisphereLight(0xffffff, 0x6f7168, 0.55);
@@ -659,7 +661,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // 夜へ切り替えたときは同じ色相を暗くして反映する。
   const weatherTopColor = new THREE.Color(SKY);
   const weatherHorizonColor = new THREE.Color(
-    COURSE_KEY === 'moor' ? 0xd1d5d4 : ROUTE66_COURSE ? 0x9bbae8
+    COURSE_KEY === 'moor' ? 0xd1d5d4 : DESERT_COURSE ? 0xdbecf6 : ROUTE66_COURSE ? 0x9bbae8
       : 0xeaf4fb);
   // ルート66の既定の空: パネル値で スカイ 色調60・彩度95・明暗60、
   // ホライゾン 色調55・彩度40・明暗80(明暗は 0.10+値×0.88 の明度)、雲A。
@@ -798,7 +800,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     weatherSkyUniforms.topColor.value.copy(top);
     weatherSkyUniforms.horizonColor.value.copy(horizon);
     // 街並みは地表のモヤを使わず、道路の奥も地平線の色(パネルで変えた色・夜の暗さ)に合わせる。
-    const hazeForCourse = TOUGE_COURSE && !NEO_COURSE ? gunmaHaze : horizon;
+    gunmaCourse?.setAir?.(horizon, nightMode ? .05 : .05 + .95 * skyShade);
+    const hazeForCourse = TOUGE_COURSE && !NEO_COURSE && !DESERT_COURSE ? gunmaHaze : horizon;
     weatherSkyUniforms.horizonBandColor.value.copy(hazeForCourse);
     weatherSkyUniforms.flatSky.value = weatherFlatSky ? 1 : 0;
     // 選んでいる側(空/地平線)の色をそのまま16進で見せる。夜の減光は反映しない。
@@ -2487,7 +2490,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // インディアナポリスだけユーザー車を250km/h・加速力1.5倍にする。
   // CPU車の速度は個別のAI設定を使うため、この値の影響を受けない。
   // ルート66は自車だけ速度(最高速・各ギア・加速・自動運転の巡航)を1.5倍にする。
-  const PLAYER_SPEED_SCALE = ROUTE66_COURSE ? 1.5 : 1;
+  const PLAYER_SPEED_SCALE = ROUTE66_COURSE || DESERT_COURSE ? 1.5 : 1;
   const PLAYER_TOP_SPEED_KMH = (COURSE_KEY === 'indy' ? 250 : 180) * PLAYER_SPEED_SCALE;
   const PLAYER_TOP_SPEED = PLAYER_TOP_SPEED_KMH / 3.6;
   const PLAYER_ACCEL_MULTIPLIER = (COURSE_KEY === 'indy' ? 1.5 : 1) * PLAYER_SPEED_SCALE;
@@ -4911,7 +4914,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (!gunmaCourse?.route.length || !vehicles.length) return;
     // 街並みは車線が広い(中央線から車線中央まで2.8m)。
     const paths = buildGunmaTrafficPaths(gunmaCourse.route, gunmaCourse.tangents,
-      NEO_COURSE || FUJI_COURSE ? MAP_CONFIG.laneOffset : 2.05, gunmaCourse.seam.offset);
+      NEO_COURSE || FUJI_COURSE || DESERT_COURSE ? MAP_CONFIG.laneOffset : 2.05, gunmaCourse.seam.offset);
     const anchor = nearestRouteIndexTo(gunmaCourse.route, player.pos.x, player.pos.z);
     const starts = {
       same: paths.same.distances[anchor] + 95,
@@ -4927,8 +4930,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           ['oncoming', AKAGI_CPU_UPHILL, [55, 65, 75]],     // 上り: 姫百合駐車場 → 観光案内所
         ]
         : [
-          ['same', GUNMA_CPU_SAME, [65, 75, 85]],
-          ['oncoming', GUNMA_CPU_ONCOMING, [55, 65, 75]],
+          ['same', GUNMA_CPU_SAME * (DESERT_COURSE ? 2 : 1), DESERT_COURSE ? [85, 95, 110] : [65, 75, 85]],
+          ['oncoming', GUNMA_CPU_ONCOMING * (DESERT_COURSE ? 2 : 1), DESERT_COURSE ? [80, 90, 100] : [55, 65, 75]],
         ];
     for (const [direction, count, speeds] of trafficPlan) {
       const path = paths[direction];
@@ -6500,7 +6503,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
           : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi', lake })
-          : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
+          : DESERT_COURSE ? buildRoute66Map() : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
           : ORIGINAL_TOWN ? buildOriginalMap() : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
         if (lake) {
           const {walkingMode} = await import('./wakkanai-android.js?v=11');
@@ -7525,6 +7528,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         route66Scenery = createRoute66Scenery(scene, MAP_CONFIG.segmentFiles,
           MAP_CONFIG.scale, route66LocalX);
         document.body.dataset.mapFog = 'route66-desert';
+      }
+      if (DESERT_COURSE) {
+        // ルート66(リアル版): 地面・山・標識などは地図の外に置く(地面の高さは格子から直接読む)
+        applyWeatherSky();
+        scene.add(gunmaCourse.ground, gunmaCourse.scenery);
+        sandMeshes.push(gunmaCourse.ground);
+        route66Desert = createRoute66Desert(scene, gunmaCourse);   // 近くの石ころ
+        document.body.dataset.mapFog = 'route66-clear';
       }
       if (COURSE_KEY === 'moor') {
         // 嵐が丘: 開けた草原。雲海も木陰もなく、遠くは曇り空の霞に溶ける。
@@ -8842,10 +8853,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     haruna: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',
     route66: 'David Ferguson,The Housebuilding Song (2021)',
+    route66Original: 'David Ferguson,The Housebuilding Song (2021)',
     harunako: 'Akira Senju,The Mystery Of Rampo (1995)',
   }[COURSE_KEY] ?? (COURSE_KEY === 'osaka' ? OSAKA_THEME_PICK : null);
   // ルート66はステージ既定の空のまま流す(曲の空色は当てない)。
-  const GUNMA_THEME_KEEP_SKY = ROUTE66_COURSE;
+  const GUNMA_THEME_KEEP_SKY = ROUTE66_COURSE || DESERT_COURSE;
   let gunmaThemeDone = false;
   let gunmaThemeRetryAt = 0;
   function startGunmaTheme() {
@@ -10158,7 +10170,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const hairpin = akagiDrift && curveAmount > 0.85;
       const targetKmh = hairpin ? 62
         : autoMode === 'gunmaTouge'
-        ? sharp ? 48 : bend ? 78 : 105
+        ? DESERT_COURSE ? 110 : sharp ? 48 : bend ? 78 : 105
         : sharp ? 105 : 130;
       const target = targetKmh / 3.6;
       // 遠方の急カーブを見つけた時点では減速だけ行い、サイドブレーキは
@@ -10977,7 +10989,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // only reach about 160 m past each end; farther out the shifted spot has
     // no road and the car would float in the air.
     const seam = gunmaCourse.seam.offset;
-    const nearSeam = ai.gunmaDistance < 150 || ai.gunmaDistance > path.length - 150;
+    const reach = gunmaCourse.seamReach ?? 150, nearSeam = ai.gunmaDistance < reach || ai.gunmaDistance > path.length - reach;
     let shift = 0, best = Infinity;
     for (const k of nearSeam ? [-1, 0, 1] : [0]) {
       const d2 = (at.x + seam.x * k - player.pos.x) ** 2 + (at.z + seam.z * k - player.pos.z) ** 2;
@@ -12059,7 +12071,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
   const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka', 'wangan']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
-  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'neoOriginal', 'route66', 'moor']);   // 地図なし(Q はビープ音だけ)
+  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'neoOriginal', 'route66', 'route66Original', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
   let beepCtx = null;
   function miniMapBeep() {   // 地図のないマップで Q: 短いビープ音
@@ -12444,7 +12456,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // F: 画面上部のバックミラー。メイン描画の後に後方視点を小窓へ描く。
-  const mirrorCam = new THREE.PerspectiveCamera(55, 3.4, 0.5, TOUGE_COURSE ? 2200 : 1200);
+  const mirrorCam = new THREE.PerspectiveCamera(55, 3.4, 0.5, DESERT_COURSE ? 9000 : TOUGE_COURSE ? 2200 : 1200);
   // Wakkanai: recycle snow in world space. The two ranges share one
   // point buffer, so the nearby flakes stay distinct even when stopped.
   function powderSnow(){
@@ -12644,7 +12656,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     casters: (focus, radius) => tokyoEkiCity?.shadowCasters ? tokyoEkiCity.shadowCasters(focus, radius) : plainCasters(focus, radius),
     groundAt: (x, z) => summer ? 0 : tokyoEkiCity?.heightAt?.(x, z) ?? player.pos.y,
     roadHeight: () => player.pos.y,
-    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : gunmaCourse?.riverY ?? null, stars: () => [weatherStarSystem, weatherSmallStarSystem], clouds: () => cloudDome,
+    overlays: () => [tokyoEkiCity?.overhead, powder?.points, gunmaCourse?.moon, gunmaCourse?.wires], waterLevel: () => COURSE_KEY === 'harunako' ? gunmaCourse?.lakes?.[0]?.y ?? null : gunmaCourse?.riverY ?? null, stars: () => [weatherStarSystem, weatherSmallStarSystem], clouds: () => cloudDome,
     movers: realMovers,
   }) : null;
 
@@ -12813,6 +12825,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           proxy.body.visible = !far;
         }
       }
+      route66Desert?.update(camera, topView);
       if (gunmaAtmosphere) {
         gunmaCourse.mistTime.value += dt;
         gunmaCanopy?.update(dt, weatherDuskLevel());
