@@ -4,7 +4,7 @@ import {curbs} from './wakkanai-curbs.js?v=15';
 import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=3';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=27';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=28';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=16';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';

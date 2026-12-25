@@ -346,13 +346,22 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     [-4190.02,-1911.19],[-4196.05,-1924.07],[-4199.76,-1952.83],[-4201.53,-1984.83],
   ];
   const gone=p=>p.x>-4203&&p.x<-4145&&p.z>-1988&&p.z<-1910&&removed.some(([x,z])=>(p.x-x)**2+(p.z-z)**2<.25);
-  function reserve(u,v,candidate=false){
+  // 警察署の出入口をふさいでいた電柱と街灯は、道に沿って塀の前へずらす。[元の位置, ずらす量 X・Z m]
+  // 並べる計算には元の位置を使うので、ほかの電柱と街灯は動かない。
+  const shifted=[[-3690.8,-28.7,5.93,4.66],[-3695.7,-29.4,-5.04,-3.26]];
+  function settle(x,z){
+    if(x>-3685||x<-3700||z>-24||z<-35)return [x,z];
+    const near=shifted.reduce((a,b)=>Math.hypot(x-a[0],z-a[1])<Math.hypot(x-b[0],z-b[1])?a:b);
+    if(Math.hypot(x-near[0],z-near[1])>2.5)return [x,z];
+    return [x+near[2],z+near[3]];
+  }
+  function reserve(u,v,candidate=false,[x,z]=[u,v]){
     const key=id(u,v);
     if(!occupied.has(key))occupied.set(key,[]);
     occupied.get(key).push([u,v]);
     if(candidate)return;
-    recordPole(u,v);
-    const k=Math.floor(u/256)*4096+Math.floor(v/256);
+    recordPole(x,z);
+    const k=Math.floor(x/256)*4096+Math.floor(z/256);
     if(!bins.has(k))bins.set(k,[[],[]]);
     bin=bins.get(k);
   }
@@ -413,7 +422,8 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
           if(!open(x,z)||curb.drive(x,z))continue;
           const y=height(x,z);
           if(y<.55||Math.abs(y-height(cx,cz))>1.2)continue;
-          const p={x,z,y,nx,nz,links:new Set(),order};
+          const [px,pz]=settle(x,z);
+          const p={x:px,z:pz,y:px===x?y:height(px,pz),nx,nz,links:new Set(),order};
           // 角の駐車場へ移した 1 本は数えない。変圧器と枝線の割り当てが町全体でずれるため。
           if(!onCornerLot(x,z)||z> -1816||z< -1822)order++;
           poles.push(p);
@@ -510,7 +520,9 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
         if(y>.6&&Math.abs(y-height(x,z))<1&&open(u,v,3.6)&&!curb.drive(u,v)){ok=true;break search}
       }
       if(!ok)continue;
-      reserve(u,v);
+      const spot=settle(u,v);
+      reserve(u,v,false,spot);
+      if(spot[0]!==u){[u,v]=spot;y=height(u,v)}
       const point=(h,inset=0)=>new T.Vector3(u-nx*inset,y+h,v-nz*inset);
       const block=(h,inset,w,dy,d,color,type=1)=>{
         dummy.position.copy(point(h,inset));
