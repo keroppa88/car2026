@@ -1219,9 +1219,10 @@ function policeYard(site,base,height,part,box,face,group){
       }
     }
   };
+  // 塀の高さは 100 cm(ブロック 90 cm + 上のふち 10 cm)
   for(const line of policeWalls)for(let i=1;i<line.length;i++){
     const [a,b]=[line[i-1],line[i]];
-    wall(...a,...b,1.25,.4,(line===policeWalls[0]&&i===2)||(line===policeWalls[1]&&i===1));
+    wall(...a,...b,.9,.4,(line===policeWalls[0]&&i===2)||(line===policeWalls[1]&&i===1));
   }
   // 緑地: 芝と、まわりの低い縁石
   const lawn=new T.MeshLambertMaterial({color:0x6f9c4e,side:T.DoubleSide});

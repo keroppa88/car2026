@@ -1,6 +1,6 @@
 import * as T from '../lib/three.module.js';
 import {entryBay,streetSide,asphaltGrain,footprintShade} from './wakkanai-streets.js?v=16';
-import {roadsideLandmarks} from './wakkanai-shops.js?v=20261225-ryokuchi';
+import {roadsideLandmarks} from './wakkanai-shops.js?v=20261225-hei100';
 
 // Linear albedo. Keep pavement close to the 0x515559 carriageway.
 const colours=[0x585c60,0xadaba3,0x977962,0xc1aa82,0x778b50,0x89857c].map(hex=>new T.Color(hex));
