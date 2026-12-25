@@ -339,7 +339,7 @@ export async function buildWakkanai(root, config, lights) {
   const view=new T.Frustum(),projection=new T.Matrix4();
   const bridge = minato(mesh,roads,h,bankHeight,asphaltGrain());
   const ground = new T.MeshLambertMaterial({ vertexColors: true });
-  const woods=lights?.tapeTown ? hillCover() : null;
+  const woods=lights?.tapeTown ? hillCover(hillRelief(h)) : null;
   woods?.shade(ground);
   const shore=concreteShore(inside);
   let shoreGround;
@@ -2447,9 +2447,56 @@ function coarseLand(indices,cx=Infinity,cz=Infinity){
   return new T.BufferAttribute(new ((indices instanceof Uint32Array || (Array.isArray(indices)&&indices.some(i=>i>=65535)))?Uint32Array:Uint16Array)(out),1);
 }
 
+// 街に面した山の明暗。指定された線の近くだけ、16 m の標高から谷を暗く・尾根を明るくする絵を作る。
+// 遠くで形を粗くしても(coarseLand)、この絵は細かいままなので谷すじが残る。
+const TOWN_RIDGE=[[-4611.25,-1512.25],[-4599.25,-818.5],[-4620,-424.75],[-4625.5,-122.5],[-4432.75,-44.5],
+  [-4730,182.5],[-4807.25,422.75],[-4475.75,393.25],[-4194.75,145],[-4231.5,620],[-4161.5,999.25],
+  [-4936.75,1629.5],[-5382.75,1772.5]];
+const RELIEF={near:500,far:950,base:.76,valley:.17,ridge:.022,slope:1.30,min:.32,max:.96,woods:1.7};   // 線からの距離 m と、明暗の強さ(woods = 木のむら)
+function hillRelief(h){
+  const x0=-6352,z0=-2480,W=200,H=332,first=(x0/16+600)+(z0/16+400)*1201;
+  const land=new Float32Array(W*H);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++)land[i+j*W]=h[first+i+j*1201];
+  const blur=(src,r)=>{   // 縦横の平均を2回
+    let a=src;
+    for(const step of [1,W,1,W]){
+      const b=new Float32Array(W*H),n=step===1?W:H;
+      for(let k=0;k<W*H;k++){
+        const at=step===1?k%W:Math.floor(k/W);let sum=0,m=0;
+        for(let d=-r;d<=r;d++)if(at+d>=0&&at+d<n){sum+=a[k+d*step];m++;}
+        b[k]=sum/m;
+      }
+      a=b;
+    }
+    return a;
+  };
+  const fine=blur(land,1),mid=blur(land,3),wide=blur(land,8),data=new Uint8Array(2*W*H).fill(128);
+  for(let k=0;k<W*H;k++)data[2*k+1]=0;
+  for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){
+    const x=x0+i*16,z=z0+j*16,k=i+j*W;let d=Infinity;
+    for(let n=1;n<TOWN_RIDGE.length;n++){
+      const [u,v]=TOWN_RIDGE[n-1],dx=TOWN_RIDGE[n][0]-u,dz=TOWN_RIDGE[n][1]-v;
+      const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz)));
+      d=Math.min(d,Math.hypot(x-u-t*dx,z-v-t*dz));
+    }
+    const t=Math.max(0,Math.min(1,(RELIEF.far-d)/(RELIEF.far-RELIEF.near))),weight=t*t*(3-2*t);
+    if(!weight)continue;
+    // 南東の日差し(real-looks の north と同じ向き)に向いた斜面は明るく、背いた斜面は暗く
+    const sx=(fine[k+1]-fine[k-1])/32,sz=(fine[k+W]-fine[k-W])/32;
+    const sun=-(.30*sx+.95*sz)/Math.sqrt(1+sx*sx+sz*sz);
+    const fold=(land[k]-mid[k])*.7+(mid[k]-wide[k])*.45;   // 谷は負、尾根は正
+    const light=RELIEF.base+fold*(fold<0?RELIEF.valley:RELIEF.ridge)+RELIEF.slope*(sun<0?sun:.35*sun);
+    data[2*k+1]=Math.round(255*weight);
+    data[2*k]=Math.round(128*(1+(Math.max(RELIEF.min,Math.min(RELIEF.max,light))-1)*weight));
+  }
+  const map=new T.DataTexture(data,W,H,T.RGFormat);
+  map.minFilter=map.magFilter=T.LinearFilter;map.unpackAlignment=1;map.needsUpdate=true;
+  return {map,box:new T.Vector4(x0-8,z0-8,W*16,H*16)};
+}
+
 // Retain the surveyed DEM, its LOD and collision triangles. One canopy atlas
 // shades the slopes of high ground.
-function hillCover(){
+function hillCover(relief){
   const cv=document.createElement('canvas');
   cv.width=512;cv.height=256;
   const ctx=cv.getContext('2d');
@@ -2480,10 +2527,10 @@ function hillCover(){
       material.customProgramCacheKey=()=>key+'-wood';
       material.onBeforeCompile=shader=>{
         previous.call(material,shader);
-        shader.uniforms.canopy={value:map};shader.uniforms.daylight=sunlit;
+        shader.uniforms.canopy={value:map};shader.uniforms.relief={value:relief.map};shader.uniforms.reliefBox={value:relief.box};shader.uniforms.daylight=sunlit;
         shader.vertexShader='varying vec3 landPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
           '#include <begin_vertex>\n landPos=position;');
-        shader.fragmentShader='varying vec3 landPos; uniform sampler2D canopy; uniform float daylight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        shader.fragmentShader='varying vec3 landPos; uniform sampler2D canopy,relief; uniform vec4 reliefBox; uniform float daylight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
           #include <color_fragment>
           float d=distance(cameraPosition,landPos);
           float trees=smoothstep(13.,46.,landPos.y)*smoothstep(50.,230.,d);
@@ -2496,6 +2543,12 @@ function hillCover(){
             float grove=texture2D(canopy,vec2((landPos.x-.73*landPos.z)/1210.,.12+landPos.y/550.),-1.).r;
             vec3 woods=vec3(.052,.116,.074)*clamp(-1.52+2.38*leaves+2.43*grove,.29,1.88);
             woods=mix(woods,vec3(.15,.21,.23),.65*daylight*smoothstep(680.,3100.,d));
+            vec2 fold=texture2D(relief,(landPos.xz-reliefBox.xy)/reliefBox.zw).rg;   // 街に面した山の谷と尾根、木のむら
+            if(fold.g>0.){
+              vec2 crown=landPos.xz/vec2(440.,216.);crown.y=.07+.86*abs(fract(crown.y*.5)*2.-1.);
+              woods*=1.+fold.g*clamp(${RELIEF.woods.toFixed(2)}*(texture2D(canopy,crown,-1.2).r-.47),-.45,.24);
+            }
+            woods*=fold.r*(255./128.);
             diffuseColor.rgb=mix(diffuseColor.rgb,woods,.94*trees);
           }`);
       };
