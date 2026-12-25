@@ -28,6 +28,7 @@ const signImages = new Map([
   ['ベストホーム', 'besthome.png'],
   ['SUBARU', 'subaru.png'],
   ['三菱自動車', 'mitsubishi.png'],
+  ['伊藤商会', 'ito-shokai.png'],
 ]);
 const cache = new Map();
 function signFace(style) {
@@ -1244,16 +1245,16 @@ function buildRoadsideLandmark(site,height,box,face,group) {
     for(let y=1.2;y<8.9;y+=.4)slab(L-.3,L-.25,y,y+.05,-1.55,-.8,joint);
     slab(L-.05,L,.05,2.2,-19,-17.8,0xc9cdcc);
     for(const v of [15,8,1,-6,-13]){onRight(v,5.4,2.4,1.3,.06,0xe6e8e7);onRight(v,5.4,2.24,1.14,.09,0x5c6f79)}
-    // 看板: 指定の水色枠の真ん中。幅は枠の 3/4(5.2 m)、下端は建物の屋根(8.16 m)より上。両面。
-    const pole={x:-2779.3,z:357.4,yaw:-.2},foot=height(pole.x,pole.z)-base,mid=H+.9+2.48-foot;
+    // 看板: 指定の水色枠の真ん中から、建物と反対側へ 50 cm。幅は枠の 3/4(5.2 m)、下端は建物の屋根(8.16 m)より上。両面。
+    const pole={x:-2778.82,z:357.54,yaw:-.2},foot=height(pole.x,pole.z)-base,mid=H+.9+2.48-foot;
     const stand=(u,y,v,wide,high,deep,color,solid=false)=>{
       const [px,pz]=world(pole,u,v);
       box(px,base+foot+y,pz,wide,high,deep,color,solid,pole.yaw);
     };
-    for(const v of [-.55,.55])stand(0,(mid-2.3-.4)/2,v,.4,mid-2.3+.4,.4,0xe4e7e7,true);
-    stand(0,mid,0,1.12,4.95,5.18,0xdfe2e3);
+    for(const v of [-.55,.55])stand(0,(mid-2.3-.4)/2,v,.2,mid-2.3+.4,.2,0xe4e7e7,true);
+    stand(0,mid,0,.75,4.95,5.18,0xdfe2e3);
     for(const f of [-1,1]){
-      const [px,pz]=world(pole,f*.68,0);
+      const [px,pz]=world(pole,f*.5,0);
       face(px,base+foot+mid,pz,pole.yaw+f*Math.PI/2,5.1,4.88,'MAZDA');
     }
     return;
@@ -1344,8 +1345,10 @@ function buildRoadsideLandmark(site,height,box,face,group) {
     group.add(roof);
     for(const u of [L-.27,R+.2])slab(u,u+.07,3.3,3.52,B,F-.1,blue);
     // 道側いっぱいの看板
-    slab(L-.12,R+.12,3.05,4.7,F-.02,F+.16,0xcfd4d4);
-    panel(mid,3.875,F+.16,R-L+.2,1.62,name);
+    // 提供された画像(縦横 約 1:5)をそのまま貼る。下端は引き戸のすぐ上
+    const wide=R-L+.2,high=wide*128/632,low=2.4;
+    slab(L-.12,R+.12,low-.03,low+high+.03,F-.02,F+.16,0xcfd4d4);
+    panel(mid,low+high/2,F+.19,wide,high,name);
     for(let i=0;i<5;i++)slab(L+.8+i*2.85,L+.88+i*2.85,3.4,4.6,F-.5,F-.02,zinc);
     // 車庫の右奥の室外機
     slab(R-1.7,R-.75,.35,1.2,back+.15,back+.55,0xd3d5d1);
