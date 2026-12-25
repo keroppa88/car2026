@@ -953,7 +953,7 @@ MAP_CONFIGS.route66 = {
   label: 'ルート66',
   realLook: 'desert',
   file: 'procedural:route66',
-  preview: 'picture/root66.png',
+  preview: 'picture/route66.jpg',
   desertShake: true,
   nonWallMaterialAliases: ['GunmaRoad'], drivableMaterialAliases: [],
   sandMaterialAliases: [],

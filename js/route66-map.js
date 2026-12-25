@@ -4,6 +4,7 @@
 //   createRoute66Desert(): 近くの石ころと、道ばたの枯れ草(カメラの近くだけ)
 // 初期開発版は game-config.js の route66Original(js/route66-scenery.js)。
 import * as THREE from '../lib/three.module.js';
+import { LOTS, lotAt, buildTown } from './route66-town.js?v=3';
 
 const P = 12000, STEP = 8, FAR_STEP = 24, COLS = P / STEP, HALF = 4.5;   // HALF: 舗装の半分の幅
 export const LANE = 1.86;                                                  // 中央線から車線の中央まで
@@ -56,6 +57,10 @@ export function buildRoute66Map() {
     for (const [hx, hv, lx, lv, h] of HILLS) {
       const dx = mod(x - hx + P / 2, P) - P / 2, d = Math.hypot(dx / lx, (v - hv) / lv) * (1 + (noise(x, v, 120, 31) - .5) * .5); if (d >= 1.25) continue;
       const add = h * Math.pow(1 - smooth(0, 1.25, d), 1.15) * (.20 + ridged(x, v, 40) * 1.6 + (noise(x, v, 60, 44) - .5) * .30) * smooth(9, 40, a); y += add; stony = Math.max(stony, smooth(1.5, 9, add));
+    }
+    for (const l of LOTS) {   // 建物の敷地: 平らにならし、道の側と外側へなだらかにつなぐ
+      if (v * l.to < 0) continue; const d = Math.abs(mod(x - l.x + P / 2, P) - P / 2), k = (1 - smooth(l.half, l.half + 18, d)) * smooth(Math.min(7.5, Math.abs(l.from) - 1), Math.max(14, Math.abs(l.from) - 6) + .01, a) * (1 - smooth(Math.abs(l.to), Math.abs(l.to) + 20, a));
+      if (k > 0) { y = lerp(y, long(l.x) + dips(l.x) - (l.bare ? 0 : .12), k); stony *= 1 - k; }
     }
     return y;
   };
@@ -121,10 +126,11 @@ export function buildRoute66Map() {
   const lines = poles(scenery, spot, span);
   roadside(scenery, spot, span);
   bushes(scenery, surface, span);
+  const lights = buildTown(scenery, spot, groundHeightAt, span, P, billboard);
   const mistColor = new THREE.Color();
   return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: lines,
     groundHeightAt, groundNormalAt, surface, gridBounds: { minX: -1500, maxX: P + 1500, minZ: -2300, maxZ: 2300 }, uniforms,
-    setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; } };
+    setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; lights(shade < .3); } };
 }
 
 // ---- 質感のもと ----
@@ -142,7 +148,7 @@ function desertUniforms() {
     const o = (x + y * M) * 4, gap = clamp((d2 - d1) * 2.6, 0, 1); stone[o] = best[2] * 255; stone[o + 1] = gap * 255; stone[o + 2] = clamp(.5 + (bx * .8 + by * .6) * 1.1, 0, 1) * gap * 255; stone[o + 3] = best[3] * 255;
   }
   const chips = new THREE.DataTexture(stone, M, M, THREE.RGBAFormat); finish(chips, 4);
-  return shared = { mottle: { value: mottle }, chips: { value: chips }, cracks: { value: crackMap() }, airColor: { value: new THREE.Color(.75, .82, .88) }, shade: { value: 1 }, sunWay: { value: new THREE.Vector3(-.5, .62, .6).normalize() } };
+  return shared = { mottle: { value: mottle }, chips: { value: chips }, cracks: { value: crackMap() }, airColor: { value: new THREE.Color(.75, .82, .88) }, shade: { value: 1 }, sunWay: { value: new THREE.Vector3(-.5, .62, .6).normalize() }, lots: { value: LOTS.map((l) => new THREE.Vector4(l.x, l.half, (l.from + l.to) / 2, Math.abs(l.to - l.from) / 2 * (l.bare ? -1 : 1))) } };
 }
 function finish(t, aniso) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; }
 // ひび割れの絵 4 種(横 4 列)。1 枚 = 幅 9 m × 長さ 18 m。R 細いひび G 補修のタール(黒くうねる線)B 亀の甲のひび
@@ -182,7 +188,7 @@ function desertMaterial(uniforms) {
   const material = new THREE.MeshLambertMaterial({ name: 'Route66Ground', side: THREE.DoubleSide });
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms); passPosition(sh, ['attribute vec2 across; varying vec2 vAcross; varying vec3 vUp; varying float vFar;', 'vAcross = across; vUp = normal; vFar = -mvPosition.z;']);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec2 vAcross; varying float vFar; varying vec3 vUp;' + HEAD)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec2 vAcross; varying float vFar; varying vec3 vUp; uniform vec4 lots[' + LOTS.length + '];' + HEAD)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(mix(normalize(vNormal), (viewMatrix * vec4(0., 1., 0., 0.)).xyz, .6)); vec3 geometryNormal = normal;')
       .replace('#include <color_fragment>', `
         vec4 broad = mot(vec4(9., .00033, -4., .00071)), some = mot(vec4(83., .0031, -37., .0066)), fine = vec4(.5), grit = vec4(.4, .8, .45, .5);
@@ -200,6 +206,15 @@ function desertMaterial(uniforms) {
           vec3 rock = mix(vec3(.150, .092, .062), vec3(.285, .192, .128), smoothstep(.2, .8, some.g * .5 + gully * .5)) * mix(.50, 1.30, gully) * mix(.45, 1.22, smoothstep(0., .5, face.g)) * mix(.74, 1.24, face.r) * mix(.50, 1.14, smoothstep(0., .45, crag.g)) * mix(.76, 1.22, crag.b) * mix(.85, 1.15, fine.r);
           sand = mix(sand, rock, steep);
         }
+        if (vFar < 900.) {   // 建物の敷地: 日に焼けて砂をかぶった、古いコンクリートと砂利
+          float xx = mod(vPos.x, ${P}.);
+          for (int i = 0; i < ${LOTS.length}; i++) if (lots[i].w > 0.) { vec2 d = vec2(abs(xx - lots[i].x) - lots[i].y, abs(vAcross.x - lots[i].z) - lots[i].w); float reach = max(d.x, d.y);
+            float drive = max(abs(abs(xx - lots[i].x) - lots[i].y * .62) - 4.2, max(-vAcross.x - 12., vAcross.x + 4.));   // 道からの出入口
+            float k = max(1. - smoothstep(-2.4, .6, reach + (some.r - .5) * 3. + (fine.g - .5) * 1.6), 1. - smoothstep(-1.4, .6, drive + (some.g - .5) * 2.)) ; if (k <= 0.) continue;
+            vec2 slab = abs(fract(vec2(xx, vAcross.x) / 4.6) - .5); float joint = smoothstep(.488, .496, max(slab.x, slab.y));
+            vec3 floorColour = vec3(.300, .272, .228) * mix(.72, 1.22, fine.r) * mix(.80, 1.15, some.b) * mix(.80, 1.08, grit.g); floorColour *= 1. - .45 * joint * (1. - smoothstep(60., 160., vFar)); floorColour *= 1. - .30 * smoothstep(.60, .74, some.a * .6 + fine.b * .4);
+            sand = mix(sand, mix(floorColour, sand, .20 + .45 * smoothstep(.50, .72, some.r)), k); }
+        }
         diffuseColor.rgb = sand;`)
       .replace('#include <output_fragment>', `
         // 遠く: 日なたと日陰をここで付け、青い空気に溶かす(画面処理は遠くの色をそのまま残す)
@@ -209,7 +224,7 @@ function desertMaterial(uniforms) {
         float air = 1. - exp(-max(vFar - 500., 0.) / 5200.); outgoingLight = mix(outgoingLight, airColor * vec3(.66, .76, .92), air * .92);
         #include <output_fragment>`);
   };
-  material.customProgramCacheKey = () => 'route66-ground'; return material;
+  material.customProgramCacheKey = () => 'route66-ground-2'; return material;
 }
 
 // 古い舗装: 粗い砕石がむき出しで、日に焼けた茶色っぽい灰色。ときどきひび割れ。線はかすれている
@@ -338,7 +353,7 @@ function bushes(scenery, surface, span) {
   const material = new THREE.MeshLambertMaterial({ name: 'Route66Bush', map: bushMap(), alphaTest: .36, side: THREE.DoubleSide }); billboard(null, material);
   const quad = new THREE.PlaneGeometry(1, 1); quad.translate(0, .5, 0);
   const BLOCK = 1200, lists = Array.from({ length: P / BLOCK }, () => []);
-  const put = (x, z, size, kind, wide) => { const [k] = [Math.floor(mod(x, P) / BLOCK)], X = mod(x, P), { y, v } = surface(X, z); if (Math.abs(v) < 8.5) return; lists[k].push([X, y, z, size, kind, wide, hash(x * 10, z * 10, 5) - .5]); };
+  const put = (x, z, size, kind, wide) => { const [k] = [Math.floor(mod(x, P) / BLOCK)], X = mod(x, P), { y, v } = surface(X, z); if (Math.abs(v) < 8.5 || lotAt(X, v, 3)) return; lists[k].push([X, y, z, size, kind, wide, hash(x * 10, z * 10, 5) - .5]); };
   // まばら: 広い砂漠に、ところどころ。数株が集まる所もある
   const rnd = seeded(20660);
   for (let n = 0; n < 2100; n++) {
@@ -368,7 +383,7 @@ export function createRoute66Desert(scene, course) {
   const SIDE = cells * 2 + 4, keyA = new Int32Array(SIDE * SIDE).fill(1e9), keyB = new Int32Array(SIDE * SIDE), kept = new Float32Array(SIDE * SIDE * 19), live = new Uint8Array(SIDE * SIDE);
   const lay = (a, b, k) => {   // 1 マスに 1 つまで。一度計算したら覚えておく
     keyA[k] = a; keyB[k] = b; live[k] = 0; const w = mod(a, wx), x = (a + hash(w, b, 11) - .5) * CELL, z = (b + hash(w, b, 23) - .5) * CELL; if (hash(w, b, 3) > .60) return;
-    const { y, v } = course.surface(x, z), away = Math.abs(v); if (away < 5.6) return;
+    const { y, v } = course.surface(x, z), away = Math.abs(v); if (away < 5.6 || lotAt(mod(x, P), v, 1)) return;
     const big = hash(w, b, 71), rocky = mod(x, P) > ROCKY[0] && mod(x, P) < ROCKY[1], r = (.05 + hash(w, b, 37) * .15) * (big > (rocky ? .90 : .975) && away > 9 ? 2.2 + hash(w, b, 73) * (rocky ? 3 : 1.6) : 1) * (away < 8 ? .6 : 1);
     size.set(r * (.8 + hash(w, b, 43) * .6), r * (.5 + hash(w, b, 41) * .45), r * (.8 + hash(w, b, 47) * .6)); e.set((hash(w, b, 53) - .5) * .7, hash(w, b, 59) * TAU, (hash(w, b, 61) - .5) * .7); M.compose(at.set(x, y + size.y * .35, z), q.setFromEuler(e), size); kept.set(M.elements, k * 19);
     const c = colours[Math.floor(hash(w, b, 67) * colours.length)], l = .72 + hash(w, b, 69) * .5; kept.set([c.r * l, c.g * l, c.b * l], k * 19 + 16); live[k] = 1;
