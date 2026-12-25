@@ -368,6 +368,17 @@ function signFace(style) {
       c.lineWidth=7;c.lineJoin='round';c.strokeStyle='#17181b';c.strokeText('紳 士 服',0,436,640);
       c.restore();
       break;
+    case 'MAZDA':
+      fill(0xdfe2e3);
+      label('MAZDA',512,200,270,920,'#0f4687');
+      c.lineWidth=12;c.lineJoin='round';c.strokeStyle='#0f4687';c.strokeText('MAZDA',512,200,920);
+      label('マツダ',512,415,136,720,'#14181b');
+      c.lineWidth=8;c.strokeStyle='#14181b';c.strokeText('マツダ',512,415,720);
+      break;
+    case 'MAZDA wall':
+      fill(0x9b5844);
+      label('MAZDA',512,262,330,960,'#d5dce3');
+      break;
     case '伊藤商会':
       // 横に長い古いトタンの看板(約 8:1)
       canvas.width=2048;canvas.height=256;
@@ -863,6 +874,7 @@ export const roadsideLandmarks = [
   {name:'はるやま',x:-3619.2,z:-5.5,yaw:-.58,w:20.7,d:40.3,h:6.2,edge:22},
   {name:'伊藤商会',x:-3366.6,z:127.5,yaw:-.36,w:13.1,d:20.6,h:3.5,edge:11.7},
   {name:'白い3階建て',x:-3375.9,z:112.2,yaw:-.40,w:14.3,d:37.2,h:10.3,edge:22},
+  {name:'マツダ',x:-2784.6,z:336,yaw:-.281,w:23.3,d:47.4,h:8,edge:24},
   {name:'すき家',x:-3321.1,z:192.7,yaw:2.70,w:14.8,d:9.8,h:4.5,edge:13},
   {name:'ツルハドラッグ',x:-3569.1,z:128.7,yaw:2.74,w:40.5,d:31.2,h:6.5,edge:50},
 ];
@@ -1177,6 +1189,72 @@ function buildRoadsideLandmark(site,height,box,face,group) {
     for(const [y,W,H,title] of [[10.94,4.9,2.84,'D emblem'],[7.37,3.44,3.44,'稚内店']]){
       part(px,foot+y,pz,.54,H,W,white);
       for(const f of [-1,1])panel(px+f*.28,foot+y,pz,W,H,title,f*Math.PI/2);
+    }
+    return;
+  }
+  if(name==='マツダ'){
+    // 赤茶色の2階建て。指定のピンク枠(道側 23.4 m、奥 21.1 m の台形、奥行 47.4 m)。
+    const L=-14,F=22,B=-25.4,H=8,brick=0x9b5844,joint=0x844737,navy=0x23539b,glass=0x7f97a0,pale=0x9fb3b9,steel=0xd4d9da;
+    const right=v=>7.05+(v-B)*2.25/(F-B),R=right(F),tilt=2.25/(F-B);
+    const slab=(u0,u1,y0,y1,v0,v1,color,solid=false)=>part((u0+u1)/2,(y0+y1)/2,(v0+v1)/2,u1-u0,y1-y0,v1-v0,color,solid);
+    const plan=(grow,y0,y1,color)=>{
+      const ring=[[L-grow,B-grow],[right(B)+grow,B-grow],[R+grow,F+grow],[L-grow,F+grow]].map(([u,v])=>{
+        const [px,pz]=world(site,u,v);return new T.Vector2(px-x,pz-z);
+      });
+      const m=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(ring),{depth:y1-y0,bevelEnabled:false}),new T.MeshLambertMaterial({color}));
+      m.rotation.x=Math.PI/2;m.position.set(x+2300,base+y1,z-450);group.add(m);
+    };
+    plan(0,-1.2,H,brick);
+    plan(.08,H,H+.16,ROOF);
+    for(let i=0;i<4;i++){   // 当たり判定(見えない内側)
+      const v=B+(F-B)*i/4,e=B+(F-B)*(i+1)/4;
+      slab(L+.06,right(v)-.06,-1,H-.1,v+(i?0:.06),e-(i<3?0:.06),brick,true);
+    }
+    const onRight=(v,y,wide,high,out,color)=>{
+      const [px,pz]=world(site,right(v)+out/2,v);
+      box(px,base+y,pz,out,high,wide,color,false,yaw+tilt);
+    };
+    for(let y=.8;y<H;y+=.8){   // れんがの目地
+      slab(L-.02,L,y-.02,y+.02,B,F,joint);
+      onRight((B+F)/2,y,F-B,.04,.02,joint);
+      if(y>5.7)slab(L,R,y-.02,y+.02,F,F+.02,joint);
+    }
+    // 道側: いっぱいのガラスと、角を少し回り込む青い帯
+    const back=F-1.1,n=11,bay=(R-L)/n;
+    slab(L-.1,R+.1,-.6,.28,F-1.1,F+.16,0xb9bbb8);
+    slab(L,R,.28,4.15,F,F+.05,steel);
+    for(let i=0;i<n;i++)slab(L+i*bay+.06,L+(i+1)*bay-.06,.34,4.1,F,F+.1,i%4===1?pale:glass);
+    slab(L-.06,L,.28,4.15,back,F,0x3d4a50);
+    slab(L-.28,R+.28,4.15,5.6,back,F+.38,navy);
+    slab(L-.3,R+.3,5.6,5.68,back,F+.4,0x1c417a);
+    for(let i=0;i<5;i++){
+      const u=L+(R-L)*(i+.5)/5;
+      slab(u-.95,u+.95,4.55,5.2,F+.38,F+.42,0xeef0f0);
+    }
+    panel(L+7.2,6.85,F+.03,6.2,1.5,'MAZDA wall');
+    slab(R-4.4,R-1,6.45,7.05,F,F+.06,0xe7e9e8);
+    // 左の壁: 2階の窓とはしご
+    const pane=(v0,v1,y0=4.75,y1=6.05)=>{
+      slab(L-.06,L,y0,y1,v0,v1,0xe6e8e7);
+      slab(L-.09,L,y0+.08,y1-.08,v0+.08,v1-.08,0x5c6f79);
+    };
+    for(const [a,b] of [[15.3,18],[12.2,15],[9.2,11.9],[4.2,6.6],[-6.2,-4],[-14.6,-12.4]])pane(a,b);
+    pane(-22.6,-21.3,5,5.9);
+    for(const v of [-.35,.35])slab(L-.3,L-.24,.9,9,v-1.2,v-1.14,joint);
+    for(let y=1.2;y<8.9;y+=.4)slab(L-.3,L-.25,y,y+.05,-1.55,-.8,joint);
+    slab(L-.05,L,.05,2.2,-19,-17.8,0xc9cdcc);
+    for(const v of [15,8,1,-6,-13]){onRight(v,5.4,2.4,1.3,.06,0xe6e8e7);onRight(v,5.4,2.24,1.14,.09,0x5c6f79)}
+    // 看板: 指定の水色枠(長さ 6.9 m、厚さ 1.5 m)。道を走る車から見えるよう両面。
+    const pole={x:-2779.3,z:357.4,yaw:-.2},foot=height(pole.x,pole.z)-base;
+    const stand=(u,y,v,wide,high,deep,color,solid=false)=>{
+      const [px,pz]=world(pole,u,v);
+      box(px,base+foot+y,pz,wide,high,deep,color,solid,pole.yaw);
+    };
+    for(const v of [-.55,.55])stand(0,3.1,v,.4,7,.4,0xe4e7e7,true);
+    stand(0,9.7,0,1.5,6.6,6.9,0xdfe2e3);
+    for(const f of [-1,1]){
+      const [px,pz]=world(pole,f*.87,0);
+      face(px,base+foot+9.7,pz,pole.yaw+f*Math.PI/2,6.8,6.5,'MAZDA');
     }
     return;
   }
