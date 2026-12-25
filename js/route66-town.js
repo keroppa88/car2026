@@ -167,9 +167,9 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
       // 看板(枠の外側で 2.1 × 1.35 m): 玄関の屋根の前のふちから、道の側へ突き出す。両方の車から読める
       { const c = f + 5.2; K.box('wood', '#7a5230', 0, 2.9, c, .13, 1.35, 2.1); for (const y of [2.88, 4.17]) K.box('wood', '#6a4526', 0, y, c, .24, .09, 2.14); for (const a of [-1.03, 1.03]) K.box('wood', '#6a4526', 0, 2.9, c + a, .24, 1.35, .08); K.sign('cafe_sign', [0, 3.0, c], AHEAD, 1.96, 1.137, true); for (const y of [2.94, 4.2]) K.tube('wood', '#6a4a2c', [0, y, f + 2.6], [0, y, c - 1], .06, .06, 6); }
       for (const a of [-.55, .55]) K.tube('metal', '#5c7a68', [13.9, 0, f + 6 + a], [13.9, 2.5, f + 6 + a], .04, .04, 6); K.box('metal', '#9a9c96', 13.9, 1.85, f + 6, .04, .7, 1.4); K.sign('cafe_blue', [13.9, 1.85, f + 6], AHEAD, 1.4, .7, true, false);
-      // 給水塔: カフェに向かって右どなり 10 m、舗装のふちから 2 m 奥。寸法は写真から: 遠景の写真で脚 54 : 台から上 58、直径 30。
+      // 給水塔: カフェに向かって左うしろ(画面の赤い車の位置、2026-12-25)。寸法は写真から: 遠景の写真で脚 54 : 台から上 58、直径 30。
       // 脚立の人の座高とはしごの段を物差しにして、台 4.5 m・全高 9.3 m・直径 2.5 m。大きさだけ変えたい時は k(1 = この寸法)
-      { const k = 1, H = 4.5 * k, TIP = 5.15 * k, CONE = 5.9 * k, RING = 6.35 * k, TOP = 9.12 * k, R = 1.25 * k, FOOT = 1.15 * k, NECK = .60 * k, CAGE = 1.14 * k, U = R2 + 10 + FOOT, V = -4.5 - 2 - FOOT, SKIN = '#e3d193', IRON = '#5d544c', PALE = '#d9d5ca', N = 28;
+      { const k = 1, H = 4.5 * k, TIP = 5.15 * k, CONE = 5.9 * k, RING = 6.35 * k, TOP = 9.12 * k, R = 1.25 * k, FOOT = 1.15 * k, NECK = .60 * k, CAGE = 1.14 * k, U = -23.1, V = -40.0, SKIN = '#e3d193', IRON = '#5d544c', PALE = '#d9d5ca', N = 28;
         const at = (a, b, y) => [U + a, y, V + b], ring = (g, y) => Array.from({ length: N }, (_, i) => at(Math.cos(i / N * TAU) * g, Math.sin(i / N * TAU) * g, y)), skin = (g0, y0, g1, y1, colour) => { const A = ring(g0, y0), B = ring(g1, y1); for (let i = 0; i < N; i++) { const j = (i + 1) % N; K.face('paint', colour, [A[i], A[j], B[j], B[i]], [[i * .1, y0 / 3], [(i + 1) * .1, y0 / 3], [(i + 1) * .1, y1 / 3], [i * .1, y1 / 3]]); } };
         skin(.14, TIP, R * .86, CONE - .14, '#d2bf80'); skin(R * .86, CONE - .14, R, CONE, '#d9c78a'); skin(R, CONE, R, TOP, SKIN); skin(R, TOP, R * .82, TOP + .13, '#dccb8e'); skin(R * .82, TOP + .13, .12, TOP + .26, '#d8c688'); skin(R + .05, RING - .07, R + .05, RING + .07, PALE);   // タンク: 下は円すい、上は丸い肩。白い輪
         const W = [[1, 1], [1, -1], [-1, -1], [-1, 1]], leg = (i, y) => { const h = FOOT + (NECK - FOOT) * y / H; return at(W[i][0] * h, W[i][1] * h, y); }, post = (i, y) => at(W[i][0] * CAGE, W[i][1] * CAGE, y), MID = 2.0 * k;
@@ -182,7 +182,7 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
       // 丸太のくいの列
       for (let i = 0; i < 9; i++) { const u = -11 + i * 3 + (rnd() - .5) * .5, h = .75 + rnd() * .35, t = (rnd() - .5) * .14; K.tube('wood', i % 3 ? '#b09a7c' : '#8a7458', [u, -.1, f + 8.6], [u + t, h, f + 8.6 + t], .17, .15, 9); }
       K.tube('metal', '#a8a8a4', [3.6, 3.0, f - 1.5], [3.6, 6.4, f - 1.5], .025, .02, 5); K.tube('metal', '#a8a8a4', [3.1, 6.0, f - 1.5], [4.1, 6.2, f - 1.5], .015, .015, 4);
-      trees(scenery, K, [[15.5, -35.5, 7.6], [19.5, -32.5, 6.4], [-14, -36, 6.8], [9, -38, 7.8], [22, -37, 7]], span, P, billboard);
+      trees(scenery, K, [[15.5, -35.5, 7.6], [19.5, -32.5, 6.4], [9, -38, 7.8], [22, -37, 7]], span, P, billboard);
     } else if (lot.kind === 'diner') {   // 五角形の角のダイナー(もとの sa08): 石の腰壁、大きな窓、屋上の看板
       const foot = [[-7, -31.5], [-7, -23.8], [-3.6, -21], [6.4, -21], [6.4, -31.5]], inner = foot.map(([a, b]) => [a * .985, -26.2 + (b + 26.2) * .985]); K.poly('stone', '#ffffff', foot, 0, .85, false); K.poly('stucco', '#cfc6b4', inner, .85, 2.6, false); K.poly('wood', '#8a6a44', foot.map(([a, b]) => [a * 1.05, -26.2 + (b + 26.2) * 1.06]), 3.35, .5, true, 'concrete', '#aca598');
       K.window(-.9, .9, -21.08, 4.6, 2.3, 1, 1, '#8c8a80'); K.box('wood', '#8a4a26', 3.5, .02, -21.0, 1.1, 2.25, .12); K.window(5.3, 1.1, -21.08, 1.3, 1.7, 1, 0, '#8c8a80');
