@@ -357,9 +357,23 @@ function signFace(style) {
       label('SUKIYA',512,426,110,850);
       break;
     case 'はるやま':
-      fill(white);
-      label('紳士服',512,90,130,870,'#ce2738');
-      label(style,512,310,280,940,'#233b73');
+      // 塔の看板: 赤・黒・白の3段。面は約 1.6:1 なので、字がつぶれないよう横に広げて書く
+      fill(0xd0202e,0,0,1024,262);
+      fill(0x17181b,0,262,1024,92);
+      fill(0xf1f2f1,0,354,1024,158);
+      c.save();c.translate(512,0);c.scale(1.25,1);
+      label('はるやま',0,136,196,760);
+      c.font='bold 74px sans-serif';c.fillText('haruyama chain',0,310,720);
+      label('紳 士 服',0,436,124,640,'#17181b');
+      c.lineWidth=7;c.lineJoin='round';c.strokeStyle='#17181b';c.strokeText('紳 士 服',0,436,640);
+      c.restore();
+      break;
+    case 'haruyama':
+      fill(0xe3e5e4);
+      c.save();c.translate(512,250);c.scale(.62,1);
+      label(style,0,0,330,1560,'#d0202e');
+      c.lineWidth=22;c.lineJoin='round';c.strokeStyle='#d0202e';c.strokeText(style,0,0,1560);
+      c.restore();
       break;
     case 'ツルハドラッグ':
       fill(tsuruha);
@@ -834,7 +848,7 @@ export const roadsideLandmarks = [
   {name:'MARUHAN',x:-110.4,z:431.2,yaw:-2.845,w:33.5,d:43.5,h:10,edge:46},
   {name:'MARUHAN',x:-3495,z:42.6,yaw:-.429,w:43.5,d:54.5,h:10,edge:39},
   {name:'稚内警察署',x:-3667.5,z:-68.2,yaw:-.56,w:42.8,d:24.5,h:9.6,edge:49},
-  {name:'はるやま',x:-3619.2,z:-5.5,yaw:-.58,w:18.2,d:37.2,h:6.2,edge:22},
+  {name:'はるやま',x:-3619.2,z:-5.5,yaw:-.58,w:20.7,d:40.3,h:6.2,edge:22},
   {name:'すき家',x:-3321.1,z:192.7,yaw:2.70,w:14.8,d:9.8,h:4.5,edge:13},
   {name:'ツルハドラッグ',x:-3569.1,z:128.7,yaw:2.74,w:40.5,d:31.2,h:6.5,edge:50},
 ];
@@ -1152,6 +1166,77 @@ function buildRoadsideLandmark(site,height,box,face,group) {
     }
     return;
   }
+  if(name==='はるやま'){
+    // 紳士服はるやま: 建物は指定の赤枠(道側の幅 20.7 m、奥行 40.3 m)、大きな看板の塔は水色枠(9.3 x 11.4 m)。
+    const L=-9.75,R=10.95,F=20.6,B=-19.7,wall=0xe3e5e4,seam=0xb4b8b7,red=0xd0202e,glass=0x39434a,pale=0x5d6b72;
+    const cut=-2,back=15.6,H=6.2,low=4.5;   // cut・back: 角の入口のくぼみ
+    const slab=(u0,u1,y0,y1,v0,v1,color,solid=false)=>part((u0+u1)/2,(y0+y1)/2,(v0+v1)/2,u1-u0,y1-y0,v1-v0,color,solid);
+    slab(L,.6,-1.2,H,B,back,wall,true);
+    slab(cut,R,-1.2,H,back,F,wall,true);
+    slab(.6,R-.03,-1.2,low,B,back,wall,true);
+    // 右側は、奥へ向かって屋根が下がる
+    const drop=new T.Mesh(new T.ExtrudeGeometry(new T.Shape([[-back,low-.2],[-back,H],[-7,H],[2,low],[2,low-.2]].map(p=>new T.Vector2(...p))),
+      {depth:R-.6,bevelEnabled:false}),new T.MeshLambertMaterial({color:wall}));
+    const [ox,oz]=world(site,.6,0);
+    drop.position.set(ox+2300,base,oz-450);
+    drop.rotation.y=yaw+Math.PI/2;
+    group.add(drop);
+    slab(L-.06,.66,H,H+.16,B-.06,back,ROOF);
+    slab(L-.06,R+.06,H,H+.16,back,F+.06,ROOF);
+    slab(L,cut,3.35,H,back,F,wall);
+    // 外壁パネルの目地
+    for(const y of [3.35,4.3,5.25]){
+      slab(L-.03,R+.03,y-.025,y+.025,F,F+.03,seam);
+      slab(L-.03,L,y-.025,y+.025,B,F,seam);
+      slab(R,R+.03,y-.025,y+.025,7,F,seam);
+    }
+    for(let u=L+1.48;u<R;u+=1.48)slab(u-.02,u+.02,3.35,H,F,F+.03,seam);
+    for(let v=F-1.6;v>B;v-=1.6)slab(L-.03,L,v>back?3.35:0,H,v-.02,v+.02,seam);
+    for(let v=F-1.6;v>7;v-=1.6)slab(R,R+.03,0,H,v-.02,v+.02,seam);
+    // 角の入口: 赤い柱と、奥まったガラス
+    slab(L+.15,L+.85,-.6,3.4,F-.85,F-.15,red,true);
+    for(let i=0;i<5;i++)slab(L+.35+i*1.46,L+1.73+i*1.46,.1,3.1,back,back+.08,i%2?pale:glass);
+    slab(L+.2,cut,3.1,3.35,back,back+.1,0x2a2d30);
+    slab(L,cut,-.6,.06,back,F,0x9fa2a1);
+    // 黄色いポスターと、道側のショーウインドー
+    slab(cut+.15,cut+2.95,.35,3.15,F,F+.08,0xe6c92e);
+    for(const u of [cut+.3,cut+1.62])slab(u,u+1.18,.55,2.95,F,F+.12,0x3c4640);
+    slab(1.35,R-.35,.3,3.2,F,F+.06,0x26292c);
+    for(let i=0;i<6;i++)slab(1.45+i*1.52,2.87+i*1.52,.42,3.08,F,F+.1,i%3===1?pale:glass);
+    panel(4.6,4.78,F+.04,4.4,1.2,'haruyama');
+    // 左の壁: 縦長の幕、奥の入口
+    slab(L-.12,L,.7,5.6,9.4,10.9,red);
+    slab(L-.12,L,.7,5.6,8.5,9.4,0x1d1f22);
+    slab(L-.08,L,.05,2.7,-6.2,-2.2,0x2a2f33);
+    for(let i=0;i<3;i++)slab(L-.12,L,.1,2.6,-6.05+i*1.28,-4.92+i*1.28,i===1?pale:glass);
+    slab(L-1.1,L,2.75,2.95,-6.8,-1.6,wall);
+    panel(L-.02,4.2,-4,4.4,1.2,'haruyama',-Math.PI/2);
+    // 塔: 白い波板の胴と、ひと回り大きい看板
+    const [a,b,c,e]=[-11.05,-1.75,7.9,19.3],top=9.9,sign=6.3;
+    slab(L+.05,b-.35,H,top,c+.4,e-.4,0xd6dad9);
+    for(let i=1;i<9;i++)slab(L+.05+i*.86,L+.09+i*.86,H,top,e-.4,e-.37,seam);
+    for(let i=1;i<12;i++)for(const u of [L+.02,b-.35])slab(u,u+.03,H,top,c+.4+i*.88,c+.44+i*.88,seam);
+    slab(a+.3,b-.3,top-.3,top,c+.3,e-.3,0x2a2d30);
+    slab(a,b,top,top+sign,c,e,0xe9ebea);
+    const mu=(a+b)/2,mv=(c+e)/2,y=top+sign/2;
+    panel(mu,y,e,b-a,sign,name);panel(mu,y,c,b-a,sign,name,Math.PI);
+    panel(a,y,mv,e-c,sign,name,-Math.PI/2);panel(b,y,mv,e-c,sign,name,Math.PI/2);
+    for(let i=0;i<4;i++){   // 看板を照らす灯り
+      const k=(i+.5)/4;
+      slab(a+(b-a)*k-.04,a+(b-a)*k+.04,top+sign+.1,top+sign+.17,e-.2,e+1,black);
+      slab(a+(b-a)*k-.16,a+(b-a)*k+.16,top+sign,top+sign+.16,e+.8,e+1.1,zinc);
+      for(const f of [-1,1]){
+        const u=f<0?a:b;
+        slab(Math.min(u,u+f),Math.max(u,u+f),top+sign+.1,top+sign+.17,c+(e-c)*k-.04,c+(e-c)*k+.04,black);
+      }
+    }
+    // のぼり旗(店の前)
+    for(const [u,color] of [[-10.6,0x2f9a4c],[-7.2,0x2c3f7d],[-3,0x2c3f7d],[.6,0x2f9a4c]]){
+      slab(u-.03,u+.03,-.3,2.7,F+.75,F+.81,zinc);
+      slab(u+.03,u+.65,.75,2.6,F+.76,F+.8,color);
+    }
+    return;
+  }
   if(name==='Victoria'){
     // Brick and cream family restaurant under one terracotta gable, after the
     // supplied photo. The ridge runs along the highway.
@@ -1359,11 +1444,6 @@ function buildRoadsideLandmark(site,height,box,face,group) {
   }else if(name==='ツルハドラッグ'){
     pole(-16,edge-3,10.5,6,4);
     panel(14,5.5,front+.38,7,1.4,'処方せん受付');
-  }else{
-    for(const f of [-1,1])panel(f*side,4.86,9,12,2.2,name,f*Math.PI/2);
-    part(5,8.38,front-3,6,4,5,white);
-    panel(5,8.38,front-.5,6,3.9,name);
-    panel(8,8.38,front-3,5,3.9,name,Math.PI/2);
   }
 }
 
