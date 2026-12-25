@@ -61,10 +61,10 @@ function textures() {
 }
 // 看板の絵。photo/66_名前.png を 1 枚ずつ貼る。透明な所は抜けて、うしろの板が見える
 const photos = {}, NO_CACHE = Math.floor(Date.now() / 600000);   // 差し替えたら 10 分以内に新しい絵になる
-export function photo(name, lit = false) {
+export function photo(name, lit = false, drawn = false) {   // drawn: 板ではなく、壁やタンクに直接かいた絵(細い線が遠くでも切れないように、なめらかに重ねる)
   if (photos[name]) return photos[name];
   const map = new THREE.TextureLoader().load(`photo/66_${name}.png?d=${NO_CACHE}`, undefined, undefined, () => console.warn('[Route66] 看板の絵がありません: photo/66_' + name + '.png')); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const m = photos[name] = new THREE.MeshLambertMaterial({ map, alphaTest: .5, side: THREE.DoubleSide, ...(lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 } : {}) }); m.userData.lit = lit; return m;
+  const m = photos[name] = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, ...(drawn ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : { alphaTest: .5 }), ...(lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0 } : {}) }); m.userData.lit = lit; return m;
 }
 
 let made = null;
@@ -178,7 +178,7 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
           K.tube('paint', PALE, post(i, H), post(i, RING), .055, .055, 6); K.tube('paint', PALE, post(i, H + 1.05 * k), post(n, H + 1.05 * k), .05, .05, 6); const m = at((W[i][0] + W[n][0]) / 2 * CAGE, (W[i][1] + W[n][1]) / 2 * CAGE, H + 1.0 * k); K.tube('paint', PALE, post(i, H + .08), m, .035, .035, 4); K.tube('paint', PALE, post(n, H + .08), m, .035, .035, 4); K.tube('paint', PALE, post(i, RING), at(W[i][0] * R * .71, W[i][1] * R * .71, RING), .05, .05, 5); }   // 白い枠: 山形の筋かい
         for (const y of [H - .06, H + .01]) K.face('metal', '#8f8a80', [at(-CAGE, -CAGE, y), at(CAGE, -CAGE, y), at(CAGE, CAGE, y), at(-CAGE, CAGE, y)]);
         for (const e of [-.17, .17]) { K.tube('metal', '#8d8980', at(e, -(R + .15), H), at(e, -(R + .15), TOP + .2), .02, .02, 4); K.tube('metal', '#8d8980', at(e, .18, .1), at(e, .18, H), .02, .02, 4); } for (let y = .35; y < TOP; y += .31) { const d = y < H ? .18 : -(R + .15); K.tube('metal', '#8d8980', at(-.17, d, y), at(.17, d, y), .013, .013, 4); } K.tube('metal', '#77736a', at(0, 0, 0), at(0, 0, TIP), .05, .05, 7);   // はしごと水の管
-        const g = R + .02, y0 = 7.45 * k, y1 = y0 + .77 * k; photo('tower_name'); for (let i = 0; i < 16; i++) { const a = (t) => (135 + 69 - 138 * t) * Math.PI / 180, p0 = a(i / 16), p1 = a((i + 1) / 16), c0 = [Math.cos(p0) * g, Math.sin(p0) * g], c1 = [Math.cos(p1) * g, Math.sin(p1) * g]; K.face('photo:tower_name', '#ffffff', [at(...c0, y0), at(...c1, y0), at(...c1, y1), at(...c0, y1)], [[i / 16, 0], [(i + 1) / 16, 0], [(i + 1) / 16, 1], [i / 16, 1]]); } }   // 店名: 走ってくる車と道の側から読める向き
+        const g = R + .02, y0 = 7.45 * k, y1 = y0 + .77 * k; photo('tower_name', false, true); for (let i = 0; i < 16; i++) { const a = (t) => (135 + 69 - 138 * t) * Math.PI / 180, p0 = a(i / 16), p1 = a((i + 1) / 16), c0 = [Math.cos(p0) * g, Math.sin(p0) * g], c1 = [Math.cos(p1) * g, Math.sin(p1) * g]; K.face('photo:tower_name', '#ffffff', [at(...c0, y0), at(...c1, y0), at(...c1, y1), at(...c0, y1)], [[i / 16, 0], [(i + 1) / 16, 0], [(i + 1) / 16, 1], [i / 16, 1]]); } }   // 店名: 走ってくる車と道の側から読める向き
       // 丸太のくいの列
       for (let i = 0; i < 9; i++) { const u = -11 + i * 3 + (rnd() - .5) * .5, h = .75 + rnd() * .35, t = (rnd() - .5) * .14; K.tube('wood', i % 3 ? '#b09a7c' : '#8a7458', [u, -.1, f + 8.6], [u + t, h, f + 8.6 + t], .17, .15, 9); }
       K.tube('metal', '#a8a8a4', [3.6, 3.0, f - 1.5], [3.6, 6.4, f - 1.5], .025, .02, 5); K.tube('metal', '#a8a8a4', [3.1, 6.0, f - 1.5], [4.1, 6.2, f - 1.5], .015, .015, 4);
