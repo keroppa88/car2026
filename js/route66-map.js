@@ -4,7 +4,7 @@
 //   createRoute66Desert(): 近くの石ころと、道ばたの枯れ草(カメラの近くだけ)
 // 初期開発版は game-config.js の route66Original(js/route66-scenery.js)。
 import * as THREE from '../lib/three.module.js';
-import { LOTS, lotAt, buildTown } from './route66-town.js?v=3';
+import { LOTS, TOWN, CHECK, ROCK_SIGNS, lotAt, photo, buildTown } from './route66-town.js?v=5';
 
 const P = 12000, STEP = 8, FAR_STEP = 24, COLS = P / STEP, HALF = 4.5;   // HALF: 舗装の半分の幅
 export const LANE = 1.86;                                                  // 中央線から車線の中央まで
@@ -31,7 +31,7 @@ export function buildRoute66Map() {
   const Z = new Float64Array(COLS + 1); for (let i = 0; i < COLS; i++) Z[i + 1] = Z[i] + Math.tan(angle((i + .5) * STEP)) * STEP;
   const drift = Z[COLS] / COLS; for (let i = 0; i <= COLS; i++) Z[i] -= drift * i;
   const long = (x) => { const w = TAU * x / P; return 40 + 15 * Math.sin(w + .6) + 8 * Math.sin(3 * w + 2.1) + 3.4 * Math.sin(7 * w + 4); };
-  const dips = (x) => (4.6 * smooth(6000, 6500, x) * (1 - smooth(8000, 8500, x)) + 2.2 * smooth(2300, 2900, x) * (1 - smooth(4000, 4500, x))) * Math.sin(TAU * x / (P / 34)) + 1.1 * Math.sin(TAU * x / (P / 23));   // 波うつ道
+  const dips = (x) => CHECK ? 0 : (4.6 * smooth(6000, 6500, x) * (1 - smooth(8000, 8500, x)) + 2.2 * smooth(2300, 2900, x) * (1 - smooth(4000, 4500, x))) * Math.sin(TAU * x / (P / 34)) + 1.1 * Math.sin(TAU * x / (P / 23));   // 波うつ道
   const Y = new Float64Array(COLS + 1); for (let i = 0; i <= COLS; i++) Y[i] = long(mod(i, COLS) * STEP) + dips(mod(i, COLS) * STEP);
   const at = (i) => { const k = mod(i, COLS); return [i * STEP, Y[k], Z[k]]; };
   const right = (i) => { const a = Z[mod(i - 1, COLS)], b = Z[mod(i + 1, COLS)], l = Math.hypot(2 * STEP, b - a); return [-(b - a) / l, 2 * STEP / l]; };   // 進む向きの右(南)
@@ -54,13 +54,13 @@ export function buildRoute66Map() {
     // 山すそへ、ゆるく上る。その先は岩山の連なり
     const side = v > 0 ? 1 : 0, foot = 1350 + 700 * noise(x, side * 900, 1500, 7), up = Math.max(0, a - foot);
     y += smooth(250, foot, a) * 34 + smooth(0, 1500, up) * (150 + 470 * noise(x, side * 700, 1000, 9)) * (.42 + ridged(x, v, 20, 150) * .95) * (1 - smooth(4100, 4700, a) * .8);
-    for (const [hx, hv, lx, lv, h] of HILLS) {
+    for (const [hx, hv, lx, lv, h] of HILLS) { if (CHECK && Math.abs(hv) < 400) continue;
       const dx = mod(x - hx + P / 2, P) - P / 2, d = Math.hypot(dx / lx, (v - hv) / lv) * (1 + (noise(x, v, 120, 31) - .5) * .5); if (d >= 1.25) continue;
       const add = h * Math.pow(1 - smooth(0, 1.25, d), 1.15) * (.20 + ridged(x, v, 40) * 1.6 + (noise(x, v, 60, 44) - .5) * .30) * smooth(9, 40, a); y += add; stony = Math.max(stony, smooth(1.5, 9, add));
     }
     for (const l of LOTS) {   // 建物の敷地: 平らにならし、道の側と外側へなだらかにつなぐ
-      if (v * l.to < 0) continue; const d = Math.abs(mod(x - l.x + P / 2, P) - P / 2), k = (1 - smooth(l.half, l.half + 18, d)) * smooth(Math.min(7.5, Math.abs(l.from) - 1), Math.max(14, Math.abs(l.from) - 6) + .01, a) * (1 - smooth(Math.abs(l.to), Math.abs(l.to) + 20, a));
-      if (k > 0) { y = lerp(y, long(l.x) + dips(l.x) - (l.bare ? 0 : .12), k); stony *= 1 - k; }
+      if (v * l.to < 0) continue; const off = mod(x - l.x + TOWN / 2, TOWN) - TOWN / 2, d = Math.abs(off), centre = mod(x - off, P), k = (1 - smooth(l.half, l.half + 18, d)) * smooth(Math.min(7.5, Math.abs(l.from) - 1), Math.max(14, Math.abs(l.from) - 6) + .01, a) * (1 - smooth(Math.abs(l.to), Math.abs(l.to) + 20, a));
+      if (k > 0) { y = lerp(y, long(centre) + dips(centre) - (l.bare ? 0 : .12), k); stony *= 1 - k; }
     }
     return y;
   };
@@ -126,11 +126,12 @@ export function buildRoute66Map() {
   const lines = poles(scenery, spot, span);
   roadside(scenery, spot, span);
   bushes(scenery, surface, span);
-  const lights = buildTown(scenery, spot, groundHeightAt, span, P, billboard);
+  const town = buildTown(scenery, spot, groundHeightAt, span, P, billboard);
   const mistColor = new THREE.Color();
   return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: lines,
     groundHeightAt, groundNormalAt, surface, gridBounds: { minX: -1500, maxX: P + 1500, minZ: -2300, maxZ: 2300 }, uniforms,
-    setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; lights(shade < .3); } };
+    setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; town.lights(shade < .3); },
+    updateTufts(x) { town.near(x); } };
 }
 
 // ---- 質感のもと ----
@@ -207,7 +208,7 @@ function desertMaterial(uniforms) {
           sand = mix(sand, rock, steep);
         }
         if (vFar < 900.) {   // 建物の敷地: 日に焼けて砂をかぶった、古いコンクリートと砂利
-          float xx = mod(vPos.x, ${P}.);
+          float xx = mod(vPos.x, ${TOWN}.);
           for (int i = 0; i < ${LOTS.length}; i++) if (lots[i].w > 0.) { vec2 d = vec2(abs(xx - lots[i].x) - lots[i].y, abs(vAcross.x - lots[i].z) - lots[i].w); float reach = max(d.x, d.y);
             float drive = max(abs(abs(xx - lots[i].x) - lots[i].y * .62) - 4.2, max(-vAcross.x - 12., vAcross.x + 4.));   // 道からの出入口
             float k = max(1. - smoothstep(-2.4, .6, reach + (some.r - .5) * 3. + (fine.g - .5) * 1.6), 1. - smoothstep(-1.4, .6, drive + (some.g - .5) * 2.)) ; if (k <= 0.) continue;
@@ -310,15 +311,14 @@ function poles(scenery, spot, span) {
 function roadside(scenery, spot, span) {
   const add = (geometry, material, list, name) => { const m = new THREE.InstancedMesh(geometry, material, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.name = name; m.frustumCulled = false; m.raycast = () => {}; scenery.add(m); };
   const T4 = (p, dy, yaw, scale = [1, 1, 1], roll = 0) => new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y + dy, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, roll, 'YXZ')), new THREE.Vector3(...scale));
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256; const c = canvas.getContext('2d'); c.fillStyle = '#e8920e'; c.fillRect(0, 0, 256, 256); c.translate(128, 128); c.rotate(-Math.PI / 4); c.fillStyle = '#15120e'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 44px Arial, sans-serif'; c.fillText('WATCH', 0, -48); c.font = '700 26px Arial, sans-serif'; c.fillText('FOR', 0, 0); c.font = '700 44px Arial, sans-serif'; c.fillText('ROCKS', 0, 46); c.setTransform(1, 0, 0, 1, 0, 0); c.strokeStyle = '#15120e'; c.lineWidth = 5; c.strokeRect(10, 10, 236, 236);
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const signs = [], backs = [], posts = [], rails = [], stakes = [];
   for (const k of span) {
-    for (const [x, v, dir] of [[4560, 7.4, 1], [5230, 7.2, 1], [5960, -7.4, -1]]) { const p = spot(x + k * P, v), yaw = p.turn + (dir > 0 ? Math.PI : 0); signs.push(T4({ x: p.x + Math.sin(yaw) * .06, y: p.y, z: p.z + Math.cos(yaw) * .06 }, 2.35, yaw, [1, 1, 1], Math.PI / 4)); backs.push(T4(p, 2.35, yaw, [1, 1, 1], Math.PI / 4)); posts.push(T4(p, 1.35, yaw)); }
+    for (let n = 0; n < P / TOWN; n++) for (const [x0, v, dir] of ROCK_SIGNS) { const x = x0 + n * TOWN; const p = spot(x + k * P, v), yaw = p.turn + (dir > 0 ? Math.PI : 0); signs.push(T4({ x: p.x + Math.sin(yaw) * .06, y: p.y, z: p.z + Math.cos(yaw) * .06 }, 2.35, yaw, [1, 1, 1], Math.PI / 4)); backs.push(T4(p, 2.35, yaw, [1, 1, 1], Math.PI / 4)); posts.push(T4(p, 1.35, yaw)); }
     for (let x = 5290; x < 5410; x += 3) { const p = spot(x + k * P, -7.6), q = spot(x + 3 + k * P, -7.6), h = hash(x, 3); stakes.push(T4(p, .55, p.turn, [1, .9 + h * .2, 1], (h - .5) * .12)); const len = Math.hypot(q.x - p.x, q.z - p.z), yaw = Math.atan2(q.x - p.x, q.z - p.z); for (const y of [.46, .92]) if (hash(x, y * 100) > .07) rails.push(new THREE.Matrix4().compose(new THREE.Vector3((p.x + q.x) / 2, (p.y + q.y) / 2 + y + (hash(x, y * 50) - .5) * .06, (p.z + q.z) / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.atan2(q.y - p.y, len) + (hash(x, y * 70) - .5) * .05, yaw, 0, 'YXZ')), new THREE.Vector3(1, 1, len))); }
   }
   const steel = new THREE.MeshLambertMaterial({ color: 0x8b8d88 }), white = new THREE.MeshLambertMaterial({ color: 0xc9c4b6 });
-  add(new THREE.PlaneGeometry(1.0, 1.0), new THREE.MeshLambertMaterial({ map }), signs, 'Route66Sign'); add(new THREE.BoxGeometry(1.0, 1.0, .04), steel, backs, 'Route66SignBack'); add(new THREE.BoxGeometry(.07, 2.9, .05), steel, posts, 'Route66SignPost');
+  const face = new THREE.PlaneGeometry(1.0, 1.0); face.setAttribute('uv', new THREE.Float32BufferAttribute([0, .5, .5, 1, .5, 0, 1, .5], 2));   // ひし形の板に、絵を正立で貼る(四すみは切れる)
+  add(face, photo('road_rocks'), signs, 'Route66Sign'); add(new THREE.BoxGeometry(1.0, 1.0, .04), steel, backs, 'Route66SignBack'); add(new THREE.BoxGeometry(.07, 2.9, .05), steel, posts, 'Route66SignPost');
   add(new THREE.BoxGeometry(.15, 1.3, .15), white, stakes, 'Route66Fence'); add(new THREE.BoxGeometry(.05, .15, 1), white, rails, 'Route66Fence');
 }
 

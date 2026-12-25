@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-r66b';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-r66c';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -34,7 +34,7 @@ import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20261225-1';
 import { createMoorGrass } from './moor-real.js?v=1';
 import { createMoorFog } from './moor-fog.js?v=thin1';
-import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=6';
+import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=8';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
