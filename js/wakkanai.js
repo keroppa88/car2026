@@ -18,7 +18,7 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=3';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=5';
+import { groves } from './wakkanai-groves.js?v=6';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';

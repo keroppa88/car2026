@@ -31,7 +31,7 @@ const areas=[
 ];
 
 // 1 本ずつ場所の決まった木 [x, z, 高さ, 地面からの持ち上げ]。警察署の緑地と、標語の塔のわき。
-const single=[[-3695.6,-33.4,5.4,0],[-3683.9,-27.6,5.6,0],[-3706,-45.6,6.2,0]];
+const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0],[-3706,-45.6,6.2,0]];
 
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
