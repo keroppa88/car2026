@@ -9,20 +9,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
-import { realFilm } from './real-film.js?v=9';
-import { LOOKS } from './real-looks.js?v=8';
+import { realFilm } from './real-film.js?v=10';
+import { LOOKS } from './real-looks.js?v=9';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-osaka';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-moor';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
 import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-1';
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
-import { buildMoorMap } from './moor-map.js?v=20260927-moor-2';
+import { buildMoorMap } from './moor-map.js?v=20261225-1';
 import { buildFujiMap } from './fuji-map.js?v=20261225-kerb';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
@@ -31,7 +31,8 @@ import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } f
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
 import { createNeoCity } from './neo-city.js?v=20261222-forest';
-import { createMoorScenery } from './moor-scenery.js?v=20260927-moor-4';
+import { createMoorScenery } from './moor-scenery.js?v=20261225-1';
+import { createMoorGrass } from './moor-real.js?v=1';
 import { createMoorFog } from './moor-fog.js?v=thin1';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
@@ -108,7 +109,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     : Math.floor(Math.random() * 0xffffffff);
   let gunmaCourse = null;
   let gunmaAtmosphere = null;
-  let moorScenery = null;
+  let moorScenery = null, moorGrass = null;
   let moorFog = null;
   let route66Scenery = null;
   let neoCity = null;
@@ -7541,6 +7542,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           if (layer) layer.visible = false;
         }
         moorScenery = createMoorScenery(scene, gunmaCourse, GUNMA_SEED);
+        if (realLook) groundLast(scene, [['MoorGround', .5]]);   // 道と草に隠れる地面の計算を省く
+        moorGrass = createMoorGrass(scene, gunmaCourse);   // 風になびく草の株(カメラの近くだけ)
         // 低地の窪みに溜まる、地表近くの霧。
         moorFog = createMoorFog(scene, gunmaCourse);
         document.body.dataset.mapFog = 'moor-haze';
@@ -12814,7 +12817,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.mistTime.value += dt;
         gunmaCanopy?.update(dt, weatherDuskLevel());
         gunmaAtmosphere.update(dt, camera, gunmaCourse.mistColor, topView || (COURSE_KEY === 'gunma' && cam.dist > 150));   // ぐんまー: 大きく引いたら雲海・モヤを消す(地図全体が見えるように)
-        if (moorScenery) moorScenery.visible = !topView;
+        if (moorScenery) { moorScenery.visible = !topView; moorScenery.userData.update(camera.position.x, camera.position.z); moorGrass.update(dt, camera, topView); }
         if (gunmaRoadsideForest) {
           gunmaRoadsideForest.visible = !topView;
           // Distant mountains move with the camera, so they do not jump at the seam.

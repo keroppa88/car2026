@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=8';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=9';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -326,7 +326,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
     if (mean > 20 && level < LEVELS.length - 1) { before = mean; use(level + 1); }
   }
   // 空の色 → 日差し・日陰・かすみの色。曲で空が変わると、地面や建物も一緒に変わる(1 コマに 1 回の計算なので重くならない)
-  const TOP = [.27, .595, .863], HOR = [.82, .905, .965], lum = (c) => c[0] * .299 + c[1] * .587 + c[2] * .114, mid = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  const [TOP, HOR] = L.skyBase || [[.27, .595, .863], [.82, .905, .965]], lum = (c) => c[0] * .299 + c[1] * .587 + c[2] * .114, mid = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   function hue(c, base, k) { const a = Math.max(.02, lum(c)), b = lum(base); return c.map((v, i) => 1 + ((v / a) / (base[i] / b) - 1) * k); }
   function colours() {
     const s = sky(), dark = night(), lift = dark ? 1 / .1 : 1, top = s.top.toArray().map((v) => v * lift), hor = s.horizon.toArray().map((v) => v * lift);

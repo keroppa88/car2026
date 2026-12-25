@@ -1,9 +1,10 @@
 import * as THREE from '../lib/three.module.js';
 import { addSideMist, mistPatchAt } from './gunma-map.js?v=20260927-moor-1';
+import { cover } from './moor-real.js?v=1';
 
 // 嵐が丘: a two-lane road across open West Yorkshire moorland. Gentle curves
-// and a gentle rise and fall over rolling grass, with low dry-stone walls in
-// place of guardrails. The same endless ring as Gunma: the last point
+// and a gentle rise and fall over rolling grass, with no
+// guardrails. The same endless ring as Gunma: the last point
 // continues to route[0] + seam.offset, and crossing either end warps the car
 // by that offset onto an identical copy of the other end.
 //
@@ -134,13 +135,9 @@ export function buildMoorMap(seed) {
   const columns = Math.ceil((maxX - minX) / cell);
   const lines = Math.ceil((maxZ - minZ) / cell);
   const terrainVertices = new Float32Array((columns + 1) * (lines + 1) * 3);
-  const terrainColors = new Float32Array(terrainVertices.length);
   const terrainMistDistances = new Float32Array((columns + 1) * (lines + 1));
   const terrainMistPatches = new Float32Array(terrainMistDistances.length);
   const terrainIndices = [];
-  // Straw grass, green grass and brown heather, mixed in broad patches.
-  // Linear colour values (they display brighter than they read).
-  const straw = [0.36, 0.29, 0.14], green = [0.17, 0.25, 0.09], heather = [0.21, 0.13, 0.10];
   for (let iz = 0; iz <= lines; iz++) {
     for (let ix = 0; ix <= columns; ix++) {
       const x = minX + (maxX - minX) * ix / columns;
@@ -153,13 +150,6 @@ export function buildMoorMap(seed) {
       terrainVertices[index + 2] = z;
       terrainMistDistances[iz * (columns + 1) + ix] = sample.distance;
       terrainMistPatches[iz * (columns + 1) + ix] = mistPatchAt(rx, wrapZ(rz));
-      const greenMix = 0.5 + 0.5 * Math.sin(rx * 0.011 + Math.sin(rz * wz * 5) * 1.6);
-      const heatherMix = THREE.MathUtils.smoothstep(Math.sin(rx * 0.0067 - rz * wz * 3 + 1.3), 0.35, 0.9);
-      const shade = 0.88 + 0.12 * Math.sin(ix * 1.71 + iz * 2.13);
-      for (let c = 0; c < 3; c++) {
-        const base = straw[c] + (green[c] - straw[c]) * greenMix;
-        terrainColors[index + c] = (base + (heather[c] - base) * heatherMix * 0.7) * shade;
-      }
       if (ix < columns && iz < lines) {
         const a = iz * (columns + 1) + ix, b = a + columns + 1;
         terrainIndices.push(a, b, a + 1, a + 1, b, b + 1);
@@ -168,14 +158,14 @@ export function buildMoorMap(seed) {
   }
   const terrainGeometry = new THREE.BufferGeometry();
   terrainGeometry.setAttribute('position', new THREE.BufferAttribute(terrainVertices, 3));
-  terrainGeometry.setAttribute('color', new THREE.BufferAttribute(terrainColors, 3));
   terrainGeometry.setAttribute('mistDistance', new THREE.BufferAttribute(terrainMistDistances, 1));
   terrainGeometry.setAttribute('mistPatch', new THREE.BufferAttribute(terrainMistPatches, 1));
   terrainGeometry.setIndex(terrainIndices);
   terrainGeometry.computeVertexNormals();
-  const terrain = new THREE.Mesh(terrainGeometry, addSideMist(new THREE.MeshLambertMaterial({
-    name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide,
-  }), mistColor, mistTime, seam, farHaze, nearHaze));
+  // 色は cover()(moor-real.js)が画素ごとに付ける
+  const terrain = new THREE.Mesh(terrainGeometry, cover(addSideMist(new THREE.MeshLambertMaterial({
+    name: 'GunmaGrass', side: THREE.DoubleSide,
+  }), mistColor, mistTime, seam, farHaze, nearHaze), 'ground'));
   terrain.name = 'MoorGround';
   // Kept out of the map group, so it is never ray-cast: the car reads the
   // ground height straight from the grid instead (groundHeightAt).
@@ -210,12 +200,14 @@ export function buildMoorMap(seed) {
     const hazy = band.name === 'GunmaGrass' || band.name === 'GunmaShoulder';
     const mistDistances = hazy ? new Float32Array(ext.length * 2) : null;
     const mistPatches = hazy ? new Float32Array(ext.length * 2) : null;
+    const lanes = new Float32Array(ext.length * 4);   // [中心からの横の距離 m, 道のり(破線 9 m で 1)]
     const indices = [];
     for (let i = 0; i < ext.length; i++) {
       const point = ext[i], normal = extTangents[i];
       for (let side = 0; side < 2; side++) {
         const across = side ? band.to : band.from;
         const o = (i * 2 + side) * 3;
+        lanes[(i * 2 + side) * 2] = across; lanes[(i * 2 + side) * 2 + 1] = extIndices[i] / routeCount * Math.round(total / 9);
         vertices[o] = point.x + normal.x * across;
         vertices[o + 2] = point.z + normal.z * across;
         if (hazy) {
@@ -237,6 +229,7 @@ export function buildMoorMap(seed) {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geometry.setAttribute('lane', new THREE.BufferAttribute(lanes, 2));
     if (hazy) {
       geometry.setAttribute('mistDistance', new THREE.BufferAttribute(mistDistances, 1));
       geometry.setAttribute('mistPatch', new THREE.BufferAttribute(mistPatches, 1));
@@ -246,11 +239,25 @@ export function buildMoorMap(seed) {
     const material = new THREE.MeshLambertMaterial({
       name: band.name, color: band.color, side: THREE.DoubleSide,
     });
-    const mesh = new THREE.Mesh(geometry,
-      hazy ? addSideMist(material, mistColor, mistTime, seam, farHaze, nearHaze) : material);
+    const mesh = new THREE.Mesh(geometry, cover(hazy ? addSideMist(material, mistColor, mistTime, seam, farHaze, nearHaze) : material,
+      hazy ? 'verge' : band.name === 'GunmaRoad' ? 'road' : 'line'));
     mesh.name = band.name;
     group.add(mesh);
   }
+
+  // 道の中心からの距離 gap と、見えている地面の高さ y(路肩の帯か地面の、高い方)。草の株用
+  const edge = [-30, 30].map((across) => Float32Array.from(route, (p, i) => groundHeightAt(p.x + tangents[i].x * across, p.z + tangents[i].z * across)));
+  const byX = new Uint16Array(period); for (let i = 0, x = 0; x < period; x++) { while (i + 1 < routeCount && route[i + 1].x <= seam.startX + x) i++; byX[x] = i; }
+  const roadsideAt = (x, z) => {
+    const px = seam.startX + (((x - seam.startX) % period) + period) % period, pz = wrapZ(z), y = groundHeightAt(px, pz);
+    let i = byX[Math.min(period - 1, Math.floor(px - seam.startX))];
+    if (Math.abs(pz - route[i].z) > 90) return { gap: 90, y };
+    for (let k = 0; k < 3; k++) { const t = tangents[i], p = route[i], along = (px - p.x) * -t.z + (pz - p.z) * t.x; i = Math.min(routeCount - 1, Math.max(0, i + Math.round(along / (total / routeCount)))); }
+    const t = tangents[i], p = route[i], across = (px - p.x) * t.x + (pz - p.z) * t.z, gap = Math.abs(across);
+    if (gap >= 30) return { gap, y };
+    const low = p.y - .11;
+    return { gap, y: Math.max(y, gap < 7.4 ? low : low + (edge[across < 0 ? 0 : 1][i] - low) * (gap - 7.4) / 22.6) };
+  };
 
   // Ground height with nothing past the mesh, for the atmosphere module.
   const terrainHeightAt = (x, z) => (x < minX || x > maxX || z < minZ || z > maxZ
@@ -261,6 +268,6 @@ export function buildMoorMap(seed) {
     groundHeightAt(x - 1, z) - groundHeightAt(x + 1, z), 2,
     groundHeightAt(x, z - 1) - groundHeightAt(x, z + 1)).normalize();
   return { group, ground: terrain, route, tangents, ext, extTangents, extIndices, seam, climb,
-    mistColor, mistTime, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
+    mistColor, mistTime, groundHeightAt, roadsideAt, groundNormalAt, terrainHeightAt, ringPosition,
     zWrap: { center: 0, period: zPeriod }, gridBounds: { minX, maxX, minZ, maxZ } };
 }

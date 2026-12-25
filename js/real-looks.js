@@ -115,4 +115,27 @@ export const LOOKS = {
     glow: .07, contrast: .12, grain: .024, smear: 1, crisp: .30,
     car: { hemi: .84, sun: .70, colour: 0xfff4e6 },
   },
+  // 嵐が丘: イングランドの荒野。低い雲に覆われた、風の強い曇りの日。日差しはごく弱く、影はほとんど出ない
+  moor: {
+    sun: [.35, .86, .37],
+    levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
+    nightLines: 600,
+    skyBase: [[.323, .361, .381], [.638, .665, .658]],   // このマップのふだんの曇り空(上, 地平線)。曲で空がここから変わった分だけ、地上の色も変わる
+    sunlight: [1.0, .98, .95], sunPower: .34,
+    skylight: [.72, .745, .78], skyPower: .86, skyLow: .60,
+    bounce: [.76, .74, .68], bouncePower: .16,
+    shadowSoft: [5, 6],
+    yellow: 0,
+    turf: { colour: .90, tint: [1, 1, 1], from: [.02, .10] },
+    leaf: { colour: .90, tint: [1, 1, 1], from: [.02, .10] },
+    road: 1.10,
+    wallFoot: 1,
+    haze: [620, .92],                      // 遠くは雨もよいのかすみに溶ける
+    far: null,
+    sea: 'own',
+    horizon: [.90, 3.4],
+    clouds: { kind: 'winter', shade: [.50, .54, .58], light: [.78, .80, .81], speed: .0060 },   // 風で速く流れる
+    glow: .06, contrast: .16, grain: .028, smear: 1, crisp: .34,
+    car: { hemi: .74, sun: .26, colour: 0xf8f8f6 },
+  },
 };

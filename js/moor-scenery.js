@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.js';
+import { windTree, windBark } from './moor-real.js?v=1';
 
 // Lone trees on the open moor, instanced: a handful of draw calls in total.
 // Positions are chosen along one period of the ring, then repeated one seam
@@ -44,92 +45,32 @@ export function createMoorScenery(scene, course, seed) {
       fn(x, z);
     }
   };
-  const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion();
-  const scale = new THREE.Vector3(), position = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-
-  // Lone trees: gnarled, wind-bent hawthorns that are mostly bare branches.
-  // Four shapes are grown once and shared by instancing.
-  // Two shapes lean with the wind, two stand upright.
-  const variants = [1, 1, 0, 0].map((lean) => buildTreeGeometry(random, lean));
-  const treeSpots = [];
-  for (let i = 0; i < 60; i++) {
-    const spot = place(14, 260);
-    if (spot) treeSpots.push({ ...spot, size: 0.8 + random() * 0.6, turn: (random() - 0.5) * 0.8, variant: i % variants.length });
-  }
-  const barkMaterial = new THREE.MeshLambertMaterial({ color: 0x4a4038, flatShading: true });
-  variants.forEach((geometry, v) => {
-    const placed = [];
-    for (const tree of treeSpots) if (tree.variant === v) copies(tree, (x, z) => placed.push({ x, z, tree }));
-    const mesh = new THREE.InstancedMesh(geometry, barkMaterial, Math.max(placed.length, 1));
-    mesh.count = placed.length;
-    placed.forEach(({ x, z, tree }, i) => {
-      position.set(x, groundHeightAt(x, z) - 0.15, z);
-      // The prevailing wind bends every tree the same way; only a little turn.
-      quaternion.setFromAxisAngle(up, tree.turn);
-      scale.setScalar(tree.size);
-      matrix.compose(position, quaternion, scale);
-      mesh.setMatrixAt(i, matrix);
+  // 風の強い荒野の木: 葉はなく、どれも同じ風下へ曲がっている。6 種類を育てて、大きさと向きを少しずつ変えて置く
+  const shapes = [1, .8, 1.25, .95, 1.1, .7].map((strong) => windTree(random, strong)), trees = [];
+  const quaternion = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const plant = (spot, size) => {
+    const shape = Math.floor(random() * shapes.length), turn = (random() - .5) * .7;
+    copies(spot, (x, z) => {
+      quaternion.setFromAxisAngle(up, turn);
+      trees.push({ x, z, shape, matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, (course.roadsideAt?.(x, z).y ?? groundHeightAt(x, z)) - .12, z), quaternion, new THREE.Vector3(size, size * (.85 + random() * .25), size)) });
     });
-    mesh.name = 'MoorTree';
-    group.add(mesh);
-  });
-
+  };
+  for (let i = 0; i < 84; i++) {   // 1 本だけ、または 2〜3 本が寄りそう
+    const spot = i % 3 ? place(10, 50) : place(50, 260); if (!spot) continue;
+    plant(spot, .95 + random() * .65);
+    if (random() < .3) for (let k = 0; k < 2; k++) { const near = { x: spot.x + (random() - .5) * 14, z: spot.z + (random() - .5) * 14 }; if (nearestRoad(near.x, near.z) > 9) plant(near, .7 + random() * .45); }
+  }
+  // 近く(130 m まで)は小枝まで、その先は太い枝だけ、700 m より先は描かない
+  const bark = windBark(), meshes = shapes.map((pair, s) => pair.map((geometry) => {
+    const mesh = new THREE.InstancedMesh(geometry, bark, Math.max(1, trees.filter((t) => t.shape === s).length)); mesh.count = 0; mesh.frustumCulled = false; mesh.name = 'MoorTree'; group.add(mesh); return mesh;
+  }));
+  let lastX = Infinity, lastZ = 0;
+  group.userData.update = (x, z) => {
+    if (Math.hypot(x - lastX, z - lastZ) < 12) return; lastX = x; lastZ = z;
+    for (const pair of meshes) for (const mesh of pair) mesh.count = 0;
+    for (const t of trees) { const d = Math.hypot(t.x - x, t.z - z); if (d > 700) continue; const mesh = meshes[t.shape][d < 130 ? 0 : 1]; mesh.setMatrixAt(mesh.count++, t.matrix); }
+    for (const pair of meshes) for (const mesh of pair) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; }
+  };
   scene.add(group);
   return group;
-}
-
-// One gnarled tree: a leaning trunk that forks into ever thinner branches,
-// every branch pushed downwind (+x) and a little upward. Built from open
-// five-sided tubes, all in one geometry.
-function buildTreeGeometry(random, lean) {
-  const positions = [], indices = [];
-  const wind = new THREE.Vector3(1, 0, 0.25).normalize();
-  const upward = new THREE.Vector3(0, 1, 0);
-  const side = new THREE.Vector3(), other = new THREE.Vector3(), point = new THREE.Vector3();
-  const tube = (start, end, r0, r1) => {
-    const dir = end.clone().sub(start).normalize();
-    side.set(dir.y, -dir.x, 0);
-    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
-    side.normalize();
-    other.crossVectors(dir, side).normalize();
-    const base = positions.length / 3;
-    for (const [centre, r] of [[start, r0], [end, r1]]) {
-      for (let k = 0; k < 5; k++) {
-        const angle = k / 5 * Math.PI * 2;
-        point.copy(centre).addScaledVector(side, Math.cos(angle) * r).addScaledVector(other, Math.sin(angle) * r);
-        positions.push(point.x, point.y, point.z);
-      }
-    }
-    for (let k = 0; k < 5; k++) {
-      const a = base + k, b = base + (k + 1) % 5;
-      indices.push(a, b, a + 5, b, b + 5, a + 5);
-    }
-  };
-  const grow = (start, dir, length, radius, depth) => {
-    // A slight kink halfway makes each branch crooked rather than straight.
-    const bend = new THREE.Vector3(random() - 0.5, random() * 0.3, random() - 0.5).multiplyScalar(0.35);
-    const middle = start.clone().addScaledVector(dir, length * 0.5);
-    const endDir = dir.clone().add(bend).normalize();
-    const end = middle.clone().addScaledVector(endDir, length * 0.5);
-    const tip = Math.max(radius * 0.62, 0.03);
-    tube(start, middle, radius, (radius + tip) / 2);
-    tube(middle, end, (radius + tip) / 2, tip);
-    if (depth === 0) return;
-    const children = depth >= 4 ? 2 : 2 + (random() < 0.5 ? 1 : 0);
-    for (let c = 0; c < children; c++) {
-      const axis = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).cross(endDir).normalize();
-      const childDir = endDir.clone().applyAxisAngle(axis, 0.45 + random() * 0.55)
-        .addScaledVector(wind, 0.15 + 0.25 * lean).addScaledVector(upward, 0.12).normalize();
-      grow(end, childDir, length * (0.66 + random() * 0.14), tip, depth - 1);
-    }
-  };
-  // Trunk leans gently downwind (or stands upright), then forks low like a
-  // hawthorn on open moor.
-  const trunkDir = upward.clone().addScaledVector(wind, (0.17 + random() * 0.13) * lean).normalize();
-  grow(new THREE.Vector3(0, 0, 0), trunkDir, 2.4 + random() * 0.8, 0.3, 5);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
 }

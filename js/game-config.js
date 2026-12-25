@@ -367,6 +367,7 @@ export const MAP_CONFIGS = {
   moor: {
     ...commonMap,
     label: '嵐が丘',
+    realLook: 'moor',
     file: 'procedural:moor',
     preview: 'picture/arashigaoka.png',
     scale: 1,
