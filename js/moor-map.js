@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.js';
 import { addSideMist, mistPatchAt } from './gunma-map.js?v=20260927-moor-1';
-import { cover } from './moor-real.js?v=1';
+import { cover } from './moor-real.js?v=2';
 
 // 嵐が丘: a two-lane road across open West Yorkshire moorland. Gentle curves
 // and a gentle rise and fall over rolling grass, with no

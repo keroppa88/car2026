@@ -117,12 +117,12 @@ export const LOOKS = {
   },
   // 嵐が丘: イングランドの荒野。低い雲に覆われた、風の強い曇りの日。日差しはごく弱く、影はほとんど出ない
   moor: {
-    sun: [.35, .86, .37],
+    sun: [.62, .56, .52],
     levels: [[800, 4], [720, 0], [630, 0], [560, 0]],
     nightLines: 600,
     skyBase: [[.323, .361, .381], [.638, .665, .658]],   // このマップのふだんの曇り空(上, 地平線)。曲で空がここから変わった分だけ、地上の色も変わる
-    sunlight: [1.0, .98, .95], sunPower: .34,
-    skylight: [.72, .745, .78], skyPower: .86, skyLow: .60,
+    sunlight: [1.0, .98, .95], sunPower: .62,
+    skylight: [.72, .745, .78], skyPower: .80, skyLow: .60,
     bounce: [.76, .74, .68], bouncePower: .16,
     shadowSoft: [5, 6],
     yellow: 0,
@@ -130,7 +130,7 @@ export const LOOKS = {
     leaf: { colour: .90, tint: [1, 1, 1], from: [.02, .10] },
     road: 1.10,
     wallFoot: 1,
-    haze: [620, .92],                      // 遠くは雨もよいのかすみに溶ける
+    haze: [2100, .74],                     // 遠くの丘の重なりと色の区切りが見えるくらいの、うすいかすみ
     far: null,
     sea: 'own',
     horizon: [.90, 3.4],

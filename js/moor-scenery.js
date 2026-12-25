@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.js';
-import { windTree, windBark } from './moor-real.js?v=1';
+import { windTree, windBark } from './moor-real.js?v=2';
 
 // Lone trees on the open moor, instanced: a handful of draw calls in total.
 // Positions are chosen along one period of the ring, then repeated one seam

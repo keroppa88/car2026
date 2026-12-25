@@ -55,10 +55,14 @@ const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a
 
 // 荒野の色(明るさはリニア)。JS(草の株)と GLSL(地面)で同じ式を使う
 const STRAW = [.252, .200, .118], OLIVE = [.112, .108, .054], MOSS = [.082, .098, .040], HEATHER = [.070, .048, .042], BRACKEN = [.128, .078, .044];
+const GREEN = [.108, .150, .052], PURPLE = [.150, .088, .072];
+// 原型の大きな色の区切り(わら色・緑・ヒースの茶)。原型と同じ波を、1 周でつながる回数にした物。[緑, ヒース]
+const fields = (x, z) => { const X = x / PERIOD[0] * 6.283185, Z = z / PERIOD[1] * 6.283185; return [smooth(.28, .72, .5 + .5 * Math.sin(X * 7 + Math.sin(Z * 5) * 1.6)), smooth(.35, .75, Math.sin(X * 4 - Z * 3 + 1.3)) * .75]; };
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 export function coverAt(x, z, away) {
   const b = [0, 1, 2].map((c) => sample(x, z, LAYER.broad, c)), m = [0, 1, 2].map((c) => sample(x, z, LAYER.patch, c));
-  let col = mix(STRAW, OLIVE, smooth(.36, .66, b[0] * .5 + m[0] * .5));
+  const [lush, purple] = fields(x, z);
+  let col = mix(mix(mix(STRAW, OLIVE, smooth(.36, .66, b[0] * .5 + m[0] * .5) * .55), GREEN, lush), PURPLE, purple);
   const heath = smooth(.55, .66, b[1] * .55 + m[1] * .45) * smooth(9, 24, away), fern = smooth(.60, .70, b[2] * .5 + m[2] * .5) * smooth(8, 18, away);
   col = mix(mix(col, BRACKEN, fern * .85), HEATHER, heath * .92);
   return { col: mix(col, MOSS, (1 - smooth(5, 15, away)) * .55), heath, fern };
@@ -73,15 +77,18 @@ export function cover(material, kind) {
     before?.call(material, shader, renderer);
     shader.uniforms.moorNoise = { value: noiseMap }; shader.uniforms.moorBlades = { value: blades ||= bladeMap() }; shader.uniforms.windTime = windTime;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n varying vec3 vMoor; ${kind === 'ground' ? '' : 'attribute vec2 lane; varying vec2 vLane;'}`)
-      .replace('#include <project_vertex>', `#include <project_vertex>\n vMoor = (modelMatrix * vec4(transformed, 1.)).xyz; ${kind === 'ground' ? '' : 'vLane = lane;'}`);
+      .replace('#include <common>', `#include <common>\n varying vec3 vMoor; ${kind === 'ground' ? 'varying vec3 vSlope;' : 'attribute vec2 lane; varying vec2 vLane;'}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n vMoor = (modelMatrix * vec4(transformed, 1.)).xyz; ${kind === 'ground' ? 'vSlope = normal;' : 'vLane = lane;'}`);
     const common = `
-      varying vec3 vMoor; uniform sampler2D moorNoise, moorBlades; uniform float windTime; ${kind === 'ground' ? '' : 'varying vec2 vLane;'}
+      varying vec3 vMoor; uniform sampler2D moorNoise, moorBlades; uniform float windTime; ${kind === 'ground' ? 'varying vec3 vSlope;' : 'varying vec2 vLane;'}
       vec2 moorAt(vec4 n){ vec2 p = vMoor.xz / vec2(${PERIOD[0]}., ${PERIOD[1]}.); return vec2(dot(p, n.xy), dot(p, n.zw)); }
       vec4 moorTex(vec4 n){ return texture2D(moorNoise, moorAt(n)); }
       vec3 moorland(float away){
         vec4 b = moorTex(${g4(LAYER.broad)}), m = moorTex(${g4(LAYER.patch)}), s = moorTex(${g4(LAYER.clump)}); float grass = texture2D(moorBlades, moorAt(${g4(LAYER.blades)})).r;
-        vec3 c = mix(${g3(STRAW)}, ${g3(OLIVE)}, smoothstep(.36, .66, b.r * .5 + m.r * .5 + (s.r - .5) * .22));
+        vec3 c = mix(${g3(STRAW)}, ${g3(OLIVE)}, smoothstep(.36, .66, b.r * .5 + m.r * .5 + (s.r - .5) * .22) * .55);
+        vec2 f = vMoor.xz / vec2(${PERIOD[0]}., ${PERIOD[1]}.) * 6.283185; float ragged = (m.g - .5) * .5 + (s.b - .5) * .3;   // 原型の色の区切り。ふちは草むららしく入り組ませる
+        c = mix(c, ${g3(GREEN)}, smoothstep(.28, .72, .5 + .5 * sin(f.x * 7. + sin(f.y * 5.) * 1.6) + ragged * .5));
+        c = mix(c, ${g3(PURPLE)}, smoothstep(.35, .75, sin(f.x * 4. - f.y * 3. + 1.3) + ragged) * .75);
         float heath = smoothstep(.55, .66, b.g * .55 + m.g * .45 + (s.g - .5) * .16) * smoothstep(9., 24., away);
         float fern = smoothstep(.60, .70, b.b * .5 + m.b * .5 + (s.b - .5) * .18) * smoothstep(8., 18., away);
         c = mix(mix(c, ${g3(BRACKEN)}, fern * .85), ${g3(HEATHER)}, heath * .92);
@@ -94,7 +101,8 @@ export function cover(material, kind) {
         c *= 1. + (smoothstep(.48, .78, gust) * .42 - .08) * (1. - heath * .75);
         return c;
       }`;
-    const body = { ground: 'diffuseColor.rgb = moorland(vMistDistance);',
+    const body = { ground: `diffuseColor.rgb = moorland(vMistDistance);
+        diffuseColor.rgb *= clamp(1. + dot(vSlope.xz / max(vSlope.y, .2), vec2(.77, .64)) * 7.5, .50, 1.50);   // ゆるい丘の起伏: 光の来る側の斜面を明るく、反対側を暗く`,
       verge: `
         vec4 e = moorTex(vec4(720., 308., -540., 411.)), q = moorTex(vec4(136., 58., -102., 78.));
         float off = abs(vLane.x) - 4.32;
