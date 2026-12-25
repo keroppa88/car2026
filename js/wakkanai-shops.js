@@ -1,5 +1,6 @@
 import { ROOF } from './wakkanai-palette.js';
 import { EM, glyphs } from './wakkanai-hana-glyphs.js';
+import { glyphs as haruGlyphs } from './wakkanai-haruyama-glyphs.js?v=1';
 import { EM as RAMEN_EM, glyphs as ramenGlyphs } from './wakkanai-yamaoka-glyphs.js?v=20261224-boku';
 import * as T from '../lib/three.module.js';
 
@@ -364,7 +365,18 @@ function signFace(style) {
       fill(0x17181b,0,262,1024,92);
       fill(0xf1f2f1,0,354,1024,158);
       c.save();c.translate(512,0);c.scale(1.25,1);
-      label('はるやま',0,136,196,760);
+      {   // 字の形(Monomaniac One)を、赤い帯の真ん中に並べる
+        const name=[...'はるやま'].map(ch=>haruGlyphs[ch]),gap=46;
+        const low=Math.min(...name.map(([b])=>b[1])),high=Math.max(...name.map(([b])=>b[3]));
+        const wide=name.reduce((sum,[b])=>sum+b[2]-b[0],gap*3),k=Math.min(206/(high-low),760/wide);
+        let x=-wide/2;
+        c.fillStyle='#fff';
+        for(const [b,path] of name){
+          c.save();c.translate((x-b[0])*k,131+(high+low)/2*k);c.scale(k,-k);c.fill(new Path2D(path));c.restore();
+          x+=b[2]-b[0]+gap;
+        }
+        c.textAlign='center';c.textBaseline='middle';
+      }
       c.font='bold 74px sans-serif';c.fillText('haruyama chain',0,310,720);
       label('紳 士 服',0,436,124,640,'#17181b');
       c.lineWidth=7;c.lineJoin='round';c.strokeStyle='#17181b';c.strokeText('紳 士 服',0,436,640);

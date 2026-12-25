@@ -56,17 +56,36 @@ function front(){
   return [canvas,lit].map(k=>{const t=new T.CanvasTexture(k);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t});
 }
 
-// まわりに生やす草の株 [x, z, 背の高さの倍率]。機械に近いほど多く、7 m 先でなくなる
+// 草を生やす所(指定された6つの形)
+export const grassAreas=[
+  [[1314.5,-1433],[1309.75,-1436.25],[1307.75,-1437.75],[1303.75,-1438.5],[1300,-1439.25],[1298.5,-1442.5],[1294.75,-1443.5],[1305.5,-1447.5],[1312.25,-1443.5],[1319.25,-1439.5],[1318.75,-1433.5]],
+  [[1290.75,-1445],[1287,-1440.25],[1288.5,-1437.25],[1287,-1432.5],[1283,-1429.25],[1282.25,-1426],[1280.5,-1424.5],[1279.25,-1433.75],[1284.75,-1441],[1286.25,-1445]],
+  [[1297.25,-1437.25],[1301.75,-1432],[1299,-1425.5],[1300.5,-1419],[1298,-1404.5],[1295.5,-1410],[1292.25,-1417.5],[1296.75,-1426.75],[1296.75,-1434.25]],
+  [[1299.25,-1451.25],[1295.25,-1447.5],[1288.75,-1451],[1297.75,-1458]],
+  [[1303,-1426.5],[1304,-1410.25],[1308.75,-1395.75],[1309.5,-1396],[1308.75,-1404.25],[1308.5,-1419.25]],
+  [[1319.25,-1427.75],[1332.5,-1422.5],[1331,-1411],[1329.25,-1411.75],[1326.75,-1419],[1322.5,-1419]],
+];
+// その中に草の株を並べる [x, z, 背の高さの倍率]
 export function vendingGrass(){
   let seed=771;
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),spots=[];
-  for(let u=-7;u<=7;u+=.5)for(let v=-7;v<=7;v+=.5){
-    const a=u+(rnd()-.5)*.5,b=v+(rnd()-.5)*.5,far=Math.hypot(a,b);
-    if(far>7||rnd()<.25+Math.max(0,(far-1.5)/5.5)*.75)continue;
-    if(a>-W/2-.12&&a<W/2+.6&&Math.abs(b)<D/2+.1)continue;          // 機械の下
-    const step=Math.abs(a)<.75&&b>0&&b<2.6;                       // 正面の、人が立つ所は短くまばら
-    if(step&&rnd()<.6)continue;
-    spots.push([...local(a,b),(step?.35:.62)*(1-.06*far)]);
+  const inside=(x,z,ring)=>{
+    let hit=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [a,b]=ring[i],[c,d]=ring[j];
+      if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))hit=!hit;
+    }
+    return hit;
+  };
+  for(const ring of grassAreas){
+    const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+    for(let x=Math.min(...xs);x<=Math.max(...xs);x+=.52)for(let z=Math.min(...zs);z<=Math.max(...zs);z+=.52){
+      const a=x+(rnd()-.5)*.5,b=z+(rnd()-.5)*.5;
+      if(!inside(a,b,ring)||rnd()<.2)continue;
+      const c=Math.cos(YAW),s=Math.sin(YAW),u=(a-X)*c-(b-Z)*s,v=(a-X)*s+(b-Z)*c;
+      if(u>-W/2-.12&&u<W/2+.6&&Math.abs(v)<D/2+.12)continue;   // 機械の下
+      spots.push([a,b,.5+rnd()*.25]);
+    }
   }
   return spots;
 }

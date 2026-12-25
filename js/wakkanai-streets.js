@@ -1,5 +1,5 @@
 import {poleStart,onCornerLot} from './wakkanai-cemetery-corner.js?v=1';
-import {vending} from './wakkanai-vending.js?v=4';
+import {vending} from './wakkanai-vending.js?v=5';
 import * as T from '../lib/three.module.js';
 
 import { homeWalls, shedWalls, greyRoofs, flatRoofs, roofColours } from './wakkanai-palette.js?v=5';
