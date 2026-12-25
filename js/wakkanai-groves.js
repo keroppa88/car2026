@@ -25,6 +25,9 @@ const areas=[
   [[8,12],[[-6340,-5187.25],[-6334.75,-5191.5],[-6356.25,-5218.25],[-6387,-5192.25],[-6378.5,-5183],[-6376,-5186],[-6380.75,-5192.25],[-6358,-5211.25]]],
 ];
 
+// 1 本ずつ場所の決まった木 [x, z, 高さ, 地面からの持ち上げ]。警察署の植え込みと、標語の塔のわき。
+const single=[[-3695.4,-32.5,4.6,1.05],[-3685.7,-27.4,5.2,1.05],[-3706,-45.6,6.2,0]];
+
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
@@ -49,6 +52,7 @@ export function groves(root,height,inside,surveyed,blocked){
     const x=surveyed[i]/10,z=surveyed[i+1]/10;
     if(!blocked(x,z,.4))trees.push([x,height(x,z)-.25,z,surveyed[i+2]/10]);
   }
+  for(const [x,z,size,lift] of single)trees.push([x,height(x,z)-.2+lift,z,size]);
   const updates=treeBillboards(trees,'wakkanai-trees').map(mesh=>{
     root.add(mesh);
     return nearbyInstances([mesh],RANGE);

@@ -377,6 +377,38 @@ function signFace(style) {
       label('マツダ',512,415,136,720,'#14181b');
       c.lineWidth=8;c.strokeStyle='#14181b';c.strokeText('マツダ',512,415,720);
       break;
+    case '警察塔':
+      fill(0xf0f2f2);
+      label('稚内警察署',512,158,176,900,'#26292d');
+      label('POLICE',512,372,176,780,'#26292d');
+      break;
+    case '警察標語': {
+      canvas.width=144;canvas.height=968;
+      fill(0xe4902c,0,0,144,968);
+      fill(0x3b6f9a,0,0,5,968);fill(0x3b6f9a,139,0,5,968);
+      [...'許すな密入国　なくそう'].forEach((t,i)=>label(t,104,52+i*78,68,66,'#23252b'));
+      [...'不法滞在・不法就労'].forEach((t,i)=>label(t==='・'?'・':t,40,282+i*78,68,66,'#23252b'));
+      break;
+    }
+    case '警察標語 左':
+      canvas.width=144;canvas.height=968;
+      fill(0xe4902c,0,0,144,968);
+      fill(0x3b6f9a,0,0,5,968);fill(0x3b6f9a,139,0,5,968);
+      [...'街ぐるみ'].forEach((t,i)=>label(t,106,90+i*122,96,70,'#23252b'));
+      [...'暴力追放'].forEach((t,i)=>label(t,40,330+i*122,96,70,'#23252b'));
+      break;
+    case '警察塔の下':
+      fill(0xeceeee);
+      label('稚内ロータリークラブ',512,262,190,950,'#b2323c');
+      break;
+    case '日の丸':
+      fill(0xf6f6f4);
+      c.fillStyle='#c4202f';c.beginPath();c.ellipse(512,256,205,154,0,0,2*Math.PI);c.fill();
+      break;
+    case '掲示板':
+      fill(0xd9e4e8);
+      for(let i=0;i<7;i++)fill([0x3f86b5,0xf1f3f3,0x9cc4d8,0xe9d98a,0x2f6c9c,0xf4f0e6,0x7fb0cc][i],40+i*138,60+(i*83)%90,118,190+(i*57)%170);
+      break;
     case 'MAZDA wall':
       fill(0x9b5844);
       label('MAZDA',512,262,330,960,'#d5dce3');
@@ -1126,6 +1158,121 @@ function buildBestHome(height,box,face){
   }
 }
 
+// 稚内警察署の敷地。ブロック塀は指定された黄緑線(世界座標 m)の上に立てる。
+export const policeWalls=[
+  [[-3663.5,-115.25],[-3711,-40.5],[-3694.25,-29.5]],
+  [[-3687.75,-25.25],[-3668.5,-12.5],[-3644,-54],[-3650,-57.75]],
+  [[-3663.5,-115.25],[-3631,-91],[-3645.75,-68.25]],
+];
+// 金色の日章: 先が二つに割れた 5 本の光と、その間の細い光、真ん中の丸。r = 半径 m
+function goldStar(r){
+  const pos=[],rgb=[],tint=new T.Color();
+  const at=(d,a,z)=>[r*d*Math.sin(a),r*d*Math.cos(a),r*z];
+  const tri=(a,b,c,color)=>{pos.push(...a,...b,...c);tint.setHex(color);for(let i=0;i<3;i++)rgb.push(tint.r,tint.g,tint.b)};
+  const face=(p,q,o,color)=>{   // いつも表が手前を向くように
+    const up=(q[0]-p[0])*(o[1]-p[1])-(q[1]-p[1])*(o[0]-p[0]);
+    up>0?tri(p,q,o,color):tri(p,o,q,color);
+  };
+  const O=at(0,0,.2),bright=0xf6d873,gold=0xd9a52f,deep=0x8a5f12;
+  for(let k=0;k<5;k++){
+    const a=k*Math.PI*.4,b=a+Math.PI*.2;
+    for(let i=-2;i<=2;i++){   // 間の細い光
+      const m=b+i*.115,len=.66-.05*Math.abs(i);
+      face(O,at(len-.05,m-.057,.02),at(len,m,.07),i%2?gold:bright);
+      face(O,at(len,m,.07),at(len-.05,m+.057,.02),deep);
+    }
+    for(const f of [-1,1]){   // 大きい光
+      const side=at(.36,a+f*.34,.05),tip=at(1,a+f*.125,.05),notch=at(.84,a,.13);
+      face(at(0,0,.24),side,tip,f<0?gold:deep);
+      face(at(0,0,.24),tip,notch,f<0?bright:gold);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  geo.computeVertexNormals();
+  const star=new T.Group();
+  star.add(new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,emissive:0x2a1c04})));
+  const ball=new T.Mesh(new T.SphereGeometry(r*.2,14,10),new T.MeshLambertMaterial({color:0xf1cd62,emissive:0x2a1c04}));
+  ball.position.z=r*.2;ball.scale.z=.7;star.add(ball);
+  return star;
+}
+
+export const policePlanters=[
+  [[-3697,-32.5],[-3696.25,-34.25],[-3693.75,-31.5],[-3695,-31]],
+  [[-3687.75,-27.25],[-3686.5,-29],[-3683.75,-28],[-3684,-26],[-3687,-26.5]],
+];
+const PLANTER=1.3;
+function policeYard(site,base,height,part,box,face,group){
+  const stone=0x959089,cap=0xa7a29b,joint=0x736e67,yaw=site.yaw,grey=0xb9bdbd,rib=0xc4cacc,pale=0xe3e8ea;
+  const wall=(ax,az,bx,bz,high,thick,seams)=>{
+    const long=Math.hypot(bx-ax,bz-az),a=Math.atan2(bx-ax,bz-az),n=Math.max(1,Math.round(long/6));
+    for(let i=0;i<n;i++){
+      const at=t=>[ax+(bx-ax)*t,az+(bz-az)*t],[x,z]=at((i+.5)/n),run=long/n;
+      const low=Math.min(height(...at(i/n)),height(...at((i+1)/n)),height(x,z)),top=height(x,z)+high;
+      box(x,(low-.4+top)/2,z,thick,top-low+.4,run+(n>1?.02:0),stone,true,a);
+      box(x,top+.05,z,thick+.08,.1,run+.04,cap,false,a);
+      for(let y=.4;y<high-.1;y+=.42)box(x,top-high+y,z,thick+.02,.03,run,joint,false,a);
+      if(seams)for(let d=.45;d<run;d+=.9){
+        const [u,v]=at((i+d/run)/n);
+        for(let y=0,k=0;y<high-.1;y+=.42,k++)if(k%2===Math.floor(d/.9)%2)box(u,top-high+y+.2,v,thick+.02,.4,.03,joint,false,a);
+      }
+    }
+  };
+  for(const line of policeWalls)for(let i=1;i<line.length;i++){
+    const [a,b]=[line[i-1],line[i]];
+    wall(...a,...b,1.25,.4,(line===policeWalls[0]&&i===2)||(line===policeWalls[1]&&i===1));
+  }
+  // 出入口の両わき: 指定された黄緑の形の植え込み。木は wakkanai-groves.js
+  for(const ring of policePlanters){
+    const low=Math.min(...ring.map(p=>height(...p))),top=low+PLANTER;
+    const slab=(from,to,color)=>{
+      const m=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(ring.map(([x,z])=>new T.Vector2(x-site.x,z-site.z))),
+        {depth:to-from,bevelEnabled:false}),new T.MeshLambertMaterial({color}));
+      m.rotation.x=Math.PI/2;m.position.set(site.x+2300,to,site.z-450);group.add(m);
+    };
+    slab(low-.4,top-.12,0x5d5140);
+    ring.forEach((a,i)=>{const b=ring[(i+1)%ring.length];wall(...a,...b,PLANTER,.3,true)});
+  }
+  // 掲示板
+  part(-6.6,.5,46.9,1,1.6,.5,stone);
+  part(-6.6,1.95,46.95,2.7,1.5,.34,0xa7a08f);
+  {const [x,z]=world(site,-6.6,47.13);face(x,base+1.97,z,yaw,2.4,1.24,'掲示板')}
+  // 看板の塔: 角の内側。4 本足、白い波板の胴、ひと回り大きい看板の箱
+  const tu=-18.85,tv=42.4,ground=height(...world(site,tu,tv))-base,foot=ground+.55,w=1.5,q=w/2;   // 指定の赤枠の真ん中
+  part(tu,ground+.05,tv,3.1,1.1,3.1,stone,true);
+  part(tu,ground+.62,tv,3.2,.08,3.2,cap);
+  const tower=(u,y,v,wide,high,deep,color,solid=false)=>part(tu+u,foot+y,tv+v,wide,high,deep,color,solid);
+  for(const f of [-1,1])for(const g of [-1,1])tower(f*(q-.1),.55,g*(q-.1),.13,1.3,.13,pale);
+  tower(0,4.4,0,w,6.4,w,pale);
+  for(let i=0;i<8;i++){
+    const k=-q+.1+i*(w-.2)/7;
+    for(const f of [-1,1]){tower(k,4.4,f*(q+.015),.05,6.4,.03,rib);tower(f*(q+.015),4.4,k,.03,6.4,.05,rib)}
+  }
+  tower(0,7.64,0,w+.06,.08,w+.06,grey);
+  tower(0,6.15,0,2.3,1.12,2.3,0xf0f2f2);
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2,out=(d,y,wide,high,text)=>{
+      const [x,z]=world(site,tu+d*Math.sin(a),tv+d*Math.cos(a));
+      face(x,base+foot+y,z,yaw+a,wide,high,text);
+    };
+    out(1.17,6.15,2.2,1.06,'警察塔');
+    out(q+.05,3.56,.6,4.02,i===3?'警察標語 左':'警察標語');
+    out(q+.05,1.36,w-.04,.36,'警察塔の下');
+  }
+  // 丸い照明
+  const globe=new T.SphereGeometry(.3,12,8),glass=new T.MeshLambertMaterial({color:0xe9eef0});
+  for(const [u,v] of [[14,44.5],[-20.4,24]]){
+    const low=height(...world(site,u,v))-base,[x,z]=world(site,u,v);
+    part(u,low+2.2,v,.13,4.8,.13,0xc9cfd1,true);
+    const ball=new T.Mesh(globe,glass);
+    ball.position.set(x+2300,base+low+4.85,z-450);group.add(ball);
+  }
+  // 屋上の旗
+  const [fx,fz]=world(site,2.62,2);
+  for(const f of [0,Math.PI])face(fx,base+16.8,fz,yaw+f,1.1,.74,'日の丸');
+}
+
 function buildRoadsideLandmark(site,height,box,face,group) {
   const {x,z,yaw,w,d,h,name,edge}=site, base=height(x,z), front=d/2, side=w/2;
   function part(u,y,v,width,high,depth,color,solid=false){
@@ -1604,16 +1751,19 @@ function buildRoadsideLandmark(site,height,box,face,group) {
         glazing(f*17.05,y,front+.1,7.5,1.5,5);
         glazing(f*8.35,y,front+1.46,6.45,1.75,4);
       }
-      part(f*3,1.83,front+4,.44,4.9,.57,zinc,true);
+      // 玄関ひさしを支える、A の字のコンクリート柱
+      {const [px,pz]=world(site,f*.62,front+4.6);box(px,base+1.6,pz,.62,4,.5,0xa9a49b,true,yaw+Math.PI/2,-f*.27)}
       part(f*9,10.95,0,.09,3, .09,black);
     }
     glazing(0,7,front+1.46,4,1.72,3);
     glazing(0,1.74,front+1.46,5.2,3.65,4);
     part(0,4.25,front+3,8.2,1.33,4,0x38282a);
-    panel(0,4.25,front+5,7.4,1.25,name);
+    // 玄関の上は字を入れず、金色の日章だけ
+    {const star=goldStar(.66),[px,pz]=world(site,0,front+5.02);
+      star.position.set(px+2300,base+4.27,pz-450);star.rotation.y=yaw;group.add(star)}
     part(-2,16,0,.16,12.6,.16,0x656565);
     part(2,13.5,2,.12,8,.12,zinc);
-    for(const u of [-10,10]) part(u,.32,edge-2,13,1.92,.48,zinc,true);
+    policeYard(site,base,height,part,box,face,group);
     return;
   }
   const small=name==='すき家',band=small?1.3:2;
