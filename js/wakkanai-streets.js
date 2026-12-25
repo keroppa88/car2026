@@ -1,5 +1,5 @@
 import {poleStart,onCornerLot} from './wakkanai-cemetery-corner.js?v=1';
-import {vending} from './wakkanai-vending.js?v=3';
+import {vending} from './wakkanai-vending.js?v=4';
 import * as T from '../lib/three.module.js';
 
 import { homeWalls, shedWalls, greyRoofs, flatRoofs, roofColours } from './wakkanai-palette.js?v=5';
@@ -461,18 +461,24 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     }
     if(target)link(p,target,branch||Math.abs((target.x-p.x)*p.nx+(target.z-p.z)*p.nz)>best*.65);
   }
-  // 声問の浜の自動販売機へ電気を送る線。いちばん近い電柱から、指定の場所の電柱までまっすぐ。
-  // 間が 36 m を超えないように、途中にも電柱を立てる。
+  // 声問の浜の自動販売機へ電気を送る線。指定された線の角ごとに電柱を立て、
+  // 42 m を超える間には途中にも足す。線の始まりは、いちばん近い今の電柱につなぐ。
   {
-    const end=vending.pole,near=poles.filter(p=>p.links.size&&!gone(p)).reduce((a,b)=>
-      Math.hypot(a.x-end[0],a.z-end[1])<Math.hypot(b.x-end[0],b.z-end[1])?a:b);
-    const dx=end[0]-near.x,dz=end[1]-near.z,run=Math.hypot(dx,dz),n=Math.ceil(run/36);
-    let last=near;
-    for(let i=1;i<=n;i++){
-      const x=near.x+dx*i/n,z=near.z+dz*i/n;
-      const p={x,z,y:height(x,z),nx:-dz/run,nz:dx/run,links:new Set(),order:i===n?4:1};
-      poles.push(p);link(last,p,true);last=p;
+    const line=vending.line,[sx,sz]=line[0];
+    const near=poles.filter(p=>p.links.size&&!gone(p)).reduce((a,b)=>
+      Math.hypot(a.x-sx,a.z-sz)<Math.hypot(b.x-sx,b.z-sz)?a:b);
+    const spots=[];
+    if(Math.hypot(near.x-sx,near.z-sz)>7)spots.push(line[0]);   // すぐそばに電柱があれば、それを始まりにする
+    for(let i=1;i<line.length;i++){
+      const [a,b]=line[i-1],[u,v]=line[i],n=Math.ceil(Math.hypot(u-a,v-b)/42);
+      for(let k=1;k<=n;k++)spots.push([a+(u-a)*k/n,b+(v-b)*k/n]);
     }
+    let last=near;
+    spots.forEach(([x,z],i)=>{
+      const [u,v]=spots[i+1]??[x,z],dx=u-last.x,dz=v-last.z,run=Math.hypot(dx,dz);
+      const p={x,z,y:height(x,z),nx:-dz/run,nz:dx/run,links:new Set(),order:i===spots.length-1?4:1};
+      poles.push(p);link(last,p,true);last=p;
+    });
     // 電柱から自動販売機への引き込み線
     const [u,v]=vending.top,k=Math.floor((last.x+u)/320)*4096+Math.floor((last.z+v)/320);
     if(!cables.has(k))cables.set(k,[]);

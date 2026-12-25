@@ -87,4 +87,4 @@ js/wakkanai-shops.js の policeYard。ブロック塀・出入口わきの緑地
 
 ## 声問の浜の自動販売機
 
-js/wakkanai-vending.js。場所は指定の赤い所の中央、正面は南。絵は一般的な赤い販売機として描き、銘柄やロゴは入れていない。夜は商品の後ろの白い面が光る。まわりの草は js/wakkanai-tufts.js(榛名湖の草の株と同じ作り)で、90 m 以内だけ描く。電気の線は js/wakkanai-streets.js で、最寄りの電柱から販売機のすぐ右わきの電柱まで 36 m 以内ごとに電柱を足してつなぐ。家と敷地は指定の囲みで除去、木は指定の4か所(js/wakkanai-groves.js)。
+js/wakkanai-vending.js。場所は指定の赤い所の中央、正面は南。絵は一般的な赤い販売機として描き、銘柄やロゴは入れていない。夜は商品の後ろの白い面が光る。まわりの草は js/wakkanai-tufts.js(榛名湖の草の株と同じ作り)で、90 m 以内だけ描く。電気の線は js/wakkanai-streets.js で、指定の線の角ごとに電柱を立て、最寄りの電柱から販売機の左うしろの電柱までつなぐ。家と敷地は指定の囲みで除去、木は指定の4か所(js/wakkanai-groves.js)。
