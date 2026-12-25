@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.js';
+import { himeyuriEntrance } from './akagi-himeyuri.js?v=1';
 import { fillSeams } from './akagi-seam.js?v=1';
 import { treeBillboards } from './osm-city.js?v=20261219-st1';
 
@@ -19,8 +20,8 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   const swanNightHide = [];   // 夜間モード(N)で消すスワンボート
   const tuftTiles = [];   // 草の株の区画(近くだけ描く)
   const roadsideChunks = [];   // 道わきの斜面の区切り(遠い区切りは粗い作り)
-  const updateTufts = (x, z, R = 130) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R;
-    for (const c of roadsideChunks) { const near = Math.hypot(c.x - x, c.z - z) < 260; c.fine.visible = near; c.coarse.visible = !near; } };   // 道わきの斜面: 区切りの中心から 260m(= 車から 200m くらい)までは細かい作り   // 区画の中心から 130m(区画の半分 + 100m)
+  const updateTufts = (x, z, R = 130, FINE = 260) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R;
+    for (const c of roadsideChunks) { const near = Math.hypot(c.x - x, c.z - z) < FINE; c.fine.visible = near; c.coarse.visible = !near; } };   // 道わきの斜面: 区切りの中心から 260m(= 車から 200m くらい)までは細かい作り   // 区画の中心から 130m(区画の半分 + 100m)
   // 山の地面の色。赤城山はもとの暗い森の影。ほかの峠(榛名山など)は、草地の色より少し暗いくらい(木々の色となじむ)
   const AKAGI_FOREST = akagi ? [0.02, 0.035, 0.015] : [0.09, 0.14, 0.042], AKAGI_BUSH = akagi ? [0.035, 0.055, 0.02] : [0.105, 0.16, 0.048];   // akagi=false: 筑波山など、赤城山だけの物(トイレ・自販機・街灯)を置かない
   const route = data.route.map(([x, y, z]) => new THREE.Vector3(x, y, z));
@@ -1393,6 +1394,13 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaRoad', color: ROAD_COLOR, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.name = 'akagi-parking'; scenery.add(m);
   }
+  // ---- 赤城山: 駐車場の中にある草地(座標で決めた grassAreas。看板の足元)は、舗装ではなく芝の地面にする(写真) ----
+  if (akagi) for (const G of (data.grassAreas || []).map((g) => region(g.pts))) {
+    const cx = G.pts.reduce((q, p) => q + p[0], 0) / G.pts.length, cz = G.pts.reduce((q, p) => q + p[1], 0) / G.pts.length, lot = parkings.find((Q) => inPoly(Q, cx, cz)); if (!lot || edgeDist(lot, cx, cz) > 12) continue;
+    const v = []; for (const t of THREE.ShapeUtils.triangulateShape(G.pts.map(([x, z]) => new THREE.Vector2(x, z)), [])) for (const k of t) v.push(G.pts[k][0], lot.y + .02, G.pts[k][1]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(v.map((_, k) => MEADOW[k % 3]), 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.name = 'akagi-lawn'; scenery.add(m);
+  }
   // ---- 出入口(スロープ)のつなぎ: 白線の外から駐車場の中 1.6m まで、コースの路面と同じ色の帯で覆う(路肩の色・段・白線の外の継ぎ目を隠す) ----
   {
     const v = [], OFFS = [R - 0.02, EDGE, EDGE + 0.3, EDGE + 0.6, EDGE + 1.0, EDGE + 1.6];
@@ -1863,6 +1871,12 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   // ---- 入口の看板(signBoards: { x, z, text }、写真の「赤城ふれあいの森」): こげ茶の木の枠(鳥居のような上の横木)に白い縦長の板、文字は縦書き。板は道の方を向く ----
   for (const B of data.signBoards || []) {
+    if (akagi) {   // 赤城山: 姫百合駐車場の入口。看板の位置と向きは指示のまま、見た目は写真から
+      const q = route[Math.max(0, nearestRoute(B.x, B.z).i)], face = Math.atan2(q.x - B.x, q.z - B.z) + (B.turn || 0) * Math.PI / 180;
+      const toRoad = (x, z) => { const r = nearestRoute(x, z), t = tangents[r.i], p = route[r.i], s = -Math.sign((x - p.x) * t.x + (z - p.z) * t.z); return { x: t.x * s, z: t.z * s, d: r.d - EDGE }; };
+      scenery.add(himeyuriEntrance({ x: B.x, z: B.z, face, height: H, toRoad, stakes: [[-1491.1, 1773.4], [-1482.4, 1784.9]] }));
+      continue;
+    }
     const r = nearestRoute(B.x, B.z), q = route[Math.max(0, r.i)], face = Math.atan2(q.x - B.x, q.z - B.z) + (B.turn || 0) * Math.PI / 180, y = H(B.x, B.z) - 0.1;   // turn: 道に向けた向きから回す角度(度)
     const g = new THREE.Group(); g.position.set(B.x, y, B.z); g.rotation.y = face; g.name = 'akagi-sign-board';
     const wood = new THREE.MeshLambertMaterial({ color: 0x3b2a1f }), bx = (w, h, d, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.position.set(px, py, pz); g.add(m); return m; };
@@ -2538,7 +2552,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

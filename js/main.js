@@ -9,14 +9,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=night1';
-import { realFilm } from './real-film.js?v=11';
-import { LOOKS } from './real-looks.js?v=10';
+import { realFilm } from './real-film.js?v=12';
+import { LOOKS } from './real-looks.js?v=11';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261225-r66c';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261226-a2';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -26,14 +26,14 @@ import { buildMoorMap } from './moor-map.js?v=20261225-1';
 import { buildFujiMap } from './fuji-map.js?v=20261225-kerb';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=seam1';
+import { buildAkagiMap } from './akagi-map.js?v=real1';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
 import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20261225-1';
 import { createMoorGrass } from './moor-real.js?v=1';
-import { createMoorFog } from './moor-fog.js?v=thin1';
+import { createMoorFog } from './moor-fog.js?v=thin2';
 import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=21';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
@@ -198,7 +198,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return { box, body };
   }
   let gunmaRoadsideForest = null;
-  let gunmaCanopy = null, lakeLight = null, updateVisitors = null;
+  let tougeReal = null, gunmaCanopy = null, lakeLight = null, updateVisitors = null;
   const CAR2_MODE = COURSE_KEY === 'tokyo';
   const SUZUKA_MODE = false;
   let mapRoot = null;              // set when a custom map is loaded (ground raycasts)
@@ -7577,19 +7577,21 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         scene.add(gunmaCourse.ground);
         scene.add(gunmaCourse.scenery);
         // 赤城山: 嵐が丘・富士と同じ柔らかい霧を、標高に関係なくルート沿い各所へ配置。
-        moorFog = createMoorFog(scene, gunmaCourse, { roadside: true, lakes: COURSE_KEY === 'harunako' ? gunmaCourse.lakes : null });   // 秋名湖: 湖の上(岸から 20m 沖)にもモヤ
+        moorFog = createMoorFog(scene, gunmaCourse, { ...(realLook === 'touge' ? { puffs: 3, strength: .55 } : {}), roadside: true, lakes: COURSE_KEY === 'harunako' ? gunmaCourse.lakes : null });   // 秋名湖: 湖の上(岸から 20m 沖)にもモヤ
         for (const name of ['gunma-cloud-floor', 'gunma-mist-sheets']) {
           const layer = scene.getObjectByName(name);
           if (layer) layer.visible = false;
         }
         // 木もれ日: 道に木の影の模様。木陰のある所とない所がある(js/akagi-map.js の akagiGrove と同じ式)
-        gunmaCanopy = createCanopyShade(gunmaCourse.seam, { flecks: true, depth: 0.62, scale: 0.07, masked: true, noGrove: COURSE_KEY === 'harunako' });   // masked: 草原・草むら・駐車場には木陰なし(頂点の canopyMask)
+        const touge = realLook === 'touge' && COURSE_KEY === 'akagi';   // 赤城山の実写風: 模様の木もれ日は使わず、本当の木の影を映す(real-film.js)
+        if (!touge) gunmaCanopy = createCanopyShade(gunmaCourse.seam, { flecks: true, depth: 0.62, scale: 0.07, masked: true, noGrove: COURSE_KEY === 'harunako' });   // masked: 草原・草むら・駐車場には木陰なし(頂点の canopyMask)
         const shadedBands = new Set(['GunmaRoad', 'GunmaShoulder', 'GunmaCenterLine', 'GunmaEdgeLine', 'GunmaGrass']);
         gunmaCourse.group.traverse((mesh) => {
-          if (!lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
+          if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
-        gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
+        if (touge) { const { dressAkagi } = await import('./akagi-real.js?v=1'); tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
+        if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
           const { lightLake } = await import('./harunako-light.js?v=3');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
@@ -12845,7 +12847,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCanopy.update(dt, dusk);
         lakeLight(dusk);
       }
-      gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z);   // 赤城山・榛名山: 草の株はカメラの近くだけ
+      tougeReal?.update(camera, nightMode);
+      gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z, tougeReal && nightMode ? 80 : 130, tougeReal ? nightMode ? 110 : 160 : 260);   // 赤城山・榛名山: 草の株はカメラの近くだけ
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形
       powder?.update(dt);

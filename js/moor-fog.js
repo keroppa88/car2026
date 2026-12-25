@@ -7,10 +7,9 @@ import * as THREE from '../lib/three.module.js';
 // fluffy bank with no straight edge.
 const RADIUS = 260;
 const CELL = 30;
-const PUFFS = 10;
 
 export function createMoorFog(scene, course, options = {}) {
-  const { groundHeightAt } = course;
+  const { groundHeightAt } = course, PUFFS = options.puffs ?? 10;   // puffs, strength: 霧の粒の数と濃さ(赤城山の実写風は、うすく少なく)
   const texture = makePuffTexture();
   const time = { value: 0 };
   const tint = { value: new THREE.Color(0xc9cdc6) };
@@ -113,7 +112,7 @@ export function createMoorFog(scene, course, options = {}) {
       varying vec2 fogUv;
       varying float fogFade;
       void main() {
-        float alpha = texture2D(fogMap, fogUv).a * 0.225 * fogFade;
+        float alpha = texture2D(fogMap, fogUv).a * ${(0.225 * (options.strength ?? 1)).toFixed(4)} * fogFade;
         if (alpha < 0.004) discard;
         gl_FragColor = vec4(tint, alpha);
       }`,
