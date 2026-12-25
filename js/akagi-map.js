@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.js';
+import { fillSeams } from './akagi-seam.js?v=1';
 import { treeBillboards } from './osm-city.js?v=20261219-st1';
 
 // 赤城山(県道4号 前橋赤城線、赤城山総合観光案内所の前 → 姫百合駐車場の前)。
@@ -889,6 +890,19 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       qInfo.forEach(([sd, i], q) => { if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
       const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
       for (const C of chunks.values()) { if (data.roadBlend) { mk(C.fine); continue; } const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かい作りを 1 枚だけ(粗い作りの継ぎ目に黒いすき間が出ないように。同じものを 2 枚持たない)
+    }
+    // 赤城山: 細かい地面が張られていない所(つづら折りの上下の道の間など)を、切れ目なくふさぐ(利用者の指示: 斜面の割れ目の根本対応)
+    if (akagi) {
+      const paved = (x, z) => inAny(parkings, x, z) || inAny(flats, x, z) || inAny(lots, x, z) || inAny(slabs, x, z) || onOsmRoad(x, z, 0, true);
+      // 道の端(始まりの手前・終わりの先)は、道から近くても路面がない
+      const past = (x, z) => { const a = route[0], b = route[1], c = route[n - 1], d = route[n - 2]; return Math.min((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z), (x - c.x) * (d.x - c.x) + (z - c.z) * (d.z - c.z)) < 0; };
+      const edgeAt = (x, z) => { const l = legsAt(x, z)[0]; if (!l) return 1e9; return (l.i <= 1 || l.i >= n - 2) && l.d < EDGE + 1 && past(x, z) ? Math.max(.2, l.d - EDGE) : l.d - EDGE; };
+      const tint = (x, z) => { if (meadowCol(x, z)) return MEADOW; if (inAny(bushes, x, z)) return BUSHY; const far = THREE.MathUtils.smoothstep(edgeAt(x, z), 2.5, 7); return grass.map((q, j) => q + (forest[j] - q) * far); };
+      const fillMat = new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+      for (const g of fillSeams({ v, ind, height: H, paved, near: edgeAt, colour: tint, route, reach: STRIP - 2 })) { const f = new THREE.Mesh(g, fillMat); f.name = 'akagi-roadside'; scenery.add(f); }
+      // 道のまわり 20m は、これで上から全部ふさがったので、6m 下げてある粗い地面は描かない(軽くなる)
+      const gi = groundGeo.getIndex().array, keep = []; for (let t = 0; t < gi.length; t += 3) if (Math.max(dRoad[gi[t]], dRoad[gi[t + 1]], dRoad[gi[t + 2]]) > EDGE + 20 || [0, 1, 2].some((q) => paved(verts[gi[t + q] * 3], verts[gi[t + q] * 3 + 2]))) keep.push(gi[t], gi[t + 1], gi[t + 2]);
+      groundGeo.setIndex(keep);
     }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える
