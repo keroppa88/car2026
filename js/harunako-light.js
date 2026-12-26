@@ -135,7 +135,7 @@ const hillside=`
   needles*=1.+.68*variation;
   diffuseColor.rgb*=mix(vec3(1.),needles,green);
 `;
-// 湖面に映る山の高さの表: いまの目の位置から見て、方角ごとに、逆さに映った山の先がどこまで手前へ来るか(下向きの傾き)を持つ。長さは本当の半分(利用者の指示)。
+// 湖面に映る山の高さの表: いまの目の位置から見て、方角ごとに、逆さに映った山の先がどこまで手前へ来るか(下向きの傾き)を持つ。長さは本当の 2 割(山の先が手前まで来ないように: 利用者の指示)。
 // 景色は描き直さない。山の形は大まかなまま(細かくは映さない: 利用者の指示)。目が 8m 動くたびに作り直す(1 回 0.2 ミリ秒くらい)
 const RAYS=256,REACH=.7;
 function mirrorTable(course){
@@ -161,7 +161,7 @@ function mirrorTable(course){
       for(let d=24;d<3600;d+=Math.max(24,d*.04)){
         const k=cell(eye.x+dx*d,eye.z+dz*d);if(k<0)break;
         if(lake[k]){wet=1;best=0;continue}
-        if(wet)best=Math.max(best,(eye.y-level+Math.max(0,top[k]-level)*.5)/d);
+        if(wet)best=Math.max(best,(eye.y-level+Math.max(0,top[k]-level)*.2)/d);
       }
       raw[a]=best;
     }
@@ -184,7 +184,7 @@ const water=`
   float bank=texture2D(lakeShade,(swW.xz+vec2(1024.,1724.)+vec2(r2,r1)*1.1)/2048.).b;
   // 映る物: 波で上下に揺れた先が、山より下なら山、上なら空
   float look=max(down+wave*mix(.05,.13,rough)*(1.+down),0.),hill=texture2D(lakeHills,vec2(atan(ahead.y,ahead.x)/6.2831853+.5,.5)).r*`+REACH.toFixed(2)+`;
-  float peak=(1.-smoothstep(hill*.74,hill*1.16+.012,look))*step(.004,hill);
+  float edge=max(down+wave*min(mix(.05,.13,rough),hill*.45),0.),peak=(1.-smoothstep(hill*.70,hill*1.10+.004,edge))*step(.004,hill);   // 波による揺れは影の長さに合わせて小さく(影の先が手前へ散らないように)
   vec3 skyIn=mix(vec3(.70,.80,.89),vec3(.33,.54,.75),smoothstep(.02,.45,look));
   vec3 seen=mix(skyIn,mix(vec3(.15,.28,.23),vec3(.24,.37,.35),smoothstep(250.,1300.,lkRange)),peak*mix(.45,.29,rough));
   float glance=pow(1.-toEye.y/lkRange,mix(5.,3.6,rough));
