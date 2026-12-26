@@ -184,8 +184,8 @@ export async function buildWakkanai(root, config, lights) {
     }),
     shallows('map/wakkanai-ford.bin?v=1'),
     loadArt('picture/akagi/trees.webp?v=11'),
-    loadArt('picture/wakkanai/rowans.webp?v=6'),
-    loadArt('picture/wakkanai/rowans-b.webp?v=2'),
+    loadArt('picture/wakkanai/rowans.webp?v=7'),
+    loadArt('picture/wakkanai/rowans-b.webp?v=3'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);

@@ -1,7 +1,7 @@
 # 利用者からもらったナナカマドの絵を、描き足さずにそのまま切り抜いて 1 枚(4 × 4 ます)にまとめる → picture/wakkanai/rowans.webp
 # 使い方: python3 tools/trees/rowans.py 絵のフォルダ   (絵の名前は SRC の通り)
 # rowans.webp = もとの形、rowans-b.webp = 縦横・幹の長さを変えたアレンジ版(利用者がやって見せた方法)。葉や枝は描き足さない
-# 実はまだない季節にする(利用者の指示): 絵の赤い実は、すべて葉の色に置きかえる。花の色は地味に
+# 実はまだない季節にする(利用者の指示): 絵の赤い実は、すべて葉の色に置きかえる。白い花も同じ
 import sys, os, json, cv2, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); DIR = sys.argv[1]
 SRC = dict(sheet='9e79b8e4-image.png', A='487cf71e-image.png', flower='82037414-image.png', C='7b58c336-image.png', D='99f231e9-image.png', street='01e431a5-image.png', arranged='77d62ea3-image.png')
@@ -11,16 +11,21 @@ def biggest(al, least):   # つながったかたまりのうち、木の本体�
     keep = [i for i in range(1, k) if i == m or (st[i, 4] > least and near[lab == i].mean() > .5)]; return al * cv2.dilate(np.isin(lab, keep).astype(np.uint8), np.ones((3, 3)))
 def spread(rgb, solid):   # ふちに混ざった背景の色を、内側の葉の色で置きかえる
     lab = cv2.distanceTransformWithLabels((~solid).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)[1]; pal = np.zeros((lab.max() + 1, 3), np.float32); pal[lab[solid]] = rgb[solid]; return np.where(solid[..., None], rgb, pal[lab])
-def calm(rgb, al, red, white, upto):   # 赤い実・白い花を地味に
+def calm(rgb, al, red, white, upto, bole=None):   # 赤い実・白い花を地味に
     b, g, r = rgb[..., 0], rgb[..., 1], rgb[..., 2]; up = np.arange(rgb.shape[0])[:, None] < upto; leaf = np.median(rgb[(al > .9) & (g > r) & (g > b * 1.15)], 0); l = rgb.mean(2, keepdims=True)
     f = (np.clip((r - g + .01) / .08, 0, 1) * np.clip((r - .30) / .12, 0, 1) * up * red)[..., None]; f = cv2.GaussianBlur(f, (0, 0), .8)[..., None]; keep = rgb; rgb = rgb * (1 - f) + leaf * (l / leaf.mean()) ** .8 * np.array([1., .96, 1.04]) * .92 * f
-    w = (np.clip((np.minimum(np.minimum(r, g), b * 1.12) - .60) / .14, 0, 1) * up * white)[..., None]; return rgb * (1 - w) + np.array([.42, .58, .55]) * w, np.dstack([f[..., 0] * (np.clip((r - g - .10) / .08, 0, 1)), keep])   # 実の場所と、もとの色
+    # 白い花: 明るくて色のうすい所を、まわりの葉の明暗に合わせた緑へ
+    w = np.clip((np.minimum(np.minimum(r, g), b * 1.25) - .44) / .10, 0, 1) * np.clip((.40 - (rgb.max(2) - rgb.min(2))) / .08, 0, 1) * up * white
+    if bole: w[upto - 62:, bole[0] - 5:bole[1] + 5] = 0   # 幹はそのまま
+    w = cv2.GaussianBlur(cv2.dilate(w.astype(np.float32), np.ones((3, 3))), (0, 0), .8)[..., None]; w = np.clip(w * 1.3, 0, 1)
+    near = (1 - w) * al[..., None]; k = cv2.GaussianBlur((l * near).astype(np.float32), (0, 0), 6) / np.maximum(cv2.GaussianBlur(near.astype(np.float32), (0, 0), 6), 1e-3); detail = np.clip(1 + (l[..., 0] - cv2.GaussianBlur(l[..., 0].astype(np.float32), (0, 0), 2.5)) * 1.6, .8, 1.2)
+    return rgb * (1 - w) + leaf * np.clip(k * detail / leaf.mean(), .55, 1.25)[..., None] * w, np.dstack([f[..., 0] * (np.clip((r - g - .10) / .08, 0, 1)), keep])   # 実の場所と、もとの色
 def paper(k, box, foot, trunk, white=0., least=25):   # 方眼紙の上の絵。box: x0,y0,x1,y1 / foot: 根元の y / trunk: [x0, x1, y0] y0 から下は幹の幅だけ残す
     im = load(k); x0, y0, x1, y1 = box; bg = np.median(im[:30].reshape(-1, 3), 0) if k not in ('sheet', 'arranged') else np.median(im[y0:y0 + 60, x0:x1].reshape(-1, 3), 0); im = im[y0:foot, x0:x1]; h, w = im.shape[:2]
     lum, sat = im.mean(2), im.max(2) - im.min(2); far = np.abs(im - bg).max(2); al = np.clip((far - .13) / .15, 0, 1) * np.clip((sat + np.clip(.72 - lum, 0, 1) * 1.3 - .06) / .10, 0, 1); al = np.where(far > .5, 1, al)
     if white: al = np.maximum(al, cv2.morphologyEx(al, cv2.MORPH_CLOSE, np.ones((9, 9))) * (np.minimum(im[..., 2], im[..., 1]) > im[..., 0] + .035))   # 白い花は紙と似た色なので、葉に囲まれた黄みのある所として拾う
     a, b, c = trunk[0] - x0, trunk[1] - x0, trunk[2] - y0; al[c:, :max(0, a)] = 0; al[c:, b:] = 0; green = im[..., 1] - np.maximum(im[..., 2], im[..., 0]); low = np.arange(h)[:, None] > h - (h - c) * .8; al[low & (green > .012)] = 0; al[low & (sat > .16)] = 0
-    al = biggest(al, least); rgb = spread(im, al > .93); rgb, spots = calm(rgb, al, 1., white, c); return np.dstack([np.clip(rgb, 0, 1), al, spots])
+    al = biggest(al, least); rgb = spread(im, al > .93); rgb, spots = calm(rgb, al, 1., white, c, (a, b)); return np.dstack([np.clip(rgb, 0, 1), al, spots])
 # 町なかの絵の右の 4 本(左端は標識と重なるので使わない): 空・雲・建物・丘を抜く。crown: 樹冠の多角形 / trunk: 幹の折れ線 [[点...], 太さ] / foot: 根元の y
 STREET = [
   dict(crown=[(232, 215), (262, 140), (330, 96), (450, 104), (478, 140), (500, 196), (492, 222), (520, 250), (522, 276), (486, 288), (474, 330), (500, 352), (478, 380), (440, 392), (420, 418), (356, 418), (330, 400), (296, 388), (262, 345), (236, 316), (224, 290), (240, 262)],
@@ -53,7 +58,7 @@ def street(q):
 
 # もとの形のます: 0 株立ち(A), 1 丸い一本立ち(花), 2 縦長(C), 3 二股(D), 4 小型, 5 標準, 6 多幹, 7 大きめ, 8 横に広い巨木, 9〜12 町なかの絵の 4 本, 13 単幹・細身(A-01), 14 V 字二幹(A-02), 15 三本株立ち(A-03)
 CELL = 512
-trees = [paper('A', (60, 20, 620, 580), 572, (298, 372, 455)), paper('flower', (0, 40, 534, 640), 588, (274, 318, 528), white=.55), paper('C', (12, 40, 246, 460), 443, (100, 166, 318)), paper('D', (8, 95, 264, 480), 460, (104, 166, 372)),
+trees = [paper('A', (60, 20, 620, 580), 572, (298, 372, 455)), paper('flower', (0, 40, 534, 640), 588, (281, 316, 528), white=1.), paper('C', (12, 40, 246, 460), 443, (100, 166, 318)), paper('D', (8, 95, 264, 480), 460, (104, 166, 372)),
   paper('sheet', (166, 364, 303, 530), 520, (215, 256, 494)), paper('sheet', (378, 344, 530, 530), 520, (440, 472, 490)), paper('sheet', (594, 322, 784, 530), 520, (664, 716, 492)), paper('sheet', (828, 260, 998, 530), 520, (890, 944, 478)), paper('sheet', (1028, 278, 1232, 530), 520, (1095, 1175, 490))] + [street(q) for q in STREET] + [
   paper('arranged', (18, 72, 206, 400), 385, (98, 130, 306)), paper('arranged', (240, 64, 478, 400), 385, (334, 376, 300)), paper('arranged', (490, 80, 731, 400), 385, (578, 650, 302))]
 # アレンジ: [もとのます, 幹の長さ, 樹冠の高さ, 横幅, 上へ行くほど横へずれる量]
