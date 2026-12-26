@@ -1,5 +1,5 @@
 // Trees inside drawn outlines. 木の絵は樹種ごと(赤城山と同じ方式。picture/wakkanai/trees.webp)。近い木だけを描く。
-// 街路樹のナナカマドは 16 種類(picture/wakkanai/rowans.webp、tools/trees/rowans.py)。林のます: 4-6 カエデ, 7-8 ミズナラ, 9 ハルニレ, 10-11 シラカンバ
+// ます: 4-6 カエデ, 7-8 ミズナラ, 9 ハルニレ, 10-11 シラカンバ
 import { assignSpecies, unlike, hash, lump, tally } from './tree-art.js?v=4';
 import { treeGrove } from './tree-grove.js?v=1';
 
@@ -36,7 +36,7 @@ const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0]
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked,{art,rowanArt,sun,streets,taken}){
+export function groves(root,height,inside,surveyed,blocked,{art,sun}){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -71,41 +71,9 @@ export function groves(root,height,inside,surveyed,blocked,{art,rowanArt,sun,str
     {name:'ハルニレ',share:.34,cells:[[9,1]]},
     {name:'シラカンバ',share:.12,cells:[[10,.5],[11,.5]],fit:t=>.3+(lump(t.x,t.z,40,9)>.55?1:0)},
   ]);
-  const rowans=streetRowans(streets,taken,(x,z)=>near.has(key(x,z)));
   unlike(list,{cells:[4,5,6,7,8,9,10,11],away:t=>t.crowd<7?0:99,edge:1,apart:16});
   const grove=treeGrove({art,trees:list,sun,name:'wakkanai-trees',reach:300,night:120});
-  const avenue=treeGrove({art:rowanArt,trees:rowans,sun,name:'wakkanai-rowans',reach:300,night:120});
-  root.add(grove.mesh,avenue.mesh);
-  document.body.dataset.wakkanaiSpecies=JSON.stringify({...tally(list),ナナカマド:rowans.length});
-  return (position,night)=>{grove.update(position,night);avenue.update(position,night)};
-}
-
-// 形ごとの背の高さ(低く広い木・細長い木・若い木)
-const TALL=[1,1.06,1.12,.95,.84,1.05,1.02,.92,1.08,.96,.95,.88,.97,1.1,.82,.98];
-// 街路樹のナナカマド(利用者の指示)。市街地の歩道の車道側に、とぎれとぎれの並木で。
-// 出入口・横断歩道・電柱・街灯・店の前はあける
-function streetRowans(streets,taken,wooded){
-  const out=[],used=new Map(),key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
-  for(const r of streets.all){
-    if(!r.heights||!(r.walk>=2)||r.w<3.2)continue;
-    for(const side of [-1,1]){
-      const h=r.heights[side];if(!h)continue;
-      for(let t=5;t<r.len-5;t+=1.5){
-        const cx=r.x+r.dx*t,cz=r.z+r.dz*t;
-        if(lump(cx,cz,95,side>0?31:32)<.62)continue;          // 並木のある通りと、ない通り
-        const o=r.w+.62,x=cx+r.dz*side*o,z=cz-r.dx*side*o,i=t/r.len*(h.length-1);
-        let kerb=true;for(let k=-4;k<=4;k++)if(!(h[Math.round(i+k)]>.14))kerb=false;
-        if(!kerb||!streets.curb.urban(x,z)||wooded(x,z))continue;
-        let free=true;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const [u,v] of used.get(key(x,z)+a*65536+b)||[])if((u-x)**2+(v-z)**2<144)free=false;
-        if(!free||taken(x,z))continue;
-        const k=key(x,z);if(!used.has(k))used.set(k,[]);used.get(k).push([x,z]);
-        // 60 m 以内に同じ形の木を置かない(16 種類。まわりで使っていない物から選ぶ)
-        const near=new Map();for(let q=out.length-1;q>=0&&q>out.length-400;q--){const d=(out[q].x-x)**2+(out[q].z-z)**2,c=Math.floor(out[q].kind);if(d<3600)near.set(c,Math.min(d,near.get(c)??1e9))}
-        let kind=0,most=-1;for(let c=0;c<16;c++){const v=(near.get(c)??3600)+hash(x+c*7.3,z,41)*900;if(v>most){most=v;kind=c}}
-        out.push({x,z,y:0,h:(3.9+hash(x,z,3)*2.3)*TALL[kind],kind:kind+(hash(x,z,8)<.5?.5:0),kindOf:'ナナカマド',w:.86+hash(x,z,18)*.16});
-      }
-    }
-  }
-  for(const t of out)t.y=taken.ground(t.x,t.z)-.06;
-  return out;
+  root.add(grove.mesh);
+  document.body.dataset.wakkanaiSpecies=JSON.stringify(tally(list));
+  return (position,night)=>grove.update(position,night);
 }

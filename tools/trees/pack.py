@@ -5,11 +5,7 @@ import json, sys, os, numpy as np
 from PIL import Image
 from scipy import ndimage
 SRC = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__)); CELL = 512; at = {s['file']: (s['x'], s['y']) for s in json.load(open(os.path.join(SRC, 'anchors.json')))['sprites']}
-def own_art(name):   # 利用者の絵から切り抜いたナナカマド(nanakamado.py)
-    I = np.asarray(Image.open(os.path.join(HERE, 'nanakamado', name + '.png')).convert('RGBA')).astype(np.float32) / 255; al = I[..., 3]; foot = np.where(al[-12:].max(0) > .5)[0]
-    return I[..., :3], al, int(round(foot.mean())), al.shape[0] - 1
 def clean(name):
-    if name.startswith('nanakamado'): return own_art(name)
     f = f'roadside_{name}.png'; I = np.asarray(Image.open(os.path.join(SRC, f)).convert('RGBA')).astype(np.float32) / 255; rgb, a = I[..., :3], I[..., 3]
     x, y = at[f]; hi, lo = rgb.max(2), rgb.min(2); pale = (lo > .50) & ((hi - lo) < .24 * hi)   # 葉のすき間に残った白っぽい背景も抜く
     pale |= (lo > .42) & ((hi - lo) < .30 * hi) & ndimage.binary_dilation(pale & (lo > .66), iterations=3)
@@ -28,7 +24,7 @@ def cell(name):
     young = name.endswith('*'); name = name.rstrip('*'); rgb, al, x, y = clean(name); g = np.array(GAIN['young' if young else name.split('_')[0]] if young or name.split('_')[0] in GAIN else (1, 1, 1))
     if young and 'konara' not in name: g = YOUNG / rgb[al > .5].mean(0)   # ほかの木の絵は、平均の色をミズナラの葉に合わせる
     rgb = np.clip(rgb * g, 0, 1).astype(np.float32)
-    if not any(q in name for q in ('shirakamba', 'nanakamado')):   # 日なたの葉が白く飛んで花のように見えないように、明るい所を抑えて緑に寄せる
+    if 'shirakamba' not in name:   # 日なたの葉が白く飛んで花のように見えないように、明るい所を抑えて緑に寄せる
         l = rgb.mean(2, keepdims=True); k = np.clip((l - .36) / .30, 0, 1); rgb = rgb * np.where(l > .40, (.40 + (l - .40) * .38) / np.maximum(l, 1e-3), 1) * (1 + k * np.array([-.07, .05, -.20])); rgb = np.clip(rgb, 0, 1).astype(np.float32)
     y = y; ys, xs = np.where(al > .5); low = min(y + 2, ys.max()); al[low + 1:] = 0; ys, xs = np.where(al > .5); half = max(x - xs.min(), xs.max() - x) + 3; tall = low - ys.min() + 4; side = int(max(2 * half, tall)); s = CELL / side
     P = np.zeros((side, side, 4), np.float32); y0 = low + 1 - side; x0 = x - side // 2
@@ -44,12 +40,13 @@ def mine(k):   # 自作の絵は、写真ふうの絵と並べてものっぺり
     fine = l - ndimage.uniform_filter(l, (5, 5, 1)); return np.dstack([np.clip(g + fine * .5, 0, 255), c[..., 3:]]).astype(np.uint8)
 SETS = {
   'akagi/trees': ['konara_A*', 'konara_C*', 'shirakamba_A', 'itayakaede_D', 'konara_A', 'sawagurumi_B*', 'kuri_B', 'itayakaede_A', 'itayakaede_B', 'shirakamba_D', 'itayakaede_C', 'sawagurumi_C*', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],   # 枝だけが突き出た絵(mizunara_D, konara_D など)と、幹の太い巨木(mizunara_A〜D)は使わない(利用者の指示)。* = 若いミズナラ(幹の細いほかの木の絵を、色だけ寄せたもの)
-  # 稚内: 0-3 ナナカマド(A・C = 実、B・D = 花)、4-6 カエデ、7-8 ミズナラ、9 ハルニレ、10-11 シラカンバ、12-13 低木、14-15 ササ
-  'wakkanai/trees': ['nanakamado_A', 'nanakamado_B', 'nanakamado_C', 'nanakamado_D', 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'konara_A*', 'konara_C*', 'harunire_D', 'shirakamba_D', 'shirakamba_A', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],
+  # 稚内: 0-3 空き、4-6 カエデ、7-8 ミズナラ、9 ハルニレ、10-11 シラカンバ、12-13 低木、14-15 ササ
+  'wakkanai/trees': [None, None, None, None, 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'konara_A*', 'konara_C*', 'harunire_D', 'shirakamba_D', 'shirakamba_A', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],
   'harunako/trees': ['sawagurumi_B*', 'konara_C*', 'konara_A*', 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'sawagurumi_A', 'sawagurumi_C', 'harunire_A', 'harunire_D', 'konara_A', 'kuri_B', 'shirakamba_D', 'shrub_A', 'miyakozasa_A', 'miyakozasa_D'],
 }
 for out, names in SETS.items():
     A = np.zeros((CELL * 4, CELL * 4, 4), np.uint8)
-    for k, n in enumerate(names): A[k // 4 * CELL:(k // 4 + 1) * CELL, k % 4 * CELL:(k % 4 + 1) * CELL] = mine(n) if isinstance(n, int) else cell(n)
+    for k, n in enumerate(names):
+        if n is not None: A[k // 4 * CELL:(k // 4 + 1) * CELL, k % 4 * CELL:(k % 4 + 1) * CELL] = mine(n) if isinstance(n, int) else cell(n)
     p = os.path.join(HERE, '../../picture', out + '.webp'); os.makedirs(os.path.dirname(p), exist_ok=True); Image.fromarray(A).save(p, quality=86, alpha_quality=95, exact=True, method=6); print(out, os.path.getsize(p))
     bg = np.zeros(A.shape[:2] + (3,), np.float32) + ([159, 192, 224] if 'haru' in out else [60, 70, 60]); a = A[..., 3:] / 255.; Image.fromarray((A[..., :3] * a + bg * (1 - a)).astype(np.uint8)).save('/tmp/' + out.split('/')[0] + '.jpg', quality=90)

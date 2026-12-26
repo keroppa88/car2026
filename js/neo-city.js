@@ -1210,10 +1210,10 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
       chunks.push(m);group.add(m);
     }
   }
-  // 木: 樹種ごとの絵(赤城山と共用)と、街路樹向きの丸い木(稚内のナナカマドと共用)。380 m ごとに分けて描く
+  // 木: 樹種ごとの絵(赤城山と共用)。380 m ごとに分けて描く
   const groves=[],sun=new T.Vector3(-.47,.70,.53).normalize();
-  const forest=Promise.all([loadArt('picture/akagi/trees.webp?v=11'),loadArt('picture/wakkanai/rowans.webp?v=1')]).then(arts=>{
-    const groups=new Map(),used=new Map(),cells=[[0,1,4,7,8,10,6,5,11,3],[1,3,5,6,8,10,11,14]];
+  const forest=loadArt('picture/akagi/trees.webp?v=11').then(art=>{
+    const groups=new Map(),used=new Map(),cells=[[0,1,4,7,8,10,6,5,11,3],[7,8,10,3,0,1,4]];   // [高い木, 低い木(枝が込んだ物だけ)]
     for(const [x,y,z,h] of trees){
       const small=h<7||hash(x,z,1)<.25?1:0,list=cells[small];
       // となりの木と同じ絵にしない
@@ -1221,10 +1221,10 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
       let kind=list[0];for(let n=0;n<8;n++){kind=list[Math.floor(hash(x,z,20+n)*list.length)];if(!near.has(kind))break}
       const c=Math.floor(x/16)*4096+Math.floor(z/16);if(!used.has(c))used.set(c,[]);used.get(c).push([x,z,small,kind]);
       const key=Math.floor(x/380)*2+small;if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push({x,y:y-.04,z,size:h*.98/arts[small].box[kind][3],w:.9+hash(x,z,2)*.18,kind:kind+(hash(x,z,3)<.5?.5:0),tone:.92+hash(x,z,4)*.2,deep:0});
+      groups.get(key).push({x,y:y-.04,z,size:h*.98/art.box[kind][3],w:.9+hash(x,z,2)*.18,kind:kind+(hash(x,z,3)<.5?.5:0),tone:.92+hash(x,z,4)*.2,deep:0});
     }
     for(const [key,list] of groups){
-      const g=artMesh(arts[key&1],sun,list.length,'neo-street-trees');list.forEach((t,i)=>g.set(i,t,t.size));g.done();
+      const g=artMesh(art,sun,list.length,'neo-street-trees');list.forEach((t,i)=>g.set(i,t,t.size));g.done();
       const c=new T.Vector3();for(const t of list)c.add(new T.Vector3(t.x,4,t.z));c.divideScalar(list.length);
       g.mesh.boundingSphere=new T.Sphere(c,Math.max(...list.map(t=>Math.hypot(t.x-c.x,t.z-c.z)))+14);g.mesh.frustumCulled=true;
       groves.push(g.shape);chunks.push(g.mesh);group.add(g.mesh);
