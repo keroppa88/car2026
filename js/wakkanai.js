@@ -18,7 +18,7 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=7';
+import { groves } from './wakkanai-groves.js?v=8';
 import { loadArt } from './tree-art.js?v=4';
 import { roadVerge } from './wakkanai-verge.js?v=2';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
@@ -155,7 +155,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, treeArt] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, treeArt, rowanArt] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -172,6 +172,7 @@ export async function buildWakkanai(root, config, lights) {
     }),
     shallows('map/wakkanai-ford.bin?v=1'),
     loadArt('picture/wakkanai/trees.webp?v=1'),
+    loadArt('picture/wakkanai/rowans.webp?v=1'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -575,7 +576,7 @@ export async function buildWakkanai(root, config, lights) {
     });
   };
   taken.ground=streetHeight;
-  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{art:treeArt,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken});
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{art:treeArt,rowanArt,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
   const lots=cover.parking.map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
