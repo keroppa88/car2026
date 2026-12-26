@@ -2396,6 +2396,8 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
         put(x, z); treeFill.push([x, groundHeightAt(x, z) - .3, z, low ? 6 + rn() * 4 : 11 + rn() * 7, r.d - RAIL]); { const t = treeFill[treeFill.length - 1]; t[5] = spread(t[1], t[3], r); }
       }
     }
+    // screenTrees: 座標で塗って決めた目隠しの木 [x, z, 高さ, 葉の幅の上限]。道から遠くても残す([4] = 4: 明るさは道ぎわの木に近く)
+    if (akagi) for (const [x, z, h, wide] of data.screenTrees || []) treeFill.push([x, groundHeightAt(x, z) - .3, z, h, 4, wide]);
     const LONG_GRASS = false;   // 長い草は今は使わない(利用者: たぶん没)。true で出る
     if (akagi && LONG_GRASS) {   // 赤城山の実写風: 森の足元の長い草 [x, y, z, 高さ, 道のふちからの距離]。道のふちから 1.5m より奥だけ
       let q = 151226; const rn = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296), grassy = (data.grassAreas || []).map((g) => region(g.pts));
