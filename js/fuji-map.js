@@ -1,5 +1,4 @@
 import * as THREE from '../lib/three.module.js';
-import { treeBillboards } from './osm-city.js?v=20261219-st1';
 
 // 富士スピードウェイ(本コース)。map/fuji-course.json(tools/fuji/make_fuji.py)から組み立てる。
 // コースの線は OpenStreetMap、起伏は PLATEAU 小山町の地形、建物は OpenStreetMap。
@@ -165,7 +164,7 @@ export function buildFujiMap(data, landcover = null) {   // landcover: 地面の
     colors.fill(1);
   }
   const ground = new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ name: 'GunmaGrass', map: groundTex, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));   // 地面は少し奥へ(ランオフに出てこない)
-  ground.name = 'FujiGround';
+  ground.name = 'FujiGround'; if (groundTex) ground.material.userData.span = [data.landcover.W * data.landcover.px, data.landcover.H * data.landcover.px];
   const groundHeightAt = (x, z) => {
     const fx = THREE.MathUtils.clamp((x - minX) / G.cell, 0, cols - 1e-6);
     const fz = THREE.MathUtils.clamp((z - minZ) / G.cell, 0, lines - 1e-6);
@@ -739,7 +738,7 @@ export function buildFujiMap(data, landcover = null) {   // landcover: 地面の
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(posts.p, 3)); pg.setAttribute('normal', new THREE.Float32BufferAttribute(posts.n, 3)); scenery.add(new THREE.Mesh(pg, new THREE.MeshLambertMaterial({ color: 0x8a8e90 })));
   }
   // ---- 森の木(湘南と同じ 2D の木。コースの近くは1本ずつ、奥は大きな塊)と、駐車場の車(色いろいろの箱) ----
-  if (data.trees) for (const m of treeBillboards(data.trees.map(([x, z, sz]) => [x, groundHeightAt(x, z) - 0.3, z, sz]), 'fuji-trees')) scenery.add(m);
+  // 木は js/fuji-trees.js が出す(樹種ごとの絵。位置は data.trees のまま)
   if (data.cars && data.cars.length) {
     const PAL = [0xf4f4f2, 0xf4f4f2, 0xc9ccce, 0xc9ccce, 0x2a2c2f, 0x2a2c2f, 0x7d8286, 0xc8232c, 0x1f4fa8, 0x2b7a4b, 0xe0b020, 0x8a5a2b, 0x5aa0d8];
     const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1.75, 0.85, 4.3), new THREE.MeshLambertMaterial({ color: 0xffffff }), data.cars.length);
@@ -899,7 +898,7 @@ export function buildFujiMap(data, landcover = null) {   // landcover: 地面の
       const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x6a6c6f, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); m.name = 'fuji-paddock'; scenery.add(m);
     }
   }
-  return { colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb, start,
+  return { trees: data.trees, fences: data.fences, landcover: { image: landcover, ...data.landcover }, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb, start,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

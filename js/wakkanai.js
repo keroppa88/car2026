@@ -20,7 +20,7 @@ import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5'
 import { grassTufts } from './wakkanai-tufts.js?v=1';
 import { groves } from './wakkanai-groves.js?v=7';
 import { loadArt } from './tree-art.js?v=4';
-import { roadVerge } from './wakkanai-verge.js?v=1';
+import { roadVerge } from './wakkanai-verge.js?v=2';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';

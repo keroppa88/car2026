@@ -102,7 +102,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           float road = up * (1. - green) * (1. - water) * (1. - smoothstep(.12, .3, sat))${L.slope ? ' * (1. - slope)' : ''};
           float turf = up * green;
           base *= 1. + road * (big * .30 + mid * .22 + fine * .22 * near1 + dot1 * .5 * near2);
-          base *= 1. + turf * (big * .5 + mid * .7 + (fine * .9 * near1 + dot1 * .8 * near2) * ${f(L.turf.grit ?? 1)});   // grit: 草地の細かい粒(材質に草の絵がある時は 0。走るとちらつく)
+          base *= max(.35, 1. + turf * (big * .5 + mid * .7 + (fine * .9 * near1 + dot1 * .8 * near2) * ${f(L.turf.grit ?? 1)}));   // grit: 草地の細かい粒(材質に草の絵がある時は 0。走るとちらつく)
           base.r = mix(base.r, max(base.r, base.g * .58), ${f(L.yellow)} * green);   // 絵の具の緑 → 黄みのある草木の緑
           // 草地と木の葉を、その土地・季節の色に
           float tone = luma(base);

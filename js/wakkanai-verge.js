@@ -2,33 +2,20 @@
 // 空き地や庭の草にも、ところどころ株を生やす。自車のまわりだけ、24 m のますごとに一度だけ計算して使い回す。
 import * as T from '../lib/three.module.js';
 import { hash, lump } from './tree-art.js?v=4';
+import { picture, rnd, ink, bladeMap, crossBlade, grassMesh } from './grass-tufts.js?v=1';
 
 const CELL=24,REACH={day:70,night:34},TUFTS=2600,EDGES=1100;
 
-function picture(draw){
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;draw(canvas.getContext('2d'));
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;
-}
-let seed=20261227;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-const shades=[[124,142,84],[112,132,74],[134,146,92],[146,146,98],[100,122,68]];
-const ink=(v=1)=>'rgb('+shades[Math.floor(rnd()*shades.length)].map(a=>Math.round(a*v*(.9+rnd()*.2)))+')';
-
 // grassy(x,z): そこが草か / free(x,z): 建物・電柱・車などがないか
 export function roadVerge(root,streets,height,grassy,free){
-  const blades=picture(c=>{for(let k=0;k<74;k++){const x=6+rnd()*116,h=(26+rnd()*96)*(.55+.45*Math.sin(x/128*3.14)),lean=(rnd()-.5)*44;c.strokeStyle=ink(.86);c.lineWidth=1.1+rnd()*1.5;c.beginPath();c.moveTo(x,128);c.quadraticCurveTo(x+lean*.25,128-h*.6,x+lean,128-h);c.stroke()}});
-  const mat=c=>new T.MeshLambertMaterial({map:c,alphaTest:.4,side:T.DoubleSide});
   const flat=picture(c=>{   // 下の辺が草地の側。上へ行くほどまばら
     for(let k=0;k<900;k++){const y=rnd()**.62,x=rnd(),far=1-y;if(far>.32+.60*(.5+.5*Math.sin(x*17+1.3)*Math.sin(x*7.1))*(.6+rnd()*.4))continue;const side=Math.min(x,1-x)*9;if(side<rnd())continue;
       c.fillStyle=ink(.92+.1*rnd());c.beginPath();c.ellipse(x*128,y*128,2+rnd()*4,1.4+rnd()*2.6,rnd()*3,0,7);c.fill()}
   });
-  const cross=new T.BufferGeometry(),pos=[],uv=[];
-  for(const a of [.4,1.97]){const x=Math.cos(a)*.5,z=Math.sin(a)*.5;pos.push(-x,0,-z,x,0,z,x,1,z,-x,0,-z,x,1,z,-x,1,-z);uv.push(0,0,1,0,1,1,0,0,1,1,0,1)}
-  cross.setAttribute('position',new T.Float32BufferAttribute(pos,3));cross.setAttribute('uv',new T.Float32BufferAttribute(uv,2));cross.setAttribute('normal',new T.Float32BufferAttribute(pos.map((_,i)=>i%3===1?1:0),3));
   const sheet=new T.BufferGeometry();   // x = 道にそう向き、z = 0(草地の側)〜1(道の側)
   sheet.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.5,0,1,-.5,0,1],3));sheet.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));sheet.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));sheet.setIndex([0,1,2,0,2,3]);
-  const make=(geo,m,n,name)=>{m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 geometryNormal=normal;')};m.customProgramCacheKey=()=>'wakkanai-verge';
-    const o=new T.InstancedMesh(geo,m,n);o.name=name;o.frustumCulled=false;o.count=0;o.renderOrder=.7;root.add(o);return o};
-  const tufts=make(cross,mat(blades),TUFTS,'wakkanai-verge-tufts'),edges=make(sheet,mat(flat),EDGES,'wakkanai-verge-edges');
+  const make=(geo,map,n,name)=>{const o=grassMesh(geo,map,n,name);o.renderOrder=.7;root.add(o);return o};
+  const tufts=make(crossBlade(),bladeMap(),TUFTS,'wakkanai-verge-tufts'),edges=make(sheet,flat,EDGES,'wakkanai-verge-edges');
   edges.material.polygonOffset=true;edges.material.polygonOffsetFactor=edges.material.polygonOffsetUnits=-3;
 
   // 歩道のない道を、ますごとに
