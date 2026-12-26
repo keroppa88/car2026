@@ -377,7 +377,7 @@
 
   /* 車両決定後にだけコース選択へ進む、2段階のタイトル UI */
   #game-select {
-    position: fixed; inset: 0; z-index: 30; overflow: auto;
+    position: fixed; inset: 0; z-index: 30; overflow: hidden auto;
     display: none; place-items: center; padding: 32px 18px; box-sizing: border-box;
     background: radial-gradient(circle at 68% 16%, #26160a 0%, transparent 42%),
                 linear-gradient(180deg, #0d0c0e 0%, #131114 55%, #0a090b 100%);
@@ -399,8 +399,10 @@
     opacity: 0.95;
   }
   #game-select::after {
-    bottom: 4%; transform: rotate(4deg) skewX(-10deg);
+    bottom: 12px; transform: rotate(3.5deg) skewX(-10deg);
     opacity: 0.72;
+    -webkit-mask-image: linear-gradient(90deg, #000 24%, transparent 37%, transparent 63%, #000 76%);   /* 真ん中は「戻る」「PC PLAY ONLY」と重なるので線を出さない */
+    mask-image: linear-gradient(90deg, #000 24%, transparent 37%, transparent 63%, #000 76%);
   }
   body.title #game-select { display: grid; }
   #game-select[hidden] { display: none; }
@@ -414,11 +416,13 @@
   .select-kicker { margin: 0 0 28px; color: #ff8c1a; letter-spacing: .38em; }
   .select-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .select-grid.cars { grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: center; }   /* 車は横に 3 台(Subaru GC8 を右端に) */
-  /* 分野(Cruising / Driving / Others)は 3 つ、コースは分野ごとに 4 つ */
+  /* 分野(Cruising / Driving / Others)は 3 つ、コースは横に 3 枚ずつ。最後の段が半端なときは真ん中に寄せる */
+  #course-grid, #car-grid { display: flex; flex-wrap: wrap; justify-content: center; }
+  #course-grid .select-card, #car-grid .select-card { box-sizing: border-box; flex: 0 0 calc((100% - 32.1px) / 3); }
+  #car-grid .select-card { max-width: 300px; }
   #group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .group-mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 142px; }
-  .group-mosaic img { width: 100%; height: 69px; object-fit: cover; border-radius: 5px; }
+  .group-mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: var(--shot); }
+  .group-mosaic img { width: 100%; height: calc((var(--shot) - 4px) / 2); object-fit: cover; border-radius: 5px; }
   .group-card strong { font-size: 22px; letter-spacing: .08em; }
   /* スマホは分野のカードに絵を出さず(狭い画面で崩れるため)、縦に 1 列で並べる(Driving / Cruising / Others) */
   body.is-mobile .group-mosaic { display: none; }
@@ -429,7 +433,7 @@
     background: rgba(0,0,0,.78); color: #fff; font: 400 14px/1.35 "Hiragino Kaku Gothic ProN", "Yu Gothic Medium", "Yu Gothic", Meiryo, "Noto Sans JP", sans-serif; opacity: 0; transition: opacity 120ms; pointer-events: none; }
   .select-card:hover .select-desc { opacity: 1; }
   /* 「リアル映像」のシール: 絵の右下のかどに重ねる */
-  .select-card .real-sticker { position: absolute; right: 2px; top: calc(var(--shot) + 20px); transform: translateY(-100%); width: 31%; max-width: 78px; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+  .select-card .real-sticker { position: absolute; right: 2px; top: calc(var(--shot) + 20px); transform: translateY(-100%); width: 31%; max-width: min(78px, calc(var(--shot) * .62)); aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
   /* ドラクエ風の窓: 黒地・白枠・白文字、→ で選ぶ */
   .dq-window { width: 300px; margin: 18px auto 0; background: #000; border: 4px solid #fff; border-radius: 8px;
     box-shadow: 0 0 0 4px #000; padding: 16px 22px; color: #fff; font: 600 22px "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif; text-align: left; }
@@ -471,27 +475,29 @@
   /* スマホの分野カード: 絵がないので低く、文字は真ん中に */
   body.is-mobile .group-card { min-height: 0; padding: 16px 12px; display: flex; align-items: center; justify-content: center; }
   body.is-mobile .group-card .select-desc { display: none; }
+  .select-card strong { text-wrap: balance; }
   .select-card:hover { transform: translateY(-3px); border-color: #ff8c1a; }
   .select-card.active { border-color: #fff; box-shadow: 0 0 0 4px #ef4a1f, 0 14px 28px #0008; }
   #game-select { --shot: 142px; }   /* カードの絵の高さ */
   .select-preview { width: 100%; height: var(--shot); object-fit: cover; border-radius: 7px; }
   .select-fallback { display: grid; place-items: center; width: 100%; height: var(--shot);
     border-radius: 7px; background: linear-gradient(135deg, #4a2613, #151112); color: #ff9d3f; }
-  /* 車・分野・コース選択: 題名とオレンジの線を上へ寄せ、下に「戻る」の場所(130px)をあける。低い画面ではカードの絵を縮めて収める */
-  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 119px; }   /* --lift: 題名の上の余白を、一番下の著作権表示の下の余白とそろえるずらし(alignTitle) */
-  /* カードは、題名の下と「戻る」の上のちょうど真ん中(上下のすき間を同じに) */
-  #game-select.courses .select-screen:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100vh - 131px); }
-  #game-select.courses .select-grid { width: 100%; margin: auto; padding: 10px 0; box-sizing: border-box; }
+  /* 車・分野・コース選択の縦の並び: ◆ 題名 ● カード ● 戻る・PC PLAY ONLY・著作権表示 ◆
+     ●(--gap)はほぼ一定、◆(上は --lift、下は --foot)は残りを上下同じに分ける。値は layoutMenu が文字の形を測って入れる */
+  #game-select.courses { place-items: start center; padding: 0 18px var(--tail, 119px); }
+  #game-select.courses .select-grid { width: 100%; margin: var(--gap, 30px) auto 0; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
+  #game-select.courses #start-screen { padding-bottom: 0; }
+  #game-select.courses #start-grid { margin-top: var(--gap, 30px); }
   body.is-mobile #game-select.courses #group-grid { width: min(320px, 100%); }
   #game-select.courses .select-grid.cars { padding-left: 0; padding-right: 0; }
-  #game-select.courses::before { top: calc(4% + var(--lift, 0px)); }
+  #game-select.courses::before { top: calc(min(12px, 6.3vh - 33px) + var(--lift, 0px)); }
+  #game-select.courses::after { position: fixed; margin-bottom: var(--foot, 0px); }
   #game-select.courses .select-logo { font-size: clamp(34px, min(10.5vh, 12vw), 84px); line-height: 1.12; margin: var(--lift, 0px) 0 0; }
   #game-select.courses .select-kicker { margin: 5px 0 -2px; line-height: 1; }
   #game-select.courses .select-card { min-height: 0; }
-  /* PC PLAY ONLY の下に敷く黒い帯。下端のスピードラインもここで隠れる。 */
   #title-bottom-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1;
-    height: 40px; background: #000; pointer-events: none;
+    height: 40px; padding-bottom: var(--foot, 0px); pointer-events: none;
     display: flex; align-items: center; justify-content: center;
   }
   /* 最下段の中央に置く著作権表示。 */
@@ -501,7 +507,7 @@
     letter-spacing: 0.18em; white-space: nowrap;
   }
   #title-pc-only {
-    position: fixed; left: 50%; bottom: 50px; z-index: 2;
+    position: fixed; left: 50%; bottom: 50px; margin-bottom: var(--foot, 0px); z-index: 2;
     transform: translateX(-50%);
     color: #ff8c1a;
     font: 900 clamp(15px, 2vw, 21px)/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
@@ -509,7 +515,7 @@
     text-shadow: 0 0 12px rgba(255, 112, 20, 0.55), 2px 2px 0 #4b1707;
   }
   #title-back-btn {
-    position: fixed; left: 50%; bottom: 82px; z-index: 3;
+    position: fixed; left: 50%; bottom: 82px; margin-bottom: var(--foot, 0px); z-index: 3;
     transform: translateX(-50%);
     min-width: 132px; padding: 8px 20px;
     border: 2px solid #ff8c1a; border-radius: 6px;
@@ -525,18 +531,54 @@
   #title-back-btn[hidden] { display: none; }
   @media (max-width: 760px) {
     .select-grid, .select-grid.cars { grid-template-columns: 1fr 1fr; }
-    #course-grid { grid-template-columns: 1fr 1fr; }
+    #course-grid .select-card, #car-grid .select-card { flex-basis: calc((100% - 16.1px) / 2); }
     .select-card { min-height: 150px; }
-    #game-select, #game-select.courses { --shot: 105px; }
-    #game-select.courses { padding-bottom: 90px; }
-    #game-select.courses .select-screen:not([hidden]) { min-height: calc(100vh - 102px); }
-    #game-select.courses::before { top: calc(1% + var(--lift, 0px)); }
+    #game-select { --shot: 105px; }
+    #game-select.courses::before { top: calc(var(--lift, 0px) - 16px); }
     #game-select::before { top: 18%; }
-    #game-select::after { bottom: 3%; }
+    #game-select::after { bottom: 8px; }
+    #course-grid .select-card strong { font-size: clamp(12px, 3.5vw, 17px); }
     #title-bottom-bar { height: 26px; }
     #title-copyright { font-size: 11px; letter-spacing: 0.12em; }
     #title-pc-only { bottom: 34px; font-size: 13px; letter-spacing: 0.22em; }
     #title-back-btn { bottom: 58px; min-width: 112px; padding: 6px 16px; font-size: 13px; }
+  }
+
+  /* 24 インチなどの大きい画面: カードと文字を大きく */
+  @media (min-width: 1500px) and (min-height: 800px) {
+    #game-select { --shot: clamp(170px, 19vh, 210px); }
+    #game-select.courses .select-screen { width: min(1290px, 100%); }
+    #car-grid .select-card { max-width: none; }
+    .select-grid { gap: 20px; }
+    #course-grid .select-card, #car-grid .select-card { flex-basis: calc((100% - 40.1px) / 3); }
+    .select-card strong { font-size: 19px; }
+    .group-card strong { font-size: 26px; }
+    .select-desc { font-size: 16px; }
+    .select-card .real-sticker { max-width: 96px; }
+  }
+  /* スマホ横など、背の低い画面: カードを 1 段に並べ、「戻る」は左下のすみへ */
+  @media (max-height: 500px) and (min-width: 560px) {
+    #game-select { --shot: clamp(56px, 27vh, 120px); }
+    #game-select.courses .select-logo { font-size: clamp(30px, 11.5vh, 50px); }
+    #game-select.courses .select-kicker { font-size: 12px; margin-top: 3px; }
+    #game-select::before, #game-select::after { height: 40px; }
+    #game-select.courses::before { top: calc(var(--lift, 0px) - 2px); }
+    .select-grid { gap: 10px; }
+    .select-card { padding: 8px; gap: 7px; }
+    #course-grid .select-card { flex-basis: calc((100% - 50.1px) / 6); }
+    #course-grid .select-card strong { font-size: clamp(10px, 1.42vw, 13px); }
+    #car-grid .select-card { flex-basis: calc((100% - 20.1px) / 3); max-width: 210px; }
+    #car-grid .select-card strong { font-size: 14px; }
+    body.is-mobile #group-grid { grid-template-columns: repeat(3, 1fr); }
+    body.is-mobile #game-select.courses #group-grid { width: min(640px, 100%); }
+    .select-desc { left: 8px; right: 8px; top: 8px; padding: 4px 5px; font-size: 11px; }
+    .select-card .real-sticker { top: calc(var(--shot) + 14px); }
+    #title-bottom-bar { height: 24px; }
+    #title-copyright { font-size: 11px; letter-spacing: 0.12em; }
+    #title-pc-only { bottom: 29px; font-size: 13px; letter-spacing: 0.22em; }
+    #title-back-btn { left: 14px; bottom: 12px; margin-bottom: 0; transform: none; min-width: 88px; padding: 7px 14px; font-size: 13px; }
+    #title-guide-btn, #title-demo-btn { bottom: 12px; min-width: 88px; padding: 9px 12px; font-size: 13px; }
+    #title-guide-btn { right: 14px; } #title-demo-btn { left: 14px; }
   }
 
   /* 80年代液晶風コントロールパネル */
@@ -657,7 +699,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a18';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a19';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -822,7 +864,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261227-b25');
+    import('./js/main.js?v=20261227-b26');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -1057,7 +1099,7 @@
         return button;
       });
     };
-    // 題名の文字の上の余白 = 著作権表示の文字の下の余白。文字の実際の形で測る(フォントによって行の中の位置が違うため)
+    // 縦の並び: ◆ 題名 ● カード ● 戻る・PC PLAY ONLY・著作権表示 ◆。●はほぼ一定、◆は残りを上下同じに。文字は実際の形で測る(フォントによって行の中の位置が違うため)
     const pen = document.createElement('canvas').getContext('2d');
     const inkOf = (el) => {   // 文字の [上端, 下端](画面の座標)
       const mark = document.createElement('i'); mark.style.cssText = 'display:inline-block;width:0;height:0'; el.append(mark);
@@ -1065,13 +1107,23 @@
       pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const m = pen.measureText(el.textContent.trim());
       return [base - m.actualBoundingBoxAscent, base + m.actualBoundingBoxDescent];
     };
-    const alignTitle = () => {
-      const box = document.getElementById('game-select'), logo = [...box.querySelectorAll('.select-screen:not([hidden]) .select-logo')][0]; if (!logo || !box.offsetHeight || stage === 'start') return;
-      const gap = innerHeight - inkOf(document.getElementById('title-copyright'))[1], now = parseFloat(box.style.getPropertyValue('--lift')) || 0;
-      const top = inkOf(logo)[0] + box.scrollTop - 1.5;   // 1.5: 白いふち
-      box.style.setProperty('--lift', `${Math.max(-40, Math.min(40, now + gap - top)).toFixed(1)}px`);
+    const layoutMenu = () => {
+      const box = document.getElementById('game-select'), screen = box.querySelector('.select-screen:not([hidden])'), set = (k, v) => box.style.setProperty(k, `${v.toFixed(1)}px`);
+      box.style.removeProperty('--shot');
+      if (!screen || !box.clientHeight) return;
+      set('--lift', 0); set('--foot', 0); set('--gap', 0);
+      const H = box.clientHeight, scroll = box.scrollTop, grid = screen.querySelector('.select-grid, .dq-window');
+      const titleTop = inkOf(screen.querySelector('.select-logo'))[0] + scroll - 1.5, titleBottom = inkOf(screen.querySelector('.select-kicker'))[1] + scroll;   // 1.5: 白いふち
+      const cardsTop = grid.getBoundingClientRect().top + scroll;
+      const corner = backButton.getBoundingClientRect().left < 40;   // 背の低い画面では「戻る」は左下のすみ
+      const footTop = backButton.hidden || corner ? inkOf(document.getElementById('title-pc-only'))[0] : backButton.getBoundingClientRect().top, footBottom = inkOf(document.getElementById('title-copyright'))[1];
+      const rest = () => H - (titleBottom - titleTop) - grid.offsetHeight - (footBottom - footTop);
+      const rows = Math.max(1, new Set([...grid.querySelectorAll('.select-card')].map((q) => q.offsetTop)).size), shot = parseFloat(getComputedStyle(box).getPropertyValue('--shot'));
+      const want = H < 500 ? 56 : 96; if (rest() < want) set('--shot', Math.max(44, shot - (want - rest()) / rows));   // 低い画面では、カードの絵を縮めて余白を作る
+      const space = Math.max(48, rest()), gap = Math.min(Math.max(20, Math.min(48, H * 0.055)), space / 4), edge = (space - gap * 2) / 2;
+      set('--lift', edge - titleTop); set('--gap', gap - (cardsTop - titleBottom)); set('--foot', edge - (H - footBottom)); set('--tail', edge + footBottom - footTop + gap);
     };
-    new ResizeObserver(() => alignTitle()).observe(document.getElementById('game-select'));   // 画面が出た時と、大きさが変わった時
+    new ResizeObserver(() => layoutMenu()).observe(document.getElementById('game-select'));   // 画面が出た時と、大きさが変わった時
     const paint = () => {
       carButtons.forEach((button, i) => button.classList.toggle('active', i === carIndex));
       groupButtons.forEach((button, i) => button.classList.toggle('active', i === groupIndex));
@@ -1080,8 +1132,8 @@
       guideButton.hidden = stage !== 'car';
       demoButton.hidden = stage !== 'car';
       backButton.hidden = stage === 'car';
-      document.getElementById('game-select').classList.toggle('courses', stage !== 'start');
-      alignTitle();
+      document.getElementById('game-select').classList.add('courses');
+      layoutMenu();
     };
     const goBack = () => {
       if (starting || stage === 'car') return;

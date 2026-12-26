@@ -974,6 +974,10 @@ export const DEMO_MAPS = [
   { course: 'osaka', video: '0ynG0pWQIkg', label: '上田正樹,悲しい色やね (1983)', sky: 'default' },
   { course: 'harunako', video: 'IthrMLDxoCQ', label: 'Akira Senju,The Mystery Of Rampo (1995)', night: true },   // 榛名湖: マップの最初の曲。夜(このマップは夜間モードで始まる)
   { course: 'wakkanai', video: 'Jo5edOMBpmk', label: '手嶌葵,雪の降るまちを (2010)', sky: 'default' },   // 稚内: Y の自動運転と同じ一周の道を走る
+  { course: 'haruna', video: 'NNaJxMutEIE', label: "Max Coveri,Running In The 90's (1998)", sky: 'default' },
+  { course: 'gunma', video: 'fQxg16yG4oE', label: 'NIKO,Night of Fire (1997)', sky: 'default' },
+  { course: 'route66Original', video: 'TMQeYF_xOxE', label: 'David Ferguson,The Housebuilding Song (2021)', sky: 'default' },
+  { course: 'forest', video: 'FTBWiUkR69w', label: 'The Kentucky Headhunters,Dumas Walker (1990)', sky: 'default' },   // 森林地帯: コースの曲がないので仮に選んだ曲
 ];
 // メニューに出すコース。モンテカルロ(monaco)・メトロポリス(tokyoeki)は設定だけ残してメニューには出さない
 export const COURSE_ORDER = MENU_GROUPS.flatMap((g) => g.courses.map(([key]) => key));
