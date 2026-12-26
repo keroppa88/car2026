@@ -2,8 +2,8 @@
 //   市街地の街路樹と、1 本だけで立つ木 = ナナカマド(もらった絵を切り抜いた 16 種類と、その縦横・幹の長さを変えたアレンジ 16 種類。tools/trees/rowans.py)。ふつう 3.5〜4.5 m、たまに 6 m まで、ごくまれに横へも広い 8 m
 //   公園などで密集している木、山際から 300 m までの住宅地 = 赤城山と同じ木。背は元の 7 割、幹は細くせず横へ茂らせ、枝が低い所から出る絵だけを使う
 //   下草(低木・ササ)は、川の土手と山の近くの緑地だけ
-import { unlike, hash, lump } from './tree-art.js?v=4';
-import { treeGrove } from './tree-grove.js?v=1';
+import { unlike, hash, lump } from './tree-art.js?v=5';
+import { treeGrove } from './tree-grove.js?v=2';
 import { grassTufts, picture, rnd, ink } from './grass-tufts.js?v=2';
 import * as T from '../lib/three.module.js';
 
@@ -40,6 +40,8 @@ const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0]
 // 赤城山の絵のうち、低い所から枝分かれして茂る物: [ます, 割合](0・4 コナラ形, 6 クリ, 3・7・10 カエデ, 11 サワグルミ, 9 シラカンバ)
 const LOW=[[10,20],[7,18],[0,16],[6,15],[4,12],[3,8],[11,6],[9,5]],LOW_ALL=LOW.reduce((n,c)=>n+c[1],0);
 const lowKind=(x,z)=>{let r=hash(x,z,31)*LOW_ALL;for(const [c,w] of LOW)if((r-=w)<0)return c;return 10};
+// 稚内駅の西の公園: 幹を根元から 1.5 m 伸ばす
+const stationPark=(x,z)=>x>-4205&&x<-4152&&z>-2195&&z<-2055;
 const SHORT=.70,flip=(x,z)=>hash(x,z,8)<.5?.5:0;
 
 // ナナカマドの絵(16 からはアレンジ版): ふつうの大きさ / 大きめ(〜6 m)/ 巨木(8 m、株立ちで横に広い)
@@ -77,7 +79,7 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,row
   const park=[],rowans=[];
   for(const [x,y,z,size] of trees){
     if(crowd(x,z,11)<=2&&town(x,z)&&!hillside(x,z))rowans.push({x,y:y+.17,z});
-    else{const h=size*SHORT;park.push({x,y,z,h,kind:lowKind(x,z)+flip(x,z),w:1.14+hash(x,z,18)*.24,lone:crowd(x,z,8),deep:Math.min(.35,Math.max(0,crowd(x,z,11)-6)*.03)})}
+    else{const h=size*SHORT;park.push({x,y,z,h,kind:lowKind(x,z)+flip(x,z),w:1.14+hash(x,z,18)*.24,stem:stationPark(x,z)?1.5:0,lone:crowd(x,z,8),deep:Math.min(.35,Math.max(0,crowd(x,z,11)-6)*.03)})}
   }
   // 幹が見えるふちの木は、となりと同じ絵にしない
   unlike(park,{cells:LOW.map(c=>c[0]),twins:[[0,4]],away:t=>t.lone<5?0:99,edge:1,apart:15});

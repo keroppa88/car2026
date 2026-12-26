@@ -1,7 +1,7 @@
 // 樹種ごとの木の絵(tree-art.js)を、自車に近い分だけ描く。どのマップでも使う(稚内・湘南・富士・街並み2)
-import { artMesh, hash } from './tree-art.js?v=4';
+import { artMesh, hash } from './tree-art.js?v=5';
 
-// trees: [{ x, y, z, h(高さ m), kind(ます。小数 .5 = 左右逆), deep(森の奥ほど下が暗い 0〜1) }]。reach / night: 描く距離 m
+// trees: [{ x, y, z, h(高さ m), kind(ます。小数 .5 = 左右逆), deep(森の奥ほど下が暗い 0〜1), stem(幹を伸ばす m) }]。reach / night: 描く距離 m
 export function treeGrove({ art, trees, sun, name, reach = 260, night = 130, cap = 2500, tone = 1 }) {
   for (const t of trees) { t.size = t.h / art.box[Math.floor(t.kind)][3]; t.w ??= .92 + hash(t.x, t.z, 18) * .16; t.tone = tone * (.86 + hash(t.x, t.z, 5) * .20); t.deep ??= 0; }
   const wood = artMesh(art, sun, Math.min(cap, trees.length), name), CELL = 80, grid = new Map(); wood.mesh.count = 0;
