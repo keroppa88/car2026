@@ -2185,12 +2185,12 @@ function roadsideRails(plan,native,onRoad,onRail,post,bar){
     }
     return false;
   }
-  function put(x,z,ang,len,guard=false,urban=false){
-    if(len<.05||len>3.6||plan.open(x,z,len/2+.08)||plan.onDeck(x,z))return;
+  function put(x,z,ang,len,guard=false,urban=false,solid=false){   // solid: 途切れさせない指示の線
+    if(len<.05||len>3.6||!solid&&(plan.open(x,z,len/2+.08)||plan.onDeck(x,z)))return;
     const tx=Math.sin(ang),tz=Math.cos(ang);
     if(duplicate(x,z,tx,tz,len))return;
     const n=Math.ceil(len/.45);
-    for(let j=0;j<=n;j++){
+    for(let j=0;j<=n&&!solid;j++){
       const d=len*(j/n-.5),a=x+tx*d,b=z+tz*d;
       if(onRoad(a,b)||onRail?.(a,b)||plan.open(a,b,.1))return;
       const h=native.at(a,b);
@@ -2199,11 +2199,11 @@ function roadsideRails(plan,native,onRoad,onRail,post,bar){
     const k=key(Math.floor(x/5),Math.floor(z/5));
     if(!cells.has(k))cells.set(k,[]);
     cells.get(k).push({x,z,tx,tz,len});
-    coastRail(post,bar,x,z,native.at(x,z).y,ang,len,guard,urban);
+    coastRail(post,bar,x,z,solid?Math.max(.2,native.at(x,z)?.y??.2):native.at(x,z).y,ang,len,guard,urban);
   }
   // Follow a single side of the raised kerb. Use the tangent through each
   // bend rather than independently pushing vertices in opposite directions.
-  function guide(line){
+  function guide(line,solid=false){
     const points=[];
     for(let i=1;i<line.length;i++){
       const [x,z]=line[i-1],[u,v]=line[i],n=Math.ceil(Math.hypot(u-x,v-z)/2.4);
@@ -2232,6 +2232,7 @@ function roadsideRails(plan,native,onRoad,onRail,post,bar){
       }
       return raised(0)?[x,z]:null;
     });
+    if(solid)fill(points,projected);
     for(let i=0;i<points.length;i++){
       let p=projected[i];
       if(p&&projected[i-1]&&projected[i+1])
@@ -2240,9 +2241,25 @@ function roadsideRails(plan,native,onRoad,onRail,post,bar){
         const dx=p[0]-last[0],dz=p[1]-last[1];
         const [a,b]=points[i-1],[u,v]=points[i];
         if(dx*(u-a)+dz*(v-b)>.75*Math.hypot(dx,dz)*Math.hypot(u-a,v-b))
-          put(last[0]+dx/2,last[1]+dz/2,Math.atan2(dx,dz),Math.hypot(dx,dz));
+          put(last[0]+dx/2,last[1]+dz/2,Math.atan2(dx,dz),Math.hypot(dx,dz),false,false,solid);
       }
       last=p;
+    }
+  }
+  // 縁石が見つからない所は、前後の柵の、線からのずれをなだらかにつないで続ける
+  function fill(points,projected){
+    const off=projected.map((p,i)=>{
+      if(!p)return null;
+      const [a,b]=points[i-1]||points[i],[u,v]=points[i+1]||points[i],len=Math.hypot(u-a,v-b)||1;
+      return (p[0]-points[i][0])*(v-b)/len-(p[1]-points[i][1])*(u-a)/len;
+    });
+    for(let i=0;i<off.length;i++){
+      if(off[i]!==null)continue;
+      let a=i-1,b=i+1;while(a>=0&&!projected[a])a--;while(b<off.length&&off[b]===null)b++;
+      const l=a<0?null:off[a],r=b<off.length?off[b]:null,d=l===null?r??0:r===null?l:l+(r-l)*(i-a)/(b-a);
+      off[i]=d;
+      const [p,q]=points[i-1]||points[i],[u,v]=points[i+1]||points[i],len=Math.hypot(u-p,v-q)||1;
+      projected[i]=[points[i][0]+(v-q)/len*d,points[i][1]-(u-p)/len*d];
     }
   }
   return {put,guide,duplicate};
@@ -2252,6 +2269,11 @@ function buildFences(data, g, onRoad, yo = 0, k = 1, opts_onRail = null, plan = 
   const rails=plan&&roadsideRails(plan,native,onRoad,opts_onRail,post,bar);
   if(rails){
     for(const line of data.fences||[])rails.guide(line);
+    for(const line of data.solidFences||[])rails.guide(line,true);
+    for(const line of data.outerFences||[])for(let i=1;i<line.length;i++){
+      const [x,z]=line[i-1],[u,v]=line[i],n=Math.ceil(Math.hypot(u-x,v-z)/2.4),L=Math.hypot(u-x,v-z)/n,a=Math.atan2(u-x,v-z);
+      for(let j=0;j<n;j++)rails.put(x+(u-x)*(j+.5)/n,z+(v-z)*(j+.5)/n,a,L,false,false,true);
+    }
     for(const section of plan.fence.sections)for(let i=1;i<section.length;i++){
       const [x,z]=section[i-1],[u,v]=section[i];
       rails.put((x+u)/2,(z+v)/2,Math.atan2(u-x,v-z),Math.hypot(u-x,v-z));
