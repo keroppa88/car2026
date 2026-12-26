@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a8';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a9';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -26,7 +26,7 @@ import { buildMoorMap } from './moor-map.js?v=20261227-dry4';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261226-4';
-import { buildAkagiMap } from './akagi-map.js?v=real20';
+import { buildAkagiMap } from './akagi-map.js?v=real21';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
@@ -6926,7 +6926,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261227-rowan3')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261227-rowan6')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -7590,7 +7590,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=29'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=30'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {

@@ -18,7 +18,7 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=12';
+import { groves } from './wakkanai-groves.js?v=15';
 import { loadArt } from './tree-art.js?v=4';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
@@ -167,7 +167,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, parkArt, rowanArt] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, parkArt, rowanArt, rowanArt2] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -184,7 +184,8 @@ export async function buildWakkanai(root, config, lights) {
     }),
     shallows('map/wakkanai-ford.bin?v=1'),
     loadArt('picture/akagi/trees.webp?v=11'),
-    loadArt('picture/wakkanai/rowans.webp?v=4'),
+    loadArt('picture/wakkanai/rowans.webp?v=5'),
+    loadArt('picture/wakkanai/rowans-b.webp?v=1'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -588,7 +589,17 @@ export async function buildWakkanai(root, config, lights) {
     });
   };
   taken.ground=streetHeight;taken.hillside=hillsideOf(h);
-  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{parkArt,rowanArt,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,hillside:taken.hillside,
+  // 下草を生やせる所: 舗装・町の地面・砂浜・水の中でない、自然の地面
+  const landNode=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400),pond=new Set(water.cells);
+  const wild=(x,z)=>{
+    const k=landNode(x,z);if(!(h[k]>0)||paved[k]||apronNodes.has(k)||developed(k)||cover.ground[k]&32||yardMaterial.lawn(x,z)!==undefined||yardMaterial.site(x,z))return false;
+    return ![[0,0],[1.2,0],[-1.2,0],[0,1.2],[0,-1.2]].some(([a,b])=>wet(x+a,z+b));   // 水の中と水ぎわは除く
+  };
+  const riverside={cells:[],has:(x,z)=>!!(cover.ground[landNode(x,z)]&16)};
+  for(let k=0;k<h.length;k++)if(cover.ground[k]&16&&h[k]>0){   // 川から 40 m ほどまで
+    let by=false;for(let j=-2;j<=2&&!by;j++)for(let i=-2;i<=2;i++)if(pond.has(k+i+j*1201)){by=true;break}
+    const x=(k%1201-600)*16,z=(Math.floor(k/1201)-400)*16;if(by&&inside(x,z))riverside.cells.push([x,z])}
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{parkArt,rowanArt,rowanArt2,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,wild,banks:riverside,hillside:taken.hillside,
     town:(x,z)=>[-3,0,3].some(i=>[-3,0,3].some(j=>urban[Math.round(x/16+600)+i+1201*(Math.round(z/16+400)+j)]))});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);

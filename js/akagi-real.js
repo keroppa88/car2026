@@ -285,7 +285,7 @@ export function dressAkagi(course, scene, sun) {
     for (const A of course.source.paintAreas || []) for (let e = 0; e < A.pts.length; e++) {
       const [ax, az] = A.pts[e], [bx, bz] = A.pts[(e + 1) % A.pts.length], l = Math.hypot(bx - ax, bz - az), nx = (bz - az) / l, nz = -(bx - ax) / l;
       for (let s = 0; s < l; s += .55) { const f = (s + hash(ax + s, az, 51) * .5) / l, x = ax + (bx - ax) * f, z = az + (bz - az) * f; if (hash(x, z, 52) < .30) continue;
-        const a = course.softGroundAt(x + nx * .8, z + nz * .8), b = course.softGroundAt(x - nx * .8, z - nz * .8); if (a === b) continue; const o = (hash(x, z, 53) * .5 - .18) * (a ? 1 : -1); let road = 1e9; for (let i = 0; i < n; i += 2) road = Math.min(road, Math.hypot(route[i].x - x, route[i].z - z)); if (road < roadHalf + 1.6) continue; put(x + nx * o, z + nz * o, true, .15 + hash(x, z, 54) * .20); }
+        const a = course.softGroundAt(x + nx * .8, z + nz * .8), b = course.softGroundAt(x - nx * .8, z - nz * .8); if (a === b) continue; const o = (hash(x, z, 53) * .5 - .18) * (a ? 1 : -1); let road = 1e9; for (let i = 0; i < n; i += 2) road = Math.min(road, Math.hypot(route[i].x - x, route[i].z - z)); if (road < roadHalf + 4) continue; put(x + nx * o, z + nz * o, true, .15 + hash(x, z, 54) * .20); }
     }
   }
   if (course.longGrass.length) { let tuft = null; scenery.traverse((o) => { if (!tuft && o.name === 'akagi-grass-tufts') tuft = o; });

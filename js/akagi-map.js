@@ -134,6 +134,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   // ---- 塗って決めた場所(tools/akagi/apply_top_paint.py): 草原(木なし)・草むら(木なし)・駐車場(平らな舗装)・トイレ ----
   const region = (pts) => { const xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]); return { pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; };
   const rampAreas = (data.rampAreas || []).map((A) => Object.assign(region(A.pts), { blend: A.blend ?? 4, grade: A.grade }));
+  const access = (data.accessRoads || []).map((A) => { const m = A.half + A.blend, xs = A.line.map((p) => p[0]), zs = A.line.map((p) => p[1]); return { ...A, x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, z0: Math.min(...zs) - m, z1: Math.max(...zs) + m }; });
   flattenAreas = (data.flattenAreas || []).map((A) => Object.assign(region(A.pts), { y: A.y, blend: A.blend ?? 8 }));
   const inPoly = (P, x, z) => {
     if (x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) return false;
@@ -349,6 +350,9 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   const H = (x, z) => {
     let h = H0(x, z);
     const lg = legsAt(x, z); if (lg.length && lg[0].d <= EDGE) return h;   // 道路面は一切変更しない
+    // 本線から駐車場への進入路(accessRoads: { line: [[x, z, 高さ], ...], half, blend }): 中心線の高さで、横は水平。まわり blend m で元の斜面へ(斜面を削る・盛る)。本線のそばでは本線の高さ
+    for (const A of access) { if (x < A.x0 || x > A.x1 || z < A.z0 || z > A.z1) continue; let bd = 1e9, y = 0; for (let k = 0; k + 1 < A.line.length; k++) { const [ax, az, ay] = A.line[k], [bx, bz, by] = A.line[k + 1], dx = bx - ax, dz = bz - az, t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < bd) { bd = d; y = ay + (by - ay) * t; } }
+      const e = bd - A.half; if (e >= A.blend) continue; const r = roadAt(x, z); if (r) y = THREE.MathUtils.lerp(r.y - 0.05, y, THREE.MathUtils.smoothstep(r.d - EDGE, 0, 7)); if (e <= 0) return y; h = THREE.MathUtils.lerp(y, h, THREE.MathUtils.smoothstep(e, 0, A.blend)); }
     // 本線とのつなぎ目(rampAreas: { pts, blend }): 中は本線の路面の高さ(側溝・段差なし)、外へ blend m で元の地面へ
     for (const A of rampAreas) { if (x < A.x0 - A.blend || x > A.x1 + A.blend || z < A.z0 - A.blend || z > A.z1 + A.blend) continue; const e = inPoly(A, x, z) ? 0 : edgeDist(A, x, z); if (e >= A.blend) continue; const r = roadAt(x, z); if (!r) continue; const y = A.grade ? gradeY(A, x, z, r) : r.y - 0.05; if (e <= 0) return y; h = THREE.MathUtils.lerp(y, h, THREE.MathUtils.smoothstep(e, 0, A.blend)); }   // grade: 道のふちから grade m かけて、段差を作らずに一定の坂で元の地面へ
     if (lg.length && lg[0].d < EDGE + WALK + 4) {   // 歩道: 路肩の外 2m は道の高さ(歩道の板の下)。その先 4m で元の地面へ

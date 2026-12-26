@@ -1,6 +1,7 @@
 // 稚内の木(利用者の指示)
-//   市街地の街路樹と、1 本だけで立つ木 = ナナカマド(もらった絵を切り抜いた 13 種類。tools/trees/rowans.py)。ふつう 3.5〜4.5 m、たまに 6 m まで、ごくまれに横へも広い 8 m
+//   市街地の街路樹と、1 本だけで立つ木 = ナナカマド(もらった絵を切り抜いた 16 種類と、その縦横・幹の長さを変えたアレンジ 16 種類。tools/trees/rowans.py)。ふつう 3.5〜4.5 m、たまに 6 m まで、ごくまれに横へも広い 8 m
 //   公園などで密集している木、山際から 300 m までの住宅地 = 赤城山と同じ木。背は元の 7 割、幹は細くせず横へ茂らせ、枝が低い所から出る絵だけを使う
+//   下草(低木・ササ)は、川の土手と山の近くの緑地だけ
 import { unlike, hash, lump } from './tree-art.js?v=4';
 import { treeGrove } from './tree-grove.js?v=1';
 import { grassTufts, picture, rnd, ink } from './grass-tufts.js?v=2';
@@ -41,13 +42,13 @@ const LOW=[[10,20],[7,18],[0,16],[6,15],[4,12],[3,8],[11,6],[9,5]],LOW_ALL=LOW.r
 const lowKind=(x,z)=>{let r=hash(x,z,31)*LOW_ALL;for(const [c,w] of LOW)if((r-=w)<0)return c;return 10};
 const SHORT=.70,flip=(x,z)=>hash(x,z,8)<.5?.5:0;
 
-// ナナカマドの絵: ふつうの大きさに使うます / 大きめ(〜6 m)/ 巨木(8 m、株立ちで横に広い)
-const COMMON=[0,1,2,3,4,5,6,9,10,11,12],TALL=[7,9,1,0],GIANT=[8,0];
+// ナナカマドの絵(16 からはアレンジ版): ふつうの大きさ / 大きめ(〜6 m)/ 巨木(8 m、株立ちで横に広い)
+const COMMON=[0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27],TALL=[7,28,29,30],GIANT=[8,31];
 
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,sun,streets,taken,hillside,town}){
+export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,rowanArt2,sun,streets,taken,hillside,town,wild,banks}){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -86,14 +87,24 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,sun
   const low=rowans.concat(park.filter(t=>t.street)),pads=low.filter(t=>t.street);
   for(const t of park)if(t.street){t.h=3.4+hash(t.x,t.z,3)*1.8;t.kind=lowKind(t.x,t.z)+flip(t.x,t.z);t.w=1.08+hash(t.x,t.z,18)*.2}
   const woods=treeGrove({art:parkArt,trees:park,sun,name:'wakkanai-trees',reach:300,night:120});
-  const avenue=treeGrove({art:rowanArt,trees:rowans,sun,name:'wakkanai-rowans',reach:300,night:120,tone:.88});
+  const arranged=rowans.filter(t=>t.kind>=16);for(const t of arranged)t.kind-=16;
+  const avenue=treeGrove({art:rowanArt,trees:rowans.filter(t=>!arranged.includes(t)),sun,name:'wakkanai-rowans',reach:300,night:120,tone:.88});
+  const avenue2=treeGrove({art:rowanArt2,trees:arranged,sun,name:'wakkanai-rowans-b',reach:300,night:120,tone:.88});
+  // 下草: 川の土手と、山の近くの緑地。かたまって生える
+  const brush=[],grow=(x,z,tall)=>{
+    if(!wild(x,z)||blocked(x,z,.7)||!streets.clear(x,z))return;
+    const sasa=hash(x,z,51)<.62;brush.push({x,z,y:height(x,z)-.08,h:(sasa?.45+hash(x,z,52)*.55:.7+hash(x,z,52)*.9)*tall,kind:(sasa?14:12)+Math.floor(hash(x,z,53)*2)+flip(x,z),w:1.05+hash(x,z,54)*.35,deep:0});
+  };
+  for(const t of park)if(!t.street&&(banks.has(t.x,t.z)||hillside(t.x,t.z)))for(let n=0;n<2;n++){const a=hash(t.x,t.z,55+n)*6.28,d=1.2+hash(t.x,t.z,57+n)*4;if(hash(t.x,t.z,59+n)<.62)grow(t.x+Math.cos(a)*d,t.z+Math.sin(a)*d,1)}
+  for(const [cx,cz] of banks.cells)for(let n=0;n<8;n++){const x=cx+(hash(cx,cz,n)-.5)*16,z=cz+(hash(cz,cx,n+20)-.5)*16;if(lump(x,z,11,61)>.57)grow(x,z,.85)}
+  const under=treeGrove({art:parkArt,trees:brush,sun,name:'wakkanai-brush',reach:140,night:55,cap:1400,tone:.86});
   // 木の根元: 歩道の中の四角い土と草
   const pad=grassTufts({spots:pads.map(t=>[t.x,t.y+.095,t.z,t.turn,1.25,1]),name:'wakkanai-tree-pads',reach:90,night:0,cap:260,geometry:padShape(),map:padMap()});
   const foot=[];for(const t of pads)for(let n=0;n<5;n++){const a=hash(t.x,t.z,60+n)*6.28,d=.12+hash(t.x,t.z,70+n)*.42;foot.push([t.x+Math.cos(a)*d,t.y+.07,t.z+Math.sin(a)*d,a,.34+hash(t.x,t.z,80+n)*.3,.12+hash(t.x,t.z,90+n)*.2])}
   const blades=grassTufts({spots:foot,name:'wakkanai-tree-grass',reach:75,night:0,cap:900});
-  root.add(woods.mesh,avenue.mesh,pad.mesh,blades.mesh);
-  document.body.dataset.wakkanaiTrees=JSON.stringify({park:park.length,rowans:rowans.length,street:pads.length,giant:rowans.filter(t=>t.h>6.5).length,tall:rowans.filter(t=>t.h>4.7&&t.h<=6.5).length});
-  return (position,night)=>{for(const g of [woods,avenue,pad,blades])g.update(position,night)};
+  root.add(woods.mesh,avenue.mesh,avenue2.mesh,under.mesh,pad.mesh,blades.mesh);
+  document.body.dataset.wakkanaiTrees=JSON.stringify({park:park.length,rowans:rowans.length,street:pads.length,brush:brush.length,giant:rowans.filter(t=>t.h>6.5).length,tall:rowans.filter(t=>t.h>4.7&&t.h<=6.5).length});
+  return (position,night)=>{for(const g of [woods,avenue,avenue2,under,pad,blades])g.update(position,night)};
 }
 
 // 大きさと絵。近く(70 m)に同じ絵をなるべく置かない
