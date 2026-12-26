@@ -220,6 +220,7 @@ export function createMoorGrass(scene, course) {
 }
 
 // ---- 風で曲がった木 ---- 幹は上ほど風下へ寝て、枝はみな風下へ流れる。葉はない
+const BEND = .42;   // 風下への曲がりの強さ(利用者の指示: 木の傾きは最大 30 度)
 export function windTree(random, strong) {
   const positions = [], bold = [], twigs = [], wind = new THREE.Vector3(WIND.x, 0, WIND.y), up = new THREE.Vector3(0, 1, 0);
   const side = new THREE.Vector3(), other = new THREE.Vector3(), point = new THREE.Vector3();
@@ -233,7 +234,7 @@ export function windTree(random, strong) {
   const grow = (from, dir, length, radius, depth) => {
     const bits = depth > 3 ? 3 : depth > 1 ? 2 : 1, sides = depth > 3 ? 6 : depth > 1 ? 4 : 3; let at = from, way = dir, r = radius; const tip = Math.max(radius * .60, .010);
     for (let i = 0; i < bits; i++) {   // 進むほど風下へ曲がる
-      way = way.clone().addScaledVector(wind, (.10 + .16 * strong) / bits * (6 - depth) * .55).add(jitter(.34)).normalize();
+      way = way.clone().addScaledVector(wind, (.10 + .16 * strong) * BEND / bits * (6 - depth) * .55).add(jitter(.34)).normalize();
       const to = at.clone().addScaledVector(way, length / bits), next = radius + (tip - radius) * (i + 1) / bits; tube(at, to, r, next, sides, depth > 1 ? bold : twigs); at = to; r = next;
       if (depth > 1 && i < bits - 1 && random() < .75) sprout(at, way, length * .62, r * .55, depth - 2);
     }
@@ -242,9 +243,15 @@ export function windTree(random, strong) {
   };
   const sprout = (at, way, length, radius, depth) => {
     if (depth < 0) return; const axis = jitter(1).cross(way).normalize();
-    grow(at, way.clone().applyAxisAngle(axis, .35 + random() * .65).addScaledVector(wind, .20 + .34 * strong).addScaledVector(up, .13).normalize(), length, Math.max(radius, .011), depth);
+    grow(at, way.clone().applyAxisAngle(axis, .35 + random() * .65).addScaledVector(wind, (.20 + .34 * strong) * BEND).addScaledVector(up, .13).normalize(), length, Math.max(radius, .011), depth);
   };
   grow(new THREE.Vector3(0, -.2, 0), up.clone().addScaledVector(wind, .10 + .20 * strong).add(jitter(.12)).normalize(), 2.3 + random() * .7, .24 + random() * .07, 5);
+  // 木全体の傾き(根元から、枝ぶりの真ん中と、てっぺんまで)を 30 度までに収める。置く時に背を 0.85 倍まで縮めるので、ここでは 26 度まで
+  const lean = (k) => positions[k] * wind.x + positions[k + 2] * wind.z; let high = 0, u = 0, y = 0;
+  for (let k = 0; k < positions.length; k += 3) if (positions[k + 1] > positions[high + 1]) high = k;
+  for (let k = 0; k < positions.length; k += 3) if (positions[k + 1] > positions[high + 1] * .45) { u += lean(k); y += positions[k + 1]; }
+  const over = Math.max(u / y, lean(high) / positions[high + 1]) - Math.tan((16 + 8 * strong) * Math.PI / 180);
+  if (over > 0) for (let k = 0; k < positions.length; k += 3) { const back = Math.max(0, positions[k + 1]) * over; positions[k] -= wind.x * back; positions[k + 2] -= wind.z * back; }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); geometry.setIndex(bold.concat(twigs)); geometry.computeVertexNormals();
   const far = new THREE.BufferGeometry(); far.setAttribute('position', geometry.attributes.position); far.setAttribute('normal', geometry.attributes.normal); far.setIndex(bold);   // 遠く用: 細い小枝なし
