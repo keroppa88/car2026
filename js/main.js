@@ -22,7 +22,7 @@ import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
 import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-1';
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
-import { buildMoorMap } from './moor-map.js?v=20261226-1';
+import { buildMoorMap } from './moor-map.js?v=20261227-dry4';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261226-4';
@@ -31,8 +31,8 @@ import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } f
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
 import { createNeoCity } from './neo-city.js?v=20261222-forest';
-import { createMoorScenery } from './moor-scenery.js?v=20261226-1';
-import { createMoorGrass } from './moor-real.js?v=2';
+import { createMoorScenery } from './moor-scenery.js?v=20261227-dry4';
+import { createMoorGrass } from './moor-real.js?v=6';
 import { createMoorFog } from './moor-fog.js?v=thin3';
 import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=26';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
@@ -12855,7 +12855,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.mistTime.value += dt;
         gunmaCanopy?.update(dt, weatherDuskLevel());
         gunmaAtmosphere.update(dt, camera, gunmaCourse.mistColor, topView || (COURSE_KEY === 'gunma' && cam.dist > 150));   // ぐんまー: 大きく引いたら雲海・モヤを消す(地図全体が見えるように)
-        if (moorScenery) { moorScenery.visible = !topView; moorScenery.userData.update(camera.position.x, camera.position.z); moorGrass.update(dt, camera, topView); }
+        if (moorScenery) { moorScenery.visible = !topView; moorScenery.userData.update(camera.position.x, camera.position.z); moorGrass.update(dt, camera, topView, nightMode); }
         if (gunmaRoadsideForest) {
           gunmaRoadsideForest.visible = !topView;
           // Distant mountains move with the camera, so they do not jump at the seam.

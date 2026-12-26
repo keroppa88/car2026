@@ -54,9 +54,10 @@ let blades = null;
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // 荒野の色(明るさはリニア)。JS(草の株)と GLSL(地面)で同じ式を使う
-const STRAW = [.252, .200, .118], OLIVE = [.112, .108, .054], MOSS = [.082, .098, .040], HEATHER = [.070, .048, .042], BRACKEN = [.128, .078, .044];
-const GREEN = [.108, .150, .052], PURPLE = [.150, .088, .072];
-// 原型の大きな色の区切り(わら色・緑・ヒースの茶)。原型と同じ波を、1 周でつながる回数にした物。[緑, ヒース]
+const STRAW = [.252, .200, .118], OLIVE = [.112, .108, .054], MOSS = [.104, .092, .050], HEATHER = [.070, .048, .042], BRACKEN = [.128, .078, .044];
+const GREEN = [.158, .134, .074], PURPLE = [.150, .088, .072];
+// 青々した緑は使わない(利用者の指示)。もとの緑の所は、枯れかけた草の色
+// 原型の大きな色の区切り(わら色・枯れ草・ヒースの茶)。原型と同じ波を、1 周でつながる回数にした物。[緑, ヒース]
 const fields = (x, z) => { const X = x / PERIOD[0] * 6.283185, Z = z / PERIOD[1] * 6.283185; return [smooth(.28, .72, .5 + .5 * Math.sin(X * 7 + Math.sin(Z * 5) * 1.6)), smooth(.35, .75, Math.sin(X * 4 - Z * 3 + 1.3)) * .75]; };
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 export function coverAt(x, z, away) {
@@ -128,8 +129,9 @@ export function cover(material, kind) {
   return material;
 }
 
-// ---- 近くの草の株 ----
-const REACH = 50, STEP = 1.1;
+// ---- 草の株 ----
+// 1 株ごとに見えはじめる距離(reach)が違い、遠いほどまばら。画面で数点の大きさのうちから、長い距離をかけて少しずつ伸びる(生える様子を見せない)
+const NEAR = 34, REACH = 135, CHUNK = 20, SIZE = 22;   // CHUNK × CHUNK 株 = 約 22 m 四方を 1 かたまりとして、一度だけ計算して覚えておく
 export function createMoorGrass(scene, course) {
   const { roadsideAt, seam } = course, span = seam.offset.x, zSpan = course.zWrap.period;
   // 絵: 細い葉の束。風下(右)へ寝ている
@@ -145,7 +147,7 @@ export function createMoorGrass(scene, course) {
   let rgb = new Float32Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let k = 0; k < 4; k++) rgb[(x + y * n) * 4 + k] = img[(x + (n - 1 - y) * n) * 4 + k] * (k < 3 ? img[(x + (n - 1 - y) * n) * 4 + 3] / 255 : 1);
   for (;;) {
     const sorted = []; for (let i = 3; i < rgb.length; i += 4) sorted.push(rgb[i]); sorted.sort((p, q) => q - p);
-    const cut = Math.max(4, sorted[Math.min(sorted.length - 1, Math.floor(area * .85 * sorted.length))]), lift = n === 256 ? 1 : 87 / cut, out = new Uint8Array(n * n * 4);
+    const cut = Math.max(4, sorted[Math.min(sorted.length - 1, Math.floor(area * .62 * sorted.length))]), lift = n === 256 ? 1 : 87 / cut, out = new Uint8Array(n * n * 4);
     for (let i = 0; i < out.length; i += 4) { const A = Math.max(1, rgb[i + 3]) / 255; for (let k = 0; k < 3; k++) out[i + k] = rgb[i + 3] < 2 ? 150 : Math.min(255, rgb[i + k] / A); out[i + 3] = Math.min(255, rgb[i + 3] * lift); }
     levels.push({ data: out, width: n, height: n }); if (n === 1) break;
     const h = n / 2, half = new Float32Array(h * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) for (let k = 0; k < 4; k++) half[(x + y * h) * 4 + k] = (rgb[(x * 2 + y * 2 * n) * 4 + k] + rgb[(x * 2 + 1 + y * 2 * n) * 4 + k] + rgb[(x * 2 + (y * 2 + 1) * n) * 4 + k] + rgb[(x * 2 + 1 + (y * 2 + 1) * n) * 4 + k]) / 4;
@@ -157,54 +159,63 @@ export function createMoorGrass(scene, course) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  const eye = { value: new THREE.Vector3() }, material = new THREE.MeshLambertMaterial({ name: 'MoorGrassBlade', map, alphaTest: .34, side: THREE.DoubleSide });
+  const day = { value: 1 }, eye = { value: new THREE.Vector3() }, material = new THREE.MeshLambertMaterial({ name: 'MoorGrassBlade', map, alphaTest: .34, side: THREE.DoubleSide });
   material.onBeforeCompile = (sh) => {
-    sh.uniforms.windTime = windTime; sh.uniforms.eye = eye;   // この材質には cameraPosition が渡らないので、自分で渡す
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n uniform float windTime; uniform vec3 eye;').replace('#include <project_vertex>', `
+    sh.uniforms.windTime = windTime; sh.uniforms.eye = eye; sh.uniforms.day = day;   // この材質には cameraPosition が渡らないので、自分で渡す
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n uniform float windTime; uniform vec3 eye; uniform float day; attribute float reach; varying float vEven;').replace('#include <project_vertex>', `
       vec4 at = modelMatrix * instanceMatrix * vec4(transformed, 1.); vec3 root = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz;
       float tall = at.y - root.y, run = dot(root.xz, vec2(${WIND.x}, ${WIND.y}));
       float push = .30 + .26 * sin(windTime * 2.1 - run * .20 + sin(root.x * .13) * 1.7) + .10 * sin(windTime * 6.7 + root.x * 2.3 + root.z * 1.7);
       at.xz += vec2(${WIND.x}, ${WIND.y}) * push * tall; at.y -= abs(push) * tall * .22;
-      at.y = mix(at.y, root.y - .05, smoothstep(0., 7., distance(root.xz, eye.xz) - mix(${(REACH * .45).toFixed(1)}, ${(REACH - 8).toFixed(1)}, fract(root.x * 3.71 + root.z * 5.13))) * step(.001, tall));   // 遠くほど低く: 急に現れない
+      at.y = mix(at.y, root.y - .05, smoothstep(reach * .45, reach, distance(root.xz, eye.xz)) * step(.001, tall));   // 自分の距離から、近づくにつれて少しずつ伸びる
+      // 日の当たらない向きの板が岩のように黒く見えないよう、画面処理(real-film.js)で暗くなる分を先に戻す
+      vec3 plate = normalize(mat3(instanceMatrix) * vec3(-position.z, 0., position.x)); plate *= dot(plate, eye - root) < 0. ? -1. : 1.;
+      vEven = mix(.42, mix(1., .99 / (.48 + .62 * max(0., dot(plate, vec3(.631, .570, .529)))), .68), day);   // 夜は地面と同じくらいに
       vec4 mvPosition = viewMatrix * at; gl_Position = projectionMatrix * mvPosition;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal + vec3(0., 0., .16) );\nvec3 geometryNormal = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying float vEven;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vEven;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal + vec3(0., 0., .16) );\nvec3 geometryNormal = normal;');
   };
-  const cells = Math.ceil(REACH / STEP), most = (cells * 2 + 1) ** 2;
-  const mesh = new THREE.InstancedMesh(geometry, material, most); mesh.count = 0; mesh.frustumCulled = false; mesh.name = 'MoorGrassTufts';
+  const most = 9000, mesh = new THREE.InstancedMesh(geometry, material, most); mesh.count = 0; mesh.frustumCulled = false; mesh.name = 'MoorGrassTufts';
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3); mesh.raycast = () => {}; scene.add(mesh);
-  const wx = Math.round(span / STEP), wz = Math.round(zSpan / STEP);
-  const hash = (a, b, k) => { let h = Math.imul(((a % wx) + wx) % wx, 0x27d4eb2d) ^ Math.imul(((b % wz) + wz) % wz, 0x165667b1) ^ Math.imul(k, 0x9e3779b1); h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
-  // 1 マスごとの草(置き場所・大きさ・色)は一度だけ計算して覚えておく。進んで新しく入ったマスだけ計算する
-  const SIDE = cells * 2 + 4, keyA = new Int32Array(SIDE * SIDE).fill(1e9), keyB = new Int32Array(SIDE * SIDE), kept = new Float32Array(SIDE * SIDE * 9);
-  function plant(a, b, k) {
-    const x = (a + hash(a, b, 1) - .5) * STEP, z = (b + hash(a, b, 2) - .5) * STEP, o = k * 9; keyA[k] = a; keyB[k] = b; kept[o + 3] = 0;
-    const { gap, y } = roadsideAt(x, z); if (gap < 4.9 + hash(a, b, 3) * .9) return;
-    const { col, heath, fern } = coverAt(x, z, gap), thick = smooth(.30, .62, sample(x, z, LAYER.clump, 3)); if (hash(a, b, 4) > .34 + thick * .66) return;
-    const near = smooth(5, 10, gap), wide = (1.0 + hash(a, b, 5) * 1.0) * (1 + heath * .3), light = 2.2 + hash(a, b, 8) * .8;
-    kept[o] = x; kept[o + 1] = y - .04; kept[o + 2] = z;
-    kept[o + 3] = (.30 + hash(a, b, 6) * .46 * (.4 + thick)) * (.55 + near * .55) * (1 - heath * .42) * (1 + fern * .25);
-    const turn = (hash(a, b, 7) - .5) * 1.1; kept[o + 4] = Math.cos(turn) * wide; kept[o + 5] = Math.sin(turn) * wide;
-    for (let i = 0; i < 3; i++) kept[o + 6 + i] = col[i] * light;
-  }
-  const M = mesh.instanceMatrix.array, C = mesh.instanceColor.array, look = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), faced = new THREE.Vector3();
-  function lay(cx, cz) {
-    const gx = Math.round(cx / STEP), gz = Math.round(cz / STEP); let n = 0;
-    for (let j = -cells; j <= cells; j++) for (let i = -cells; i <= cells; i++) {
-      const dx = i * STEP, dz = j * STEP, d2 = dx * dx + dz * dz;
-      if (d2 > REACH * REACH || (d2 > 100 && dx * look.x + dz * look.z < -.12 * Math.sqrt(d2))) continue;   // 後ろは描かない
-      const a = gx + i, b = gz + j, k = ((b % SIDE) + SIDE) % SIDE * SIDE + ((a % SIDE) + SIDE) % SIDE; if (keyA[k] !== a || keyB[k] !== b) plant(a, b, k);
-      const q = k * 9; if (!kept[q + 3]) continue;
-      const o = n * 16, cs = kept[q + 4], sn = kept[q + 5];
-      M[o] = cs; M[o + 2] = -sn; M[o + 5] = kept[q + 3]; M[o + 8] = sn; M[o + 10] = cs; M[o + 12] = kept[q]; M[o + 13] = kept[q + 1]; M[o + 14] = kept[q + 2]; M[o + 15] = 1;
-      C[n * 3] = kept[q + 6]; C[n * 3 + 1] = kept[q + 7]; C[n * 3 + 2] = kept[q + 8]; n++;
+  const far = new THREE.InstancedBufferAttribute(new Float32Array(most), 1); geometry.setAttribute('reach', far);
+  const cx = Math.round(span / SIZE), cz = Math.round(zSpan / SIZE), sx = span / cx, sz = zSpan / cz, turnOf = (v, n) => ((v % n) + n) % n;   // 1 周でちょうど割り切れる大きさ
+  const hash = (a, b, k) => { let h = Math.imul(a, 0x27d4eb2d) ^ Math.imul(b, 0x165667b1) ^ Math.imul(k, 0x9e3779b1); h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+  const kept = new Map(), W = 10;
+  function plant(I, J, i0, j0) {   // I, J: 1 周の中の番号。i0, j0: いまの場所の番号
+    const out = [];
+    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+      const a = I * CHUNK + i, b = J * CHUNK + j, u = (i + hash(a, b, 1)) * sx / CHUNK, v = (j + hash(a, b, 2)) * sz / CHUNK, x = i0 * sx + u, z = j0 * sz + v;
+      const { gap, y } = roadsideAt(x, z); if (gap < 4.9 + hash(a, b, 3) * .9) continue;
+      const thick = smooth(.30, .62, sample(x, z, LAYER.clump, 3)); if (hash(a, b, 4) > .34 + thick * .66) continue;
+      const { col, heath, fern } = coverAt(x, z, gap), near = smooth(5, 10, gap), wide = (1.0 + hash(a, b, 5) * 1.0) * (1 + heath * .3), light = 2.3 + hash(a, b, 8) * .8, turn = (hash(a, b, 7) - .5) * 1.1;
+      const tall = (.30 + hash(a, b, 6) * .46 * (.4 + thick)) * (.55 + near * .55) * (1 - heath * .42) * (1 + fern * .25), reach = Math.min(REACH, NEAR / Math.pow(Math.max(.02, hash(a, b, 9)), .60));
+      out.push(u, y - .04, v, tall, Math.cos(turn) * wide, Math.sin(turn) * wide, col[0] * light, col[1] * light, col[2] * light, reach);
     }
-    mesh.count = n; for (const at of [mesh.instanceMatrix, mesh.instanceColor]) { at.updateRange.count = n * at.itemSize; at.needsUpdate = true; }
+    return new Float32Array(out);
   }
-  return { mesh, update(dt, camera, hidden) {
-    windTime.value = (windTime.value + dt) % 36000; mesh.visible = !hidden; eye.value.copy(camera.position); if (hidden) return;
+  const M = mesh.instanceMatrix.array, C = mesh.instanceColor.array, look = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), faced = new THREE.Vector3(); let short = true, first = true;
+  const order = []; { const n = Math.ceil((REACH + SIZE * 1.5) / SIZE); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (Math.hypot(i, j) * SIZE < REACH + SIZE * 1.4) order.push([i, j, Math.hypot(i, j)]); order.sort((p, q) => p[2] - q[2]); }   // 近い所から
+  function lay(px, pz) {
+    const ci = Math.floor(px / sx), cj = Math.floor(pz / sz); let n = 0, made = 0; short = false;
+    for (const [i, j] of order) {
+      const i0 = ci + i, j0 = cj + j, ox = i0 * sx, oz = j0 * sz, dx = ox + sx / 2 - px, dz = oz + sz / 2 - pz, d = Math.hypot(dx, dz);
+      if (d > 40 && dx * look.x + dz * look.z < .28 * d) continue;   // 後ろと真横は描かない
+      const I = turnOf(i0, cx), J = turnOf(j0, cz), key = I * 4096 + J; let q = kept.get(key);
+      if (!q) { if (!first && made >= 2) { short = true; continue; } made++; q = plant(I, J, i0, j0); kept.set(key, q); }   // 1 コマに 2 かたまりまで
+      for (let k = 0; k < q.length && n < most; k += W) {
+        const x = ox + q[k], z = oz + q[k + 2], r = q[k + 9], ex = x - px, ez = z - pz; if (ex * ex + ez * ez > (r + 5) * (r + 5)) continue;
+        const o = n * 16, cs = q[k + 4], sn = q[k + 5];
+        M[o] = cs; M[o + 2] = -sn; M[o + 5] = q[k + 3]; M[o + 8] = sn; M[o + 10] = cs; M[o + 12] = x; M[o + 13] = q[k + 1]; M[o + 14] = z; M[o + 15] = 1;
+        C[n * 3] = q[k + 6]; C[n * 3 + 1] = q[k + 7]; C[n * 3 + 2] = q[k + 8]; far.array[n] = r; n++;
+      }
+    }
+    first = false; if (kept.size > 1600) { let drop = 500; for (const key of kept.keys()) { if (!drop--) break; kept.delete(key); } }
+    mesh.count = n; for (const at of [mesh.instanceMatrix, mesh.instanceColor, far]) { at.updateRange.count = n * at.itemSize; at.needsUpdate = true; }
+  }
+  return { mesh, update(dt, camera, hidden, night = false) {
+    day.value = night ? 0 : 1; windTime.value = (windTime.value + dt) % 36000; mesh.visible = !hidden; eye.value.copy(camera.position); if (hidden) return;
     camera.getWorldDirection(look); look.y = 0; look.normalize();
-    const p = camera.position; if ((p.x - was.x) ** 2 + (p.z - was.z) ** 2 < 16 && look.dot(faced) > .965) return;
-    was.copy(p); faced.copy(look); lay(p.x + look.x * 6, p.z + look.z * 6);
+    const p = camera.position; if (!short && (p.x - was.x) ** 2 + (p.z - was.z) ** 2 < 16 && look.dot(faced) > .965) return;
+    was.copy(p); faced.copy(look); lay(p.x, p.z);
   } };
 }
 
