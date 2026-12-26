@@ -2413,6 +2413,8 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     }
     // screenTrees: 座標で塗って決めた目隠しの木 [x, z, 高さ, 葉の幅の上限]。道から遠くても残す([4] = 4: 明るさは道ぎわの木に近く)
     if (akagi) for (const [x, z, h, wide] of data.screenTrees || []) treeFill.push([x, groundHeightAt(x, z) - .3, z, h, 4, wide]);
+    // groveTrees: 座標で塗って決めた林 [x, z, 高さ](tools/akagi/plant_grove.py)。道から遠くても残す。[6]: 林の中の暗さ
+    if (akagi) for (const [x, z, h] of data.groveTrees || []) treeFill.push([x, groundHeightAt(x, z) - .3, z, h, 20, 0, .5]);
     if (akagi) {   // 低木とササ [x, y, z, 高さ, 幅, 種類(0 リョウブ・1 ツツジ・2 ササ), 道のふちからの距離, 地面の傾き x, z]: 道わきと林の境目に密に置いて、幹の根元を隠す(利用者の指示)。近くに木のある所だけ。草地・駐車場・崖・木なしと決めた所は除く
       let q = 71226; const rn = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296), C = 6, near = new Set(), put = new Map(), key = (x, z) => Math.floor(x / C) * 100003 + Math.floor(z / C);
       for (const t of [...trees, ...treeFill]) if ((t[4] ?? 0) < 14) near.add(key(t[0], t[2]));
