@@ -1035,14 +1035,15 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wall, 3)); wg.computeVertexNormals();
     const wm = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })); wm.name = 'akagi-guardrail'; scenery.add(wm); colliders.push(wm);
     // 支柱(6m ごと = 偶数の点)。レールの端にも必ず立てる
-    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), railMat, n + 1), M = new THREE.Matrix4();
+    const ROOT = akagi ? 0.5 : 0;   // 支柱の根元を地面の中まで伸ばす(斜面で浮いて見えないように)
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8 + ROOT, 0.12), railMat, n + 1), M = new THREE.Matrix4();
     let c = 0;
     for (let i = 0; i < n; i++) {
       if (!has[i]) continue;
       const end = closed ? !has[pv1(i)] || !has[nx1(i)] : i === 0 || !has[i - 1] || i === n - 1 || !has[i + 1];
       if (i % 2 && !end) continue;
       const p = route[i], nn = tangents[i];
-      posts.setMatrixAt(c++, M.makeTranslation(p.x + nn.x * side * (RAIL + 0.08), p.y + 0.4, p.z + nn.z * side * (RAIL + 0.08)));
+      posts.setMatrixAt(c++, M.makeTranslation(p.x + nn.x * side * (RAIL + 0.08), p.y + 0.4 - ROOT / 2, p.z + nn.z * side * (RAIL + 0.08)));
     }
     posts.count = c; posts.name = 'GunmaGuardrail'; posts.computeBoundingSphere(); scenery.add(posts);
   }

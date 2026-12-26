@@ -1,13 +1,13 @@
 // 榛名湖の木とササ(利用者の絵と割合)。木の位置と高さは今のまま、樹種と絵だけを入れ替える。
-// ます: 0-1 ミズナラ, 2 若いミズナラ, 3-5 イタヤカエデ, 6-7 サワグルミ, 8-9 ハルニレ, 10 コナラ, 11 クリ, 12 シラカンバ, 13 低木, 14-15 ミヤコザサ
+// ます: 0-2 ミズナラ(幹の太い巨木の絵は使わない: 利用者の指示), 3-5 イタヤカエデ, 6-7 サワグルミ, 8-9 ハルニレ, 10 コナラ, 11 クリ, 12 シラカンバ, 13 低木, 14-15 ミヤコザサ
 import * as THREE from '../lib/three.module.js';
-import { loadArt, assignSpecies, tally, hash, lump, artMesh } from './tree-art.js?v=3';
+import { loadArt, assignSpecies, unlike, tally, hash, lump, artMesh } from './tree-art.js?v=4';
 
 const REACH = { day: 90, night: 50 };   // ササを描く距離 m
 const bareMap = (url) => new THREE.ImageLoader().loadAsync(url).then((im) => { const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0); const p = c.getImageData(0, 0, im.width, im.height).data, x0 = -1225.28, z0 = -2159.91, S = 1.6; return (x, z) => { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); return i >= 0 && j >= 0 && i < im.width && j < im.height && p[(j * im.width + i) * 4] > 90; }; });
 
 export async function lakeTrees(course, sun, data) {
-  const [art, bare] = await Promise.all([loadArt('picture/harunako/trees.webp?v=1'), bareMap('map/harunako-bare.png?v=1')]);
+  const [art, bare] = await Promise.all([loadArt('picture/harunako/trees.webp?v=2'), bareMap('map/harunako-bare.png?v=1')]);
   const { scenery, route, tangents, roadHalf, lakes } = course, H = course.groundHeightAt, step = THREE.MathUtils.smoothstep;
   for (const o of scenery.children.filter((q) => q.name === 'akagi-trees')) { scenery.remove(o); o.dispose?.(); }
 
@@ -24,13 +24,14 @@ export async function lakeTrees(course, sun, data) {
     const y0 = H(x, z), slope = Math.hypot(H(x + 6, z) - y0, H(x, z + 6) - y0) / 6; return { x, y, z, h, slope, hollow: ring - y0, up: y0 - water, d: toRoad(x, z), town: homeNear(x, z).length };
   });
   assignSpecies(trees, [
-    { name: 'ミズナラ', share: .40, cells: [[0, .42], [2, .36], [1, .22]] },
+    { name: 'ミズナラ', share: .40, cells: [[2, .44], [0, .32], [1, .24]] },
     { name: 'イタヤカエデ', share: .25, cells: [[3, .34], [4, .33], [5, .33]], fit: (t) => .5 + step(t.slope, .08, .35) + .5 * (1 - step(t.d, 5, 12)) },
     { name: 'サワグルミ', share: .125, cells: [[6, .5], [7, .5]], fit: (t) => .05 + 1.5 * step(t.hollow, .2, 3) + .5 * (1 - step(t.up, 2, 9)) },
     { name: 'ハルニレ', share: .125, cells: [[8, .5], [9, .5]], fit: (t) => .10 + (1 - step(t.slope, .05, .22)) * (1.3 - step(t.up, 4, 20)) },
     { name: 'コナラ・クリ・シラカンバ', share: .10, cells: [[10, .34], [11, .30], [12, .36]], fit: (t) => .15 + Math.min(1, t.town * .4) + .3 * (1 - step(t.d, 3, 8)) },
   ]);
-  for (const t of trees) { const b = art.box[Math.floor(t.kind)]; t.size = t.h / b[3]; t.w = t.kind < 1 ? .86 : 1; t.tone = .84 + hash(t.x, t.z, 5) * .22; t.deep = step(t.d, 4, 14) * .55; }
+  unlike(trees, { cells: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], twins: [[2, 10]], away: (t) => t.d, edge: 16, apart: 32 });   // 幹が見える道ぎわでは、同じ絵を並べない(2 と 10 は色ちがいの同じ形)
+  for (const t of trees) { const b = art.box[Math.floor(t.kind)]; t.size = t.h / b[3]; t.w = .92 + hash(t.x, t.z, 18) * .16; t.tone = .84 + hash(t.x, t.z, 5) * .22; t.deep = step(t.d, 4, 14) * .55; }
   const wood = artMesh(art, sun, trees.length, 'akagi-trees'); trees.forEach((t, i) => wood.set(i, t, t.size)); wood.done(); scenery.add(wood.mesh);
 
   // ---- ミヤコザサ(と、まばらな低木) ---- 林の中(木の足元)と、林のそばの道わきの斜面に敷く

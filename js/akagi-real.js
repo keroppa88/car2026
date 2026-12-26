@@ -2,16 +2,16 @@
 //   地面・道・斜面・ガードレールの表面 / 木(従来の 2D の木。近い所だけ、手前から順に 1 回で描く)/ 道の両端の先 / 地面の区画分け(見える所だけ描く)
 // 絵は tools/akagi/make_real_textures.py で作る。
 import * as THREE from '../lib/three.module.js';
-import { loadArt, assignSpecies, tally, hash, CELL_GLSL } from './tree-art.js?v=3';
+import { loadArt, assignSpecies, unlike, tally, hash, CELL_GLSL } from './tree-art.js?v=4';
 
 const DAY_RANGE = 430, NIGHT_RANGE = 170;       // 木を描く距離 m(昼, 夜)
 const TREE_SIZE = 1.0;                           // 木の大きさ(もとの高さに対して)
 const BELT = 36;                                // 木を生やすのは道のふちからこの距離まで m。その先は山肌の模様に任せる(利用者の指示)
 const TILE = 36;                                // 地面の 1 区画(6m 升目の数)
 
-// 木の絵: 0-2 ミズナラ(1 は巨木), 11 若いミズナラ, 4・5 コナラ, 3・6 クリ, 7・8・10 カエデ, 9 シラカンバ, 12・13 低木, 14・15 ササ
+// 木の絵: 0・1・5・11 ミズナラ, 4 コナラ, 6 クリ, 3・7・8・10 カエデ, 2・9 シラカンバ, 12・13 低木, 14・15 ササ
 let art = null;
-export const treeArt = loadArt('picture/akagi/trees.webp?v=6').then((a) => (art = a));
+export const treeArt = loadArt('picture/akagi/trees.webp?v=11').then((a) => (art = a));
 
 // 樹種の並べ方: ミズナラが主役(赤城山ではブナ林がほとんど発達しない)。標高の低い所・南と西向きの斜面にコナラとクリ、林のふちにカエデ。枝だけが突き出て目立つ絵は使わない(利用者の指示)。木の位置と高さは変えない
 function plantSpecies(course, all) {
@@ -26,15 +26,18 @@ function plantSpecies(course, all) {
   for (const s of walls) {
     if (used.length >= 3) break; if (used.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 500)) continue;
     const want = 12 + Math.floor(hash(s.x, s.z, 6) * 9), near = all.filter((t) => t.y > s.foot && Math.abs(t.x - s.x) < 20 && Math.abs(t.z - s.z) < 20).map((t) => [Math.hypot(t.x - s.x, t.z - s.z), t]).filter(([d]) => d < 20).sort((a, b) => a[0] - b[0]).slice(0, want); if (near.length < 12) continue;
-    used.push(s); for (const [, t] of near) { t.kindOf = 'シラカンバ'; t.kind = 9 + (hash(t.x, t.z, 8) < .5 ? .5 : 0); }
+    used.push(s); for (const [, t] of near) { t.kindOf = 'シラカンバ'; t.kind = (hash(t.x, t.z, 7) < .5 ? 9 : 2) + (hash(t.x, t.z, 8) < .5 ? .5 : 0); }
   }
   for (const t of all) { const y = H(t.x, t.z), gx = (H(t.x + 6, t.z) - y) / 6, gz = (H(t.x, t.z + 6) - y) / 6, l = Math.hypot(gx, gz) + 1e-3; t.alt = t.y + course.baseHeight; t.warm = Math.max(0, -gz / l, gx / l) * step(l, .05, .25); }   // x = 東, z = 南。warm: 南・西向き
   assignSpecies(all, [
-    { name: 'ミズナラ', share: .67, cells: [[0, .46], [11, .28], [2, .19], [1, .07]] },
-    { name: 'コナラ', share: .14, cells: [[4, .6], [5, .4]], fit: (t) => (1 - step(t.alt, 1080, 1230)) * (.5 + t.warm) + .03 },
-    { name: 'クリ', share: .05, cells: [[6, .6], [3, .4]], fit: (t) => (1 - step(t.alt, 1060, 1200)) * (.4 + t.warm) + .02 },
-    { name: 'カエデ', share: .14, cells: [[7, .34], [8, .33], [10, .33]], fit: (t) => .35 + (1 - t.deep) },
+    { name: 'ミズナラ', share: .67, cells: [[0, .44], [11, .20], [5, .18], [1, .18]] },
+    { name: 'コナラ', share: .14, cells: [[4, 1]], fit: (t) => (1 - step(t.alt, 1080, 1230)) * (.5 + t.warm) + .03 },
+    { name: 'クリ', share: .05, cells: [[6, 1]], fit: (t) => (1 - step(t.alt, 1060, 1200)) * (.4 + t.warm) + .02 },
+    { name: 'カエデ', share: .14, cells: [[7, 1], [8, 1], [10, 1], [3, 1]], fit: (t) => .35 + (1 - t.deep) },
   ]);
+  // 巨木(幹の太いミズナラの絵)は使わない。幹が見える道ぎわでは、同じ絵を並べない(利用者の指示)。0 と 4 は色ちがいの同じ形。幹が太めのクリ(6)は、道のすぐわきには立てない
+  unlike(all.filter((t) => t.kindOf !== 'シラカンバ'), { cells: [0, 1, 3, 4, 5, 6, 7, 8, 10, 11], twins: [[0, 4]], away: (t) => t.off, edge: 14, apart: 28, thick: [6] });
+  for (const t of all) if (t.kindOf !== 'シラカンバ') t.w = .90 + hash(t.x, t.z, 18) * .2;
   document.body.dataset.akagiSpecies = JSON.stringify({ ...tally(all), 群れ: used.map((u) => [Math.round(u.x), Math.round(u.z)]) });
 }
 
@@ -196,11 +199,19 @@ export function dressAkagi(course, scene, sun) {
   // ---- 木 ---- 位置・高さ・本数は今のまま。近い木だけを選び、手前から順に並べて 1 回で描く
   for (const o of course.treesOn) { scenery.remove(o); o.dispose?.(); }
   const exact = new Set(course.treesExact.map(([x, z]) => x + ',' + z));   // 座標で決めた木は、いつも残す
-  const all = course.treePts.concat(course.treeFill).filter(([x, , z, , d]) => (d ?? 0) < BELT || exact.has(x + ',' + z)).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, wide, w: 1, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
+  const all = course.treePts.concat(course.treeFill).filter(([x, , z, , d]) => (d ?? 0) < BELT || exact.has(x + ',' + z)).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, wide, w: 1, off: d ?? 0, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
+  let pushed = 0;
   // 絵の種類の選び方と明るさのばらつきも、もとの treeBillboards(osm-city.js)と同じ
   for (const t of all) t.tone = .85 + hash(t.x, t.z, 5) * .2;
-  plantSpecies(course, all);
-  for (const t of all) { const b = art.box[Math.floor(t.kind)]; t.size = t.h / b[3]; t.w = t.kind < 1 ? .84 : 1; if (t.wide) t.w = Math.max(.62, Math.min(t.w, t.wide / (t.size * (b[1] - b[0])))); }   // size: ますの大きさ(絵の高さが h になるように)
+  // 道のきわ: 木は少し低め(幹も細くなる)にし、幹がガードレールに重ならない所まで外へずらす(利用者の指示)
+  for (const t of all) {
+    if (t.off < 6 && t.h > 12) t.h = 12 + (t.h - 12) * .4;
+    if (t.off > 3.5) continue; let near = null, reach = 1e9; for (let i = 0; i < n; i++) { const r = (route[i].x - t.x) ** 2 + (route[i].z - t.z) ** 2; if (r < reach) { reach = r; near = i; } }
+    const p = route[near], q = tangents[near], side = (t.x - p.x) * q.x + (t.z - p.z) * q.z, short = course.roadHalf + 2.4 - Math.abs(side); if (short <= 0) continue;
+    t.x += q.x * Math.sign(side) * short; t.z += q.z * Math.sign(side) * short; t.y = Math.min(t.y, course.groundHeightAt(t.x, t.z)); pushed++;
+  }
+  plantSpecies(course, all); document.body.dataset.akagiPushed = pushed;
+  for (const t of all) { const b = art.box[Math.floor(t.kind)]; t.size = t.h / b[3]; if (t.wide) t.w = Math.max(.62, Math.min(t.w, t.wide / (t.size * (b[1] - b[0])))); }   // size: ますの大きさ(絵の高さが h になるように)
   for (const [x, y, z, h, w, kind, d, gx, gz] of course.undergrowth) all.push({ x, y, z, h, w: 1.12, size: h / art.box[12 + kind][3], gx, gz, shrub: true, kind: 12 + kind + (kind === 2 && hash(x, z, 7) < .5 ? 1 : 0) + (hash(x, z, 8) < .5 ? .5 : 0), tone: (kind === 2 ? .50 : .62) + hash(x, z, 5) * .22, deep: THREE.MathUtils.smoothstep(d, 1.5, 7) * .85 });
   const leafMap = art.map;
   const shape = { value: 1 };
@@ -298,12 +309,12 @@ function extendEnds(course) {
       const v = [], P = (k, h) => { const [x, z] = at(k, RAIL * s); return [x, y[k] + h, z]; };
       for (let k = 0; k < N; k++) v.push(...P(k, .45), ...P(k + 1, .45), ...P(k + 1, .8), ...P(k, .45), ...P(k + 1, .8), ...P(k, .8));
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); add('GunmaGuardrail', g, look.GunmaGuardrail, scenery);
-      const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, .8, .12), look.GunmaGuardrail, N / 2), M = new THREE.Matrix4(); for (let k = 0; k < N / 2; k++) { const [x, z] = at(k * 2 + 1, (RAIL + .08) * s); posts.setMatrixAt(k, M.makeTranslation(x, y[k * 2 + 1] + .4, z)); } posts.computeBoundingSphere(); posts.name = 'GunmaGuardrail'; scenery.add(posts);
+      const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, 1.2, .12), look.GunmaGuardrail, N / 2), M = new THREE.Matrix4(); for (let k = 0; k < N / 2; k++) { const [x, z] = at(k * 2 + 1, (RAIL + .08) * s); posts.setMatrixAt(k, M.makeTranslation(x, y[k * 2 + 1] + .2, z)); } posts.computeBoundingSphere(); posts.name = 'GunmaGuardrail'; scenery.add(posts);
     }
     add('GunmaCenterLine', ribbon([-.075, .075], flat(.02)), look.GunmaCenterLine);
-    // 土手: 道のふちから、まわりの地面へ下りる
-    const offs = [-34, -24, -16, -10, -EDGE - 1, -EDGE, EDGE, EDGE + 1, 10, 16, 24, 34], grass = [.17, .26, .08], wood = [.02, .035, .015];
-    add('akagi-roadside', ribbon(offs, (k, o, x, z) => { const d = Math.abs(o) - EDGE, h = course.groundHeightAt(x, z); if (d <= 0) return y[k] - .06; const down = Math.max(h - .15, y[k] - .1 - .7 * d); return Math.abs(o) >= 34 ? Math.min(h, down) - .6 : down; }, (o) => (Math.abs(o) < 9 ? grass : wood)), soil, scenery);
+    // 土手: ガードレールの外 60cm までは平ら(柱が浮いて見えないように)、その先はゆるく、まわりの地面へ下りる
+    const VERGE = RAIL + .6, offs = [-34, -24, -16, -11, -VERGE - 1.5, -VERGE, -EDGE, EDGE, VERGE, VERGE + 1.5, 11, 16, 24, 34], grass = [.17, .26, .08], wood = [.02, .035, .015];
+    add('akagi-roadside', ribbon(offs, (k, o, x, z) => { const d = Math.abs(o) - VERGE, h = course.groundHeightAt(x, z); if (d <= 0) return y[k] - .06; const down = Math.max(h - .15, y[k] - .06 - (d < 1.6 ? .25 * d : .375 + .5 * (d - 1.5))); return Math.abs(o) >= 34 ? Math.min(h, down) - .6 : down; }, (o) => (Math.abs(o) < 9 ? grass : wood)), soil, scenery);
   }
 }
 

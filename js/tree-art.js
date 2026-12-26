@@ -61,3 +61,21 @@ export function artMesh(art, sun, size, name) {
   const set = (i, t, s) => { const o = i * 16; M.fill(0, o, o + 16); M[o] = s * t.w; M[o + 5] = M[o + 10] = s; M[o + 8] = t.gx || 0; M[o + 9] = t.gz || 0; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXYZ(i, t.kind, t.tone, t.deep); };
   return { mesh, shape, set, done: () => { mesh.instanceMatrix.needsUpdate = looks.needsUpdate = true; } };
 }
+
+// 幹が見える道ぎわ(道のふちから edge m まで)で、同じ絵の木を並べない。道に近い木から順に見て、apart m 以内に同じ絵があれば、
+// 道から離れた所の木と絵を取りかえる(全体の割合は変わらない)。twins: 色ちがいの同じ形の組 / thick: 道のすぐわき(6m まで)には使わない絵
+export function unlike(list, { cells, twins = [], away, edge, apart, thick = [] }) {
+  const cell = (t) => Math.floor(t.kind), group = (c) => twins.find((g) => g.includes(c)) ?? [c], spots = new Map(), at = (x, z) => Math.floor(x / apart) + ',' + Math.floor(z / apart);
+  const near = list.filter((t) => away(t) < edge).sort((a, b) => away(a) - away(b)), far = list.filter((t) => away(t) >= edge);
+  for (const t of near) {
+    const room = cells.map(() => apart);
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of spots.get(at(t.x + i * apart, t.z + j * apart)) ?? []) { const r = Math.hypot(o.x - t.x, o.z - t.z); for (const c of group(cell(o))) { const k = cells.indexOf(c); room[k] = Math.min(room[k], r); } }
+    if (away(t) < 6) for (const c of thick) room[cells.indexOf(c)] = -1;
+    const most = Math.max(...room), free = new Set(cells.filter((c, k) => room[k] >= most - .5));
+    if (!free.has(cell(t))) {
+      let best = null, reach = 1e9; for (const o of far) if (free.has(cell(o))) { const d = (o.x - t.x) ** 2 + (o.z - t.z) ** 2; if (d < reach) { reach = d; best = o; } }
+      if (best) { [t.kind, best.kind] = [best.kind, t.kind]; [t.kindOf, best.kindOf] = [best.kindOf, t.kindOf]; }
+    }
+    const key = at(t.x, t.z); if (!spots.has(key)) spots.set(key, []); spots.get(key).push(t);
+  }
+}

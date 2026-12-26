@@ -26,7 +26,7 @@ import { buildMoorMap } from './moor-map.js?v=20261226-1';
 import { buildFujiMap } from './fuji-map.js?v=20261225-kerb';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=real16';
+import { buildAkagiMap } from './akagi-map.js?v=real17';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
@@ -7589,11 +7589,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=20'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=27'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
-          if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=3'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
+          if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=4'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
           const { lightLake } = await import('./harunako-light.js?v=4');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }
@@ -10035,7 +10035,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         ? 0.85
         : clamp((nearestPoint.width ?? 7) * 0.42, 2.6, 4.8);
       document.body.dataset.autoDriveRoadDistance = routeDistance.toFixed(2);
-      if (routeDistance > allowedDistance) {
+      if (autoMode === 'gunmaTouge' && routeDistance > 12 && gunmaCourse?.route) {
+        // 山肌や湖のそばなど、道から遠い所で自動運転を始めた時は、いちばん近い道の上へ置き直す(横へ引き寄せるだけだと、高さが追いつかず宙に浮く)
+        const k = Math.min(nearest, n - 2), a = wps[k], b = wps[k + 1]; let y = player.pos.y, reach = Infinity;
+        for (const p of gunmaCourse.route) { const d = (p.x - a.x) ** 2 + (p.z - a.z) ** 2; if (d < reach) { reach = d; y = p.y; } }
+        const go = Math.min(speed, 12); player.pos.set(a.x, y + CAR_CONFIGS[PLAYER_CAR_KEY].groundOffset + 0.1, a.z); player.heading = Math.atan2(b.x - a.x, b.z - a.z);
+        player.vel.set(Math.sin(player.heading) * go, 0, Math.cos(player.heading) * go); player.steer = 0; player.drifting = false;
+        car2LastRoadPos.copy(player.pos); autoIdx = k + 1; document.body.dataset.autoDriveLaneAssist = 'gunma-put-on-road';
+      } else if (routeDistance > allowedDistance) {
         const correction = autoMode === 'gunmaTouge'
           ? 0.1
           : routeDistance > allowedDistance * 1.8 ? 0.16 : 0.07;
@@ -10723,6 +10730,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           // 小さな穴やメッシュ境界では直前の高さ・傾きを保持する。無条件の
           // 下向きレイは道路下の地面を拾い、坂道カーブで落下する原因になる。
           mapSurfaceAligned = true;
+          if (TOUGE_COURSE && GRID_GROUND_COURSE && (mapMissingSurfaceTime += dt) > 0.15) {
+            // 峠・湖のコース: 0.15 秒より長く足場がない = 宙に浮いている。下の面まで落とし、地面の下なら上へ戻す
+            const all = getMapSurfacesAt(player.pos.x, player.pos.z).map((h) => h.point.y), low = all.filter((y) => y <= player.pos.y);
+            if (low.length) { mapFallVelocity = Math.max(-30, mapFallVelocity - 18 * dt); player.pos.y = Math.max(Math.max(...low) + 0.02, player.pos.y + mapFallVelocity * dt); }
+            else if (all.length) player.pos.y = Math.min(...all) + 0.02;
+          }
         }
       }
     } else {

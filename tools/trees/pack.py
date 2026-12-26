@@ -19,8 +19,11 @@ def clean(name):
     i = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True); rgb = np.where(solid[..., None], rgb, rgb[i[0], i[1]])   # ふち 1 点は内側の色
     al = np.where(core, 1., np.clip((a - .55) / .25, 0, 1) * ndimage.binary_dilation(core, iterations=1) * ~pale); return rgb, al.astype(np.float32), x, y
 GAIN = {'mizunara': (1.26, 1.26, 1.14), 'kuri': (.84, .88, .84), 'konara': (.90, .94, .88), 'itayakaede': (.96, .94, .96), 'young': (.86, 1.02, .86)}   # 絵ごとの明るさをそろえる
+YOUNG = np.array((.305, .375, .16))   # 若いミズナラの平均の色
 def cell(name):
-    young = name.endswith('*'); name = name.rstrip('*'); rgb, al, x, y = clean(name); rgb = np.clip(rgb * np.array(GAIN['young' if young else name.split('_')[0]] if young or name.split('_')[0] in GAIN else (1, 1, 1)), 0, 1).astype(np.float32)
+    young = name.endswith('*'); name = name.rstrip('*'); rgb, al, x, y = clean(name); g = np.array(GAIN['young' if young else name.split('_')[0]] if young or name.split('_')[0] in GAIN else (1, 1, 1))
+    if young and 'konara' not in name: g = YOUNG / rgb[al > .5].mean(0)   # ほかの木の絵は、平均の色をミズナラの葉に合わせる
+    rgb = np.clip(rgb * g, 0, 1).astype(np.float32)
     if not any(q in name for q in ('shirakamba',)):   # 日なたの葉が白く飛んで花のように見えないように、明るい所を抑えて緑に寄せる
         l = rgb.mean(2, keepdims=True); k = np.clip((l - .36) / .30, 0, 1); rgb = rgb * np.where(l > .40, (.40 + (l - .40) * .38) / np.maximum(l, 1e-3), 1) * (1 + k * np.array([-.07, .05, -.20])); rgb = np.clip(rgb, 0, 1).astype(np.float32)
     y = y; ys, xs = np.where(al > .5); low = min(y + 2, ys.max()); al[low + 1:] = 0; ys, xs = np.where(al > .5); half = max(x - xs.min(), xs.max() - x) + 3; tall = low - ys.min() + 4; side = int(max(2 * half, tall)); s = CELL / side
@@ -36,8 +39,8 @@ def mine(k):   # 自作の絵は、写真ふうの絵と並べてものっぺり
     c = own[k // 4 * CELL:(k // 4 + 1) * CELL, k % 4 * CELL:(k % 4 + 1) * CELL].astype(np.float32); g = c[..., :3]; on = c[..., 3] > 127; m = g[on].mean(0).mean(); l = g.mean(2, keepdims=True); g = l + (g - l) * .92; g = m * .84 + (g - m) * 1.15
     fine = l - ndimage.uniform_filter(l, (5, 5, 1)); return np.dstack([np.clip(g + fine * .5, 0, 255), c[..., 3:]]).astype(np.uint8)
 SETS = {
-  'akagi/trees': ['mizunara_C', 'mizunara_A', 'mizunara_B', 'kuri_C', 'konara_A', 'konara_C', 'kuri_B', 'itayakaede_A', 'itayakaede_B', 'shirakamba_D', 'itayakaede_C', 'konara_A*', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],   # 枝だけが突き出た絵(mizunara_D, konara_D など)は使わない(利用者の指示)。* = 若いミズナラ(コナラの絵を緑に寄せたもの)
-  'harunako/trees': ['mizunara_C', 'mizunara_B', 'konara_A*', 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'sawagurumi_A', 'sawagurumi_C', 'harunire_A', 'harunire_D', 'konara_A', 'kuri_B', 'shirakamba_D', 'shrub_A', 'miyakozasa_A', 'miyakozasa_D'],
+  'akagi/trees': ['konara_A*', 'konara_C*', 'shirakamba_A', 'itayakaede_D', 'konara_A', 'sawagurumi_B*', 'kuri_B', 'itayakaede_A', 'itayakaede_B', 'shirakamba_D', 'itayakaede_C', 'sawagurumi_C*', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],   # 枝だけが突き出た絵(mizunara_D, konara_D など)と、幹の太い巨木(mizunara_A〜D)は使わない(利用者の指示)。* = 若いミズナラ(幹の細いほかの木の絵を、色だけ寄せたもの)
+  'harunako/trees': ['sawagurumi_B*', 'konara_C*', 'konara_A*', 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'sawagurumi_A', 'sawagurumi_C', 'harunire_A', 'harunire_D', 'konara_A', 'kuri_B', 'shirakamba_D', 'shrub_A', 'miyakozasa_A', 'miyakozasa_D'],
 }
 for out, names in SETS.items():
     A = np.zeros((CELL * 4, CELL * 4, 4), np.uint8)
