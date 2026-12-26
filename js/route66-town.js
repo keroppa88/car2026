@@ -189,7 +189,18 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
       K.box('metal', '#c3c6bc', 60, 0, 138, 38, 7.4, 30); K.gable('metal', 'metal', '#c3c6bc', 60, 138, 38, 30, 7.4, 11, .5, false, '#8e9288'); for (const a of [-9, 0, 9]) K.box('metal', '#8f958a', 60 + a, 0, 122.9, 8.6, 6.6, .2);
       K.box('concrete', '#d6cfbf', 78, 0, 80, 5, 12.5, 5); for (const y of [3, 6, 9]) K.window(78, y, 77.5, .8, 1.2, -1, 0); K.box('concrete', '#bcb5a5', 78, 12.5, 80, 7, .3, 7); K.box('glass', '#ffffff', 78, 12.8, 80, 5.6, 1.9, 5.6); K.box('concrete', '#c9c2b2', 78, 14.7, 80, 6.8, .4, 6.8); K.tube('metal', '#a33a2c', [78, 15.1, 80], [78, 20.5, 80], .07, .03, 6);
       const wall = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(l / 4); for (let i = 0; i < n; i++) { const p = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], c = p((i + .5) / n), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]); K.box('concrete', '#d2cab9', c[0], -.5, c[1], l / n - .1, 2.7, .14, yaw); const q = p(i / n); K.box('concrete', '#b9b2a2', q[0], -.5, q[1], .26, 2.95, .26, yaw); } };
-      wall([-90, 70], [-6, 70]); wall([6, 70], [90, 70]); wall([90, 70], [90, 180]); wall([-90, 180], [90, 180]); wall([-90, 70], [-90, 180]); K.box('stucco', '#d9d2c2', 10.2, 0, 73.5, 3, 2.7, 3, 0, ['concrete', '#a9a294']); K.window(10.2, 1.1, 72, 1.8, 1.1, -1, 0); K.tube('paint', '#c94a34', [6.6, 1.05, 69.4], [-5.6, 1.12, 69.4], .06, .05, 6); K.box('paint', '#d9d4c6', 6.9, 0, 69.4, .35, 1.15, .35);
+      wall([-90, 70], [-6, 70]); wall([6, 70], [90, 70]); wall([90, 70], [90, 180]); wall([-90, 180], [90, 180]); wall([-90, 70], [-90, 180]); K.box('stucco', '#d9d2c2', 10.2, 0, 73.5, 3, 2.7, 3, 0, ['concrete', '#a9a294']); K.window(10.2, 1.1, 72, 1.8, 1.1, -1, 0);
+      // 出入り口: グレーの鉄格子の引き戸(閉まっている)。塀の内側の地面のレールの上を、-u の側へ滑る(利用者の指示)
+      { const G = 70.42, L = -6.35, R = 6.35, IRON = '#b0b4b6', DARK = '#6c7072', w = R - L, BAYS = 6;
+        for (const u of [-6.2, 6.2]) { K.box('concrete', '#c4bdad', u, -.5, 70, .46, 2.95, .46); K.box('concrete', '#aaa394', u, 2.45, 70, .56, .08, .56); }   // 門柱
+        K.box('metal', '#77756f', L, .005, G, w * 2, .035, .09);   // レール
+        for (const [y, h, d] of [[.13, .13, .10], [1.04, .06, .06], [1.92, .09, .08]]) K.box('paint', IRON, 0, y, G, w, h, d);   // 下・中・上の横枠
+        for (let i = 0; i <= BAYS; i++) K.box('paint', IRON, L + .04 + (w - .08) * i / BAYS, .13, G, .09, 1.88, .09);   // 太い縦枠
+        for (let i = 1, n = BAYS * 13; i < n; i++) if (i % 13) K.poly('paint', IRON, [[-.017, -.017], [.017, -.017], [.017, .017], [-.017, .017]].map(([a, b]) => [L + .04 + (w - .08) * i / n + a, G + b]), .2, 1.76, false);   // 縦の格子
+        for (const u of [L + .9, -2.1, 2.1, R - .9]) K.tube('metal', DARK, [u, .095, G - .045], [u, .095, G + .045], .085, .085, 10);   // 戸車
+        for (const e of [-1, 1]) K.box('metal', DARK, -6.75, 0, G + e * .13, .10, 2.12, .08); K.box('metal', DARK, -6.75, 2.04, G, .10, .08, .34);   // 滑る側の支え
+        K.box('metal', DARK, R - .22, .98, G - .07, .24, .34, .06); K.tube('metal', '#a9acad', [R - .5, .85, G - .12], [R - .5, 1.35, G - .12], .018, .018, 6);   // 錠と取っ手
+      }
     }
     K.done(lot.kind);
   }
