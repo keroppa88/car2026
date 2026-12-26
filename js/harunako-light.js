@@ -117,13 +117,12 @@ const asphalt=earth+`
 // 路肩の外側: 草地へぼかしてつなぐ(赤城山と同じく、利用者の指示)。先に土と落ち葉の色、その外は草地と同じ色。舗装(駐車場・脇道)へつながる所はそのまま
 const verge=earth+`
   float fine=texture2D(lakeGrain,lkP.xz/8.).r-.5;
-  float worn=texture2D(lakeGrain,lkP.xz/183.).r-.5;
-  vec3 kept=diffuseColor.rgb*(.98+.52*fine+.20*worn);
+  vec3 kept=diffuseColor.rgb*(.98+.52*fine);
   vec2 lkOut=(lkP.xz+lkRim.yz*1.5-gpBox.xy)/gpBox.zw;
-  float joined=max(texture2D(gpTex,lkOut).r,texture2D(gpMTex,lkOut).g);
-  float ragged=(texture2D(lakeGrain,lkP.xz/31.).r-.5)*.55+(texture2D(lakeGrain,lkP.zx/97.).r-.5)*.75+(texture2D(lakeGrain,lkP.xz/11.).r-.5)*.25*(1.-smoothstep(12.,40.,lkD));
+  float open=1.-smoothstep(.15,.6,max(texture2D(gpTex,lkOut).r,texture2D(gpMTex,lkOut).g));
+  float ragged=(texture2D(lakeGrain,lkP.xz/31.).r-.5)*.62+(texture2D(lakeGrain,lkP.zx/97.).r-.5)*.75;
   float out1=lkRim.x+ragged*smoothstep(0.,.35,lkRim.x)*(1.-smoothstep(.86,1.,lkRim.x));
-  float soil=smoothstep(.12,.62,out1)*(1.-smoothstep(.15,.6,joined)),turf=smoothstep(.48,.96,out1)*(1.-smoothstep(.15,.6,joined));
+  float soil=smoothstep(.12,.62,out1)*open,turf=smoothstep(.48,.96,out1)*open;
   float variation=texture2D(lakeGrain,lkP.xz/1100.).r-.5;
   vec3 meadow=vec3(.17,.26,.08)*mix(vec3(.76,.86,.80),vec3(.38,.58,.57),smoothstep(45.,170.,lkD))*(1.+.68*variation)*(diffuseColor.rgb/max(diffuse,vec3(1e-4)));
   diffuseColor.rgb=mix(mix(kept,kept*vec3(1.02,.92,.62),soil*.75),meadow,turf);
@@ -190,10 +189,15 @@ export function lightLake(course,sun,fog,real=false){
           .replace('#include <fog_fragment>',water+'\n#include <fog_fragment>');
         return;
       }
-      // 脇道・駐車場(地面に塗った舗装)のふちも、まっすぐ切らずに草とまぜる。遠くは元のまま
+      // 脇道・駐車場(地面に塗った舗装)のふちも、まっすぐ切らずに草とまぜる。ふちにかかる所だけ計算する(軽さのため)。遠くは元のまま
       if(kind==='slope')sh.fragmentShader=sh.fragmentShader
-        .replace('vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;','float gpWob=(texture2D(lakeGrain,gpW.xz/41.).r-.5)*1.5+(texture2D(lakeGrain,gpW.zx/113.).r-.5)*1.3;\n            vec2 uv = (gpW.xz + vec2(gpWob,-gpWob)*.6*(1.-smoothstep(40.,110.,length(vViewPosition))) - gpBox.xy) / gpBox.zw;')
-        .replace('gpLo = mix(0.35, 0.08, gpFar), gpHi = mix(0.65, 0.5, gpFar);','gpLo = mix(0.22, 0.08, gpFar), gpHi = mix(0.72, 0.5, gpFar);');
+        .replace('vec4 p = texture2D(gpTex, uv);',`vec4 p = texture2D(gpTex, uv); float gpLow=.35,gpTop=.65;
+              vec4 gpEdge=p*(1.-p); float gpNear=length(vViewPosition);
+              if(gpNear<110.&&max(max(gpEdge.x,gpEdge.y),max(gpEdge.z,gpEdge.w))>.02){
+                float gpWob=((texture2D(lakeGrain,gpW.xz/41.).r-.5)*1.5+(texture2D(lakeGrain,gpW.zx/113.).r-.5)*1.3)*(1.-smoothstep(40.,110.,gpNear));
+                p=clamp(p+gpEdge*gpWob*3.2,0.,1.); gpLow=.22; gpTop=.72;
+              }`)
+        .replace('gpLo = mix(0.35, 0.08, gpFar), gpHi = mix(0.65, 0.5, gpFar);','gpLo = mix(gpLow, 0.08, gpFar), gpHi = mix(gpTop, 0.5, gpFar);');
       const vary='varying vec3 lkP; varying float lkD;\n'+(kind==='house'?'varying vec3 lkFace;\n':kind==='verge'?'varying vec3 lkRim;\n':'');
       sh.vertexShader=vary+(kind==='house'?'attribute vec3 lakeFacade;\n':kind==='verge'?'attribute vec3 lakeRim;\n':'')+sh.vertexShader.replace('#include <fog_vertex>',`
         #include <fog_vertex>
