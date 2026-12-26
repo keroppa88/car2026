@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.js';
 import { himeyuriEntrance } from './akagi-himeyuri.js?v=1';
+import { shinsakaEntrance, ranchSign, maebashiSign } from './akagi-shinsaka.js?v=1';
 import { fillSeams } from './akagi-seam.js?v=3';
 import { treeBillboards } from './osm-city.js?v=20261219-st1';
 
@@ -1899,6 +1900,19 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const y = H(x, z) + 0.05, hit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.6, 4.3), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(x, y + 0.8, z); hit.rotation.y = ang; hit.name = 'akagi-parked-car-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
     parkedCars.push({ x, z, y, heading: ang, hit });
+  }
+  if (data.shinsaka) {   // 赤城山: 新坂平駐車場の看板と石碑(位置と向きは利用者の座標)。当たり判定あり
+    const { sign, stone } = data.shinsaka; scenery.add(shinsakaEntrance({ sign, stone, height: H }));
+    for (const [o, w, d] of [[sign, .3, .3], [stone, 1.2, .55]]) { const hit = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(o.x, H(o.x, o.z) + 1, o.z); hit.rotation.y = o.face; hit.name = 'akagi-sign-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit); }
+  }
+  if (data.ranchSign) {   // 赤城山: 道の上へ張り出す緑の看板(柱の位置は利用者の座標)。柱だけ当たり判定
+    const [x, z] = data.ranchSign, i = nearestRoute(x, z).i, a = route[Math.max(0, i - 1)], b = route[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z), along = { x: (b.x - a.x) / l, z: (b.z - a.z) / l };
+    scenery.add(ranchSign({ x, z, along, side: Math.sign((route[i].x - x) * along.z - (route[i].z - z) * along.x) || 1, height: H }));
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(.3, 2.2, .3), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(x, H(x, z) + 1, z); hit.name = 'akagi-sign-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
+  }
+  if (data.maebashiSign) {   // 赤城山: 「前橋・赤城」の看板(位置と向きは利用者の座標)
+    const o = data.maebashiSign; scenery.add(maebashiSign({ ...o, height: H }));
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.2, .2), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(o.x, H(o.x, o.z) + 1, o.z); hit.rotation.y = o.face; hit.name = 'akagi-sign-hit'; scenery.add(hit); hit.updateMatrixWorld(); colliders.push(hit);
   }
   // ---- 入口の看板(signBoards: { x, z, text }、写真の「赤城ふれあいの森」): こげ茶の木の枠(鳥居のような上の横木)に白い縦長の板、文字は縦書き。板は道の方を向く ----
   for (const B of data.signBoards || []) {

@@ -161,7 +161,7 @@ export function dressAkagi(course, scene, sun) {
   scenery.traverse((o) => { if (o.name === 'akagi-grass-tufts') o.material.color.setRGB(.50, .52, .40); });   // 草の株の色を、地面に合わせて落ち着かせる
 
   // ---- 駐車場の部品は、近い時だけ ----
-  const parts = []; { const s = new THREE.Sphere(); for (const o of scenery.children) if (/^akagi-(parking-fence|toilet|himeyuri|vending)/.test(o.name) && o.name !== 'akagi-parking-fence-wall') { new THREE.Box3().setFromObject(o).getBoundingSphere(s); if (o.name === 'akagi-parking-fence-posts') { s.center.set(-1540, 5, 1795); s.radius = 90; } parts.push([o, s.center.x, s.center.z, s.radius]); } }
+  const parts = []; { const s = new THREE.Sphere(); for (const o of scenery.children) if (/^akagi-(parking-fence|toilet|himeyuri|shinsaka|vending)/.test(o.name) && o.name !== 'akagi-parking-fence-wall') { new THREE.Box3().setFromObject(o).getBoundingSphere(s); if (o.name === 'akagi-parking-fence-posts') { s.center.set(-1540, 5, 1795); s.radius = 90; } parts.push([o, s.center.x, s.center.z, s.radius]); } }
 
   // ---- 木 ---- 位置・高さ・本数は今のまま。近い木だけを選び、手前から順に並べて 1 回で描く
   for (const o of course.treesOn) { scenery.remove(o); o.dispose?.(); }
