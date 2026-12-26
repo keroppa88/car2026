@@ -149,13 +149,13 @@ export function lightLake(course,sun,fog,real=false){
     if(!o.isMesh||!o.material?.isMeshLambertMaterial)return;
     const m=o.material;
     const kind=o.name==='AkagiFarLake'?'water':o.name==='harunako-bldg'?'house':
-      o.name==='akagi-trees'?'tree':o.name.startsWith('AkagiFarGround')||o.name.startsWith('AkagiMidGround')?'ridge':
+      o.name==='akagi-trees'||o.name==='harunako-sasa'?'tree':o.name.startsWith('AkagiFarGround')||o.name.startsWith('AkagiMidGround')?'ridge':
       m.name==='GunmaGrass'?'slope':/^Gunma(Road|Shoulder|EdgeLine|CenterLine)$/.test(m.name)?'road':null;
     if(!kind)return;
     if(kind==='house')facade(o);
     if(seen.has(m))return;
     seen.add(m);
-    if(kind==='tree')m.color.setRGB(.51,.68,.53);
+    if(kind==='tree'&&!m.userData.art)m.color.setRGB(.51,.68,.53);
     const before=m.onBeforeCompile,key=m.customProgramCacheKey();
     m.customProgramCacheKey=()=>key+'-harunako-'+kind;
     m.onBeforeCompile=(sh,renderer)=>{
@@ -175,7 +175,7 @@ export function lightLake(course,sun,fog,real=false){
         lkP=(modelMatrix * vec4(transformed,1.)).xyz;
         ${kind==='house'?'lkFace=lakeFacade;':''}
       `);
-      const surface=kind==='house'?building:kind==='tree'?'diffuseColor.rgb*=.60+.44*smoothstep(.08,.86,vMapUv.y);':
+      const surface=kind==='house'?building:kind==='tree'?m.userData.art?'':'diffuseColor.rgb*=.60+.44*smoothstep(.08,.86,vMapUv.y);':
         kind==='road'?asphalt:kind==='slope'?earth+hillside:hillside;
       sh.fragmentShader=vary+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+surface)
         .replace('#include <dithering_fragment>',`

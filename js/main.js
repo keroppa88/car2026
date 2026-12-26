@@ -26,7 +26,7 @@ import { buildMoorMap } from './moor-map.js?v=20261226-1';
 import { buildFujiMap } from './fuji-map.js?v=20261225-kerb';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
-import { buildAkagiMap } from './akagi-map.js?v=real15';
+import { buildAkagiMap } from './akagi-map.js?v=real16';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
@@ -198,7 +198,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     return { box, body };
   }
   let gunmaRoadsideForest = null;
-  let tougeReal = null, gunmaCanopy = null, lakeLight = null, updateVisitors = null;
+  let tougeReal = null, lakeForest = null, gunmaCanopy = null, lakeLight = null, updateVisitors = null;
   const CAR2_MODE = COURSE_KEY === 'tokyo';
   const SUZUKA_MODE = false;
   let mapRoot = null;              // set when a custom map is loaded (ground raycasts)
@@ -7589,11 +7589,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=18'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=20'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
-          const { lightLake } = await import('./harunako-light.js?v=3');
+          if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=3'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
+          const { lightLake } = await import('./harunako-light.js?v=4');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }
         document.body.dataset.mapFog = 'akagi-roadside-mist';
@@ -12847,7 +12848,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCanopy.update(dt, dusk);
         lakeLight(dusk);
       }
-      tougeReal?.update(camera, nightMode);
+      tougeReal?.update(camera, nightMode); lakeForest?.update(camera, nightMode);
       gunmaCourse?.updateTufts?.(camera.position.x, camera.position.z, tougeReal && nightMode ? 80 : 130, tougeReal ? nightMode ? 110 : 160 : 260);   // 赤城山・榛名山: 草の株はカメラの近くだけ
       if (OSAKA_COURSE) for (const ai of aiCars) if (ai.group && !ai.group.userData.farProxyDone) { ai.group.userData.farProxyDone = 1; addFarProxy(ai.group); }   // 阪神高速のライバル車も、遠くは簡単な形(利用者の指示)
       if (farProxies.length) updateFarProxies();   // ライバル車: 遠くは簡単な形

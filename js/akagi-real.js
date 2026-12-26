@@ -2,7 +2,7 @@
 //   地面・道・斜面・ガードレールの表面 / 木(従来の 2D の木。近い所だけ、手前から順に 1 回で描く)/ 道の両端の先 / 地面の区画分け(見える所だけ描く)
 // 絵は tools/akagi/make_real_textures.py で作る。
 import * as THREE from '../lib/three.module.js';
-import { loadArt, assignSpecies, tally, hash, CELL_GLSL } from './tree-art.js?v=1';
+import { loadArt, assignSpecies, tally, hash, CELL_GLSL } from './tree-art.js?v=3';
 
 const DAY_RANGE = 430, NIGHT_RANGE = 170;       // 木を描く距離 m(昼, 夜)
 const TREE_SIZE = 1.0;                           // 木の大きさ(もとの高さに対して)

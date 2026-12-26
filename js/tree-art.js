@@ -14,7 +14,7 @@ export const loadArt = (url) => new THREE.TextureLoader().loadAsync(url).then((m
 });
 
 export const hash = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
-const lump = (x, z, s, k) => { const i = Math.floor(x / s), j = Math.floor(z / s), a = x / s - i, b = z / s - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (hash(i, j, k) * (1 - u) + hash(i + 1, j, k) * u) * (1 - v) + (hash(i, j + 1, k) * (1 - u) + hash(i + 1, j + 1, k) * u) * v; };
+export const lump = (x, z, s, k) => { const i = Math.floor(x / s), j = Math.floor(z / s), a = x / s - i, b = z / s - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (hash(i, j, k) * (1 - u) + hash(i + 1, j, k) * u) * (1 - v) + (hash(i, j + 1, k) * (1 - u) + hash(i + 1, j + 1, k) * u) * v; };
 
 // 樹種の割り当て。species: [{ name, share(全体の割合), cells: [[ます, 重み], ...], fit(t) → その場所の合いやすさ 0〜 }]
 // 場所に合う所へ寄せながら、全体の割合は share どおりにする。数本ずつまとまって混ざる。kindOf がもう決まっている木は触らない
@@ -32,3 +32,32 @@ export const tally = (list) => { const n = {}; for (const t of list) n[t.kindOf]
 
 // 絵のますを選ぶ頂点の計算(attribute vec3 look、uniform vec4 box[16] を使う)。leafAt: 板の上の位置(横 -.5〜.5、縦 0〜1)
 export const CELL_GLSL = 'float cell = floor(look.x); vec4 fit = box[int(cell)]; vec2 on = vec2(mix(fit.x, fit.y, uv.x), mix(fit.z, fit.w, uv.y)); bool flip = fract(look.x) > .25; vMapUv = vec2(mod(cell, 4.) + mix(.004, .996, on.x), 3. - floor(cell / 4.) + mix(.002, .996, on.y)) * .25;';
+
+// 木や草をまとめて描く板。set(i, t, s): i 番目に t { x, y, z, w, kind, tone, deep, gx, gz } を大きさ s で置く。deep: 森の奥ほど下が暗い(0〜1)。gx, gz: 地面の傾き(根元を地面に沿わせる)
+export function artMesh(art, sun, size, name) {
+  const shape = { value: 1 }, m = new THREE.MeshLambertMaterial({ map: art.map, alphaTest: .5, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { sun: { value: sun }, shape, box: { value: art.box.map((b) => new THREE.Vector4(...b)) } });
+    sh.vertexShader = 'attribute vec3 look; uniform vec4 box[16]; uniform vec3 sun; varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart;\n' + sh.vertexShader
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n' + CELL_GLSL)
+      .replace('#include <project_vertex>', `
+        vec2 leafAt = vec2((on.x - .5) * (flip ? -1. : 1.), on.y); vec4 foot = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float size = length(instanceMatrix[1].xyz), wide = length(instanceMatrix[0].xyz);
+        vec3 right = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]) + vec3(1e-5, 0., 0.));
+        vec4 mvPosition = viewMatrix * vec4(foot.xyz + right * leafAt.x * wide + vec3(0., leafAt.y * size + dot(right.xz, instanceMatrix[2].xy) * leafAt.x * wide, 0.), 1.);
+        gl_Position = projectionMatrix * mvPosition; vTone = look.y; vDeep = look.z; vPart = vec2(leafAt.x * 2., leafAt.y);
+        vec3 back = normalize(vec3(viewMatrix[0][2], 0., viewMatrix[2][2]) + vec3(0., 0., 1e-5)); vSun = vec3(dot(right, sun), sun.y, dot(back, sun));`);
+    sh.fragmentShader = 'varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart; uniform float shape;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 a = dFdx(vMapUv) * 2048., b = dFdy(vMapUv) * 2048.; diffuseColor.a *= 1. + .20 * max(0., .5 * log2(max(dot(a, a), dot(b, b)))); }
+        if (diffuseColor.a < .5) discard;
+        vec2 q = vec2(vPart.x * 1.05, (vPart.y - .58) * 2.3); float rr = min(dot(q, q), 1.); vec3 round = vec3(q * inversesqrt(max(dot(q, q), 1.)), sqrt(1. - rr));
+        diffuseColor.rgb *= vTone * mix(1., mix(.50, 1.10, smoothstep(-.55, 1., dot(round, vSun))), shape) * mix(1., mix(.16, 1., smoothstep(.34, .90, vPart.y)), vDeep);`)
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 geometryNormal = normal;');
+  };
+  m.customProgramCacheKey = () => 'tree-art'; m.userData.art = true;
+  const quad = new THREE.BufferGeometry(), looks = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3);
+  quad.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); quad.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); quad.setIndex([0, 1, 2, 0, 2, 3]); quad.setAttribute('look', looks);
+  const mesh = new THREE.InstancedMesh(quad, m, size), M = mesh.instanceMatrix.array; mesh.name = name; mesh.frustumCulled = false;
+  mesh.computeBoundingBox = () => { mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-900, 0, -900), new THREE.Vector3(900, 400, 900)); }; mesh.computeBoundingSphere = () => { mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); };
+  const set = (i, t, s) => { const o = i * 16; M.fill(0, o, o + 16); M[o] = s * t.w; M[o + 5] = M[o + 10] = s; M[o + 8] = t.gx || 0; M[o + 9] = t.gz || 0; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXYZ(i, t.kind, t.tone, t.deep); };
+  return { mesh, shape, set, done: () => { mesh.instanceMatrix.needsUpdate = looks.needsUpdate = true; } };
+}
