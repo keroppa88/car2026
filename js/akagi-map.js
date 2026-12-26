@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.js';
 import { himeyuriEntrance } from './akagi-himeyuri.js?v=1';
-import { fillSeams } from './akagi-seam.js?v=2';
+import { fillSeams } from './akagi-seam.js?v=3';
 import { treeBillboards } from './osm-city.js?v=20261219-st1';
 
 // 赤城山(県道4号 前橋赤城線、赤城山総合観光案内所の前 → 姫百合駐車場の前)。
@@ -57,9 +57,16 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   // ---- 近くの道の点を速く探す(32m の升目) ----
   const B = 32, bucket = new Map(), GK = (gx, gz) => (gx + 50000) * 100000 + gz + 50000;   // 升目の番号は数(文字列にしない: 速さのため)
   route.forEach((p, i) => { const k = GK(Math.floor(p.x / B), Math.floor(p.z / B)); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(i); });
+  const around = new Map(), aroundOf = (bx, bz) => {   // まわり 5×5 升の道の点(升ごとに 1 回だけ集める: 読み込みを速く)
+    const key = GK(bx, bz); let c = around.get(key); if (c) return c;
+    const list = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const i of bucket.get(GK(bx + a, bz + b)) || []) list.push(i);
+    c = { m: list.length, i: Int32Array.from(list), x: Float64Array.from(list, (i) => route[i].x), z: Float64Array.from(list, (i) => route[i].z), d: new Float64Array(list.length) };
+    around.set(key, c); return c;
+  };
   const nearestRoute = (x, z, reach = 2) => {
     const bx = Math.floor(x / B), bz = Math.floor(z / B);
     let best = Infinity, bi = -1;
+    if (reach === 2) { const c = aroundOf(bx, bz), X = c.x, Z = c.z; let bk = -1; for (let k = 0; k < c.m; k++) { const dx = X[k] - x, dz = Z[k] - z, d = dx * dx + dz * dz; if (d < best) { best = d; bk = k; } } return { i: bk < 0 ? -1 : c.i[bk], d: Math.sqrt(best) }; }
     for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) {
       for (const i of bucket.get(GK(bx + a, bz + b)) || []) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < best) { best = d; bi = i; } }
     }
@@ -95,15 +102,11 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   let flattenAreas = [];
   // 近くを通る道の「区間」ごとの、いちばん近い所(つづら折りでは 2〜3 本の道が近くを通る)
   // (読み込みを速く: 候補を並べ替えず、近い順に 3 本だけ選ぶ。同じ点を続けて聞かれたら前の答えを返す)
-  const candD = new Float64Array(4096), candI = new Int32Array(4096);
   let memoX = NaN, memoZ = NaN, memoLegs = null;
   const legsAt = (x, z) => {
     if (x === memoX && z === memoZ) return memoLegs;
-    const bx = Math.floor(x / B), bz = Math.floor(z / B); let m = 0;
-    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
-      const list = bucket.get(GK(bx + a, bz + b)); if (!list) continue;
-      for (let k = 0; k < list.length && m < 4096; k++) { const i = list[k], p = route[i], dx = p.x - x, dz = p.z - z; candD[m] = dx * dx + dz * dz; candI[m++] = i; }
-    }
+    const near5 = aroundOf(Math.floor(x / B), Math.floor(z / B)), m = near5.m, candD = near5.d, candI = near5.i;
+    { const X = near5.x, Z = near5.z; for (let k = 0; k < m; k++) { const dx = X[k] - x, dz = Z[k] - z; candD[k] = dx * dx + dz * dz; } }
     const legs = [];
     while (legs.length < 3) {
       let bi = -1, bd = Infinity;
@@ -863,6 +866,11 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const topS = new Map(); for (const key of cols) { let mx = -Infinity; for (let d = -5; d <= 5; d++) mx = Math.max(mx, top.get(key + d) ?? -Infinity); if (mx > 0) topS.set(key, mx); }
       for (let q = 0; q < nQuad; q++) { const [sd, i] = qInfo[q], t = topS.get(sd * 100000 + i); if (t !== undefined && cy(q) - route[i].y < t - 0.3) steepQ[q] = 1; }
     }
+    // 赤城山: 上がコンクリートなら、その下も道ぎわまで全部コンクリート(利用者の指示。下だけ草の帯を残さない)
+    if (akagi) {
+      const topK = new Map(); qInfo.forEach(([sd, i, k], q) => { if (steepQ[q]) { const c = sd * 100000 + i; topK.set(c, Math.max(topK.get(c) ?? -1, k)); } });
+      qInfo.forEach(([sd, i, k], q) => { if (k < (topK.get(sd * 100000 + i) ?? -1)) steepQ[q] = 1; });
+    }
     for (let q = 0; q < nQuad; q++) {
       const t = q * 6, steep = data.roadBlend ? 0 : steepQ[q], cut = data.roadBlend ? 0 : cutQ[q];   // roadBlend(秋名湖): 崖・茂みの暗い色にしない(遠くから黒い線に見えて道が浮いて見える)
       for (let j = 0; j < 6; j++) {
@@ -877,19 +885,20 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     { // 道に沿って区切る(道の点 40 個ごと)。車(カメラ)から遠い区切りだけ、四角を 2×2 にまとめた粗い作りで描く(利用者の指示)。道のふちの段(k = 0)はいつも細かいまま
       const CH = 40, nrm = flat.getAttribute('normal'), qAt = new Map(); qInfo.forEach(([sd, i, k], q) => qAt.set(sd + ':' + i + ':' + k, q));
       const chunks = new Map(), chunkOf = (i) => Math.floor(i / CH);
-      const getC = (c) => { if (!chunks.has(c)) chunks.set(c, { fine: [[], [], []], coarse: [[], [], []], sx: 0, sz: 0, n: 0 }); return chunks.get(c); };
-      const put = (dst, q, j) => { const t = q * 6 + j; dst[0].push(pos.getX(t), pos.getY(t), pos.getZ(t)); dst[1].push(col.getX(t), col.getY(t), col.getZ(t)); dst[2].push(nrm.getX(t), nrm.getY(t), nrm.getZ(t)); };
+      const getC = (c) => { if (!chunks.has(c)) chunks.set(c, { fine: [[], [], [], [], []], coarse: [[], [], [], [], []], sx: 0, sz: 0, n: 0 }); return chunks.get(c); };
+      const put = (dst, q, j) => { const t = q * 6 + j; dst[0].push(pos.getX(t), pos.getY(t), pos.getZ(t)); dst[1].push(col.getX(t), col.getY(t), col.getZ(t)); dst[2].push(nrm.getX(t), nrm.getY(t), nrm.getZ(t)); if (akagi) { dst[3].push(ind[t]); dst[4].push(wall); } };
+      let wall = 0;   // 今ならべている面がコンクリートか
       const used = new Uint8Array(qInfo.length);
-      qInfo.forEach(([sd, i, k], q) => { const C = getC(chunkOf(i)); for (let j = 0; j < 6; j++) put(C.fine, q, j); C.sx += pos.getX(q * 6); C.sz += pos.getZ(q * 6); C.n++; });
+      qInfo.forEach(([sd, i, k], q) => { const C = getC(chunkOf(i)); wall = steepQ[q]; for (let j = 0; j < 6; j++) put(C.fine, q, j); C.sx += pos.getX(q * 6); C.sz += pos.getZ(q * 6); C.n++; });
       qInfo.forEach(([sd, i, k], q) => {
         if (k === 0 || i % 2 || k % 2 === 0) return;
         const q10 = qAt.get(sd + ':' + (i + 1) + ':' + k), q01 = qAt.get(sd + ':' + i + ':' + (k + 1)), q11 = qAt.get(sd + ':' + (i + 1) + ':' + (k + 1));
         if (q10 === undefined || q01 === undefined || q11 === undefined || chunkOf(i + 1) !== chunkOf(i)) return;
-        used[q] = used[q10] = used[q01] = used[q11] = 1; const D = getC(chunkOf(i)).coarse;
+        wall = steepQ[q01] | steepQ[q11] | steepQ[q] | steepQ[q10]; used[q] = used[q10] = used[q01] = used[q11] = 1; const D = getC(chunkOf(i)).coarse;
         put(D, q, 0); put(D, q10, 1); put(D, q01, 2); put(D, q01, 2); put(D, q10, 1); put(D, q11, 5);
       });
-      qInfo.forEach(([sd, i], q) => { if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
-      const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
+      qInfo.forEach(([sd, i], q) => { wall = steepQ[q]; if (!used[q]) for (let j = 0; j < 6; j++) put(getC(chunkOf(i)).coarse, q, j); });
+      const mk = (A) => { const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(A[0], 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(A[1], 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(A[2], 3)); const m2 = new THREE.Mesh(g2, mesh.material); if (akagi) m2.userData.bank = { id: A[3], wall: A[4], row: m, n }; m2.name = 'akagi-roadside'; scenery.add(m2); return m2; };
       for (const C of chunks.values()) { if (data.roadBlend) { mk(C.fine); continue; } const f = mk(C.fine), c2 = mk(C.coarse); c2.visible = false; f.userData.level = 'fine'; c2.userData.level = 'coarse'; roadsideChunks.push({ fine: f, coarse: c2, x: C.sx / C.n, z: C.sz / C.n }); }   // roadBlend(秋名湖): 遠くも細かい作りを 1 枚だけ(粗い作りの継ぎ目に黒いすき間が出ないように。同じものを 2 枚持たない)
     }
     // 赤城山: 細かい地面が張られていない所(つづら折りの上下の道の間など)を、切れ目なくふさぐ(利用者の指示: 斜面の割れ目の根本対応)
@@ -900,7 +909,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const edgeAt = (x, z) => { const l = legsAt(x, z)[0]; if (!l) return 1e9; return (l.i <= 1 || l.i >= n - 2) && l.d < EDGE + 1 && past(x, z) ? Math.max(.2, l.d - EDGE) : l.d - EDGE; };
       const tint = (x, z) => { if (meadowCol(x, z)) return MEADOW; if (inAny(bushes, x, z)) return BUSHY; const far = THREE.MathUtils.smoothstep(edgeAt(x, z), 2.5, 7); return grass.map((q, j) => q + (forest[j] - q) * far); };
       const fillMat = new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
-      for (const g of fillSeams({ v, ind, height: H, paved, near: edgeAt, colour: tint, route, reach: STRIP - 2 })) { const f = new THREE.Mesh(g, fillMat); f.name = 'akagi-roadside'; scenery.add(f); }
+      for (const g of fillSeams({ v, ind, wall: steepQ, height: H, paved, near: edgeAt, colour: tint, route, reach: STRIP - 2 })) { const f = new THREE.Mesh(g, fillMat); f.name = 'akagi-roadside'; scenery.add(f); }
       // 道の下敷き: 路面・路肩・草地のつなぎ目(1cm ほどの段差)から空が見えないように、舗装の色の帯を 7cm 下に敷く
       { const p = [], c = [], q = [], cut = [[-EDGE - .3, -.45], [-EDGE, -.07], [0, -.07], [EDGE, -.07], [EDGE + .3, -.45]];   // 両はしは草地の下へもぐらせる
         for (let i = 0; i < n; i++) { const a = route[i], t = tangents[i]; for (const [o, y] of cut) { p.push(a.x + t.x * o, a.y + y, a.z + t.z * o); c.push(.069, .073, .070); } if (i + 1 < n) for (let k = 0; k < 4; k++) { const b = i * 5 + k; q.push(b, b + 5, b + 1, b + 1, b + 5, b + 6); } }
@@ -913,7 +922,19 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
           const ix = Math.min(gi[t] % W, gi[t + 1] % W, gi[t + 2] % W), iz = Math.floor(Math.min(gi[t], gi[t + 1], gi[t + 2]) / W), x = ix - ix % 2, z = iz - iz % 2, k = z * W + x;
           if (!whole(x, z)) keep.push(gi[t], gi[t + 1], gi[t + 2]); else if (!swap.has(k)) { swap.add(k); keep.push(k, k + 2 * W, k + 2, k + 2, k + 2 * W, k + 2 * W + 2); }
         }
-        groundGeo.setIndex(keep); }
+        groundGeo.setIndex(keep);
+        // 深く削った崖の根元で、下の粗い地面が突き抜けて緑の三角に見えていた: 細かい斜面より上へ出る所は、その分だけ下げる
+        const gp = groundGeo.getAttribute('position'), Y = gp.array, bins = new Map(), bin = (x, z) => Math.floor((x - minX) / 12) * 8192 + Math.floor((z - minZ) / 12);
+        for (let t = 0; t < keep.length; t += 3) { if (!deep(keep[t]) && !deep(keep[t + 1]) && !deep(keep[t + 2])) continue; const X = [0, 1, 2].map((e) => Y[keep[t + e] * 3]), Z = [0, 1, 2].map((e) => Y[keep[t + e] * 3 + 2]);
+          for (let x = Math.min(...X); x < Math.max(...X) - .01; x += 6) for (let z = Math.min(...Z); z < Math.max(...Z) - .01; z += 6) { const k = bin(x + 1, z + 1); if (!bins.has(k)) bins.set(k, []); const l = bins.get(k); if (l[l.length - 1] !== t) l.push(t); } }
+        const press = (x, y, z) => { for (const t of bins.get(bin(x, z)) || []) {
+          const A = keep[t] * 3, B2 = keep[t + 1] * 3, C2 = keep[t + 2] * 3, den = (Y[B2 + 2] - Y[C2 + 2]) * (Y[A] - Y[C2]) + (Y[C2] - Y[B2]) * (Y[A + 2] - Y[C2 + 2]), a = ((Y[B2 + 2] - Y[C2 + 2]) * (x - Y[C2]) + (Y[C2] - Y[B2]) * (z - Y[C2 + 2])) / den, b = ((Y[C2 + 2] - Y[A + 2]) * (x - Y[C2]) + (Y[A] - Y[C2]) * (z - Y[C2 + 2])) / den, c = 1 - a - b;
+          if (a < -1e-4 || b < -1e-4 || c < -1e-4) continue;
+          const over = a * Y[A + 1] + b * Y[B2 + 1] + c * Y[C2 + 1] - (y - .5); if (over <= 0) return;
+          const w = (deep(A / 3) ? a : 0) + (deep(B2 / 3) ? b : 0) + (deep(C2 / 3) ? c : 0); if (w < .2) return;
+          for (const q of [A, B2, C2]) if (deep(q / 3)) Y[q + 1] -= over / w; return; } };
+        for (let pass = 0; pass < 2; pass++) { for (let q = 0; q < v.length; q += 3) press(v[q], v[q + 1], v[q + 2]); for (let t = 0; t < ind.length; t += 6) { const A = ind[t + 1] * 3, B2 = ind[t + 2] * 3; press((v[A] + v[B2]) / 2, (v[A + 1] + v[B2 + 1]) / 2, (v[A + 2] + v[B2 + 2]) / 2); } }
+        gp.needsUpdate = true; }
     }
     // 座標で決めた所(fillAreas): 高低差のきつい斜面で、道わきの地面どうしのすき間から裏の空洞が見えないよう、
     // 地形の高さ(H)どおりの地面を 1m 升目で少し下(0.25m)に敷く。上の地面がある所はそちらが手前に見える

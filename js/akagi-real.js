@@ -51,12 +51,12 @@ export function dressAkagi(course, scene, sun) {
       }
 #ifdef BANK
       // ザラザラの濃いグレーのコンクリート。模様は道のりと高さで貼る(面の向きで切り替えないので、タイルのような継ぎ目が出ない)
-      { vec2 u = vec2(vExtra.y, vAt.y); float r1 = texture2D(akB, u / 2.3).g, r2 = texture2D(akB, u.yx / 7.9).g, ragged = texture2D(akB, u / 5.7).b;
-        wall = smoothstep(.20, .32, vBank.w + (ragged - .5) * .20 + (r2 - .5) * .10);                      // ふちは草とまだらに入り組む
+      { vec2 u = vec2(vExtra.y, vAt.y + vExtra.z * .6); float r1 = texture2D(akB, u / 2.3).g, r2 = texture2D(akB, u.yx / 7.9).g;
+        wall = step(.5, vBank.w);   // さかい目はくっきり(ぼかさない・混ぜない)
         if (wall > 0.) {
           float streak = texture2D(akB, vec2(u.x / 9., u.y / 160.)).b, blot = texture2D(akB, u / 37.).b;
           vec3 g = vec3(.040, .040, .039) * mix(.40, 1.60, r1 * .65 + r2 * .35) * mix(.84, 1.12, streak) * mix(.74, 1.22, blot);
-          g = mix(g, vec3(.050, .066, .026) * mix(.5, 1.4, r2), smoothstep(.56, .82, blot * .45 + r2 * .35 + (1. - vBank.w) * .22) * .7); c = mix(c, g, wall);
+          c = mix(c, g, wall);   // コンクリートの上に緑は出さない
         } }
 #endif
       if (paved > 0.) c = mix(c, vec3(.088, .089, .089) * mix(.72, 1.25, texture2D(akB, w / 2.1).r) * mix(.8, 1.18, m2), paved);
@@ -295,32 +295,37 @@ function lowerCrowns(map) {
 
 // 道わきの斜面の点ごとに、まわりとならした向き(xyz)と、コンクリートの割合(w)、道のりを持たせる。面の形は変えない
 function smoothBanks(course) {
-  const { route, routeS, scenery } = course, all = [], id = new Map(), N = [], W = [], A = [], K = [], KA = [], links = [], key = (p, i) => Math.round(p.getX(i) * 50) + ',' + Math.round(p.getY(i) * 50) + ',' + Math.round(p.getZ(i) * 50);
-  scenery.traverse((o) => { if (o.isMesh && o.userData.level) all.push(o); });
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const { routeS, route, scenery } = course, all = []; scenery.traverse((o) => { if (o.isMesh && o.userData.bank) all.push(o); }); if (!all.length) return;
+  const { row, n } = all[0].userData.bank, size = 2 * n * row, N = new Float32Array(size * 3), K = new Float32Array(size * 3), KA = new Float32Array(size), LINKS = 12, link = new Int32Array(size * LINKS), count = new Uint8Array(size), same = new Int32Array(size).fill(-1);
+  const at = new Float32Array(size * 3).fill(NaN);
+  for (const o of all) { const p = o.geometry.getAttribute('position').array, id = o.userData.bank.id; for (let i = 0; i < id.length; i++) { at[id[i] * 3] = p[i * 3]; at[id[i] * 3 + 1] = p[i * 3 + 1]; at[id[i] * 3 + 2] = p[i * 3 + 2]; } }
+  for (let g = 0; g < size; g++) { const h = g - 1; same[g] = g % row && at[g * 3] === at[h * 3] && at[g * 3 + 1] === at[h * 3 + 1] && at[g * 3 + 2] === at[h * 3 + 2] ? same[h] : g; }   // 途中で止まった列は、同じ点が重なっている
+  const join = (g, h) => { const s = g * LINKS, c = count[g]; for (let q = 0; q < c; q++) if (link[s + q] === h) return; if (c < LINKS) { link[s + c] = h; count[g]++; } };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = [0, 0, 0];
   for (const o of all) {
     if (o.userData.level !== 'fine') continue;
-    const p = o.geometry.getAttribute('position'), k = o.geometry.getAttribute('color');
+    const p = o.geometry.getAttribute('position'), k = o.geometry.getAttribute('color').array, { id, wall } = o.userData.bank;
     for (let t = 0; t < p.count; t += 3) {
       a.fromBufferAttribute(p, t); b.fromBufferAttribute(p, t + 1).sub(a); c.fromBufferAttribute(p, t + 2).sub(a); b.cross(c); const area = b.length(); if (area < .02) continue; if (b.y < 0) b.negate();
-      const wall = k.getY(t) < k.getX(t) * 1.2 ? 1 : 0   /* 崖の色は濃淡があるので、明るさでは決めない */, v = [0, 1, 2].map((q) => { const n = key(p, t + q); let g = id.get(n); if (g === undefined) { id.set(n, g = A.length); N.push(0, 0, 0); W.push(0); A.push(0); K.push(0, 0, 0); KA.push(0); links.push(new Set()); } return g; });
-      for (const g of v) { N[g * 3] += b.x; N[g * 3 + 1] += b.y; N[g * 3 + 2] += b.z; W[g] += wall * area; A[g] += area; if (!wall) { K[g * 3] += k.getX(t) * area; K[g * 3 + 1] += k.getY(t) * area; K[g * 3 + 2] += k.getZ(t) * area; KA[g] += area; } for (const h of v) if (h !== g) links[g].add(h); }
+      for (let q = 0; q < 3; q++) v[q] = same[id[t + q]];
+      for (const g of v) { N[g * 3] += b.x; N[g * 3 + 1] += b.y; N[g * 3 + 2] += b.z; if (!wall[t]) { for (let q = 0; q < 3; q++) K[g * 3 + q] += k[t * 3 + q] * area; KA[g] += area; } for (const h of v) if (h !== g) join(g, h); }
     }
   }
-  for (let g = 0; g < A.length; g++) { const l = Math.hypot(N[g * 3], N[g * 3 + 1], N[g * 3 + 2]) || 1; N[g * 3] /= l; N[g * 3 + 1] /= l; N[g * 3 + 2] /= l; W[g] /= A[g] || 1; }
-  for (let pass = 0; pass < 4; pass++) {   // となりの点とならす(割合は 1 回だけ)
-    const M = N.slice(), V = W.slice();
-    links.forEach((set, g) => { if (!set.size) return; for (let q = 0; q < 3; q++) { let s = 0; for (const h of set) s += M[h * 3 + q]; N[g * 3 + q] = M[g * 3 + q] * .4 + s / set.size * .6; } if (!pass) { let s = 0; for (const h of set) s += V[h]; W[g] = V[g] * .65 + s / set.size * .35; } });
+  for (let g = 0; g < size; g++) { const l = Math.hypot(N[g * 3], N[g * 3 + 1], N[g * 3 + 2]) || 1; for (let q = 0; q < 3; q++) { N[g * 3 + q] /= l; if (KA[g]) K[g * 3 + q] /= KA[g]; } }
+  for (let pass = 0; pass < 4; pass++) {   // 日当たりの向きだけ、となりの点とならす(タイル張りに見えないように)。コンクリートと草のさかい目はぼかさない(利用者の指示)
+    const M = N.slice(); for (let g = 0; g < size; g++) { const m = count[g]; if (!m) continue; for (let q = 0; q < 3; q++) { let s = 0; for (let e = 0; e < m; e++) s += M[link[g * LINKS + e] * 3 + q]; N[g * 3 + q] = M[g * 3 + q] * .4 + s / m * .6; } }
   }
-  // 草・茂み・森の色も、点ごとにならす(面ごとの四角い色分けを残さない)。崖だけの点は、まわりの草の色をもらう
-  for (let g = 0; g < KA.length; g++) if (KA[g]) for (let q = 0; q < 3; q++) K[g * 3 + q] /= KA[g];
-  for (let pass = 0; pass < 6; pass++) { const M = K.slice(), H = KA.slice(); links.forEach((set, g) => { let m = 0; const s = [0, 0, 0]; for (const h of set) if (H[h]) { m++; for (let q = 0; q < 3; q++) s[q] += M[h * 3 + q]; } if (!m) return; if (!H[g]) { for (let q = 0; q < 3; q++) K[g * 3 + q] = s[q] / m; KA[g] = 1; } else if (pass < 2) for (let q = 0; q < 3; q++) K[g * 3 + q] = M[g * 3 + q] * .5 + s[q] / m * .5; }); }
-  // 道のり: いちばん近い道の点から
-  const G = 24, cells = new Map(); route.forEach((q, i) => { const k = Math.floor(q.x / G) + ',' + Math.floor(q.z / G); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
-  const along = new Map(), dist = (x, z) => { const k = x.toFixed(1) + ',' + z.toFixed(1); if (along.has(k)) return along.get(k); let bd = 1e9, bi = 0; const I = Math.floor(x / G), J = Math.floor(z / G); for (let u = -2; u <= 2; u++) for (let w = -2; w <= 2; w++) for (const i of cells.get((I + u) + ',' + (J + w)) || []) { const d = (route[i].x - x) ** 2 + (route[i].z - z) ** 2; if (d < bd) { bd = d; bi = i; } } const n = route[Math.min(route.length - 1, bi + 1)], q = route[Math.max(0, bi - 1)], l = Math.hypot(n.x - q.x, n.z - q.z) || 1, s = routeS[bi] + ((x - route[bi].x) * (n.x - q.x) + (z - route[bi].z) * (n.z - q.z)) / l; along.set(k, s); return s; };
+  // 草・茂み・森の色も、点ごとにならす(面ごとの四角い色分けを残さない)
+  for (let pass = 0; pass < 2; pass++) { const M = K.slice(), H = KA.slice(); for (let g = 0; g < size; g++) { let m = 0, x = 0, y = 0, z = 0; for (let e = 0; e < count[g]; e++) { const h = link[g * LINKS + e]; if (H[h]) { m++; x += M[h * 3]; y += M[h * 3 + 1]; z += M[h * 3 + 2]; } } if (!m) continue; const w = H[g] ? .5 : 1; K[g * 3] = M[g * 3] * (1 - w) + x / m * w; K[g * 3 + 1] = M[g * 3 + 1] * (1 - w) + y / m * w; K[g * 3 + 2] = M[g * 3 + 2] * (1 - w) + z / m * w; KA[g] = 1; } }
   for (const o of all) {
-    const p = o.geometry.getAttribute('position'), m = p.count, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3);
-    for (let i = 0; i < m; i++) { const g = id.get(key(p, i)); if (g === undefined) bank[i * 4 + 1] = 1; else { for (let q = 0; q < 3; q++) bank[i * 4 + q] = N[g * 3 + q]; bank[i * 4 + 3] = W[g]; const c = KA[g] ? K.slice(g * 3, g * 3 + 3) : [.11, .17, .055]; o.geometry.getAttribute('color').setXYZ(i, c[0], c[1], c[2]); } extra[i * 3] = 1; extra[i * 3 + 1] = dist(p.getX(i), p.getZ(i)); }
-    o.geometry.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); o.geometry.setAttribute('extra', new THREE.BufferAttribute(extra, 3));
+    const { id, wall } = o.userData.bank, m = id.length, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3), k = o.geometry.getAttribute('color').array;
+    for (let i = 0; i < m; i++) { const g = same[id[i]], on = count[g]; bank[i * 4] = on ? N[g * 3] : 0; bank[i * 4 + 1] = on ? N[g * 3 + 1] : 1; bank[i * 4 + 2] = on ? N[g * 3 + 2] : 0; bank[i * 4 + 3] = wall[i];
+      if (KA[g]) { k[i * 3] = K[g * 3]; k[i * 3 + 1] = K[g * 3 + 1]; k[i * 3 + 2] = K[g * 3 + 2]; } else { k[i * 3] = .11; k[i * 3 + 1] = .17; k[i * 3 + 2] = .055; }
+      const r = Math.floor(id[i] % (n * row) / row), at3 = id[i] * 3; extra[i * 3] = 1; extra[i * 3 + 1] = routeS[r]; extra[i * 3 + 2] = Math.min(33, Math.hypot(at[at3] - route[r].x, at[at3 + 2] - route[r].z)); }   // 模様の横の位置 = 道のり、縦 = 高さと道からの距離
+    o.geometry.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); o.geometry.setAttribute('extra', new THREE.BufferAttribute(extra, 3)); delete o.userData.bank;
   }
+  // すき間をふさいだ面のうち、コンクリートの下に当たる所
+  scenery.traverse((o) => { const W = o.isMesh && o.geometry.userData.stone; if (!W) return; const g = o.geometry, p = g.getAttribute('position'), r = g.getAttribute('normal'), m = p.count, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3);
+    for (let i = 0; i < m; i++) { bank[i * 4] = r.getX(i); bank[i * 4 + 1] = r.getY(i); bank[i * 4 + 2] = r.getZ(i); bank[i * 4 + 3] = W[i]; extra[i * 3] = 1; extra[i * 3 + 1] = p.getX(i) * .7 + p.getZ(i) * .7; }
+    g.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); g.setAttribute('extra', new THREE.BufferAttribute(extra, 3)); });
 }
