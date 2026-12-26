@@ -164,7 +164,7 @@ export const LOOKS = {
   touge: {
     sun: [-.526, .682, .508],
     levels: [[800, 4], [720, 0], [630, 0], [540, 0], [450, 0]],
-    nightLines: 560,
+    nightLines: 560, nightLevel: .85,      // 夜を 15% 暗く(利用者の指示)
     sunlight: [1.08, .98, .82], sunPower: 2.35,
     skylight: [.50, .59, .72], skyPower: .92, skyLow: .58,
     bounce: [.80, .86, .60], bouncePower: .24,

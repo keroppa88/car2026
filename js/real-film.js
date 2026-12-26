@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=13';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=14';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -291,6 +291,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           float y = luma(col); col = mix(col, col * smoothstep(-.12, .62, y), ${f(V.contrast)});
           col *= 1. - ${f(V.vignette)} * dot(st - .5, st - .5) * 1.7;
         }` : ''}
+        ${L.nightLevel ? `col *= mix(${f(L.nightLevel)}, 1., .7 * smoothstep(.30, .75, luma(col)));   // 夜の暗さ(ライトの当たった明るい所はあまり落とさない)` : ''}
         col += (hash(floor(st / px) + tick * 17.3) - .5) * ${f(L.grain)} * .5 * (1. - .5 * luma(col));
         gl_FragColor = vec4(col, 1.); gl_FragDepth = depth;
       }` });

@@ -226,12 +226,14 @@ export function dressAkagi(course, scene, sun) {
       m.name = 'akagi-long-grass'; m.computeBoundingSphere(); m.visible = false; scenery.add(m); meadow.push([m, x / list.length, z / list.length]);
     } }
 
+  // 昼に黒く沈まないよう自分で少し光る物(駐車場の金網・看板)は、夜は光らせない(利用者の指示: 夜に金網が発色して見える)。ガードレールはそのまま
+  const glows = new Map(); for (const root of new Set([course.group, scenery])) root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.emissive?.getHex() && m.name !== 'GunmaGuardrail') glows.set(m, m.emissiveIntensity ?? 1); });
   document.body.dataset.akagiTrees = all.length;
   return {
     trees, land,
     update(camera, isNight) {
       if (!clear) { keepAlpha(); clear = true; }
-      const p = camera.position, R = isNight ? NIGHT_RANGE : DAY_RANGE; night = isNight; shape.value = night ? .35 : 1;
+      const p = camera.position, R = isNight ? NIGHT_RANGE : DAY_RANGE; if (night !== isNight || !lastRange) for (const [m, k] of glows) m.emissiveIntensity = isNight ? 0 : k; night = isNight; shape.value = night ? .35 : 1;
       if (Math.hypot(p.x - last.x, p.z - last.z) > 10 || lastRange !== R) { last.copy(p); lastRange = R; relay(p.x, p.z); }
       for (const [m, x, z] of meadow) m.visible = Math.hypot(x - p.x, z - p.z) < (night ? 70 : 125);
       for (const [o, x, z, r] of parts) o.visible = Math.hypot(x - p.x, z - p.z) - r < (night ? 130 : 320);
