@@ -1,4 +1,4 @@
-// 樹種ごとの木の絵(tree-art.js)を、自車に近い分だけ描く。どのマップでも使う(稚内・湘南・富士・街並み2)
+// 樹種ごとの木の絵(tree-art.js)を、自車に近い分だけ描く。どのマップでも使う(稚内・湘南・富士)
 import { artMesh, hash } from './tree-art.js?v=5';
 
 // trees: [{ x, y, z, h(高さ m), kind(ます。小数 .5 = 左右逆), deep(森の奥ほど下が暗い 0〜1), stem(幹を伸ばす m) }]。reach / night: 描く距離 m

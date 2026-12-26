@@ -425,7 +425,7 @@
   body.is-mobile #group-grid { grid-template-columns: 1fr; width: min(320px, 100%); margin: 0 auto; gap: 12px; }
   /* マウスを重ねたときだけ出す紹介文(絵の下の方に重ねる) */
   .select-card { position: relative; }
-  .select-desc { position: absolute; left: 12px; right: 12px; top: calc(var(--shot) - 46px); padding: 6px 8px; border-radius: 0 0 7px 7px;
+  .select-desc { position: absolute; left: 12px; right: 12px; top: calc(var(--shot) + 12px); transform: translateY(-100%); padding: 6px 8px; border-radius: 0 0 7px 7px;
     background: rgba(0,0,0,.78); color: #fff; font-size: 14px; line-height: 1.35; opacity: 0; transition: opacity 120ms; pointer-events: none; }
   .select-card:hover .select-desc { opacity: 1; }
   /* 「リアル映像」のシール: 絵の右下のかどに重ねる */
@@ -655,7 +655,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a12';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a13';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -820,7 +820,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261227-b17');
+    import('./js/main.js?v=20261227-b18');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

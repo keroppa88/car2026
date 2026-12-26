@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>CAR initial T</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8ecbef; }
+  canvas { display: block; }
+  #hud, #loading, #map-select { font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif; user-select: none; }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: #16202a; color: #cfe6f5; font-size: 18px; letter-spacing: 2px;
+  }
+  #loading .err { text-align: center; line-height: 2; }
+  #loading code { color: #ffd479; }
+
+  /* タイトル / マップ選択 */
+  #map-select {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center; color: #20252a; overflow: hidden;
+    background:
+      radial-gradient(circle at 74% 18%, rgba(255,255,255,0.88), transparent 28%),
+      linear-gradient(135deg, #fff9df 0%, #eee2b9 58%, #d8c991 100%);
+  }
+  #map-select::before {
+    content: ""; position: absolute; left: -8%; right: -8%; top: 43%; height: 70px;
+    transform: rotate(-4deg) skewX(-18deg);
+    background: repeating-linear-gradient(
+      to bottom,
+      #d92120 0 7px, transparent 7px 12px,
+      #f14b22 12px 18px, transparent 18px 24px
+    );
+    filter: drop-shadow(0 3px 0 rgba(108,20,15,0.22));
+  }
+  #map-select::after {
+    content: ""; position: absolute; width: 58%; height: 8px; top: 28%; left: -8%;
+    transform: rotate(-5deg); background: #168bb8; box-shadow: 0 12px 0 #65bdd3;
+    opacity: 0.9;
+  }
+  body.title #map-select { display: flex; }
+  body.title #loading, body.title #demo, body.title #help,
+  body.title #meter, body.title #signal { display: none !important; }
+  .title-card { position: relative; z-index: 1; width: min(800px, calc(100vw - 36px)); text-align: center; }
+  .title-logo {
+    position: relative; display: inline-flex; align-items: flex-end;
+    padding: 24px 34px 4px 12px; transform: skewX(-9deg);
+  }
+  .logo-kicker {
+    position: absolute; top: 0; left: 23px; color: #168ab7;
+    font: 900 clamp(12px, 2vw, 18px)/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.18em; text-shadow: 1px 1px 0 #fff;
+  }
+  .logo-name {
+    font: 900 clamp(50px, 10vw, 98px)/0.82 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: -0.08em; font-style: italic;
+    color: #f26719; -webkit-text-stroke: 2px #9d2115;
+    text-shadow: 3px 3px 0 #fff7d7, 6px 6px 0 #b62918, 9px 9px 0 rgba(84,25,14,0.26);
+  }
+  .logo-t {
+    display: inline-block; margin-left: 0.02em; font-size: 1.45em; line-height: 0.7;
+    color: #ef451b; -webkit-text-stroke: 3px #9a1d12;
+  }
+  .title-sub { margin: 14px 0 12px; color: #176f96; letter-spacing: 0.34em; font-size: 13px; font-weight: 800; }
+  .course-label { margin-top: 24px; }
+  .car-choices { display: flex; justify-content: center; gap: 14px; }
+  .car-choice {
+    min-width: 190px; padding: 13px 22px; border: 2px solid rgba(117,77,39,0.32);
+    border-radius: 9px; color: #293139; background: rgba(255,251,230,0.9);
+    font: 800 18px/1.2 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    cursor: pointer; transition: 140ms ease;
+  }
+  .car-choice:hover { transform: translateY(-2px); border-color: #168bb8; }
+  .car-choice.active {
+    color: #fff; border-color: #c6321b; background: linear-gradient(135deg, #ef6b20, #d5351b);
+    box-shadow: 0 8px 18px rgba(123,37,18,0.28), 0 0 0 3px rgba(22,139,184,0.16);
+  }
+  .map-choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .map-choice {
+    min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #222a30; text-decoration: none; border: 2px solid rgba(117,77,39,0.28);
+    border-radius: 10px; background: rgba(255,251,230,0.94);
+    box-shadow: 0 12px 25px rgba(91,57,25,0.24); transition: 150ms ease;
+  }
+  .map-choice:first-child { border-top: 7px solid #e9421d; }
+  .map-choice:last-child { border-top: 7px solid #e9421d; }
+  .map-choice:hover, .map-choice:focus-visible {
+    transform: translateY(-4px) skewX(-2deg); border-color: #df3d1e; background: #fffdf0;
+    box-shadow: 0 16px 32px rgba(91,57,25,0.32), 0 0 0 3px rgba(22,139,184,0.18);
+  }
+  .map-choice strong { font-size: 30px; letter-spacing: 0.14em; }
+  .map-choice span { margin-top: 12px; color: #56636b; font-size: 13px; line-height: 1.6; }
+  @media (max-width: 600px) {
+    .title-logo { padding: 22px 12px 3px 4px; }
+    .logo-kicker { left: 10px; }
+    .logo-name { font-size: clamp(40px, 13vw, 58px); -webkit-text-stroke-width: 1.5px; }
+    .logo-t { -webkit-text-stroke-width: 2px; }
+    .car-choices { flex-direction: column; gap: 8px; }
+    .car-choice { width: 100%; min-width: 0; padding: 10px 16px; }
+    .map-choices { grid-template-columns: 1fr; }
+    .map-choice { min-height: 120px; }
+  }
+
+  /* タイトル画面「イニシャルT」(黒バック・オレンジ基調。ロゴは踏襲) */
+  #title-t {
+    position: fixed; inset: 0; z-index: 30; cursor: pointer; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4.2vh;
+    background: radial-gradient(circle at 68% 16%, #26160a 0%, transparent 42%),
+                linear-gradient(180deg, #0d0c0e 0%, #131114 55%, #0a090b 100%);
+    font-family: "Arial Black", "Yu Gothic", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    user-select: none;
+  }
+  /* オレンジのスピードライン(斜めの帯) */
+  #title-t .tt-stripe {
+    position: absolute; left: -10%; right: -10%; height: 64px; pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      #ff7a1a 0 7px, transparent 7px 13px,
+      #e8420f 13px 19px, transparent 19px 26px
+    );
+    filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.5));
+    opacity: 0.9;
+  }
+  /* 車両選択ボタンに被らないよう、下側の帯は画面最下部寄りに置く */
+  #title-t .tt-stripe1 { top: 26%; transform: rotate(-5deg) skewX(-18deg); }
+  #title-t .tt-stripe2 { bottom: 4%; transform: rotate(4deg) skewX(-18deg); opacity: 0.65; }
+  #title-t .tt-logo { display: inline-block; white-space: nowrap; position: relative; }
+  /* 普通の配置: オレンジ+白縁の文字を水平にそのまま並べる */
+  #title-t .tt-k, #title-t .tt-t {
+    display: inline-block;
+    font-weight: 900;
+    font-size: clamp(46px, 11vw, 120px);
+    color: #ef4a1f;
+    -webkit-text-stroke: 5px #fff;
+    paint-order: stroke fill;
+    text-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  }
+  #title-t .tt-t {
+    font-size: clamp(78px, 19vw, 210px);
+    margin-left: 0.06em;
+    color: #ee3d17;
+    -webkit-text-stroke: 7px #fff;
+  }
+  #title-t .tt-label {
+    font-weight: 900;
+    font-size: clamp(13px, 1.8vw, 18px); letter-spacing: 0.4em;
+    color: #ff8c1a; margin-top: 1vh;
+  }
+  #title-t .tt-cars { display: flex; gap: 16px; }
+  #title-t .tt-car {
+    min-width: 180px; padding: 12px 26px; text-align: center; text-decoration: none;
+    border: 2px solid rgba(255, 140, 26, 0.55); border-radius: 9px;
+    color: #ffcf99; background: rgba(28, 22, 16, 0.85);
+    font-weight: 800; font-size: 18px; transition: 140ms ease;
+  }
+  #title-t .tt-car:hover { transform: translateY(-2px); border-color: #ff8c1a; }
+  #title-t .tt-car.active {
+    color: #fff; border-color: #ff9d3f;
+    background: linear-gradient(135deg, #ff7a1a, #d5350f);
+    box-shadow: 0 8px 18px rgba(232, 66, 15, 0.35), 0 0 0 3px rgba(255, 140, 26, 0.2);
+  }
+  #title-t .tt-courses { display: flex; gap: 16px; }
+  #title-t .tt-course {
+    min-width: 180px; padding: 12px 26px; text-align: center; text-decoration: none;
+    border: 2px solid rgba(255, 140, 26, 0.55); border-radius: 9px;
+    color: #ffcf99; background: rgba(28, 22, 16, 0.85);
+    font-weight: 800; font-size: 18px; transition: 140ms ease;
+  }
+  #title-t .tt-course:hover { transform: translateY(-2px); border-color: #ff8c1a; }
+  #title-t .tt-course.active {
+    color: #fff; border-color: #ff9d3f;
+    background: linear-gradient(135deg, #ff7a1a, #d5350f);
+    box-shadow: 0 8px 18px rgba(232, 66, 15, 0.35), 0 0 0 3px rgba(255, 140, 26, 0.2);
+  }
+  #title-t .tt-press {
+    font-weight: 800; font-size: clamp(15px, 2.4vw, 22px);
+    letter-spacing: 6px; color: #ff8c1a; margin-top: 1.5vh;
+    text-shadow: 0 0 12px rgba(255, 122, 26, 0.45);
+    animation: ttBlink 1.05s steps(1, end) infinite;
+  }
+  @keyframes ttBlink { 50% { opacity: 0; } }
+  #title-t .tt-copy {
+    position: absolute; bottom: 18px; left: 0; right: 0; text-align: center;
+    font-weight: 700; font-size: 13px; letter-spacing: 2px; color: #a06a34;
+  }
+  /* スマホ専用の表示(PC専用ゲームの案内)。PC では隠す */
+  #title-t .tt-pconly {
+    display: none;
+    font-weight: 900; font-size: clamp(14px, 3.6vw, 20px); letter-spacing: 4px;
+    color: #ff3b3b; text-shadow: 0 0 12px rgba(255, 60, 60, 0.5);
+    border: 2px solid rgba(255, 59, 59, 0.6); border-radius: 6px; padding: 6px 18px;
+    margin-top: 0.5vh; background: rgba(40, 10, 10, 0.4);
+  }
+  body.is-mobile #title-t .tt-pconly { display: inline-block; }
+  body.is-mobile #title-t .tt-press { display: none; }
+  /* タイトル右下の説明ボックス。車・コース選択の両画面で共通表示する。 */
+  #title-guide-btn {
+    position: fixed; right: 20px; bottom: 20px; z-index: 32;
+    min-width: 112px; padding: 12px 18px;
+    border: 2px solid #ff8c1a; border-radius: 5px;
+    color: #ffbd73; background: rgba(12, 10, 9, 0.94);
+    box-shadow: inset 0 0 0 2px #3b210f, 0 5px 18px rgba(0, 0, 0, 0.5);
+    font: 800 17px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.16em; cursor: pointer;
+  }
+  #title-guide-btn:hover, #title-guide-btn:focus-visible {
+    color: #fff; background: #d94312; outline: none;
+    box-shadow: inset 0 0 0 2px #ffae58, 0 0 18px rgba(255, 122, 26, 0.45);
+  }
+  /* タイトル左下の「デモ画面」ボタン。説明ボタンの反対側に置く。
+     スマホはプレイできないので、タイトルからの行き先はデモ画面だけになる。 */
+  /* PC・スマホとも左下に出す。PCの放置による自動デモはそのまま残す。
+     出すのは車選択画面だけで、コース選択へ進んだら隠す。 */
+  #title-demo-btn[hidden] { display: none; }
+  #title-demo-btn {
+    position: fixed; left: 20px; bottom: 20px; z-index: 32; display: block;
+    min-width: 112px; padding: 12px 18px;
+    border: 2px solid #ff8c1a; border-radius: 5px;
+    color: #ffbd73; background: rgba(12, 10, 9, 0.94);
+    box-shadow: inset 0 0 0 2px #3b210f, 0 5px 18px rgba(0, 0, 0, 0.5);
+    font: 800 17px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.16em; cursor: pointer;
+  }
+  /* スマホはコース選択まで進める。コースをダブルタップ(決定)すると、そのコースのデモ画面へ移る */
+  /* コースのカードはダブルタップで選ぶので、ダブルタップで画面が拡大しないようにする */
+  body.is-mobile .select-card { touch-action: manipulation; }
+  #title-guide-overlay {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center;
+    padding: 2vh 2vw; box-sizing: border-box; cursor: pointer;
+    background: #050505;
+    /* ピンチでの拡大は残し、ダブルタップでの拡大だけ止める。
+       閉じる操作(ダブルタップ)と画面の拡大が競合しないようにするため。 */
+    touch-action: manipulation;
+  }
+  #title-guide-overlay[hidden] { display: none; }
+  #title-guide-overlay img {
+    display: block; max-width: 96vw; max-height: 96vh;
+    width: auto; height: auto; object-fit: contain;
+    box-shadow: 0 0 0 2px #ff7a1a, 0 12px 48px rgba(0, 0, 0, 0.9);
+  }
+  @media (max-width: 600px) {
+    #title-guide-btn {
+      right: 10px; bottom: 10px; min-width: 88px;
+      padding: 10px 12px; font-size: 14px;
+    }
+    #title-demo-btn {
+      left: 10px; bottom: 10px; min-width: 88px;
+      padding: 10px 12px; font-size: 14px;
+    }
+    #title-guide-overlay { padding: 0; }
+    #title-guide-overlay img { max-width: 100vw; max-height: 100vh; box-shadow: none; }
+  }
+  /* 狭い画面(スマホ縦持ちなど)ではロゴ・車選択を縦に詰めてコンパクトにする */
+  @media (max-width: 480px) {
+    #title-t { gap: 2.2vh; padding: 0 14px; box-sizing: border-box; }
+    #title-t .tt-cars, #title-t .tt-courses { flex-direction: column; gap: 10px; width: 100%; max-width: 260px; }
+    #title-t .tt-car, #title-t .tt-course { min-width: 0; width: 100%; box-sizing: border-box; }
+    #title-t .tt-stripe { height: 32px; }
+  }
+
+  .panel {
+    position: fixed; z-index: 5; color: #fff;
+    background: rgba(12, 22, 32, 0.55); border-radius: 10px;
+    padding: 10px 14px; backdrop-filter: blur(3px);
+  }
+
+  #meter { right: 16px; bottom: 16px; text-align: right; min-width: 190px; }
+  #speed { font-size: 52px; font-weight: 700; font-family: "Courier New", monospace; line-height: 1; }
+  #speed-unit { font-size: 13px; opacity: 0.75; margin-left: 4px; }
+
+  #rpm-bar { margin-top: 8px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.18); overflow: hidden; }
+  #rpm-fill { height: 100%; width: 0; background: #6fd66f; border-radius: 4px; transition: width 60ms linear; }
+  #rpm-fill.red { background: #ff5a48; }
+
+  #gears { margin-top: 10px; display: flex; gap: 6px; justify-content: flex-end; }
+  #gears span {
+    display: inline-block; width: 24px; padding: 3px 0; text-align: center;
+    border-radius: 5px; font-size: 13px; font-weight: 700;
+    background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.55);
+  }
+  #gears span.on { background: #ffd043; color: #22303c; }
+
+  #drive-status { display:flex; align-items:baseline; justify-content:flex-end; gap:12px; }
+  #auto-driving { color:#ffb52e; font-size:13px; font-weight:700; white-space:nowrap; }
+  #drive-status:has(#auto-driving:not([hidden])) #drift:not(.on) { display:none; }
+  #auto-driving { margin-top:8px; }
+  #drift {
+    margin-top: 8px; text-align: right; font-size: 14px; font-weight: 700;
+    letter-spacing: 3px; color: #ff8a3c; opacity: 0; transition: opacity 120ms;
+  }
+  #drift.on { opacity: 1; text-shadow: 0 0 8px rgba(255,120,40,0.8); }
+
+  /* 接近中の交差点の信号(自分の進行方向) */
+  #signal {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 5; display: none; gap: 12px; align-items: center;
+    background: rgba(16, 22, 28, 0.82); border: 2px solid #3a4046;
+    border-radius: 999px; padding: 9px 16px;
+  }
+  #signal .slamp {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: #23282c; transition: background 120ms, box-shadow 120ms;
+  }
+  #sig-g.on { background: #00c878; box-shadow: 0 0 14px #00c878; }
+  #sig-y.on { background: #ffc400; box-shadow: 0 0 14px #ffc400; }
+  #sig-r.on { background: #ff4438; box-shadow: 0 0 14px #ff4438; }
+
+  #help { left: 16px; bottom: 16px; font-size: 12.5px; line-height: 1.9; opacity: 0.92; }
+  #help b {
+    display: inline-block; min-width: 52px; text-align: center;
+    background: rgba(255,255,255,0.15); border-radius: 4px;
+    padding: 1px 6px; margin-right: 8px; font-family: monospace;
+  }
+  /* 走行操作 / 画面・視点 / 音楽 の見出しと、一時停止の前の区切り線 */
+  #help .help-head {
+    margin: 9px 0 3px; padding-bottom: 2px;
+    border-bottom: 1px solid rgba(255,255,255,0.28);
+    color: #9fd8f2; font-size: 11.5px; font-weight: 700; letter-spacing: 2px;
+  }
+  #help .help-head:first-child { margin-top: 0; }
+  #help hr {
+    height: 0; margin: 8px 0 6px; border: 0;
+    border-top: 1px solid rgba(255,255,255,0.28);
+  }
+
+  /* デモ画面 */
+  #demo { position: fixed; inset: 0; z-index: 6; display: none; pointer-events: none; }
+  body.demo #demo { display: block; }
+  #demo .word {
+    position: absolute; top: 42%; transform: translateY(-50%); left: 0; right: 0; text-align: center;
+    font-weight: 800; font-size: 51px; letter-spacing: 8px; color: #fff;
+    text-shadow: 0 2px 16px rgba(0,0,0,0.65);
+    animation: demoBlink 1.05s steps(1, end) infinite;
+  }
+  #demo .hint {
+    position: absolute; top: calc(42% + 38px); left: 0; right: 0; text-align: center;
+    font-size: 12px; letter-spacing: 2.4px; white-space: pre-line; line-height: 1.6; color: rgba(255,255,255,0.85);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+    transition: opacity 0.3s;   /* 触らなければ「戻る」と同じく消える */
+  }
+  @keyframes demoBlink { 0%,49.9%{opacity:1} 50%,100%{opacity:0} }
+
+  /* デモ中は操作パネル類を隠す */
+  body.demo #help, body.demo #meter, body.demo #signal { display: none !important; }
+
+  /* 緊急指令ポップアップ(黒背景・白文字)と追跡中バナー */
+  #mission-popup {
+    position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(0.96);
+    z-index: 8; max-width: min(680px, 90vw); padding: 20px 28px; border-radius: 12px;
+    background: rgba(0, 0, 0, 0.9); color: #fff; text-align: center;
+    font-size: 20px; line-height: 1.7; letter-spacing: 1px;
+    border: 2px solid rgba(255, 255, 255, 0.22); box-shadow: 0 12px 44px rgba(0, 0, 0, 0.6);
+    opacity: 0; visibility: hidden; transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #mission-popup.show { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); }
+  #mission-popup .head {
+    display: block; font-size: 13px; letter-spacing: 5px; font-weight: 700;
+    margin-bottom: 10px; color: #ff5a48;
+  }
+  #mission-popup.caught { background: rgba(9, 34, 15, 0.92); border-color: rgba(120, 230, 140, 0.5); }
+  #mission-popup.caught .head { color: #6fe08c; }
+
+  #mission-obj {
+    position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 5;
+    display: none; padding: 7px 16px; border-radius: 999px;
+    background: rgba(12, 22, 32, 0.72); color: #fff; font-size: 13px; letter-spacing: 1px;
+    border: 1px solid rgba(255, 90, 72, 0.6); backdrop-filter: blur(3px);
+  }
+  #mission-obj.show { display: block; }
+  body.demo #mission-popup, body.demo #mission-obj,
+  body.title #mission-popup, body.title #mission-obj { display: none !important; }
+
+  /* 車両決定後にだけコース選択へ進む、2段階のタイトル UI */
+  #game-select {
+    position: fixed; inset: 0; z-index: 30; overflow: auto;
+    display: none; place-items: center; padding: 32px 18px; box-sizing: border-box;
+    background: radial-gradient(circle at 68% 16%, #26160a 0%, transparent 42%),
+                linear-gradient(180deg, #0d0c0e 0%, #131114 55%, #0a090b 100%);
+    color: #fff; font-family: "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+  }
+  /* 参考画像のような5本のオレンジ色スピードライン。 */
+  #game-select::before, #game-select::after {
+    content: ""; position: absolute; left: -9%; width: 118%; height: 62px;
+    z-index: 0; pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      #ff7014 0 5px,
+      transparent 5px 11px
+    );
+    filter: drop-shadow(0 2px 0 rgba(120, 36, 5, 0.55));
+  }
+  #game-select::before {
+    top: 22%; transform: rotate(-5deg) skewX(-10deg);
+    opacity: 0.95;
+  }
+  #game-select::after {
+    bottom: 4%; transform: rotate(4deg) skewX(-10deg);
+    opacity: 0.72;
+  }
+  body.title #game-select { display: grid; }
+  #game-select[hidden] { display: none; }
+  .select-screen {
+    position: relative; z-index: 1;
+    width: min(1040px, 100%); text-align: center;
+  }
+  .select-screen[hidden] { display: none; }
+  .select-logo { margin: 0 0 8px; color: #ef4a1f; font-size: clamp(46px, 9vw, 96px);
+    -webkit-text-stroke: 3px #fff; paint-order: stroke fill; }
+  .select-kicker { margin: 0 0 28px; color: #ff8c1a; letter-spacing: .38em; }
+  .select-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .select-grid.cars { grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: center; }   /* 車は横に 3 台(Subaru GC8 を右端に) */
+  /* 分野(Cruising / Driving / Others)は 3 つ、コースは分野ごとに 4 つ */
+  #group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .group-mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 142px; }
+  .group-mosaic img { width: 100%; height: 69px; object-fit: cover; border-radius: 5px; }
+  .group-card strong { font-size: 22px; letter-spacing: .08em; }
+  /* スマホは分野のカードに絵を出さず(狭い画面で崩れるため)、縦に 1 列で並べる(Driving / Cruising / Others) */
+  body.is-mobile .group-mosaic { display: none; }
+  body.is-mobile #group-grid { grid-template-columns: 1fr; width: min(320px, 100%); margin: 0 auto; gap: 12px; }
+  /* マウスを重ねたときだけ出す紹介文(絵の下の方に重ねる) */
+  .select-card { position: relative; }
+  .select-desc { position: absolute; left: 12px; right: 12px; top: calc(var(--shot) - 46px); padding: 6px 8px; border-radius: 0 0 7px 7px;
+    background: rgba(0,0,0,.78); color: #fff; font-size: 14px; line-height: 1.35; opacity: 0; transition: opacity 120ms; pointer-events: none; }
+  .select-card:hover .select-desc { opacity: 1; }
+  /* 「リアル映像」のシール: 絵の右下のかどに重ねる */
+  .select-card .real-sticker { position: absolute; right: 2px; top: calc(var(--shot) + 20px); transform: translateY(-100%); width: 31%; max-width: 78px; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+  /* ドラクエ風の窓: 黒地・白枠・白文字、→ で選ぶ */
+  .dq-window { width: 300px; margin: 18px auto 0; background: #000; border: 4px solid #fff; border-radius: 8px;
+    box-shadow: 0 0 0 4px #000; padding: 16px 22px; color: #fff; font: 600 22px "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif; text-align: left; }
+  .dq-window .dq-title { margin-bottom: 10px; }
+  .dq-window .dq-item { padding: 5px 0 5px 1.6em; position: relative; cursor: pointer; }
+  .dq-window .dq-item.active::before { content: '→'; position: absolute; left: 0; }
+  /* 開始位置メニューだけ横幅を広げ、地点名を1行で表示する。 */
+  #start-grid { width: min(500px, calc(100vw - 32px)); box-sizing: border-box; }
+  #start-grid .dq-item { white-space: nowrap; }
+  /* 開始位置の窓: 文字は窓の中央。→ は文字のすぐ左 */
+  #start-grid { text-align: center; }
+  #start-grid .dq-item { padding: 5px 1.6em; }
+  #start-grid .dq-item.active::before { content: none; }
+  #start-grid .dq-item span { position: relative; }
+  #start-grid .dq-item.active span::before { content: '→'; position: absolute; right: 100%; margin-right: .35em; }
+  /* 地点が 7 つ以上のコースは 2 列(1〜4 が左、5〜8 が右) */
+  #start-grid.two-col { width: min(500px, calc(100vw - 32px)); display: grid; grid-auto-flow: column; justify-content: center;
+    grid-template-columns: auto auto; grid-template-rows: auto repeat(var(--rows), auto); }
+  #start-grid.two-col .dq-title { grid-area: 1 / 1 / 2 / 3; }
+  /* 地点が多くても、下の「戻る」に重ならないように: 下を空け、背の低い画面では文字と余白を詰める */
+  #start-screen { padding-bottom: 104px; }
+  @media (max-height: 900px) {
+    #start-screen .select-logo { font-size: clamp(30px, 8vh, 72px); margin-bottom: 2px; }
+    #start-screen .select-kicker { margin-bottom: 8px; }
+    #start-grid { margin-top: 0; padding: 1.4vh 22px; font-size: clamp(13px, 2.6vh, 22px); }
+    #start-grid .dq-title { margin-bottom: 4px; }
+    #start-grid .dq-item { padding: .35vh 1.6em; }
+  }
+  /* 2 列の間は、→ が入る分だけ空ける */
+  #start-grid.two-col .dq-item { padding-left: 1.5em; padding-right: 0; }
+  #start-grid.two-col { padding-right: calc(22px + 1.5em); }
+  #start-grid.two-col .dq-title { padding-left: 1.5em; }
+  .select-card {
+    min-height: 190px; padding: 12px; display: grid; grid-template-rows: 1fr auto;
+    gap: 12px; border: 2px solid rgba(255,140,26,.48); border-radius: 12px;
+    color: #ffd0a2; background: rgba(28,22,16,.9); cursor: pointer;
+    font: inherit; transition: transform 140ms, border-color 140ms, box-shadow 140ms;
+  }
+  /* スマホの分野カード: 絵がないので低く、文字は真ん中に */
+  body.is-mobile .group-card { min-height: 0; padding: 16px 12px; display: flex; align-items: center; justify-content: center; }
+  body.is-mobile .group-card .select-desc { display: none; }
+  .select-card:hover { transform: translateY(-3px); border-color: #ff8c1a; }
+  .select-card.active { border-color: #fff; box-shadow: 0 0 0 4px #ef4a1f, 0 14px 28px #0008; }
+  #game-select { --shot: 142px; }   /* カードの絵の高さ */
+  .select-preview { width: 100%; height: var(--shot); object-fit: cover; border-radius: 7px; }
+  .select-fallback { display: grid; place-items: center; width: 100%; height: var(--shot);
+    border-radius: 7px; background: linear-gradient(135deg, #4a2613, #151112); color: #ff9d3f; }
+  /* コース選択: 題名とオレンジの線を上へ寄せ、下に「戻る」の場所(130px)をあける。低い画面ではカードの絵を縮めて収める */
+  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 119px; }
+  /* カードは、題名の下と「戻る」の上のちょうど真ん中(上下のすき間を同じに) */
+  #game-select.courses .select-screen:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100vh - 131px); }
+  #game-select.courses #course-grid { width: 100%; margin: auto 0; padding: 10px 0; box-sizing: border-box; }
+  #game-select.courses::before { top: 4%; }
+  #game-select.courses .select-logo { font-size: clamp(34px, min(10.5vh, 12vw), 84px); line-height: 1.12; margin: 0; }
+  #game-select.courses .select-kicker { margin: 5px 0 -2px; line-height: 1; }
+  #game-select.courses .select-card { min-height: 0; }
+  /* PC PLAY ONLY の下に敷く黒い帯。下端のスピードラインもここで隠れる。 */
+  #title-bottom-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1;
+    height: 40px; background: #000; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  /* 最下段の中央に置く著作権表示。 */
+  #title-copyright {
+    color: #fff;
+    font: 900 15px/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.18em; white-space: nowrap;
+  }
+  #title-pc-only {
+    position: fixed; left: 50%; bottom: 50px; z-index: 2;
+    transform: translateX(-50%);
+    color: #ff8c1a;
+    font: 900 clamp(15px, 2vw, 21px)/1 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.32em; white-space: nowrap;
+    text-shadow: 0 0 12px rgba(255, 112, 20, 0.55), 2px 2px 0 #4b1707;
+  }
+  #title-back-btn {
+    position: fixed; left: 50%; bottom: 82px; z-index: 3;
+    transform: translateX(-50%);
+    min-width: 132px; padding: 8px 20px;
+    border: 2px solid #ff8c1a; border-radius: 6px;
+    color: #ffcf99; background: rgba(12, 10, 9, 0.94);
+    box-shadow: inset 0 0 0 2px #3b210f, 0 4px 14px rgba(0, 0, 0, 0.55);
+    font: 800 15px/1.2 "Arial Black", "Yu Gothic", Meiryo, sans-serif;
+    letter-spacing: 0.16em; cursor: pointer;
+  }
+  #title-back-btn:hover, #title-back-btn:focus-visible {
+    color: #fff; background: #d94312; outline: none;
+    border-color: #ffbd73;
+  }
+  #title-back-btn[hidden] { display: none; }
+  @media (max-width: 760px) {
+    .select-grid, .select-grid.cars { grid-template-columns: 1fr 1fr; }
+    #course-grid { grid-template-columns: 1fr 1fr; }
+    .select-card { min-height: 150px; }
+    #game-select, #game-select.courses { --shot: 105px; }
+    #game-select.courses { padding-bottom: 90px; }
+    #game-select.courses .select-screen:not([hidden]) { min-height: calc(100vh - 102px); }
+    #game-select.courses::before { top: 1%; }
+    #game-select::before { top: 18%; }
+    #game-select::after { bottom: 3%; }
+    #title-bottom-bar { height: 26px; }
+    #title-copyright { font-size: 11px; letter-spacing: 0.12em; }
+    #title-pc-only { bottom: 34px; font-size: 13px; letter-spacing: 0.22em; }
+    #title-back-btn { bottom: 58px; min-width: 112px; padding: 6px 16px; font-size: 13px; }
+  }
+
+  /* 80年代液晶風コントロールパネル */
+  .control-panel-range {
+    width: 100%; height: 30px; margin: 0; cursor: pointer;
+    appearance: none; -webkit-appearance: none; background: transparent;
+  }
+  .control-panel-range::-webkit-slider-runnable-track {
+    height: 15px; border: 2px solid #050505; background: #050505;
+  }
+  .control-panel-range::-webkit-slider-thumb {
+    width: 16px; height: 34px; margin-top: -11px;
+    appearance: none; -webkit-appearance: none; border: 4px solid #050505;
+    border-radius: 0; background: #c7c7c7; box-shadow: none;
+  }
+  .control-panel-range::-moz-range-track {
+    height: 15px; border: 2px solid #050505; background: #050505;
+  }
+  .control-panel-range::-moz-range-thumb {
+    width: 16px; height: 34px; border: 4px solid #050505;
+    border-radius: 0; background: #c7c7c7;
+  }
+  @media (max-width: 620px) {
+    .control-panel-window { width: 94vw !important; padding: 7px !important; }
+    .control-panel-tabs { font-size: 15px !important; }
+    .control-panel-lcd-text { font-size: 14px !important; }
+  }
+</style>
+</head>
+<body>
+<div id="game-select">
+  <section id="car-screen" class="select-screen" aria-label="車両選択">
+    <h1 class="select-logo">イニシャルT</h1>
+    <p class="select-kicker">SELECT CAR</p>
+    <div id="car-grid" class="select-grid cars"></div>
+  </section>
+  <section id="group-screen" class="select-screen" aria-label="分野の選択" hidden>
+    <h1 class="select-logo">イニシャルT</h1>
+    <p class="select-kicker">SELECT CATEGORY</p>
+    <div id="group-grid" class="select-grid"></div>
+  </section>
+  <section id="course-screen" class="select-screen" aria-label="コース選択" hidden>
+    <h1 class="select-logo">イニシャルT</h1>
+    <p id="course-kicker" class="select-kicker">SELECT COURSE</p>
+    <div id="course-grid" class="select-grid"></div>
+  </section>
+  <section id="start-screen" class="select-screen" aria-label="スタート地点" hidden>
+    <h1 class="select-logo">イニシャルT</h1>
+    <p class="select-kicker">SELECT START</p>
+    <div id="start-grid" class="dq-window"></div>
+  </section>
+  <div id="title-bottom-bar"><span id="title-copyright">ⓒKeroppa88 2026</span></div>
+  <div id="title-pc-only">PC PLAY ONLY</div>
+  <button id="title-back-btn" type="button" hidden>戻る</button>
+  <button id="title-guide-btn" type="button" aria-haspopup="dialog">説明</button>
+  <button id="title-demo-btn" type="button">デモ画面</button>
+</div>
+<div id="title-guide-overlay" role="dialog" aria-label="ゲーム説明" hidden>
+  <img src="picture/introduction.png" alt="イニシャルT ゲーム説明">
+</div>
+
+<div id="loading">LOADING&hellip;</div>
+
+<div id="demo">
+  <div class="word">Demo</div>
+  <div class="hint">何かキーを押すとスタート</div>
+</div>
+
+<div id="mission-obj"></div>
+<div id="mission-popup"></div>
+
+<div id="signal">
+  <div class="slamp" id="sig-g"></div>
+  <div class="slamp" id="sig-y"></div>
+  <div class="slamp" id="sig-r"></div>
+</div>
+
+<div id="meter" class="panel">
+  <span id="speed">0</span><span id="speed-unit">km/h</span>
+  <div id="rpm-bar"><div id="rpm-fill"></div></div>
+  <div id="gears">
+    <span>R</span><span>N</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+  </div>
+  <div id="drive-status"><div id="drift">DRIFT!</div><div id="auto-driving" hidden>Auto Driving</div></div>
+</div>
+
+<div id="mirror-frame" style="position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+  width: 34vw; height: calc(34vw * 0.26 + 4px); border: 2px solid rgba(255,255,255,0.55);
+  border-radius: 6px; display: none; pointer-events: none; z-index: 4;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.4);"></div>
+<div id="help" class="panel">
+  <div class="help-head">走行操作</div>
+  <div><b>S</b>アクセル</div>
+  <div><b>A</b>ブレーキ</div>
+  <div><b>← / →</b>ハンドル</div>
+  <div><b>↑ / ↓</b>シフトアップ / ダウン</div>
+  <div><b>SPACE</b>ドリフト(サイドブレーキ)</div>
+  <div><b>Y</b>自動運転</div>
+  <div id="help-winker"><b>W / E</b>方向指示器 左 / 右</div>
+  <div><b>Q</b>地図（移動・拡大縮小可能）</div>
+  <div class="help-head">画面・視点</div>
+  <div><b>B</b>エンジン音切替</div>
+  <div><b>G</b>情報表示切替</div>
+  <div><b>V</b>カメラ切替</div>
+  <div><b>マウス</b>カメラ視点操作</div>
+  <div><b>F</b>バックミラー</div>
+  <div><b>N</b>夜間モード ON/OFF</div>
+  <div><b>P</b>ライト ON/OFF</div>
+  <div class="help-head">音楽</div>
+  <div><b>M</b>音楽・気象コントロール</div>
+  <div><b>J/K/L</b>◀◀ / ■▶ / ▶▶</div>
+  <div><b>I/O</b>前の曲 / 次の曲</div>
+  <hr>
+  <div><b>ESC</b>一時停止</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js" } }
+</script>
+<script type="module">
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a12';
+
+  const query = new URLSearchParams(location.search);
+  // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
+  // 付けないと、ブラウザが古いページを 10 分ほど使い続け、直した所が出てこない。
+  const fresh = (params) => { params.set('t', String(Date.now())); return `${location.pathname}?${params}`; };
+  // タイトルのページも、次に開く時は新しい物になるように裏で取り直しておく
+  if (!location.search) fetch(location.pathname, { cache: 'reload' }).catch(() => {});
+  const requestedCar = query.get('car');
+  const requestedCourse = query.get('course');
+  const isDemoShell = query.get('demoShell') === '1';
+  const hasGameSelection = Object.hasOwn(CAR_CONFIGS, requestedCar)
+    && COURSE_ORDER.includes(requestedCourse);
+  // いつもタイトル画面から始める。ゲーム・デモの画面へは、タイトルなどの中のボタンで移ったときだけ入れる。
+  // 移る直前に印(時刻)を残し、開いた側で 1 回だけ使って消す。印がない・古い(読み込み直し、
+  // ブラウザが前の画面を覚えていて開き直した、URL を直接開いた)ときはタイトルへ。
+  // デモの中のマップ(iframe)は外枠が決めるので対象外。
+  const IN_APP_NAV_KEY = 'car2026.inAppNav';
+  const IN_APP_NAV_MS = 15000;
+  const cameInApp = (() => {
+    try {
+      sessionStorage.setItem('car2026.storageCheck', '1');   // 保存が使えないブラウザでは確かめない(ゲームに入れなくなるため)
+      sessionStorage.removeItem('car2026.storageCheck');
+    } catch { return true; }
+    const at = Number(sessionStorage.getItem(IN_APP_NAV_KEY));
+    sessionStorage.removeItem(IN_APP_NAV_KEY);
+    return at > 0 && Date.now() - at < IN_APP_NAV_MS;
+  })();
+  const goTitleFirst = window.top === window && location.search !== '' && !cameInApp;
+  // ゲーム・デモの画面へ移る直前に呼ぶ
+  const markInAppNav = () => {
+    try { sessionStorage.setItem(IN_APP_NAV_KEY, String(Date.now())); } catch { /* 使えなければ確かめない */ }
+  };
+
+  // ブラウザが前の画面をそのまま覚えていて戻した(BFCache)ときは、上の確かめが動き直さない。
+  // ゲーム・デモの画面がそうして戻ってきたら、ここでタイトルへ。
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && window.top === window && location.search !== '') location.replace(location.pathname);
+  });
+
+  if (goTitleFirst) {
+    location.replace(location.pathname);
+  } else if (isDemoShell) {
+    // デモ専用の外枠。ゲームは全画面 iframe の中で動く。1 マップはその曲が終わるまで。ランダムに巡る。
+    // マップごとに曲・空・昼夜が決まっている(game-config.js の DEMO_MAPS)。曲はこの外枠が鳴らす。
+    document.body.className = 'demo-shell';
+    document.body.replaceChildren();
+    // 曲が鳴らせないとき(YouTube の不具合など)だけ、2 分で次のマップへ。確かめ用に ?demoMapMs= を付けると曲に関係なくその時間で移る
+    const DEMO_MAP_MS_FIXED = Number(query.get('demoMapMs')) || 0;
+    const DEMO_MAP_MS = DEMO_MAP_MS_FIXED || 120000;
+    const DEMO_RECENT_KEY = 'car2026.demoRecentMaps';  // 直近 5 回に出たマップ(この中からは選ばない)
+    const DEMO_IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const carKeys = Object.keys(CAR_CONFIGS);
+    const readRecent = () => { try { return JSON.parse(localStorage.getItem(DEMO_RECENT_KEY) || '[]').filter((c) => DEMO_MAPS.some((d) => d.course === c)); } catch { return []; } };
+    const pickNext = () => {
+      const recent = readRecent(), keep = Math.min(5, DEMO_MAPS.length - 1);
+      const cand = DEMO_MAPS.filter((d) => !recent.slice(-keep).includes(d.course));
+      const entry = cand[Math.floor(Math.random() * cand.length)];
+      try { localStorage.setItem(DEMO_RECENT_KEY, JSON.stringify([...recent, entry.course].slice(-5))); } catch { /* 保存できなくても動く */ }
+      return entry;
+    };
+    const demoFrame = document.createElement('iframe');
+    demoFrame.title = 'イニシャルT デモ';
+    demoFrame.allow = 'autoplay; fullscreen';
+    demoFrame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#16202a;';
+    document.body.append(demoFrame);
+    demoFrame.addEventListener('load', () => demoFrame.contentWindow?.focus());
+    // 曲名(画面の下)。マップを読み込み直しても消えないよう、外枠に置く
+    const labelEl = document.createElement('div');
+    labelEl.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);'
+      + 'z-index:5;color:#00ffd5;font-weight:400;font-size:21px;letter-spacing:1.5px;'
+      + 'text-shadow:0 1px 2px rgba(0,0,0,0.95),0 0 1px rgba(0,0,0,0.9);'
+      + 'pointer-events:none;white-space:nowrap;display:none;'
+      + 'font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;';
+    document.body.append(labelEl);
+    const setLabel = (text) => { labelEl.textContent = text ? `♪ ${text}` : ''; labelEl.style.display = text ? 'block' : 'none'; document.body.dataset.demoTrackLabel = text || ''; };
+
+    let entry = null, player = null, playerReady = false, muted = false, userGestured = query.get('demoTap') === '1';
+    let mapTimer = 0, labelTimer = 0, startCheckTimer = 0, songStarted = false;
+    // マップを開く。曲は、ゲームがデモ走行を始めた合図(vox-demo-bgm-start)で鳴らし始める
+    const openMap = (next) => {
+      entry = next; songStarted = false;
+      clearTimeout(mapTimer); clearTimeout(labelTimer); setLabel('');
+      if (playerReady) player.stopVideo?.();
+      const q = new URLSearchParams();
+      q.set('car', carKeys[Math.floor(Math.random() * carKeys.length)]);
+      q.set('course', entry.course); q.set('demo', '1'); q.set('demoEmbedded', '1');
+      if (query.get('debugMap') === '1') q.set('debugMap', '1');
+      demoFrame.src = fresh(q);
+      document.body.dataset.demoCourse = entry.course;
+      document.body.dataset.demoTrackId = entry.video;
+    };
+    const loadYouTubeApi = (onReady) => {
+      if (window.YT?.Player) { onReady(); return; }
+      window.onYouTubeIframeAPIReady = onReady;
+      if (document.getElementById('yt-iframe-api')) return;
+      const script = document.createElement('script');
+      script.id = 'yt-iframe-api'; script.src = 'https://www.youtube.com/iframe_api';
+      document.head.append(script);
+    };
+    const muteForAutoplay = () => { player?.mute?.(); muted = true; document.body.dataset.demoBgmMuted = 'true'; };
+    const startSong = () => {
+      if (!entry || songStarted) return;
+      songStarted = true;
+      clearTimeout(mapTimer);
+      mapTimer = setTimeout(() => openMap(pickNext()), DEMO_MAP_MS);   // 曲が鳴り始めなかったときの保険(鳴り始めたら止める)
+      if (playerReady) { player.loadVideoById(entry.video); return; }
+      if (player) return;
+      player = 'loading';
+      loadYouTubeApi(() => {
+        const holder = document.createElement('div');
+        // YouTube は 1px・透明の埋め込みを再生しないことがあるので、ふつうの大きさのまま画面の外に置く
+        holder.style.cssText = 'position:fixed;width:400px;height:300px;left:-400px;top:-400px;pointer-events:none;';
+        document.body.append(holder);
+        player = new window.YT.Player(holder, {
+          width: 400, height: 300, videoId: entry.video,
+          playerVars: { autoplay: 1, controls: 0, playsinline: 1, origin: location.origin, ...(DEMO_IS_MOBILE && !userGestured ? { mute: 1 } : {}) },
+          events: {
+            onReady: (event) => {
+              playerReady = true;
+              event.target.setVolume(80);
+              // 操作のないスマホは音付きの自動再生を断られるので、消音で始める(最初のタップで音を出す)
+              if (DEMO_IS_MOBILE && !userGestured) muteForAutoplay();
+              event.target.playVideo();
+              clearTimeout(startCheckTimer);
+              startCheckTimer = setTimeout(() => {   // それでも鳴らなければ(PC の自動再生の制限など)消音で鳴らす
+                const st = player.getPlayerState?.();
+                if (!muted && st !== window.YT.PlayerState.PLAYING && st !== window.YT.PlayerState.BUFFERING) { muteForAutoplay(); player.playVideo?.(); }
+              }, 5000);
+            },
+            onStateChange: (event) => {
+              const st = event.data;
+              if (st === window.YT.PlayerState.ENDED) { if (songStarted) openMap(pickNext()); return; }   // 曲が終わったら次のマップ
+              if (st === window.YT.PlayerState.PLAYING && !DEMO_MAP_MS_FIXED) clearTimeout(mapTimer);   // 鳴っている間は曲の終わりまで
+              if (st === window.YT.PlayerState.PLAYING && !labelEl.textContent) {
+                clearTimeout(labelTimer);
+                const label = entry.label; labelTimer = setTimeout(() => setLabel(label), 3000);   // 鳴り始めて 3 秒後に曲名
+              }
+            },
+            onError: (event) => { document.body.dataset.demoTrackError = `${entry.video}:${event.data}`; },
+          },
+        });
+      });
+    };
+    const resumeSound = () => {
+      userGestured = true;
+      if (!playerReady) return;
+      if (muted) { player.unMute?.(); player.setVolume?.(80); muted = false; document.body.dataset.demoBgmMuted = 'false'; }
+      const st = player.getPlayerState?.(), S = window.YT?.PlayerState;
+      if (S && (st === S.UNSTARTED || st === S.PAUSED || st === S.CUED)) player.playVideo?.();
+    };
+    window.addEventListener('pointerdown', resumeSound);
+    window.addEventListener('touchstart', resumeSound, { passive: true });
+    window.addEventListener('message', (event) => {
+      if (event.source !== demoFrame.contentWindow) return;
+      if (event.data?.type === 'vox-demo-bgm-start') startSong();
+      if (event.data?.type === 'vox-demo-exit') location.href = location.pathname;
+      if (event.data?.type === 'vox-demo-user-gesture') resumeSound();
+    });
+    // キーを押したらタイトルへ(iframe にフォーカスが移る前に押されたキーも)
+    if (!DEMO_IS_MOBILE) window.addEventListener('keydown', () => { location.href = location.pathname; });
+    openMap(pickNext());
+  } else if (hasGameSelection) {
+    document.getElementById('game-select').remove();
+    document.body.classList.add('game-running');
+    import('./js/main.js?v=20261227-b17');
+  } else {
+    document.body.classList.add('title');
+    const carKeys = Object.keys(CAR_CONFIGS);
+    let carIndex = Math.max(0, carKeys.indexOf(requestedCar));
+    // 分野とその中のコース。URL の course= があれば、その分野・コースを選んだ状態から
+    let groupIndex = Math.max(0, MENU_GROUPS.findIndex((g) => g.courses.some(([k]) => k === requestedCourse)));
+    let courseIndex = Math.max(0, MENU_GROUPS[groupIndex].courses.findIndex(([k]) => k === requestedCourse));
+    const courseKey = () => MENU_GROUPS[groupIndex].courses[courseIndex][0];
+    const groupScreen = document.getElementById('group-screen');
+    let stage = 'car';
+    let starting = false;
+    const carScreen = document.getElementById('car-screen');
+    const courseScreen = document.getElementById('course-screen');
+    const startScreen = document.getElementById('start-screen');
+    let startIndex = 0, startButtons = [], startRows = 0;   // startRows: 2 列のときの 1 列の数(1 列なら 0)
+    const guideButton = document.getElementById('title-guide-btn');
+    const demoButton = document.getElementById('title-demo-btn');
+    const backButton = document.getElementById('title-back-btn');
+    const guideOverlay = document.getElementById('title-guide-overlay');
+    // スマホはプレイできない。車・分野のカードは 1 回タップで次へ進む。コースは 1 回タップで選び、
+    // ダブルタップで「PC PLAY ONLY」を出してからそのコースのデモ画面へ移る。
+    // 放置での自動デモはしない。
+    const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (IS_MOBILE) document.body.classList.add('is-mobile');
+    let selectionAudioContext = null;
+    let selectionClickNoise = null;
+    let demoIdleTimer = 0;
+    let guideOpen = false;
+
+    // byTap は「デモ画面」ボタンからの遷移。操作を伴うのでBGMを音付きで
+    // 鳴らし始めてよい（放置からの自動デモは操作がないので鳴らせない）。
+    const goToDemoShell = (byTap) => {
+      if (starting) return;
+      starting = true;
+      clearTimeout(demoIdleTimer);
+      const demoQuery = new URLSearchParams();
+      demoQuery.set('car', carKeys[carIndex] || 'toyota86');
+      demoQuery.set('demoShell', '1');
+      if (byTap) demoQuery.set('demoTap', '1');
+      if (query.get('debugMap') === '1') demoQuery.set('debugMap', '1');
+      markInAppNav();
+      location.href = fresh(demoQuery);
+    };
+
+    // タイトルを60秒操作しないと、全コースからランダムに巡るアトラクトデモを開始する。
+    // デモからタイトルへ戻った直後も、再び60秒放置すれば同じループへ入る。
+    // スマホは「デモ画面」ボタンのタッチでだけデモへ入る（勝手に遷移しない）。
+    const DEMO_IDLE_MS = 60000;
+    const armDemoIdleTimer = () => {
+      clearTimeout(demoIdleTimer);
+      if (IS_MOBILE || starting || guideOpen) return;
+      demoIdleTimer = setTimeout(goToDemoShell, DEMO_IDLE_MS);
+    };
+
+    const openGuide = () => {
+      if (starting || guideOpen) return;
+      guideOpen = true;
+      clearTimeout(demoIdleTimer);
+      guideOverlay.hidden = false;
+      guideOverlay.focus({ preventScroll: true });
+      document.body.dataset.titleGuideOpen = 'true';
+    };
+    const closeGuide = () => {
+      if (!guideOpen) return;
+      guideOpen = false;
+      guideOverlay.hidden = true;
+      document.body.dataset.titleGuideOpen = 'false';
+      armDemoIdleTimer();
+    };
+    guideOverlay.tabIndex = -1;
+    guideButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openGuide();
+    });
+    // 説明画像は指で拡大したいので、閉じるのはダブルタップ(ダブルクリック)。
+    // ワンタッチで閉じると、拡大しようとした時点でタイトルへ戻ってしまう。
+    const GUIDE_DOUBLE_TAP_MS = 400;
+    const GUIDE_DOUBLE_TAP_PX = 44;
+    let guidePointersDown = 0;
+    let guideLastTapAt = 0;
+    let guideLastTapX = 0;
+    let guideLastTapY = 0;
+    guideOverlay.addEventListener('pointerdown', () => { guidePointersDown++; });
+    guideOverlay.addEventListener('pointercancel', () => {
+      guidePointersDown = Math.max(0, guidePointersDown - 1);
+      guideLastTapAt = 0;
+    });
+    guideOverlay.addEventListener('pointerup', (event) => {
+      const wasPinch = guidePointersDown > 1;
+      guidePointersDown = Math.max(0, guidePointersDown - 1);
+      // 2本指(ピンチ)は拡大操作なので閉じない。
+      if (wasPinch) { guideLastTapAt = 0; return; }
+      const now = performance.now();
+      const moved = Math.hypot(event.clientX - guideLastTapX, event.clientY - guideLastTapY);
+      if (now - guideLastTapAt <= GUIDE_DOUBLE_TAP_MS && moved <= GUIDE_DOUBLE_TAP_PX) {
+        guideLastTapAt = 0;
+        closeGuide();
+        return;
+      }
+      guideLastTapAt = now;
+      guideLastTapX = event.clientX;
+      guideLastTapY = event.clientY;
+    });
+    demoButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (guideOpen) return;
+      goToDemoShell(true);
+    });
+
+    const playSelectionClick = () => {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!selectionAudioContext) {
+        selectionAudioContext = new AudioContextClass();
+        const sampleCount = Math.ceil(selectionAudioContext.sampleRate * 0.028);
+        selectionClickNoise =
+          selectionAudioContext.createBuffer(1, sampleCount, selectionAudioContext.sampleRate);
+        const samples = selectionClickNoise.getChannelData(0);
+        for (let index = 0; index < samples.length; index++) {
+          samples[index] = Math.random() * 2 - 1;
+        }
+      }
+      selectionAudioContext.resume().catch(() => {});
+      const now = selectionAudioContext.currentTime + 0.001;
+      const noise = selectionAudioContext.createBufferSource();
+      const noiseFilter = selectionAudioContext.createBiquadFilter();
+      const noiseGain = selectionAudioContext.createGain();
+      noise.buffer = selectionClickNoise;
+      noiseFilter.type = 'highpass';
+      noiseFilter.frequency.setValueAtTime(1800, now);
+      noiseGain.gain.setValueAtTime(0.16, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+      noise.connect(noiseFilter).connect(noiseGain).connect(selectionAudioContext.destination);
+      noise.start(now);
+      noise.stop(now + 0.029);
+
+      const tick = selectionAudioContext.createOscillator();
+      const tickGain = selectionAudioContext.createGain();
+      tick.type = 'square';
+      tick.frequency.setValueAtTime(1150, now);
+      tick.frequency.exponentialRampToValueAtTime(520, now + 0.038);
+      tickGain.gain.setValueAtTime(0.055, now);
+      tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+      tick.connect(tickGain).connect(selectionAudioContext.destination);
+      tick.start(now);
+      tick.stop(now + 0.041);
+
+      const count = Number(document.body.dataset.selectionClickCount || 0) + 1;
+      document.body.dataset.selectionClickCount = String(count);
+    };
+
+    // スマホでコースをダブルタップ(決定)したとき: そのコースのデモ画面へ。
+    // デモでは最初の 5 秒だけ「PC PLAY ONLY」を点滅させる。「戻る」を押すまでそのコースのまま(demoStay)。
+    const openCourseDemo = () => {
+      if (starting) return;
+      starting = true;
+      const next = new URLSearchParams();
+      next.set('car', carKeys[carIndex]);
+      next.set('course', courseKey());
+      next.set('demo', '1');
+      next.set('demoStay', '1');
+      markInAppNav();
+      location.href = fresh(next);   // 音は鳴らさない
+    };
+    // 同じカードを続けて 2 回タップしたか(スマホのダブルタップ)
+    const DOUBLE_TAP_MS = 400;
+    let lastCourseTap = { i: -1, t: 0 };
+
+    const makeCard = (key, config, type) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'select-card';
+      button.dataset.key = key;
+      const visual = document.createElement(config.preview ? 'img' : 'div');
+      if (config.preview) {
+        visual.src = config.preview;
+        visual.alt = '';
+        visual.className = 'select-preview';
+        visual.addEventListener('error', () => {
+          console.warn(`[Selection Warning] Image was not found: ${config.preview}`);
+          const fallback = document.createElement('div');
+          fallback.className = 'select-fallback';
+          fallback.textContent = config.label;
+          visual.replaceWith(fallback);
+        }, { once: true });
+      } else {
+        visual.className = 'select-fallback';
+        visual.textContent = type === 'car' ? 'CAR' : config.label;
+      }
+      const label = document.createElement('strong');
+      label.textContent = config.label;
+      button.append(visual, label);
+      if (config.desc) button.append(Object.assign(document.createElement('div'), { className: 'select-desc', textContent: config.desc }));
+      return button;
+    };
+
+    const carButtons = carKeys.map((key) => {
+      const button = makeCard(key, CAR_CONFIGS[key], 'car');
+      document.getElementById('car-grid').append(button);
+      return button;
+    });
+    // 分野のカード: 中のコースの絵を 4 つまで 2×2 に並べる(5 つ以上あっても最初の 4 つ)
+    const groupButtons = MENU_GROUPS.map((g, gi) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'select-card group-card'; button.dataset.key = g.key;
+      const mosaic = document.createElement('div'); mosaic.className = 'group-mosaic';
+      for (const [k] of g.courses.slice(0, 4)) mosaic.append(Object.assign(document.createElement('img'), { src: MAP_CONFIGS[k].preview, alt: '' }));
+      button.append(mosaic, Object.assign(document.createElement('strong'), { textContent: g.label }));
+      if (g.desc) button.append(Object.assign(document.createElement('div'), { className: 'select-desc', textContent: g.desc }));   // マウスを重ねたときの紹介文
+      button.addEventListener('click', () => { groupIndex = gi; paint(); if (IS_MOBILE) showCourses(); });
+      button.addEventListener('dblclick', () => { if (!IS_MOBILE) { groupIndex = gi; showCourses(); } });
+      document.getElementById('group-grid').append(button);
+      return button;
+    });
+    // 選んだ分野の 4 コース(分野を選ぶたびに作り直す)
+    let courseButtons = [], builtGroup = groupIndex;   // builtGroup: いまの courseIndex がどの分野のものか
+    const buildCourseCards = () => {
+      const grid = document.getElementById('course-grid'); grid.replaceChildren();
+      document.getElementById('course-kicker').textContent = MENU_GROUPS[groupIndex].label.toUpperCase();
+      courseButtons = MENU_GROUPS[groupIndex].courses.map(([key, desc], i) => {
+        const button = makeCard(key, { ...MAP_CONFIGS[key], desc }, 'course');
+        if (REAL_COURSES.has(key)) button.append(Object.assign(document.createElement('img'), { className: 'real-sticker', src: 'picture/real-sticker.webp?v=1', alt: 'リアル映像' }));
+        button.addEventListener('click', () => {
+          courseIndex = i; paint();
+          if (!IS_MOBILE) return;
+          const now = performance.now();
+          if (lastCourseTap.i === i && now - lastCourseTap.t < DOUBLE_TAP_MS) openCourseDemo();
+          lastCourseTap = { i, t: now };
+        });
+        button.addEventListener('dblclick', () => { if (!IS_MOBILE) { courseIndex = i; start(); } });
+        grid.append(button);
+        return button;
+      });
+    };
+    const paint = () => {
+      carButtons.forEach((button, i) => button.classList.toggle('active', i === carIndex));
+      groupButtons.forEach((button, i) => button.classList.toggle('active', i === groupIndex));
+      courseButtons.forEach((button, i) => button.classList.toggle('active', i === courseIndex));
+      startButtons.forEach((button, i) => button.classList.toggle('active', i === startIndex));
+      guideButton.hidden = stage !== 'car';
+      demoButton.hidden = stage !== 'car';
+      backButton.hidden = stage === 'car';
+      document.getElementById('game-select').classList.toggle('courses', stage === 'course');
+    };
+    const goBack = () => {
+      if (starting || stage === 'car') return;
+      playSelectionClick();
+      if (stage === 'start') {
+        stage = 'course';
+        startScreen.hidden = true;
+        courseScreen.hidden = false;
+      } else if (stage === 'course') {
+        stage = 'group';
+        courseScreen.hidden = true;
+        groupScreen.hidden = false;
+      } else if (stage === 'group') {
+        stage = 'car';
+        groupScreen.hidden = true;
+        carScreen.hidden = false;
+      }
+      paint();
+    };
+    backButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      goBack();
+    });
+    const showGroups = () => {
+      if (stage !== 'car') return;
+      playSelectionClick();
+      stage = 'group';
+      carScreen.hidden = true;
+      groupScreen.hidden = false;
+      paint();
+    };
+    const showCourses = () => {
+      if (stage !== 'group') return;
+      playSelectionClick();
+      if (builtGroup !== groupIndex) { courseIndex = 0; builtGroup = groupIndex; }   // 分野を変えたら 1 つめのコースから
+      buildCourseCards();
+      stage = 'course';
+      groupScreen.hidden = true;
+      courseScreen.hidden = false;
+      paint();
+    };
+    // スタート地点を選ぶコース(湘南)は、コースの次にスタート地点の画面を出す
+    const showStarts = () => {
+      const starts = MAP_CONFIGS[courseKey()].starts;
+      playSelectionClick();
+      stage = 'start';
+      courseScreen.hidden = true;
+      startScreen.hidden = false;
+      const grid = document.getElementById('start-grid');
+      grid.innerHTML = '<div class="dq-title">開始位置</div>';
+      startIndex = 0;
+      startRows = starts.length > 6 ? Math.ceil(starts.length / 2) : 0;
+      grid.classList.toggle('two-col', startRows > 0);
+      grid.style.setProperty('--rows', startRows || 1);
+      startButtons = starts.map((s, i) => {
+        const b = document.createElement('div');
+        b.className = 'dq-item'; b.append(Object.assign(document.createElement('span'), { textContent: s.label }));
+        b.addEventListener('click', () => { startIndex = i; paint(); });
+        b.addEventListener('dblclick', () => start());
+        grid.append(b);
+        return b;
+      });
+      paint();
+    };
+    const start = () => {
+      if (stage === 'course' && MAP_CONFIGS[courseKey()].starts && !MAP_CONFIGS[courseKey()].noStartScreen) { showStarts(); return; }
+      if (starting) return;
+      starting = true;
+      clearTimeout(demoIdleTimer);
+      const next = new URLSearchParams();
+      next.set('car', carKeys[carIndex]);
+      next.set('course', courseKey());
+      if (stage === 'start') next.set('start', MAP_CONFIGS[courseKey()].starts[startIndex].key);
+      if (query.get('debugMap') === '1') next.set('debugMap', '1');
+      const destination = fresh(next);
+      playSelectionClick();
+      // 生成音は約0.04秒。音を切らず、体感遅延のない60ms後に遷移する。
+      setTimeout(() => { markInAppNav(); location.href = destination; }, 60);
+    };
+    carButtons.forEach((button, i) => {
+      button.addEventListener('click', () => {
+        carIndex = i;
+        paint();
+        if (IS_MOBILE) showGroups();
+      });
+      button.addEventListener('dblclick', () => { if (!IS_MOBILE) showGroups(); });
+    });
+    window.addEventListener('keydown', (event) => {
+      // スマホは説明・デモ画面のタッチ以外を受け付けない(外付けキーボード含む)。
+      if (IS_MOBILE) return;
+      if (guideOpen) {
+        event.preventDefault();
+        closeGuide();
+        return;
+      }
+      armDemoIdleTimer();
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(event.key)) return;
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && stage !== 'start') return;
+      event.preventDefault();
+      if (event.key === 'Escape' && stage === 'start') {
+        stage = 'course';
+        startScreen.hidden = true;
+        courseScreen.hidden = false;
+        paint();
+        return;
+      }
+      if (event.key === 'Escape' && stage === 'course') {
+        stage = 'group';
+        courseScreen.hidden = true;
+        groupScreen.hidden = false;
+        paint();
+        return;
+      }
+      if (event.key === 'Escape' && stage === 'group') {
+        stage = 'car';
+        groupScreen.hidden = true;
+        carScreen.hidden = false;
+        paint();
+        return;
+      }
+      if (event.key === 'Enter') { stage === 'car' ? showGroups() : stage === 'group' ? showCourses() : start(); return; }
+      const delta = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+      // 選択カーソルは端で折り返さない。
+      if (stage === 'car') carIndex = Math.max(0, Math.min(carKeys.length - 1, carIndex + delta));
+      else if (stage === 'start' && startRows && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const other = startIndex + delta * startRows;   // となりの列の同じ段へ
+        if (other >= 0 && other < startButtons.length) startIndex = other;
+      }
+      else if (stage === 'start') startIndex = Math.max(0, Math.min(startButtons.length - 1, startIndex + delta));
+      else if (stage === 'group') groupIndex = Math.max(0, Math.min(MENU_GROUPS.length - 1, groupIndex + delta));
+      else courseIndex = Math.max(0, Math.min(courseButtons.length - 1, courseIndex + delta));
+      paint();
+    });
+    window.addEventListener('pointerdown', armDemoIdleTimer, { passive: true });
+    window.addEventListener('pointermove', armDemoIdleTimer, { passive: true });
+    // 戻るボタンでタイトルへ返ってくると、ページはbfcacheから復元されて
+    // スクリプトが動き直さない。遷移中フラグ(starting)が立ったままになり、
+    // 説明・デモ画面のボタンも車・コース選択も効かなくなる。復元のたびに
+    // 操作できる状態へ戻し、放置デモの待ち時間も数え直す。
+    window.addEventListener('pageshow', () => {
+      starting = false;
+      guideOpen = false;
+      guideOverlay.hidden = true;
+      document.body.dataset.titleGuideOpen = 'false';
+      armDemoIdleTimer();
+    });
+    paint();
+    armDemoIdleTimer();
+  }
+</script>
+</body>
+</html>
+

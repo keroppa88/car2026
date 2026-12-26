@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a12';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a13';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -24,13 +24,11 @@ import { createGunmaRoadsideForest } from './gunma-forest.js?v=20260925-endless-
 import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.js?v=20260925-endless-1';
 import { buildMoorMap } from './moor-map.js?v=20261227-lean1';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
-import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
-import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261226-4';
+import { buildOsakaMap } from './osaka-map.js?v=20261227-1';
+import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261227-1';
 import { buildAkagiMap } from './akagi-map.js?v=real21';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
-import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
-import { createNeoCity } from './neo-city.js?v=20261227-woods5';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
 import { createMoorGrass } from './moor-real.js?v=7';
 import { createMoorFog } from './moor-fog.js?v=thin3';
@@ -58,13 +56,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   // ぐんまーと嵐が丘は同じ仕組み(自動生成の2車線道路・終わりのないループ)で走る。
   // 街並み(neo)も同じ無限の輪の生成道路。一直線の二車線で、沿道は日本の街。
-  const ORIGINAL_TOWN = COURSE_KEY === 'neoOriginal';
-  const NEO_COURSE = ORIGINAL_TOWN || COURSE_KEY === 'neo';
+  const NEO_COURSE = COURSE_KEY === 'neoOriginal';   // 街並み
   const WAKKANAI_COURSE = COURSE_KEY === 'wakkanai';
   const OSM_COURSE = WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan';   // 日本橋・湘南: OpenStreetMap から組み立てる街
   const TOKYOEKI_COURSE = COURSE_KEY === 'tokyoeki' || OSM_COURSE;   // 地図を使わず three.js で組み立てる街
-  const WANGAN_COURSE = COURSE_KEY === 'wangan';   // 首都高速湾岸線(阪神高速と同じ作り。上り・下りの 2 本、はじめと終わりがあり、終わりで暗転してはじめに戻る)
-  const OSAKA_COURSE = COURSE_KEY === 'osaka' || WANGAN_COURSE;
+  const OSAKA_COURSE = COURSE_KEY === 'osaka';
   if (OSAKA_COURSE) {   // 大阪: 自車のライト(スポットライト)は、ライトより 2.5m 以上低い所(高架の下の地面・柱・川)を照らさない(影の計算なしで、高架の路面を突き抜けないように)
     THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometry, directLight );',
       'getSpotLightInfo( spotLight, geometry, directLight );\n\t\tif ( dot( geometry.position - spotLight.position, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) < -2.5 ) directLight.color = vec3( 0.0 );');
@@ -78,7 +74,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const MAP_VIEW_COURSE = OSM_COURSE || FUJI_COURSE || AKAGI_COURSE;
   const WIDE_ZOOM_COURSE = MAP_VIEW_COURSE || COURSE_KEY === 'tokyo' || COURSE_KEY === 'gunma';   // マウスホイールで全体が見えるところまで引ける(首都高速・ぐんまーも)
   // 海岸線とルート66: 直線の区間をつなぐコース。CPU車の走らせ方を共有する。
-  const ROUTE66_COURSE = COURSE_KEY === 'route66Original';   // 初期開発版
+  const ROUTE66_COURSE = COURSE_KEY === 'route66Original';   // 初代
   const DESERT_COURSE = COURSE_KEY === 'route66';              // リアル版(js/route66-map.js。嵐が丘と同じ走り方)
   const STRAIGHT_SEQUENCE_COURSE = COURSE_KEY === 'sea' || ROUTE66_COURSE;
   const DEBUG_MAP = pageQuery.get('debugMap') === '1';
@@ -586,7 +582,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // ------------------------------------------------------------- scene ----
   const summer = COURSE_KEY === 'shonan';
   const lakePhoto = COURSE_KEY === 'harunako' && pageQuery.get('hi8') !== '0';
-  const tapeTown = (COURSE_KEY === 'neo' || WAKKANAI_COURSE) && pageQuery.get('hi8') !== '0';
+  const tapeTown = WAKKANAI_COURSE && pageQuery.get('hi8') !== '0';
   const video8 = tapeTown && (pageQuery.get('hi8') === 'sd' || (WAKKANAI_COURSE && !pageQuery.has('hi8')));
   const tapeScale = () => video8
     ? Math.min(1, 432 / window.innerHeight, 768 / window.innerWidth)
@@ -631,7 +627,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   scene.fog = ROUTE66_COURSE
     ? new THREE.FogExp2(0xc0aa8a, 0.003)
     // 街並みは前方約400mまで街を組み立てるので、そこで見えなくなるよう霞ませる。
-    : NEO_COURSE ? new THREE.Fog(SKY, tapeTown ? 42 : 150, 400)
+    : NEO_COURSE ? new THREE.Fog(SKY, 150, 400)
       : new THREE.Fog(SKY, 130, 480);
 
   // near=0.5 keeps enough depth precision at 300 m for the thin road layers
@@ -2526,7 +2522,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const PLAYER_TRACK_HALF = 0.78;
 
   const aiCars = []; // { group, tilt, pos, heading, v, base, wps, idx, radius }
-  let osakaMob = null, osakaMob2 = null;   // 大阪のモブの車(簡易な車をたくさん。js/osaka-mob.js)
+  let osakaMob = null;   // 大阪のモブの車(簡易な車をたくさん。js/osaka-mob.js)
 
   // デモ自動運転のルートと、切り替え式デモカメラの状態
   let demoRoute = null;
@@ -3308,43 +3304,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     L.to = null; L.clearAt = now + 150;   // 0.15 秒は真っ暗のまま、そのあと明るくする
     document.body.dataset.akagiLoopCount = String(Number(document.body.dataset.akagiLoopCount || 0) + 1);
   }
-  // ---- 湾岸線: 終わりの手前(西行き: 大田市場を過ぎた所、東行き: 旧江戸川を渡った所)を走ると 2 秒で暗転 → スタートの点へ戻る(速さ・車線はそのまま)。赤城山と同じ ----
-  const wanganLoop = { fadeStart: 0, going: false, el: null, clearAt: 0, hint: -1 };
-  function wanganLoopStep() {
-    const route = gunmaCourse.route, n = route.length, L = wanganLoop, now = performance.now();
-    if (!L.el) {
-      L.el = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
-      L.el.position.z = -0.7; L.el.renderOrder = 9999; L.el.visible = false; L.el.frustumCulled = false;
-      if (!camera.parent) scene.add(camera);
-      camera.add(L.el);
-    }
-    const dark = L.going ? Math.min(1, (now - L.fadeStart) / 2000) : L.clearAt ? THREE.MathUtils.clamp(1 - (now - L.clearAt) / 500, 0, 1) : 0;
-    if (!L.going && L.clearAt && dark <= 0) L.clearAt = 0;
-    L.el.material.opacity = dark; L.el.visible = dark > 0;
-    let ci = -1, bd = Infinity;
-    const scan = (k) => { if (k < 0 || k >= n) return; const d = (player.pos.x - route[k].x) ** 2 + (player.pos.z - route[k].z) ** 2; if (d < bd) { bd = d; ci = k; } };
-    if (L.hint >= 0) for (let k = L.hint - 60; k <= L.hint + 60; k++) scan(k);
-    if (bd > 400) for (let k = 0; k < n; k += 2) scan(k);
-    L.hint = ci;
-    if (ci < 0 || bd > 30 * 30) return;
-    const fade = gunmaCourse.fadeIndex > 0 ? gunmaCourse.fadeIndex : n - 300;
-    const a = route[Math.max(0, ci - 1)], b = route[Math.min(n - 1, ci + 1)];
-    const along = player.vel.x * (b.x - a.x) + player.vel.z * (b.z - a.z);
-    if (!L.going) {
-      if (ci >= fade && along > 0 && Math.hypot(player.vel.x, player.vel.z) > 2) { L.going = true; L.fadeStart = now; }
-      return;
-    }
-    if (now - L.fadeStart < 2000 && ci < n - 3) return;
-    // スタートの点へ: 道の中心からの横のずれと速さはそのまま
-    const nn0 = gunmaCourse.tangents[ci], lat = (player.pos.x - route[ci].x) * nn0.x + (player.pos.z - route[ci].z) * nn0.z;
-    const index = nearestRouteIndexTo(route, gunmaCourse.start.x, gunmaCourse.start.z), p = route[index], q = route[index + 1], nn = gunmaCourse.tangents[index];
-    const heading = Math.atan2(q.x - p.x, q.z - p.z), speed = Math.hypot(player.vel.x, player.vel.z);
-    player.pos.set(p.x + nn.x * lat, p.y + 0.05, p.z + nn.z * lat);
-    player.heading = heading; player.vel.set(Math.sin(heading) * speed, 0, Math.cos(heading) * speed);
-    car2LastRoadPos.copy(player.pos);
-    L.going = false; L.clearAt = now + 150; L.hint = index;
-    document.body.dataset.wanganLoopCount = String(Number(document.body.dataset.wanganLoopCount || 0) + 1);
-  }
   function collideWalls(dt) {
     if (!mapRoot || MAP_CONFIG.ignoreMapWallCollisions) return false;
     const speed = player.vel.length();
@@ -3520,7 +3479,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       seaSurfaceBridge = null;
     }
     if (AKAGI_COURSE && gunmaCourse?.route.length) akagiLoopStep();
-    if (WANGAN_COURSE && gunmaCourse?.route.length) wanganLoopStep();
     if (TOUGE_COURSE && gunmaCourse?.route.length) {
       // Past either end the road is a copy of the other end: warp by one seam.
       const seam = gunmaCourse.seam;
@@ -3531,8 +3489,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         mapLoopCount++;
         document.body.dataset.mapLoopCount = String(mapLoopCount);
       }
-      if (ORIGINAL_TOWN) neoCrossTransfer();
-      else if (NEO_COURSE && warp && neoLastFreePos) neoLastFreePos.x+=seam.offset.x*warp;
+      if (NEO_COURSE) neoCrossTransfer();
       // 嵐が丘は南北にも繰り返す草原。周期の端を越えたら反対側へ移す。
       const zWrap = gunmaCourse.zWrap;
       if (zWrap) {
@@ -3541,7 +3498,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         else if (player.pos.z < zWrap.center - half) player.pos.z += zWrap.period;
       }
     }
-    if ((COURSE_KEY === 'gunma' || ORIGINAL_TOWN) && gunmaCourse?.route.length) {
+    if ((COURSE_KEY === 'gunma' || NEO_COURSE) && gunmaCourse?.route.length) {
       // The car body reaches the white guardrail before its centre leaves the road.
       // Slide along the rail while retaining longitudinal speed.
       const route = gunmaCourse.route;
@@ -3555,7 +3512,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const lateral = (player.pos.x - point.x) * normal.x
         + (player.pos.z - point.z) * normal.z;
       // 街並みは歩道・駐車場まで走れる。止めるのは走行面の端(道路中心から±60m)の手前。
-      const limit = ORIGINAL_TOWN ? NEO_DRIVABLE_HALF - 2 : 3.87;
+      const limit = NEO_COURSE ? NEO_DRIVABLE_HALF - 2 : 3.87;
       if (Math.abs(lateral) > limit) {
         const side = Math.sign(lateral);
         const correction = lateral - side * limit;
@@ -4995,12 +4952,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
     }
     if (OSAKA_COURSE && !osakaMob) {   // 大阪: vox の CPU 車はライバル(抜きつ抜かれつ)、簡易な車はモブ(自車のまわりにたくさん)
-      osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs, open: gunmaCourse.open, bank: gunmaCourse.bank },
+      osakaMob = createOsakaMob(THREE, scene, { route: gunmaCourse.route, tangents: gunmaCourse.tangents, lanes: gunmaCourse.lanes, spurs: gunmaCourse.spurs, bank: gunmaCourse.bank },
         { count: 35, playerTopSpeed: PLAYER_TOP_SPEED });   // 53 台の 2/3(利用者の指示)
-      for (const o of gunmaCourse.otherMains || []) {   // 湾岸線: 反対車線(もう 1 本の本線)にもモブの車(すれ違う)
-        osakaMob2 = createOsakaMob(THREE, scene, { route: o.route, tangents: o.tangents, lanes: o.lanes, spurs: gunmaCourse.spurs.filter((p) => p !== o.route).concat([gunmaCourse.route]), open: true },
-          { count: 20, playerTopSpeed: PLAYER_TOP_SPEED });
-      }
       document.body.dataset.osakaMobCars = String(osakaMob.cars.length);
     }
     document.body.dataset.gunmaCpuSameDirection = String(FUJI_COURSE ? created : AKAGI_COURSE ? AKAGI_CPU_DOWNHILL : GUNMA_CPU_SAME);
@@ -6499,12 +6452,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (TOUGE_COURSE) {
         if (OSAKA_COURSE) scene.fog = new THREE.Fog(0x000000, 650, 1250);   // 大阪: 夜の霞(1.25km 先は見えない。色は空に合わせて applyWeatherSky が決める)
         const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=crest1') : null;
-        gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { dir: MAP_CONFIG.startKey === 'east' ? 1 : 0, real: !!realLook })
+        gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { real: !!realLook })
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
           : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi', lake })
           : DESERT_COURSE ? buildRoute66Map() : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
-          : ORIGINAL_TOWN ? buildOriginalMap() : NEO_COURSE ? buildNeoMap() : buildGunmaMap(GUNMA_SEED);
+          : NEO_COURSE ? buildOriginalMap() : buildGunmaMap(GUNMA_SEED);
         if (lake) {
           const {walkingMode} = await import('./wakkanai-android.js?v=11');
           const walk = lake.lakeWalk(gunmaCourse);
@@ -6555,12 +6508,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           MAP_CONFIG.spawnHeading = Math.atan2(Math.sin(heading), Math.cos(heading));
           MAP_CONFIG.spawnExactReference = true;
           MAP_CONFIG.startKey = selected.key;
-        }
-        if (WANGAN_COURSE) {   // 湾岸線: 走る向きの本線のスタートの点(西行き: 旧江戸川の橋の上、東行き: 大田市場の南)の、いちばん右の車線
-          const index = nearestRouteIndexTo(gunmaCourse.route, gunmaCourse.start.x, gunmaCourse.start.z), p = gunmaCourse.route[index], q = gunmaCourse.route[index + 1], nn = gunmaCourse.tangents[index];
-          const off = (Math.floor((gunmaCourse.lanes?.[index] ?? 2) + 0.3) / 2 - 0.5) * 3.5;
-          MAP_CONFIG.spawnReferenceX = p.x + nn.x * off; MAP_CONFIG.spawnReferenceZ = p.z + nn.z * off; MAP_CONFIG.spawnOffsetRight = 0;
-          MAP_CONFIG.spawnSurfaceY = p.y; MAP_CONFIG.spawnHeading = Math.atan2(q.x - p.x, q.z - p.z); MAP_CONFIG.spawnExactReference = true;
         }
         originalBox = new THREE.Box3().setFromObject(map);
         document.body.dataset.gunmaSeed = String(GUNMA_SEED);
@@ -7361,7 +7308,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     ]);
     // 森林地帯はCPU車なし。群馬は少数の車種だけを読み込んで複製する。
     // バイク(kabu*.vox)を出すのは 街並み・湘南・榛名山・赤城山 だけ。ほかのマップでは外す(出る割合は pickCpuVehicle)
-    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neo', 'neoOriginal']);
+    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neoOriginal']);
     const discoveredCpuVox = COURSE_KEY === 'forest'
       ? []
       : (await discoverCpuCarVox()).filter((url) => BIKE_COURSES.has(COURSE_KEY) || !isKabuVoxUrl(url));
@@ -7435,9 +7382,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // ぐんまーは元の光量10倍・到達距離8倍・同距離での照射幅3倍。
     // 遠方へ照準を移し、距離減衰も緩めて山道の先まで明るさを保つ。
     // ルート66もぐんまーと同じ強さで、暗い砂漠の道の先まで照らす。
-    const wakkanaiBeam = COURSE_KEY === 'neo';
     const lakeBeam = COURSE_KEY === 'harunako' || WAKKANAI_COURSE;   // 稚内も榛名湖と同じライト(利用者の指示 2026-12-25)
-    const gunmaHeadlights = (TOUGE_COURSE && !wakkanaiBeam) || ROUTE66_COURSE || WAKKANAI_COURSE;
+    const gunmaHeadlights = TOUGE_COURSE || ROUTE66_COURSE || WAKKANAI_COURSE;
     // 街並みはぐんまーの半分の光量。照らす幅は20m先で10m(左右2灯の円の外側どうし)。
     // 光の円錐(半角 NEO_BEAM)を同じ角度だけ下へ傾け、円錐の上の縁を水平にする。
     // ライトの高さ(0.75m)より上は照らさない。路面は約1.6m先から。
@@ -7448,7 +7394,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     //  - 円錐の上の縁が水平になるよう半角と同じだけ下へ向け、ライトの高さより上は照らさない。
     const NEO_LAMP_X = 0.8, NEO_CONE = 1.1, NEO_LAMP_INTENSITY = 2.08;
     const HEADLIGHT_UPPER_RANGE_SCALE = OSAKA_COURSE ? 0.25 : lakeBeam ? 0.35 : 0.70;   // 秋名湖: 上への照射角をさらに半分(利用者の指示 2026-12-16)  // 車体より上への照射角を30%縮小(大阪は 75% 縮小。上空を照らさない)
-    const HEADLIGHT_BRIGHTNESS_SCALE = wakkanaiBeam ? 0.80*1.5 : OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
+    const HEADLIGHT_BRIGHTNESS_SCALE = OSAKA_COURSE ? 0.20 : 0.80;   // 自車前照灯の明るさを20%低減(大阪はさらに 1/4)
     const HEADLIGHT_Y = 0.75, HEADLIGHT_Z = 2.55;
     // 秋名湖: 照らす左右の幅を半分に(上下はそのまま)。円い光の円錐に、横が半分の楕円の絵(SpotLight.map)をかけて切り取る
     let narrowMapTex = null; const headlightNarrowMap = (xr) => narrowMapTex ||= (() => {   // xr: 楕円の横の半径(絵の幅に対する割合)
@@ -7460,14 +7406,14 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; return t;
     })();
     for (const side of [-1, 1]) {
-      const baseIntensity = ORIGINAL_TOWN ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
+      const baseIntensity = NEO_COURSE ? NEO_LAMP_INTENSITY : gunmaHeadlights ? 4.2 : 0.42;
       const intensity = baseIntensity * HEADLIGHT_BRIGHTNESS_SCALE;
-      const distance = wakkanaiBeam ? 21 : gunmaHeadlights ? 56 : 7;
-      const baseAngle = ORIGINAL_TOWN ? NEO_CONE
+      const distance = gunmaHeadlights ? 56 : 7;
+      const baseAngle = NEO_COURSE ? NEO_CONE
         : OSAKA_COURSE ? Math.atan(Math.tan(0.65) * 1.2)   // 大阪: 左右の広がりを狭く(峠の約 4 割の幅)
         : gunmaHeadlights ? Math.atan(Math.tan(0.65) * 3) : 0.65;
-      const targetZ = ORIGINAL_TOWN ? HEADLIGHT_Z + 10 : gunmaHeadlights ? 24 : 8;
-      const baseTargetY = ORIGINAL_TOWN
+      const targetZ = NEO_COURSE ? HEADLIGHT_Z + 10 : gunmaHeadlights ? 24 : 8;
+      const baseTargetY = NEO_COURSE
         ? HEADLIGHT_Y - Math.tan(NEO_CONE) * 10
         : 0;
       // SpotLightは円錐形なので、下側の照射限界を維持したまま上側の開きを30%縮める。
@@ -7478,18 +7424,18 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const reducedUpperOpenAngle = upperOpenAngle * HEADLIGHT_UPPER_RANGE_SCALE;
       const lowerDownAngle = baseDownAngle + baseAngle;
       const cone = (lowerDownAngle + reducedUpperOpenAngle) * 0.5;
-      const angle = wakkanaiBeam ? Math.atan(1.4*Math.tan(cone)) : cone;
+      const angle = cone;
       const aimDownAngle = (lowerDownAngle - reducedUpperOpenAngle) * 0.5;
       const targetY = HEADLIGHT_Y - Math.tan(aimDownAngle) * dz;
       const decay = gunmaHeadlights ? 0.5 : 1.5;
-      const light = new THREE.SpotLight(0xffeecb, intensity, distance, angle, ORIGINAL_TOWN ? 1 : 0.6, decay);
+      const light = new THREE.SpotLight(0xffeecb, intensity, distance, angle, NEO_COURSE ? 1 : 0.6, decay);
       if (lakeBeam) {   // 横の幅は、上を縮める前(0.70)の円錐の半分のまま
         const angleRef = (lowerDownAngle + upperOpenAngle * 0.70) * 0.5;
         light.map = headlightNarrowMap(Math.min(0.5, 0.25 * Math.tan(angleRef) / Math.tan(angle)));
       }
-      light.position.set(side * (ORIGINAL_TOWN ? NEO_LAMP_X : HEADLIGHT_OFFSET_X), HEADLIGHT_Y, HEADLIGHT_Z);
+      light.position.set(side * (NEO_COURSE ? NEO_LAMP_X : HEADLIGHT_OFFSET_X), HEADLIGHT_Y, HEADLIGHT_Z);
       light.visible = vehicleLightsShouldBeVisible();
-      if (ORIGINAL_TOWN) {
+      if (NEO_COURSE) {
         light.target.position.set(side * NEO_LAMP_X, targetY, targetZ);
       } else {
         light.target.position.set(side * HEADLIGHT_AIM_X, targetY, targetZ);
@@ -7509,20 +7455,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (NEO_COURSE) {
         // 街並み: 日本の街を前後だけ組み立てる。遠くは空色の霞に溶かす。
         applyWeatherSky();
-        if (ORIGINAL_TOWN) {
-          neoCity = createOriginalCity(scene, gunmaCourse, MAP_CONFIG.spawnReferenceX ?? 0);
-        } else {
-          neoCity = createNeoCity(scene, gunmaCourse, tapeTown, renderer.capabilities.maxTextureSize);
-          // Select the starting district once. Respawns keep that selection.
-          const district = Math.floor(Math.random()*12);
-          const x = district*1200 + 165;
-          const axis = gunmaCourse.axis;
-          const yaw = Math.atan2(axis(x+1)-axis(x-1),2);
-          MAP_CONFIG.spawnReferenceX = x + Math.sin(yaw)*2.8;
-          MAP_CONFIG.spawnReferenceZ = axis(x) - Math.cos(yaw)*2.8;
-          MAP_CONFIG.spawnHeading = Math.PI/2 - yaw;
-          document.body.dataset.neoDistrict = String(district);
-        }
+        neoCity = createOriginalCity(scene, gunmaCourse, MAP_CONFIG.spawnReferenceX ?? 0);
         document.body.dataset.mapFog = 'town-haze';
       } else if (!ROUTE66_COURSE) {
         scene.fog = null;
@@ -10568,9 +10501,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           );
         }
       }
-      for (const mob of [osakaMob, osakaMob2]) if (mob) for (const m of mob.cars) {   // 大阪のモブの車(湾岸線は反対車線も)
+      if (osakaMob) for (const m of osakaMob.cars) {   // 大阪のモブの車
         if (m.placed && Math.abs(m.x - player.pos.x) < 8 && Math.abs(m.z - player.pos.z) < 8 && Math.abs(m.y - player.pos.y) < 3
-          && collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW)) mob.hit(m);
+          && collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW)) osakaMob.hit(m);
       }
     }
 
@@ -11108,7 +11041,6 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 出現タイマーと、離れすぎた車の引き上げ。
     if (CAR2_MODE) updateCar2CpuTraffic(dt);
     if (osakaMob) osakaMob.update(dt, player, aiCars);
-    if (osakaMob2) osakaMob2.update(dt, player, []);
     for (const ai of aiCars) {
       // 出番待ちの車は動かさない（描画もしない）。
       if (ai.appearManaged && !ai.active) continue;
@@ -12089,9 +12021,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   // ---- 道路だけの地図(模式図): クリーム色の地に、道路を濃いグレーの太い線で。自車は赤い二等辺三角形 ----
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
-  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka', 'wangan']);
+  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
-  const MINIMAP_NONE = new Set(['forest', 'sea', 'neo', 'neoOriginal', 'route66', 'route66Original', 'moor']);   // 地図なし(Q はビープ音だけ)
+  const MINIMAP_NONE = new Set(['forest', 'sea', 'neoOriginal', 'route66', 'route66Original', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }
   let beepCtx = null;
   function miniMapBeep() {   // 地図のないマップで Q: 短いビープ音

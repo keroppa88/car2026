@@ -472,43 +472,6 @@ export const MAP_CONFIGS = {
     mapWhiteGlow: false,
     roadNightEmissive: false,
   },
-  // 首都高速湾岸線(東京、旧江戸川 〜 大田市場の南 約 16km の上り・下り)。道の線・水・緑地は OpenStreetMap。阪神高速と同じ作り(js/osaka-map.js)。
-  // tools/wangan/make_wangan.py → map/wangan-course.json。終わりの手前で暗転してスタートに戻る(赤城山と同じ)
-  wangan: {
-    renderShadows: false,
-    ...commonMap,
-    label: '首都高速湾岸線',
-    file: 'procedural:osaka',
-    preview: 'picture/osaka.png?v=20261206',
-    courseData: 'map/wangan-course.json?v=20261226-1',
-    scale: 1,
-    roadMaterial: 'GunmaRoad',
-    roadMaterialAliases: [],
-    nonWallMaterialAliases: ['GunmaShoulder', 'GunmaGrass', 'GunmaEdgeLine'],
-    drivableMaterialAliases: ['GunmaShoulder'],
-    supportSurfaceMode: 'drivable',
-    blockOutsideDrivableSurface: true,
-    ignoreMapWallCollisions: false,
-    loopMode: 'none',
-    roadMotionStep: 0.15,
-    starts: [
-      { key: 'west', label: '西行き（旧江戸川 → 大井・大田市場）' },
-      { key: 'east', label: '東行き（大田市場 → 旧江戸川）' },
-    ],
-    spawnReference: 'fixed',
-    spawnReferenceX: 0,
-    spawnReferenceZ: 0,
-    spawnExactReference: true,
-    spawnDirectionMode: 'configured',
-    spawnHeading: 0,
-    spawnOffsetRight: 0,
-    laneOffset: 0,
-    spawnSurfaceMode: 'roadSurface',
-    autoDriveMode: 'gunmaTouge',
-    treePlacement: { ...commonTrees, enabled: false, seed: 20261208 },
-    mapWhiteGlow: false,
-    roadNightEmissive: false,
-  },
   // 赤城山(県道4号 前橋赤城線、赤城山総合観光案内所の前 → 姫百合駐車場の前)。道の線は OpenStreetMap、起伏は PLATEAU 前橋市(2023)の地形。
   // tools/akagi/make_akagi.py → map/akagi-course.json → js/akagi-map.js
   akagi: {
@@ -691,9 +654,9 @@ export const MAP_CONFIGS = {
     mapWhiteGlow: false,
     roadNightEmissive: false,
   },
-  neo: {
+  neoOriginal: {
     ...commonMap,
-    label: '街並み2',
+    label: '街並み',
     file: 'procedural:neo',
     preview: 'picture/japan.png',
     scale: 1,
@@ -841,7 +804,7 @@ export const MAP_CONFIGS = {
   // 地図ファイルは読み込みの仕組みのために東京駅のものを使い、見た目と当たり判定は osm-city.js。
   nihonbashi: {
     ...commonMap,
-    label: 'TOKYO',
+    label: 'TOKYO(開発中)',
     file: 'map/map_tokyoeki.glb',
     preview: 'picture/nihonbashi.png',
     cityData: 'map/nihonbashi-city.json?v=20261219-cw9',
@@ -949,8 +912,8 @@ export const MAP_CONFIGS = {
   },
 };
 
-// ルート66(初期開発)は元の区間 GLB の版をそのまま残す(メニューは Others)。route66 は作り直したリアル版(js/route66-map.js)
-MAP_CONFIGS.route66Original = { ...MAP_CONFIGS.route66, label: 'ルート66(初期開発)' };
+// ルート66(初代)は元の区間 GLB の版をそのまま残す(メニューは Others)。route66 は作り直したリアル版(js/route66-map.js)
+MAP_CONFIGS.route66Original = { ...MAP_CONFIGS.route66, label: 'ルート66(初代)' };
 MAP_CONFIGS.route66 = {
   ...MAP_CONFIGS.moor,
   label: 'ルート66',
@@ -966,7 +929,6 @@ MAP_CONFIGS.route66 = {
   laneOffset: -1.86,
   spawnOffsetRight: -1.86,
 };
-MAP_CONFIGS.neoOriginal = { ...MAP_CONFIGS.neo, label: '街並み' };
 
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
 export const MENU_GROUPS = [
@@ -977,7 +939,11 @@ export const MENU_GROUPS = [
     ['osaka', '地理データ、大阪の環状線'], ['wakkanai', '稚内の港町と丘陵、ノシャップ岬を巡る海岸線'], ['sea', 'どこかの海岸線'], ['moor', 'イングランド・ヨークシャー'], ['route66', 'アメリカ・モハベ砂漠'], ['shonan', '地理データ、海沿いの道'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['neoOriginal', '日本の街中・初代'], ['route66Original', 'アメリカ・モハベ砂漠・初代'], ['nihonbashi', '地理データ、東京駅エリア'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'], ['neo', '日本の街中・全12地区'],
+    ['route66Original', 'クルージング用。最初期開発マップ、SketchUp等・手作業'],
+    ['forest', 'ドリフト用。最初期開発マップ、Voxel等・手作業'],
+    ['gunma', 'ドリフト用。AIによるThree.js作成マップ。'],
+    ['neoOriginal', 'クルージング用。AIによるThree.js作成マップ。'],
+    ['nihonbashi', '地図情報を利用したマップ。広すぎて開発中。'],
   ] },
 ];
 // コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)
@@ -988,7 +954,7 @@ export const DEMO_MAPS = [
   { course: 'sea', video: 'I7mI-HYHDbM', label: 'Elton John,Understanding Women (1992)', sky: 'music' },
   { course: 'moor', video: '1oUcmForp_E', label: 'Ryuichi Sakamoto,Wuthering Heights (1992)', sky: 'default' },
   { course: 'route66', video: 'N9JN4aqMduo', label: 'Jerry Wallace,Lovers Of The World マンダム～男の世界 (1970)', top: '8ecbef', horizon: 'eaf4fb', clouds: 1 },
-  { course: 'neo', video: '2nywqC0LYtw', label: '薬師丸ひろ子,ステキな恋の忘れ方 (1985)', night: true },
+  { course: 'neoOriginal', video: '2nywqC0LYtw', label: '薬師丸ひろ子,ステキな恋の忘れ方 (1985)', night: true },
   { course: 'tokyo', video: 'fNFzfwLM72c', label: "Bee Gees,Stayin' Alive (1977)", top: 'ca2f31', horizon: '7ba139', clouds: 1 },
   { course: 'indy', video: 'KRsg4sy9yqo', label: '井上陽水,今夜、私に (1988)', night: true },
   { course: 'fuji', video: '8SC7jU4kTRc', label: 'T-SQUARE,TRUTH (1987)', sky: 'default' },

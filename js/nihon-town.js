@@ -23,7 +23,7 @@ const CROSS_A = 21, CROSS_B = 39;
 // 川が道路の下をくぐる区画。区画の 15〜45m が川(幅30m)、12〜15m・45〜48m が川沿いの道(走れない)。
 export const NIHON_CANAL_CHUNKS = [6];   // 1周に1か所だけ(出現は少なめ)
 const CANAL_A = 15, CANAL_B = 45, BANK = 3;          // 区画の中の、交わる道の歩道の外側の端どうし
-// 交差点の x 範囲(歩道の外側の端どうし、周の中の座標)。走行面(neo-map.js)で使う。
+// 交差点の x 範囲(歩道の外側の端どうし、周の中の座標)。走行面(neo-original-map.js)で使う。
 export const NIHON_CROSSINGS = [[69, 87],
   ...NIHON_CROSS_CHUNKS.map((k) => [NIHON_INTRO_END + k * NIHON_CHUNK_LENGTH + CROSS_A,
     NIHON_INTRO_END + k * NIHON_CHUNK_LENGTH + CROSS_B])];

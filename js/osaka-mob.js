@@ -122,8 +122,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   const top = opt.playerTopSpeed ?? 50;   // 自車の最高速(m/s)
   // ---- 道の長さ(輪) ----
   const S = new Float64Array(n + 1);
-  // はじめと終わりがある道(湾岸線、course.open): 終わりの次は 3m 先のはじめ(終わりとはじめの間を飛ぶ)
-  const nextP = (i) => { if (!course.open || i < n - 1) return P[(i + 1) % n]; const a = P[n - 2], b = P[n - 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x + (b.x - a.x) / l * 3, y: b.y, z: b.z + (b.z - a.z) / l * 3 }; };
+  const nextP = (i) => P[(i + 1) % n];
   for (let i = 0; i < n; i++) { const a = P[i], b = nextP(i); S[i + 1] = S[i] + Math.hypot(b.x - a.x, b.z - a.z); }
   const L = S[n];
   const wrap = (s) => ((s % L) + L) % L;
@@ -134,7 +133,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
   // 道の上の位置 s・横 lat の点と向き
   const tmp = { x: 0, y: 0, z: 0, h: 0 };
   const place = (s, lat) => {
-    const i = idxAt(s), j = course.open && i === n - 1 ? i : (i + 1) % n, t = (wrap(s) - S[i]) / ((S[i + 1] - S[i]) || 1), a = P[i], b = nextP(i);
+    const i = idxAt(s), j = (i + 1) % n, t = (wrap(s) - S[i]) / ((S[i + 1] - S[i]) || 1), a = P[i], b = nextP(i);
     const nx = NRM[i].x + (NRM[j].x - NRM[i].x) * t, nz = NRM[i].z + (NRM[j].z - NRM[i].z) * t, nl = Math.hypot(nx, nz) || 1;
     tmp.x = a.x + (b.x - a.x) * t + nx / nl * lat; tmp.y = a.y + (b.y - a.y) * t; tmp.z = a.z + (b.z - a.z) * t + nz / nl * lat;
     tmp.roll = 0;

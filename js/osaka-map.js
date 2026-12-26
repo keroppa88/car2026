@@ -10,13 +10,6 @@ const SHOULDER = 1.0;              // 路肩(白線の外)
 const PARAPET_H = 1.1;             // 高欄(コンクリートの壁)の高さ
 
 export function buildOsakaMap(data, opt = {}) {
-  // 首都高速湾岸線(data.mains: 上り・下りの 2 本の本線、はじめと終わりがある): 走る向き(opt.dir)の本線を本コースに、もう 1 本はわき道の先頭に入れる(本線と同じ扱い)
-  if (data.mains) {
-    const k = opt.dir === 1 ? 1 : 0, me = data.mains[k], other = data.mains[1 - k];
-    data = { ...data, route: me.p, lanes: me.ln, start: me.start, fade: me.fade, open: true,
-      spurs: [{ p: other.p, ln: other.ln, end: 'none', main: 1, wl: other.p.map(() => 1) }, ...(data.spurs || [])] };
-  }
-  const OPEN = !!data.open;   // はじめと終わりがある本コース(終わりの先で暗転してはじめに戻る)
   const route = data.route.map(([x, y, z]) => new THREE.Vector3(x, y, z));
   const n = route.length;
   const ring = (i) => ((i % n) + n) % n;
@@ -33,8 +26,7 @@ export function buildOsakaMap(data, opt = {}) {
   const extIndices = Array.from({ length: n + 1 }, (_, j) => j);
   const ext = extIndices.map(at);
   const extTangents = extIndices.map(normalAt);
-  // はじめと終わりがある道(湾岸線): 終わりの次の点 = はじめ + seam(CPU の車が終わりからはじめへそのまま続けて走る。間は 3m)
-  const seam = { offset: OPEN ? (() => { const a = route[n - 2], b = route[n - 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x + (b.x - a.x) / l * 3 - route[0].x, z: b.z + (b.z - a.z) / l * 3 - route[0].z }; })() : { x: 0, z: 0 }, startX: -Infinity, endX: Infinity };
+  const seam = { offset: { x: 0, z: 0 }, startX: -Infinity, endX: Infinity };
   const ringPosition = (x, z) => [x, z];
   const group = new THREE.Group(); group.name = 'osaka_loop';
   const scenery = new THREE.Group(); scenery.name = 'osaka_scenery';
@@ -80,19 +72,17 @@ export function buildOsakaMap(data, opt = {}) {
 
   // ---- 道の帯: 環状線(閉じた輪)と、分岐・降り口・登り口(data.spurs、開いた線) ----
   // 帯どうしが重なる所(分かれ始め)では、相手の路面の上に来る壁・白線を作らない(行き止まりにしない)
-  const bands = [OPEN ? { P: route, half: (i) => half(Math.min(n - 1, Math.max(0, i))), closed: false, N: tangents, main: true, end: 'none', wl: route.map(() => 1), ln: (i) => lanes[Math.min(n - 1, Math.max(0, i))] }
-    : { P: route, half, closed: true, N: tangents, main: true }];
+  const bands = [{ P: route, half, closed: true, N: tangents, main: true }];
   for (const sp of data.spurs || []) {
     const P = sp.p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), m = P.length, ln = sp.ln;
     const N = P.map((_, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: dz / l, z: -dx / l }; });
-    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, main: !!sp.main, bk: sp.bk, bdy: sp.bdy, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
+    bands.push({ P, N, closed: false, end: sp.end, wl: sp.wl, bk: sp.bk, bdy: sp.bdy, toGround: !!sp.g, ln: (i) => ln[Math.min(m - 1, Math.max(0, i))], half: (i) => ln[Math.min(m - 1, Math.max(0, i))] * OSAKA_LANE / 2 + SHOULDER });
   }
   // 本コースのカーブの傾き(data.bank: 点ごとの横の傾き。路面の高さ = 中心の高さ + bank × N の向きの横の位置。tools/osaka/route_bank.py)
-  const BANK = data.bank && !OPEN ? data.bank : null;
+  const BANK = data.bank || null;
   // わき道: 傾いたカーブで本コースと重なる所は同じだけ傾け(bk)、中心を上げ下げする(bdy)
   const bankOf = (bi, i) => (bi === 0 ? (BANK ? BANK[((i % BANK.length) + BANK.length) % BANK.length] || 0 : 0) : bands[bi].bk ? bands[bi].bk[Math.min(bands[bi].bk.length - 1, Math.max(0, i))] || 0 : 0);
   const liftOf = (bi, i) => (bi > 0 && bands[bi].bdy ? bands[bi].bdy[Math.min(bands[bi].bdy.length - 1, Math.max(0, i))] || 0 : 0);
-  const mainIdx = bands.map((bd, bi) => (bd.main ? bi : -1)).filter((bi) => bi >= 0);   // 本線(湾岸線は上り・下りの 2 本)
   const isSpur = (bi) => !bands[bi].main;
   // トンネル(路面が地面より下): 切り通し(-7.3m より上)は壁を地面まで、それより深い所はふた(天井)をかぶせる
   const TUN_D = -7.3, CEIL_H = 6.8;
@@ -558,13 +548,6 @@ export function buildOsakaMap(data, opt = {}) {
   }
   // 凹ませる所(data.pits: 大阪城の空堀): 地面に穴、深さ d の茶色の底と土の壁
   for (const pt of data.pits || []) outer.holes.push(new THREE.Path(pt.o.map(V2)));
-  // トンネルの切り通し(路面が地面より下の所)は地面に穴。水に囲まれた陸(中の島)の中にある時は、その島の形に穴をあける
-  for (const c of data.cuts || []) {
-    const [cx, cz] = c.o[0];
-    const isl = (data.water || []).flatMap((w) => w.h || []).findIndex((h) => inPF(cx, cz, h));
-    if (isl >= 0) { const sh = waterShapes[isl]; if (sh) { sh.holes.push(new THREE.Path(c.o.map(V2))); continue; } }
-    outer.holes.push(new THREE.Path(c.o.map(V2)));
-  }
   if (data.pits?.length) {
     const pf = [], pw = [];
     for (const pt of data.pits) {
@@ -709,13 +692,11 @@ export function buildOsakaMap(data, opt = {}) {
     if (decoGreen.length) mesh(decoGreen, nm + 'deco-green', lam({ color: 0x3d6e52 }), scenery);
     if (decoWhite.length) mesh(decoWhite, nm + 'deco-white', lam({ color: 0xf2f2ee }), scenery);
   }
-  // 湾岸線: 地面(data.land)と水面(data.waterTiles)は 300m 四方に切った形でもらう(大きな形を三角に分けると、はみ出す三角が出るため)
-  const tileShapes = (L) => L.map((t) => { const sh = new THREE.Shape(t.o.map(V2)); for (const h of t.h || []) sh.holes.push(new THREE.Path(h.map(V2))); return sh; });
-  const groundGeo = new THREE.ShapeGeometry(data.land ? tileShapes(data.land) : [outer, ...waterShapes]).rotateX(-Math.PI / 2);
+  const groundGeo = new THREE.ShapeGeometry([outer, ...waterShapes]).rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(groundGeo, lam({ name: 'GunmaGrass', color: 0x6b6d70, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   ground.name = 'OsakaGround';
   if (data.water?.length) {
-    const wg = new THREE.ShapeGeometry(data.waterTiles ? tileShapes(data.waterTiles) : data.water.map((w) => w.shape)).rotateX(-Math.PI / 2).translate(0, -RIVER_DEPTH, 0);
+    const wg = new THREE.ShapeGeometry(data.water.map((w) => w.shape)).rotateX(-Math.PI / 2).translate(0, -RIVER_DEPTH, 0);
     const wm = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x3e6878, side: THREE.DoubleSide })); wm.name = 'osaka-river'; scenery.add(wm);
     const bank = [];
     for (const w of data.water) for (const ringPts of [w.o, ...(w.h || [])]) for (let k = 0; k < ringPts.length; k++) {
@@ -1021,7 +1002,6 @@ export function buildOsakaMap(data, opt = {}) {
     const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
     return (x, z) => {
       for (const pt of data.pits || []) if (inPoly(x, z, pt.o)) return -pt.d;   // 空堀の底
-      for (const c of data.cuts || []) if (inPoly(x, z, c.o)) return -40;   // トンネルの切り通し: 地面の床はない(下の路面で走る)
       const i = Math.floor((x - x0) / R), k = Math.floor((z - z0) / R); return i >= 0 && k >= 0 && i < W && k < Hh && px[(k * W + i) * 4] > 127 ? -RIVER_DEPTH : 0;
     };
   })();
@@ -1063,7 +1043,7 @@ export function buildOsakaMap(data, opt = {}) {
   const goreInfo = [];
   {
     const zeb = [];
-    for (const M of mainIdx) { const ring0 = bands[M];   // 本線ごと(湾岸線は上り・下り)
+    { const M = 0, ring0 = bands[M];
     for (let bi = 0; bi < bands.length; bi++) { if (bands[bi].main) continue;
       const bd = bands[bi], P = bd.P, m = P.length;
       const r0 = bandsAt(P[0].x, P[0].z).get(M); if (!r0 || r0.d > 3 || Math.abs(r0.y - P[0].y) > 1.5) continue;   // 本コースから出る・入る道だけ
@@ -1229,7 +1209,7 @@ export function buildOsakaMap(data, opt = {}) {
   };
   const lamps = [];
   {
-    const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (const mi of mainIdx) for (let k = 0; k < bands[mi].P.length; k += 3) { const p = bands[mi].P[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+    const SP = 51, /* 街灯の間かく 34m → 51m(本数を 2/3 に。利用者の指示) */ loopNear = (x, z) => { let b = 1e18; for (let k = 0; k < route.length; k += 3) { const p = route[k], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
     bands.forEach((bd, bi) => {
       const P = bd.P, Nn = bd.N, m = P.length, cnt = bd.closed ? m : m - 1;
       let acc = SP / 2;
@@ -1310,7 +1290,7 @@ export function buildOsakaMap(data, opt = {}) {
           if (dx * dx + dz * dz < R * R) cells[cz * NX + cx].push(k);
         }
       });
-      let mxc = 1; for (const c of cells) if (c.length > mxc) mxc = c.length; const S = Math.min(24, mxc);   // 升目が多い地図(湾岸線)でも動くように
+      let mxc = 1; for (const c of cells) if (c.length > mxc) mxc = c.length; const S = Math.min(24, mxc);   // 1 升の街灯の数の上限
       const tex = new Float32Array(NX * S * NZ * 4);
       cells.forEach((c, ci) => { const cx = ci % NX, cz = (ci - cx) / NX; c.slice(0, S).forEach((k, s2) => { const o = ((cz * NX + cx) * S + s2) * 4; tex[o] = lc[k][0]; tex[o + 1] = lc[k][1]; tex[o + 2] = lc[k][2]; tex[o + 3] = 1; }); });
       const lampTex = new THREE.DataTexture(tex, NX * S, NZ, THREE.RGBAFormat, THREE.FloatType); lampTex.needsUpdate = true;
@@ -1413,7 +1393,6 @@ export function buildOsakaMap(data, opt = {}) {
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, floorHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     spurs: bands.slice(1).map((bd) => bd.P),
     bank: BANK,   // カーブの傾き(モブの車の高さに使う)
-    otherMains: mainIdx.slice(1).map((bi) => ({ route: bands[bi].P, tangents: bands[bi].N, lanes: bands[bi].P.map((_, i) => bands[bi].ln(i)) })),   // 湾岸線の反対車線
-    riverY: -RIVER_DEPTH, sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length, open: OPEN, fadeIndex: data.fade ?? -1,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
+    riverY: -RIVER_DEPTH, sectionAt, onLoop, setNight: (on) => lampNight(on), lampCount: lamps.length,   // 街灯の点灯(main.js の街灯の点灯状態に合わせる)
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
