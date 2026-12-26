@@ -426,7 +426,7 @@
   /* マウスを重ねたときだけ出す紹介文(絵の上の方に重ねる。右下のシールで隠れないように) */
   .select-card { position: relative; }
   .select-desc { position: absolute; left: 12px; right: 12px; top: 12px; padding: 6px 8px; border-radius: 7px 7px 0 0;
-    background: rgba(0,0,0,.78); color: #fff; font-size: 14px; line-height: 1.35; opacity: 0; transition: opacity 120ms; pointer-events: none; }
+    background: rgba(0,0,0,.78); color: #fff; font: 400 14px/1.35 "Hiragino Kaku Gothic ProN", "Yu Gothic Medium", "Yu Gothic", Meiryo, "Noto Sans JP", sans-serif; opacity: 0; transition: opacity 120ms; pointer-events: none; }
   .select-card:hover .select-desc { opacity: 1; }
   /* 「リアル映像」のシール: 絵の右下のかどに重ねる */
   .select-card .real-sticker { position: absolute; right: 2px; top: calc(var(--shot) + 20px); transform: translateY(-100%); width: 31%; max-width: 78px; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
@@ -655,7 +655,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a15';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a16';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -820,7 +820,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261227-b20');
+    import('./js/main.js?v=20261227-b21');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

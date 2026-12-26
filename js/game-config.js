@@ -943,14 +943,14 @@ export const MENU_GROUPS = [
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
     ['wakkanai', 'リアル・オープンワールド。地図情報利用。'],
     ['osaka', 'ほぼ一本道。地図情報利用。夜の高速道路。'],
-    ['route66', '一本道。最初期作品の映像表現のみをリアル化・リニューアル'],
+    ['route66', '一本道。最初期作品の映像表現のみをリアル化・リニューアル。'],
     ['shonan', 'ほぼ一本道。地図情報利用。道路修正未完。'],
     ['sea', '一本道。レトロ・シンプル・わびさび。SketchUp等・手作業。'],
     ['moor', '一本道。AIによるThree.js生成、ほぼ全部AIにお任せ。'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['route66Original', 'クルージング用。最初期開発マップ、SketchUp等・手作業'],
-    ['forest', 'ドリフト用。最初期開発マップ、Voxel等・手作業'],
+    ['route66Original', 'クルージング用。最初期開発マップ、SketchUp等・手作業。'],
+    ['forest', 'ドリフト用。最初期開発マップ、Voxel等・手作業。'],
     ['gunma', 'ドリフト用。AIによるThree.js作成マップ。'],
     ['neoOriginal', 'クルージング用。AIによるThree.js作成マップ。'],
     ['nihonbashi', '地図情報を利用したマップ。広すぎて開発中。'],
