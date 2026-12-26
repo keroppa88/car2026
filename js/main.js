@@ -33,7 +33,7 @@ import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
 import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20261226-1';
 import { createMoorGrass } from './moor-real.js?v=2';
-import { createMoorFog } from './moor-fog.js?v=thin2';
+import { createMoorFog } from './moor-fog.js?v=thin3';
 import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=21';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
@@ -7594,7 +7594,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
           if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=4'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
-          const { lightLake } = await import('./harunako-light.js?v=6');
+          const { lightLake } = await import('./harunako-light.js?v=7');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }
         document.body.dataset.mapFog = 'akagi-roadside-mist';

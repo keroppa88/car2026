@@ -73,7 +73,7 @@ export function createMoorFog(scene, course, options = {}) {
             const angle = hash(patch, k, 0x13) * Math.PI * 2, spread = Math.sqrt(hash(patch, k, 0x29)) * 10;
             const x = cx + Math.cos(angle) * spread, z = cz + Math.sin(angle) * spread;
             const width = 26 + hash(patch, k, 0x47) * 20, height = width * (0.22 + hash(patch, k, 0x53) * 0.12);
-            roadPuffs.push({ x, y: L.y + height * 0.22, z, width, height, depth: 0.85 + hash(patch, k, 0x67) * 0.15 });
+            roadPuffs.push({ x, y: L.y + height * 0.22, z, width, height, depth: 2.85 + hash(patch, k, 0x67) * 0.15 });   // +2 = 湖のモヤの目印
           }
         }
         nextAt += 20; patch++;
@@ -84,11 +84,11 @@ export function createMoorFog(scene, course, options = {}) {
   const cells = Math.ceil(RADIUS / CELL);
   const capacity = Math.ceil(Math.PI * cells * cells) * PUFFS + roadPuffs.length;
   const material = new THREE.ShaderMaterial({
-    uniforms: { fogMap: { value: texture }, time, tint },
+    uniforms: { fogMap: { value: texture }, time, tint, lakeMist: { value: new THREE.Vector4(1, 1, 1, 1) } },   // lakeMist: 湖のモヤだけの色あい(xyz、色にかける)と濃さ(w)
     vertexShader: `
       uniform float time;
       varying vec2 fogUv;
-      varying float fogFade;
+      varying float fogFade; varying vec3 fogHue; uniform vec4 lakeMist;
       void main() {
         vec4 centre = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         // Slow drift and a gentle swell, different for every puff.
@@ -99,7 +99,8 @@ export function createMoorFog(scene, course, options = {}) {
         float range = length(view.xyz);
         // Clear right around the camera and far away, so no puff pops in.
         // The instance's z scale carries how deep the hollow is (0..1).
-        fogFade = length(instanceMatrix[2].xyz)
+        float deep = length(instanceMatrix[2].xyz), onLake = step(1.5, deep); fogHue = mix(vec3(1.0), lakeMist.xyz, onLake);
+        fogFade = (deep - 2.0 * onLake) * mix(1.0, lakeMist.w, onLake)
           * smoothstep(8.0, 30.0, range) * (1.0 - smoothstep(${(RADIUS * 0.7).toFixed(1)}, ${RADIUS.toFixed(1)}, range));
         view.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
         fogUv = uv;
@@ -110,11 +111,11 @@ export function createMoorFog(scene, course, options = {}) {
       uniform sampler2D fogMap;
       uniform vec3 tint;
       varying vec2 fogUv;
-      varying float fogFade;
+      varying float fogFade; varying vec3 fogHue;
       void main() {
         float alpha = texture2D(fogMap, fogUv).a * ${(0.225 * (options.strength ?? 1)).toFixed(4)} * fogFade;
         if (alpha < 0.004) discard;
-        gl_FragColor = vec4(tint, alpha);
+        gl_FragColor = vec4(tint * fogHue, alpha);
       }`,
     transparent: true, depthWrite: false,
   });

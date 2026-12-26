@@ -135,28 +135,75 @@ const hillside=`
   needles*=1.+.68*variation;
   diffuseColor.rgb*=mix(vec3(1.),needles,green);
 `;
+// 湖面に映る山の高さの表: いまの目の位置から見て、方角ごとに、逆さに映った山の先がどこまで手前へ来るか(下向きの傾き)を持つ。
+// 景色は描き直さない。山の形は大まかなまま(細かくは映さない: 利用者の指示)。目が 8m 動くたびに作り直す(1 回 0.2 ミリ秒くらい)
+const RAYS=256,REACH=.7;
+function mirrorTable(course){
+  const C=48,X0=-3000,Z0=-3400,W=126,D=122,top=new Float32Array(W*D).fill(-1e3),lake=new Uint8Array(W*D),v=new T.Vector3();
+  const cell=(x,z)=>{const i=Math.floor((x-X0)/C),j=Math.floor((z-Z0)/C);return i<0||j<0||i>=W||j>=D?-1:j*W+i};
+  for(const root of [course.ground,course.scenery])root.traverse(o=>{
+    if(!o.isMesh||!/^Akagi(Ground|MidGround|FarGround)/.test(o.name))return;
+    const q=o.geometry.getAttribute('position');o.updateMatrixWorld(true);
+    for(let i=0;i<q.count;i++){v.fromBufferAttribute(q,i).applyMatrix4(o.matrixWorld);const k=cell(v.x,v.z);if(k>=0&&v.y>top[k])top[k]=v.y}
+  });
+  const level=Math.max(...course.lakes.map(l=>l.y));
+  for(let j=0;j<D;j++)for(let i=0;i<W;i++){
+    const x=X0+(i+.5)*C,z=Z0+(j+.5)*C;
+    for(const {pts} of course.lakes){let c=false;for(let a=0,b=pts.length-1;a<pts.length;b=a++){const [ax,az]=pts[a],[bx,bz]=pts[b];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)c=!c}if(c)lake[j*W+i]=1}
+  }
+  const raw=new Float32Array(RAYS),bytes=new Uint8Array(RAYS),tex=new T.DataTexture(bytes,RAYS,1,T.RedFormat);
+  tex.wrapS=T.RepeatWrapping;tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true;
+  let ox=1e9,oz=0,oy=0;
+  return {tex,aim(eye){
+    if(Math.hypot(eye.x-ox,eye.z-oz)<8&&Math.abs(eye.y-oy)<1.5)return;ox=eye.x;oz=eye.z;oy=eye.y;
+    for(let a=0;a<RAYS;a++){
+      const t=(a+.5)/RAYS*Math.PI*2-Math.PI,dx=Math.cos(t),dz=Math.sin(t);let wet=0,best=0;
+      for(let d=24;d<3600;d+=Math.max(24,d*.04)){
+        const k=cell(eye.x+dx*d,eye.z+dz*d);if(k<0)break;
+        if(lake[k]){wet=1;best=0;continue}
+        if(wet)best=Math.max(best,(eye.y-level+Math.max(0,top[k]-level))/d);
+      }
+      raw[a]=best;
+    }
+    for(let a=0;a<RAYS;a++){let m=0;for(let k=-3;k<=3;k++)m+=raw[(a+k+RAYS)%RAYS]*(4-Math.abs(k));bytes[a]=Math.min(255,m/16/REACH*255)}
+    tex.needsUpdate=true;
+  }};
+}
+
+// 湖面。手前は深く暗い色と波、奥は細い筋につぶれて空の色。風の筋(ざらつく帯と鏡のような帯)がゆっくり流れ、山は暗い緑のかたまりとしてぼんやり映る
 const water=`
-  // Reuse the two ripples for glints and the moon path.
-  float lkRange=length(swCam-swW);
-  vec2 rippleUV=swW.xz*vec2(.008,.043)+swTime*vec2(.002,-.005);
-  float ripple=texture2D(lakeGrain,rippleUV).r-.5;
-  float wind=texture2D(lakeGrain,swW.xz/1140.+swTime*.001).r-.5;
-  vec2 bankUv=(swW.xz+vec2(1024.,1724.)+vec2(wind,ripple)*1.1)/2048.;
-  float bank=texture2D(lakeShade,bankUv).b;
-  vec3 dayWater=mix(gl_FragColor.rgb*vec3(.74,.92,.91),vec3(.18,.33,.37),.22);
-  dayWater*=.94+.34*ripple+.21*wind;
-  vec3 V=(swCam-swW)/max(.01,lkRange);
-  float shine=max(0.,dot(reflect(-V,normalize(vec3(.34*ripple,1.,.28*wind))),swSun));
-  dayWater+=.24*pow(shine,16.)+.09*(1.-abs(V.y));
+  vec3 toEye=swCam-swW;float flat2=max(length(toEye.xz),.01),lkRange=length(toEye),down=toEye.y/flat2;
+  vec2 ahead=-toEye.xz/flat2;
+  // 波: 向きと大きさのちがう 2 枚を、別々の向きへ流す
+  float r1=texture2D(lakeGrain,vec2(swW.x*.8+swW.z*.6,swW.z*.8-swW.x*.6)*vec2(.0125,.0200)+swTime*vec2(.0018,-.0034)).r-.5;
+  float r2=texture2D(lakeGrain,vec2(swW.x*.5-swW.z*.87,swW.z*.5+swW.x*.87)*vec2(.0026,.0046)-swTime*vec2(.0008,.0013)).r-.5;
+  // 風の筋: 100m くらいの大きな帯
+  float gust=texture2D(lakeGrain,vec2(swW.x*.94+swW.z*.34,swW.z*.94-swW.x*.34)*vec2(.000022,.000075)+swTime*.0000045+r2*.0016).r;
+  float rough=smoothstep(.38,.60,gust);
+  float wave=(r1+r2*.8)*mix(.35,1.,rough);
+  float bank=texture2D(lakeShade,(swW.xz+vec2(1024.,1724.)+vec2(r2,r1)*1.1)/2048.).b;
+  // 映る物: 波で上下に揺れた先が、山より下なら山、上なら空
+  float look=max(down+wave*mix(.05,.13,rough)*(1.+down),0.),hill=texture2D(lakeHills,vec2(atan(ahead.y,ahead.x)/6.2831853+.5,.5)).r*`+REACH.toFixed(2)+`;
+  float peak=(1.-smoothstep(hill*.74,hill*1.16+.012,look))*step(.004,hill);
+  vec3 skyIn=mix(vec3(.70,.80,.89),vec3(.33,.54,.75),smoothstep(.02,.45,look));
+  vec3 seen=mix(skyIn,mix(vec3(.15,.28,.23),vec3(.24,.37,.35),smoothstep(250.,1300.,lkRange)),peak*mix(.90,.58,rough));
+  float glance=pow(1.-toEye.y/lkRange,mix(5.,3.6,rough));
+  vec3 deep=mix(vec3(.105,.255,.320),vec3(.135,.310,.390),rough);
+  vec3 dayWater=mix(deep*(1.+wave*.55),seen,clamp(.24+.72*glance+wave*.30,.04,.93));
+  dayWater=mix(dayWater*1.09+vec3(.012,.018,.022),dayWater*.90,rough);
+  float shine=max(0.,dot(reflect(-toEye/lkRange,normalize(vec3(.30*r1,1.,.30*r2))),swSun));
+  dayWater+=vec3(.30,.29,.25)*pow(shine,24.);
   float pathMoon=pow(max(0.,dot(normalize(swW.xz-swCam.xz+vec2(.001)),vec2(.85717,-.51504))),60.);
-  vec3 darkWater=vec3(.043,.076,.106)+vec3(.042,.055,.071)*smoothstep(8.,350.,lkRange);
-  darkWater+=vec3(.11,.14,.17)*pathMoon*(.56+ripple+.35*wind);
+  vec3 darkWater=vec3(.043,.076,.106)+vec3(.042,.055,.071)*smoothstep(8.,350.,lkRange)*(1.-.55*peak);
+  darkWater*=1.+wave*.5;
+  darkWater+=vec3(.11,.14,.17)*pathMoon*(.56+r1*1.3+.35*(gust-.5));
   gl_FragColor.rgb=mix(darkWater,dayWater,lakeDay)*mix(vec3(.43,.55,.51),vec3(1.),bank);
 `;
 
 // real: 実写風の画面(real-film.js)を使う時。影・かすみ・地面のむらは画面処理が付けるので、焼き付けた分は出さない
 export function lightLake(course,sun,fog,real=false){
   const uniforms={lakeDay:{value:1},lakeGrain:{value:grainMap()},lakeShade:{value:shadowMap(course,sun)},lakeReal:{value:real?1:0}};
+  let hills=null;
   const seen=new Set();
   // 路肩の帯: x = 道の側 0 → 草地の側 1、yz = 外向き
   function rim(o){
@@ -176,6 +223,10 @@ export function lightLake(course,sun,fog,real=false){
     if(kind==='house')facade(o);
     if(seen.has(m))return;
     seen.add(m);
+    if(kind==='water'){
+      hills||=mirrorTable(course);const draw=o.onBeforeRender,eye=new T.Vector3();
+      o.onBeforeRender=function(renderer,scene,camera){draw.apply(this,arguments);hills.aim(camera.getWorldPosition(eye))};
+    }
     if(kind==='tree'&&!m.userData.art)m.color.setRGB(.51,.68,.53);
     const before=m.onBeforeCompile,key=m.customProgramCacheKey();
     m.customProgramCacheKey=()=>key+'-harunako-'+kind;
@@ -184,6 +235,7 @@ export function lightLake(course,sun,fog,real=false){
       Object.assign(sh.uniforms,uniforms);if(kind==='verge')for(const k of ['gpTex','gpMTex','gpBox'])sh.uniforms[k]=course.paintU[k];
       sh.fragmentShader='uniform float lakeDay,lakeReal; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
       if(kind==='water'){
+        sh.uniforms.lakeHills={value:hills.tex};sh.fragmentShader='uniform sampler2D lakeHills;\n'+sh.fragmentShader;
         // Replace the stock six-wave calculation with the ripple samples below.
         sh.fragmentShader=sh.fragmentShader.replace(/vec2 p = swW[.]xz;[\s\S]*?\(path \+ grain\);/, '')
           .replace('#include <fog_fragment>',water+'\n#include <fog_fragment>');
@@ -224,5 +276,6 @@ export function lightLake(course,sun,fog,real=false){
   return dusk=>{
     uniforms.lakeDay.value=1-dusk;
     fog.mesh.material.uniforms.tint.value.copy(course.mistColor).multiplyScalar(1-.45*dusk);
+    if(real)fog.mesh.material.uniforms.lakeMist.value.set(1-.05*(1-dusk),1,1+.045*(1-dusk),1-.45*(1-dusk));   // 実写風の昼: 湖のモヤは薄く、少し空の色に(湖面で黄色っぽいしみに見えないように)
   };
 }
