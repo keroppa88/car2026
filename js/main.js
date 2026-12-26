@@ -34,7 +34,7 @@ import { createNeoCity } from './neo-city.js?v=20261222-forest';
 import { createMoorScenery } from './moor-scenery.js?v=20261226-1';
 import { createMoorGrass } from './moor-real.js?v=2';
 import { createMoorFog } from './moor-fog.js?v=thin3';
-import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=25';
+import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=26';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
