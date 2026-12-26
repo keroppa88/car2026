@@ -230,13 +230,22 @@ function drawBroadleaf(g, R, i, sheet) {
     }
   }
 }
-export function thicketAtlas(seeded, sheet = null) {
+// 松林でない所の木: 赤城山と同じ、樹種ごとの絵(picture/akagi/trees.webp のます)。ミズナラ・コナラ・カエデ・クリ・サワグルミ
+const WOODS = [0, 1, 4, 7, 8, 10, 6, 0, 3, 5, 1, 4];
+function drawPhotoTree(g, i, photo) {
+  const k = WOODS[i], c = photo.width / 4, wide = i === 7 || i > 9 ? -1 : 1;   // 同じ絵の 2 回目は左右逆
+  g.save(); g.translate(S / 2, 0); g.scale(wide, 1); g.drawImage(photo, (k % 4) * c + 2, Math.floor(k / 4) * c + 2, c - 4, c - 3, -S / 2, 4, S, S - 4); g.restore();
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'hsla(122,20%,17%,.42)'; g.fillRect(0, 0, S, S);   // 夏の日差しで黄緑に飛ばないように
+  const shade = g.createLinearGradient(0, S * .3, 0, S);   // 下ほど暗く(藪に沈む)
+  shade.addColorStop(0, 'hsla(90,30%,8%,0)'); shade.addColorStop(1, 'hsla(90,30%,8%,.42)'); g.fillStyle = shade; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'source-over';
+}
+export function thicketAtlas(seeded, sheet = null, photo = null) {
   const canvas = document.createElement('canvas'); canvas.width = PX * COLS; canvas.height = PX * ROWS;
   const g = canvas.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 0; i < COLS * ROWS; i++) {
     const R = seeded(1909 + i * 97);
     g.save(); g.scale(PX / S, PX / S); g.translate((i % COLS) * S, Math.floor(i / COLS) * S); g.beginPath(); g.rect(5, 5, S - 10, S - 5); g.clip();
-    if (i < PINES.length) { if (sheet) drawBroadleaf(g, R, i, sheet); else drawPine(g, R, PINES[i]); } else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
+    if (i < PINES.length) { if (photo) drawPhotoTree(g, i, photo); else if (sheet) drawBroadleaf(g, R, i, sheet); else drawPine(g, R, PINES[i]); } else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
     g.restore();
   }
   return canvas;
@@ -388,6 +397,8 @@ export function plantThicket(woods, city, h, styleName = 'coast') {
         }
         // 金網の外の足元に、小さい雑草をまばらに
         if (style.fence && R() < .06 * (seen === 1)) put(w, ...at(s, FENCE_IN * .4), KIND[R() < .5 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .7, .4 + R() * .45, R, 0);
+        // 林のふち: 歩道・道との境目が一直線に見えないように、短い草を不ぞろいに
+        if (grove && R() < .34 * (seen === 1)) put(w, ...at(s + R() * .4, .10 + R() * .45), KIND[R() < .75 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .9, .28 + R() * .42, R, 0);
         // 高い所: 松。手前は若木と低い松、奥に大きい松。かたまりと切れ目を作る
         for (const [d0, d1, chance, low, high] of style.rows) {
           if (R() > chance * plot.pine * (seen === 1 ? 1 : .5)) continue;
@@ -410,7 +421,7 @@ export function plantThicket(woods, city, h, styleName = 'coast') {
       }
     }
   }
-  const sheet = thicketAtlas(seeded, grove ? h.trees().image : null);
+  const sheet = thicketAtlas(seeded, grove && !h.photo ? h.trees().image : null, grove ? h.photo : null);
   // こまごとの、絵のある範囲 [横の半幅, 下, 上](0..1)。板をこの大きさに切り詰めて、余白を描かない
   const probe = document.createElement('canvas'), m = 64; probe.width = m * COLS; probe.height = m * ROWS; const pc = probe.getContext('2d', { willReadFrequently: true }); pc.drawImage(sheet, 0, 0, probe.width, probe.height);
   const pd = pc.getImageData(0, 0, probe.width, probe.height).data;
@@ -443,4 +454,20 @@ export function plantThicket(woods, city, h, styleName = 'coast') {
   }
   if (style.fence) plantFence(woods, city, h);
   document.body.dataset[grove ? 'shonanGrove' : 'shonanThicket'] = count.low + ',' + count.pine;
+}
+
+// 中央分離帯の植え込み: のっぺりした箱に、刈りこんだ葉のむらを付ける(形・色・位置はそのまま)
+export function leafyHedges(city, seeded) {
+  const n = 256, c = document.createElement('canvas'), R = seeded(4401); c.width = c.height = n; const g = c.getContext('2d'); g.fillStyle = '#6c6c6c'; g.fillRect(0, 0, n, n);
+  for (let i = 0; i < 2600; i++) { const x = R() * n, y = R() * n, r = 2.2 + R() * 3.4, a = R() * 3, l = Math.round(70 + i / 2600 * 110 + R() * 60); g.fillStyle = `rgb(${l},${l},${Math.round(l * .92)})`; for (const u of [-n, 0, n]) for (const v of [-n, 0, n]) if (x + u > -9 && x + u < n + 9 && y + v > -9 && y + v < n + 9) { g.beginPath(); g.ellipse(x + u, y + v, r * 1.5, r * .8, a, 0, 6.283); g.fill(); } }
+  const leaf = new T.CanvasTexture(c); leaf.wrapS = leaf.wrapT = T.RepeatWrapping; leaf.anisotropy = 4;
+  city.traverse((m) => {
+    if (m.name !== 'median-hedges') return;
+    m.material.onBeforeCompile = (sh) => {
+      sh.uniforms.leaf = { value: leaf };
+      sh.vertexShader = 'varying vec2 leafAt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nleafAt = (abs(normal.y) > .5 ? position.xz : vec2(position.x * abs(normal.z) + position.z * abs(normal.x), position.y)) * .62;');
+      sh.fragmentShader = 'varying vec2 leafAt; uniform sampler2D leaf;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= .30 + 1.35 * texture2D(leaf, leafAt).r;');
+    };
+    m.material.customProgramCacheKey = () => 'leafy-hedge'; m.material.needsUpdate = true;
+  });
 }

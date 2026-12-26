@@ -3193,16 +3193,18 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (data.highways) T('buildHighways', () => buildHighways(data, city, blocked.onRoad));
     T('buildRailways', () => buildRailways(data, city, blocked.onRoad));
     if (native) {   // 湘南: 国道134号の松林だけ、藪と黒松にする
-      const { coastWoods, plantThicket, thicketBeside } = await import('./shonan-thicket.js?v=10');
+      const { coastWoods, plantThicket, thicketBeside, leafyHedges } = await import('./shonan-thicket.js?v=13');
+      const photo = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = 'picture/akagi/trees.webp?v=11'; });   // 樹種ごとの木の絵(赤城山と共用)
       const coastal = coastWoods(data.woods);
       plan.beside = thicketBeside(coastal, pointIn);
-      const planting = { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0, trees: makeTreeAtlas };
+      const planting = { seeded, inPoly, pointIn, onRoad: blocked.onRoad, blocked, onRail: enoden?.onRail, ground: (x, z) => TERRAIN?.at(x, z) ?? 0, trees: makeTreeAtlas, photo };
       city.add(polyFill([...coastal], 0.03, 0x496531));
       T('plantThicket', () => plantThicket(coastal, city, planting));
       // ほかの林: 赤城山と同じ木を 1 本ずつ(長い板の森の絵は使わない)
       const groves = new Set(data.woods.filter((w) => !coastal.has(w)));
       city.add(polyFill([...groves].filter((w) => !w.t), 0.03, 0x4f6a37));
       T('plantGroves', () => plantThicket(groves, city, planting, 'grove'));
+      T('leafyHedges', () => leafyHedges(city, seeded));
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
       // Keep native land and facade materials on their standard Lambert shaders.
