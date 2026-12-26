@@ -950,7 +950,7 @@ export const MENU_GROUPS = [
   ] },
   { key: 'others', label: 'Others', courses: [
     ['route66Original', 'クルージング用。最初期開発マップ、SketchUp等・手作業。'],
-    ['forest', 'ドリフト用。最初期開発マップ、Voxel等・手作業。'],
+    ['forest', 'ドリフト用。最初期開発マップ、SketchUp・Voxel・手作業。'],
     ['gunma', 'ドリフト用。AIによるThree.js作成マップ。'],
     ['neoOriginal', 'クルージング用。AIによるThree.js作成マップ。'],
     ['nihonbashi', '地図情報を利用したマップ。広すぎて開発中。'],
