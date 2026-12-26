@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a20';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a21';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -8788,7 +8788,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const OSAKA_THEMES = ['上田正樹,悲しい色やね (1983)', 'やしきたかじん,やっぱ好きやねん (1986)', '海原千里・万里,大阪ラプソディー (1976)'];
   const OSAKA_THEME_PICK = OSAKA_THEMES[Math.floor(Math.random() * OSAKA_THEMES.length)];
   const GUNMA_THEME_LABEL = {
-    gunma: 'NIKO,Night of Fire (1997)',
+    gunma: 'Yellow Magic Orchestra,Tong Poo (1978)',
     akagi: 'NIKO,Night of Fire (1997)',
     haruna: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',

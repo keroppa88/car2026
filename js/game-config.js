@@ -977,7 +977,7 @@ export const DEMO_MAPS = [
   { course: 'haruna', video: 'NNaJxMutEIE', label: "Max Coveri,Running In The 90's (1998)", sky: 'default' },
   { course: 'gunma', video: '2T7TXVtGGFc', label: 'Yellow Magic Orchestra,Tong Poo (1978)', sky: 'default' },
   { course: 'route66Original', video: 'TMQeYF_xOxE', label: 'David Ferguson,The Housebuilding Song (2021)', sky: 'default' },
-  { course: 'forest', video: 'FTBWiUkR69w', label: 'The Kentucky Headhunters,Dumas Walker (1990)', sky: 'default' },   // 森林地帯: コースの曲がないので仮に選んだ曲
+  { course: 'forest', video: 'AgHaGrZkkv4', label: 'The Doors,People Are Strange (1967)', sky: 'music' },
 ];
 // メニューに出すコース。モンテカルロ(monaco)・メトロポリス(tokyoeki)は設定だけ残してメニューには出さない
 export const COURSE_ORDER = MENU_GROUPS.flatMap((g) => g.courses.map(([key]) => key));
