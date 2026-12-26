@@ -270,6 +270,23 @@ export function parcelPainter(houses,roads){
     mat.addEventListener('dispose',()=>{mask.dispose();coverage.dispose();pavement.dispose()});
     return mat;
   }
+  // その場所が草か(庭の草の塗りと同じ式)。どの敷地でもない所は undefined
+  const near=new Map();
+  for(const p of new Set([...tiles.values()].flat()))
+    for(let i=Math.floor((p.x-p.radius)/32);i<=Math.floor((p.x+p.radius)/32);i++)for(let j=Math.floor((p.z-p.radius)/32);j<=Math.floor((p.z+p.radius)/32);j++){
+      const k=i*65536+j;if(!near.has(k))near.set(k,[]);near.get(k).push(p);
+    }
+  paint.lawn=(px,pz)=>{
+    let best=Infinity,lawn;
+    for(const {x,z,u,v,c,s,front,base,mix,home,seed} of near.get(Math.floor(px/32)*65536+Math.floor(pz/32))||[]){
+      const pad=home?2.6+(seed%4)*.45:4.5,dx=px-x,dz=pz-z,a=dx*c+dz*s,b=dz*c-dx*s,side=Math.abs(a)-u;
+      if(side>pad||b>v+front||b< -v-pad)continue;
+      const dist=Math.max(side,Math.abs(b)-v);if(dist>=best)continue;best=dist;
+      lawn=base===grass||mix===grass&&T.MathUtils.smoothstep(Math.max(side+1,-b-v+1,Math.abs(a)-2.4)+.9,-.4,3.6)>.62;
+    }
+    return lawn;
+  };
+  paint.site=(x,z)=>!!siteAt(x,z);
   paint.tiles=tiles;
   return paint;
 }

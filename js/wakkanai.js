@@ -5,7 +5,7 @@ import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOff
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=33';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=23';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=24';
 import { minato } from './wakkanai-minato.js?v=4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261224-local1';
@@ -18,7 +18,9 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=6';
+import { groves } from './wakkanai-groves.js?v=7';
+import { loadArt } from './tree-art.js?v=4';
+import { roadVerge } from './wakkanai-verge.js?v=1';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
@@ -153,7 +155,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, treeArt] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -169,6 +171,7 @@ export async function buildWakkanai(root, config, lights) {
       return [];
     }),
     shallows('map/wakkanai-ford.bin?v=1'),
+    loadArt('picture/wakkanai/trees.webp?v=1'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -534,7 +537,6 @@ export async function buildWakkanai(root, config, lights) {
   }
   const atWorks=wakkanaiCrematorium(mesh,heightAt);
   const cremate=crematoriumActivity(root,atWorks.flue,inside,lights?.audio);
-  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3));
   const windFarm=waterworksWindFarm(root,heightAt);
   const atShed=portShed(mesh,heightAt);
   const atFerry=ferryBuildings(root,heightAt);
@@ -563,6 +565,27 @@ export async function buildWakkanai(root, config, lights) {
     return false;
   }
   const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22),cover.parking,inside,paved);
+  // 木: 元の林と、街路樹のナナカマド。taken: 街路樹を植えない所(建物・電柱・店の前・止めた車)
+  const fronts=[...places,...namedBuildings];
+  const taken=(x,z)=>{
+    if(unavailable(x,z,1.1)||atCar(x,z,1.2))return true;
+    for(let a=0;a<8;a++)if(poles.has(poleKey(x+Math.cos(a*.785)*2.6,z+Math.sin(a*.785)*2.6)))return true;
+    return fronts.some(([,a,b,w,d,c,s])=>{   // 名前のある店や施設の前 7 m はあける
+      const u=x-a,v=z-b;return Math.abs(u*c-v*s)<w+7&&Math.abs(u*s+v*c)<d+7||Math.abs(u*c+v*s)<w+7&&Math.abs(v*c-u*s)<d+7;
+    });
+  };
+  taken.ground=streetHeight;
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{art:treeArt,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken});
+  // 道と草地のさかい目の草
+  const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
+  const lots=cover.parking.map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
+  const grassy=(x,z)=>{
+    const lawn=yardMaterial.lawn(x,z);if(lawn!==undefined)return lawn;
+    const k=nodeAt(x,z);if(!(h[k]>0)||paved[k]||apronNodes.has(k)||developed(k)||cover.ground[k]&32||(cover.ground[k]&15)>9)return false;
+    if(yardMaterial.site(x,z)||x>-4215&&x<-4130&&z>-2002&&z<-1840)return false;
+    return !lots.some(([a,b,c,d,p])=>x>=a&&x<=b&&z>=c&&z<=d&&inside(x,z,p));
+  };
+  const updateVerge=roadVerge(root,streets,streetHeight,grassy,(x,z)=>!unavailable(x,z,.15));
   const updatePeople=people(root,streets.all.filter(r=>!isHillLane(r)),streets.clear,streetHeight,
     (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
@@ -679,7 +702,8 @@ export async function buildWakkanai(root, config, lights) {
       walls.update(eye);
       updatePeople(playerPosition,night.on);
       updateParking(playerPosition);
-      updateGroves(playerPosition);
+      updateGroves(playerPosition,night.on);
+      updateVerge(camera.position,night.on);
       vending.update(camera,night.on);
       updateTufts(camera.position,night.on);
       cremate(dt,camera,playerPosition,night.on);
@@ -745,6 +769,14 @@ async function shallows(url){
   return read;
 }
 
+// 水面のむらの絵(海と川で共用)
+let chopTex = null;
+function chopMap() {
+  if (chopTex) return chopTex;
+  const grain = new Uint8Array(65536); for (let i = 0, q = 47; i < grain.length; i++) grain[i] = (q = Math.imul(q, 1664525) + 1013904223 | 0) >>> 24;
+  chopTex = new T.DataTexture(grain, 256, 256, T.RedFormat); chopTex.wrapS = chopTex.wrapT = T.RepeatWrapping; chopTex.minFilter = T.LinearMipmapLinearFilter; chopTex.magFilter = T.LinearFilter; chopTex.generateMipmaps = true; chopTex.needsUpdate = true;
+  return chopTex;
+}
 function inlandWater(mesh, data, ford) {
   const chunks = new Map(), cells = new Map();
   for (const [x, z, xy, indices, levels] of data.tiles) {
@@ -787,11 +819,14 @@ function inlandWater(mesh, data, ford) {
   });
   // 浅瀬は底が透けて、明るくにごった色に
   material.onBeforeCompile = shader => {
-    shader.uniforms.ford = {value: ford.map};
+    shader.uniforms.ford = {value: ford.map}; shader.uniforms.chop = {value: chopMap()};
     shader.vertexShader = 'varying vec2 pond;\n' + shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n pond = position.xz;');
-    shader.fragmentShader = 'varying vec2 pond; uniform sampler2D ford;\n' + shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    shader.fragmentShader = 'varying vec2 pond; uniform sampler2D ford, chop;\n' + shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       float shallow = texture2D(ford, (pond + vec2(9600.,6400.)) / vec2(19200.,12800.)).r;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.070,.225,.235), smoothstep(.02,.75,shallow) * .80);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.070,.225,.235), smoothstep(.02,.75,shallow) * .80);
+      // のっぺりした一色にならないように、大小のむらを足し、少し灰色に寄せる
+      float ripple = (texture2D(chop, vec2(pond.x*.8+pond.y*.6, pond.y*.8-pond.x*.6)*vec2(.006,.015)).r-.5)*.8+(texture2D(chop, pond*vec2(.0009,.0013)).r-.5)*.9;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.055,.105,.120), .45) * (1. + ripple * .38);`);
   };
   for (const {vertices,faces} of chunks.values()) {
     const geo = new T.BufferGeometry();
@@ -2253,11 +2288,12 @@ function distantIsland(root, positions, indices, depth) {
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  const chop = chopMap();
   function backdrop(geometry, sea, local = false) {
     const mat = new T.ShaderMaterial({
       side: T.DoubleSide,
       extensions: { derivatives: true },
-      uniforms: { waveTime: { value: 0 }, shade: { value: 1 }, shore: { value: shore } },
+      uniforms: { waveTime: { value: 0 }, shade: { value: 1 }, shore: { value: shore }, chop: { value: chop } },
       vertexShader: `
         varying float altitude, sunlight, dist;
         varying vec2 locationXZ;
@@ -2274,7 +2310,7 @@ function distantIsland(root, positions, indices, depth) {
         }`,
       fragmentShader: `
         uniform float shade;
-        uniform sampler2D shore;
+        uniform sampler2D shore, chop;
         uniform float waveTime;
         varying float altitude, sunlight, dist;
         varying vec2 locationXZ;
@@ -2283,29 +2319,23 @@ function distantIsland(root, positions, indices, depth) {
           land *= .8 + .42 * sunlight;
           vec2 uvSea = (locationXZ / 16.0 + vec2(600.5,400.5)) / vec2(1201.,801.);
           float depthCode = texture2D(shore,clamp(uvSea,0.,1.)).r;
-          vec3 ocean = mix(vec3(.029,.079,.104),vec3(.022,.122,.191),smoothstep(.04,.25,depthCode));
-          ocean = mix(ocean,vec3(.075,.312,.307),smoothstep(.25,.88,depthCode));
+          // やや曇りの日の、灰色がかった静かな海(利用者の写真)
+          vec3 ocean = mix(vec3(.044,.094,.126),vec3(.052,.124,.172),smoothstep(.04,.25,depthCode));
+          ocean = mix(ocean,vec3(.110,.200,.205),smoothstep(.25,.88,depthCode));
           ${local && sea ? `
-          // Harunako slope waves, with longer, steeper swells. Filter by screen footprint.
-          vec2 p = locationXZ;
-          float t = waveTime;
-          float fw = max(length(fwidth(p)), 1e-4); vec2 g = vec2(0.0);
-          #define SWW(dx, dy, k, sp, a) g += vec2(dx, dy) * cos(dot(p, vec2(dx, dy)) * (k) + t * (sp)) * (a) * clamp((6.2832 / (k) / fw - 3.0) / 5.0, 0.0, 1.0);
-          SWW(0.80, 0.60, 0.12, 0.64, 0.28)
-          SWW(-0.50, 0.87, 0.23, 0.95, 0.21)
-          SWW(0.97, -0.26, 0.45, 1.3, 0.11)
-          SWW(-0.71, -0.71, 0.75, 1.7, 0.08)
-          SWW(0.26, 0.97, 1.25, 2.2, 0.055)
-          SWW(-0.94, 0.34, 2.10, 2.8, 0.035)
-          vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-          vec3 eye = normalize(cameraPosition - vec3(p.x,0.,p.y));
-          float fres = pow(1.-clamp(dot(n,eye),0.,1.),4.);
-          float glint = clamp(dot(reflect(-eye,n),normalize(vec3(-.7,.65,.28))),0.,1.);
-          vec3 surface = mix(ocean*(1.+.42*n.x),vec3(.34,.54,.75),fres*.53);
-          surface += vec3(1.,.96,.86)*(.34*pow(glint,12.)+1.4*smoothstep(.984,.999,glint));
+          // 細かく描かず、雰囲気で。波は荒くない(利用者の指示)。きまった間隔の波を重ねると遠くで縞(モアレ)になるので、
+          // むらの絵を、別々の向きへゆっくり流して重ねる。遠くは自然にならされて、風の筋だけが残る
+          vec2 p = locationXZ; float t = waveTime;
+          vec3 eye = normalize(cameraPosition - vec3(p.x,0.,p.y)); float far = length(cameraPosition.xz-p);
+          float a1 = texture2D(chop, vec2(p.x*.8+p.y*.6, p.y*.8-p.x*.6)*vec2(.0052,.0118)+t*vec2(.0014,-.0026)).r-.5;
+          float a2 = texture2D(chop, vec2(p.x*.5-p.y*.87, p.y*.5+p.x*.87)*vec2(.00105,.0019)-t*vec2(.0005,.0009)).r-.5;
+          float gust = texture2D(chop, vec2(p.x*.94+p.y*.34, p.y*.94-p.x*.34)*vec2(.000028,.00011)+t*.000012+a2*.0016).r;
+          float rough = smoothstep(.36,.62,gust), wave = (a1+a2*1.1)*mix(.45,.85,rough)*(1.-.5*smoothstep(300.,1800.,far));
+          float glance = pow(1.-clamp(eye.y,0.,1.), mix(4.6,3.4,rough));
+          vec3 surface = mix(ocean*(1.+wave*.8)*mix(1.10,.92,rough), vec3(.315,.400,.470), clamp(.08+.66*glance+wave*.16,0.,.82));
           ocean = mix(surface,ocean,smoothstep(900.,2850.,length(cameraPosition.xz-p)));
           ` : ''}
-          ocean = mix(ocean,vec3(.055,.121,.20),smoothstep(4500.,35000.,length(cameraPosition.xz-locationXZ))) * shade;
+          ocean = mix(ocean,vec3(.225,.298,.36),.75*smoothstep(1500.,14000.,length(cameraPosition.xz-locationXZ))) * shade;
           gl_FragColor = vec4(${sea ? 'ocean' : 'land * shade'},1.);
           #include <tonemapping_fragment>
           #include <encodings_fragment>

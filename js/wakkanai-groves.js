@@ -1,9 +1,9 @@
-// Trees inside drawn outlines, using the same tree cards as the Akagi course.
-// Only those within 200 m of the player are drawn.
-import { treeBillboards } from './osm-city.js?v=20261219-st1';
-import { nearbyInstances } from './wakkanai-nearby.js?v=3';
+// Trees inside drawn outlines. 木の絵は樹種ごと(赤城山と同じ方式。picture/wakkanai/trees.webp)。近い木だけを描く。
+// ます: 0-3 ナナカマド(0・2 実、1・3 花), 4-6 カエデ, 7-8 ミズナラ, 9 ハルニレ, 10-11 シラカンバ
+import { assignSpecies, unlike, hash, lump, tally } from './tree-art.js?v=4';
+import { treeGrove } from './tree-grove.js?v=1';
 
-const RANGE=200,SPACING=3.3;
+const SPACING=3.3;
 // [lowest, highest] tree in metres, then the outline.
 const areas=[
   // Both sides of the crematorium car park
@@ -36,7 +36,7 @@ const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0]
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked){
+export function groves(root,height,inside,surveyed,blocked,{art,sun,streets,taken}){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -58,9 +58,49 @@ export function groves(root,height,inside,surveyed,blocked){
     if(!blocked(x,z,.4))trees.push([x,height(x,z)-.25,z,surveyed[i+2]/10]);
   }
   for(const [x,z,size,lift] of single)trees.push([x,height(x,z)-.2+lift,z,size]);
-  const updates=treeBillboards(trees,'wakkanai-trees').map(mesh=>{
-    root.add(mesh);
-    return nearbyInstances([mesh],RANGE);
+  // 元からある木: 場所と高さはそのまま。まわりに木が多いほど林の奥とみて下を暗くする
+  const near=new Map(),key=(x,z)=>Math.floor(x/8)*65536+Math.floor(z/8);
+  for(const [x,,z] of trees){const k=key(x,z);near.set(k,(near.get(k)||0)+1)}
+  const list=trees.map(([x,y,z,size])=>{
+    let n=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)n+=near.get(key(x,z)+i*65536+j)||0;
+    return {x,y,z,h:size*.93,crowd:n,deep:Math.min(.6,Math.max(0,n-7)*.045)};
   });
-  return position=>{for(const update of updates)update(position)};
+  assignSpecies(list,[
+    {name:'カエデ',share:.27,cells:[[4,.34],[5,.33],[6,.33]]},
+    {name:'ミズナラ',share:.27,cells:[[7,.7],[8,.3]],fit:t=>.4+Math.min(1,t.crowd/14)},
+    {name:'ハルニレ',share:.34,cells:[[9,1]]},
+    {name:'シラカンバ',share:.12,cells:[[10,.5],[11,.5]],fit:t=>.3+(lump(t.x,t.z,40,9)>.55?1:0)},
+  ]);
+  const rowans=streetRowans(streets,taken,(x,z)=>near.has(key(x,z)));
+  unlike([...list,...rowans],{cells:[4,5,6,7,8,9,10,11],away:t=>t.crowd===undefined?99:t.crowd<7?0:99,edge:1,apart:16});
+  const grove=treeGrove({art,trees:[...list,...rowans],sun,name:'wakkanai-trees',reach:300,night:120});
+  root.add(grove.mesh);
+  document.body.dataset.wakkanaiSpecies=JSON.stringify({...tally(list),ナナカマド:rowans.length});
+  return (position,night)=>grove.update(position,night);
+}
+
+// 街路樹のナナカマド(利用者の指示)。市街地の歩道の車道側に、とぎれとぎれの並木で。
+// 出入口・横断歩道・電柱・街灯・店の前はあける
+function streetRowans(streets,taken,wooded){
+  const out=[],used=new Map(),key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
+  for(const r of streets.all){
+    if(!r.heights||!(r.walk>=2)||r.w<3.2)continue;
+    for(const side of [-1,1]){
+      const h=r.heights[side];if(!h)continue;
+      for(let t=5;t<r.len-5;t+=1.5){
+        const cx=r.x+r.dx*t,cz=r.z+r.dz*t;
+        if(lump(cx,cz,95,side>0?31:32)<.62)continue;          // 並木のある通りと、ない通り
+        const o=r.w+.62,x=cx+r.dz*side*o,z=cz-r.dx*side*o,i=t/r.len*(h.length-1);
+        let kerb=true;for(let k=-4;k<=4;k++)if(!(h[Math.round(i+k)]>.14))kerb=false;
+        if(!kerb||!streets.curb.urban(x,z)||wooded(x,z))continue;
+        let free=true;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const [u,v] of used.get(key(x,z)+a*65536+b)||[])if((u-x)**2+(v-z)**2<144)free=false;
+        if(!free||taken(x,z))continue;
+        const k=key(x,z);if(!used.has(k))used.set(k,[]);used.get(k).push([x,z]);
+        const n=out.length%4;   // 同じ絵が並ばないように、順に変える
+        out.push({x,z,y:0,h:4.4+hash(x,z,3)*1.7,kind:[0,1,2,3][(n+(hash(cx,cz,6)<.3?1:0))%4]+(hash(x,z,8)<.5?.5:0),kindOf:'ナナカマド',w:.86+hash(x,z,18)*.16});
+      }
+    }
+  }
+  for(const t of out)t.y=taken.ground(t.x,t.z)-.06;
+  return out;
 }
