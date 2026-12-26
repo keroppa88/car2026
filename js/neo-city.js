@@ -1,4 +1,5 @@
-import {treeBillboards} from './osm-city.js?v=20261219-st1';
+import {loadArt,artMesh,hash} from './tree-art.js?v=4';
+import {grassTufts} from './grass-tufts.js?v=1';
 import * as T from '../lib/three.module.js';
 
 // One shared colour / night atlas. Tiles 0..15 are shopfronts, 16..31 signs.
@@ -197,6 +198,12 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
             float aggregate=texture2D(grit,uvTown/9.).r-.5;
             float wear=texture2D(grit,uvTown/288.).r-.5;
             diffuseColor.rgb*=.92+.44*aggregate+.24*wear;
+            // 草地: 一色に見えないように、葉の細かい明暗と、枯れかけのむら
+            float lawn=smoothstep(.02,.07,vColor.g-max(vColor.r,vColor.b*1.15));
+            if(lawn>0.){
+              float blade=texture2D(grit,uvTown/vec2(5.,13.)).r-.5,patchy=texture2D(grit,uvTown/760.).r*.6+texture2D(grit,uvTown/210.).r*.4-.5;
+              diffuseColor.rgb*=mix(vec3(1.),vec3(.80,.80,.72)*(1.+.55*blade+.9*patchy)*(1.+vec3(.22,.05,-.05)*smoothstep(0.,.3,patchy)),lawn);
+            }
           }else{
             float stain=texture2D(grit,(uvTown+vec2(0.,townPos.y))/144.).r;
             diffuseColor.rgb*=(.7+.3*smoothstep(.1,3.7,townPos.y))*(.955+.09*stain);
@@ -249,7 +256,14 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
     }
     q.idx.push(i,i+1,i+2,i,i+2,i+3);
   }
+  // 草地(緑の平らな面)と、その上の小道などを覚えておく。草の株を生やす所を決めるため
+  const lawns=[],overs=new Map();
   function flat(x,z,w,d,y,col){
+    if(y>.05&&y<.12&&w>2&&d>1){
+      const g=col>>8&255,q={y,w:w/2,d:d/2,C,S,at:point(x,0,z)};
+      if(g>(col>>16&255)+8&&g>(col&255)+30&&y<.08)lawns.push(q);
+      else{const n=Math.ceil(Math.hypot(w,d)/2/24)+1,i=Math.floor(q.at[0]/24),j=Math.floor(q.at[2]/24);for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++){const k=(i+a)*4096+j+b;if(!overs.has(k))overs.set(k,[]);overs.get(k).push(q)}}
+    }
     face(point(x-w/2,y,z+d/2),point(x+w/2,y,z+d/2),point(x+w/2,y,z-d/2),point(x-w/2,y,z-d/2),col);
   }
   function front(x,y,z,w,h,col,tile=-1){
@@ -764,7 +778,7 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
         }
 
       }else{
-        flat(0,58,20,91,.07,0x809858);
+        flat(0,58,20,91,.07,0x83975f);
         flat(0,19,20.4,3.4,.102,0xc1ad90);
         for(const z of [12,24,72,88])for(const u of [-5,5])tree(u,z,7+rand()*5);
         if((x-begin)%100!==50){
@@ -1098,7 +1112,7 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
     frame(x+2,0);
     if(river(x+2))continue;
     const coast=port(x+2),bank=coast?axis(x+2)-8:-380;
-    flat(0,(380+bank)/2,4.01,380-bank,0,coast?0x858782:0x8a9774);
+    flat(0,(380+bank)/2,4.01,380-bank,0,coast?0x858782:0x83975f);
     if(coast)box(0,-3,bank+.5,4.02,3,1.4,0x848886);
   }
   for(const [l,r,sea] of [...rivers,[11040,11820,true]]){
@@ -1196,24 +1210,45 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
       chunks.push(m);group.add(m);
     }
   }
-  // Share Akagi's atlas; split only its instance buffers into local clusters.
-  for(const source of treeBillboards(trees,'tokyo-street-trees')){
-    const groups=new Map(),m=new T.Matrix4(),c=new T.Color();
-    for(let i=0;i<source.count;i++){
-      source.getMatrixAt(i,m);
-      const key=Math.floor(m.elements[12]/380);
-      if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push(i);
+  // 木: 樹種ごとの絵(赤城山と共用)と、街路樹向きの丸い木(稚内のナナカマドと共用)。380 m ごとに分けて描く
+  const groves=[],sun=new T.Vector3(-.47,.70,.53).normalize();
+  const forest=Promise.all([loadArt('picture/akagi/trees.webp?v=11'),loadArt('picture/wakkanai/rowans.webp?v=1')]).then(arts=>{
+    const groups=new Map(),used=new Map(),cells=[[0,1,4,7,8,10,6,5,11,3],[1,3,5,6,8,10,11,14]];
+    for(const [x,y,z,h] of trees){
+      const small=h<7||hash(x,z,1)<.25?1:0,list=cells[small];
+      // となりの木と同じ絵にしない
+      const near=new Set();for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const o of used.get((Math.floor(x/16)+a)*4096+Math.floor(z/16)+b)||[])if(o[2]===small&&Math.hypot(o[0]-x,o[1]-z)<16)near.add(o[3]);
+      let kind=list[0];for(let n=0;n<8;n++){kind=list[Math.floor(hash(x,z,20+n)*list.length)];if(!near.has(kind))break}
+      const c=Math.floor(x/16)*4096+Math.floor(z/16);if(!used.has(c))used.set(c,[]);used.get(c).push([x,z,small,kind]);
+      const key=Math.floor(x/380)*2+small;if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push({x,y:y-.04,z,size:h*.98/arts[small].box[kind][3],w:.9+hash(x,z,2)*.18,kind:kind+(hash(x,z,3)<.5?.5:0),tone:.92+hash(x,z,4)*.2,deep:0});
     }
-    for(const ids of groups.values()){
-      const mesh=new T.InstancedMesh(source.geometry,source.material,ids.length);
-      ids.forEach((i,j)=>{
-        source.getMatrixAt(i,m);mesh.setMatrixAt(j,m);
-        source.getColorAt(i,c);mesh.setColorAt(j,c);
-      });
-      mesh.computeBoundingSphere();chunks.push(mesh);group.add(mesh);
+    for(const [key,list] of groups){
+      const g=artMesh(arts[key&1],sun,list.length,'neo-street-trees');list.forEach((t,i)=>g.set(i,t,t.size));g.done();
+      const c=new T.Vector3();for(const t of list)c.add(new T.Vector3(t.x,4,t.z));c.divideScalar(list.length);
+      g.mesh.boundingSphere=new T.Sphere(c,Math.max(...list.map(t=>Math.hypot(t.x-c.x,t.z-c.z)))+14);g.mesh.frustumCulled=true;
+      groves.push(g.shape);chunks.push(g.mesh);group.add(g.mesh);
     }
+  }).catch(e=>console.warn('[neo] trees',e));
+  // 草地に短い草の株。ふちに多め。小道・建物・木の根元には生やさない
+  const spots=[];
+  for(const q of lawns)for(let n=Math.min(150,Math.ceil(q.w*q.d*4*.09));n>0;n--){
+    const k=n*7.31,rim=hash(q.at[0],k,1)<.35,side=hash(q.at[2],k,2)<.5?-1:1;
+    let a=(hash(q.at[0],k,3)*2-1)*q.w,b=(hash(q.at[2],k,4)*2-1)*q.d;if(rim){if(hash(q.at[0],k,5)<.5)a=side*(q.w-.15);else b=side*(q.d-.15)}
+    const x=q.at[0]+a*q.C-b*q.S,z=q.at[2]+a*q.S+b*q.C;
+    if((overs.get(Math.floor(x/24)*4096+Math.floor(z/24))||[]).some(o=>{const u=x-o.at[0],v=z-o.at[2];return o.y>q.y&&Math.abs(u*o.C+v*o.S)<o.w+.2&&Math.abs(v*o.C-u*o.S)<o.d+.2})||hit(blocks,wrap(x),z,.25))continue;
+    const spot=[x,q.y-.02,z,hash(x,z,6)*3.14,.3+hash(x,z,7)*.4,.10+hash(x,z,8)*.17];spots.push(spot);
+    if(x<start+120)spots.push([x+P,...spot.slice(1)]);else if(x>start+P-120)spots.push([x-P,...spot.slice(1)]);
   }
+  // 歩道のすぐ外の細い草地(敷地との間)にも、まばらに
+  for(const rd of roads)if(rd.main)for(let t=1;t<rd.distance-1;t+=.8)for(const side of [-1,1]){
+    if(hash(t,side,31)>.42)continue;
+    const [u,v,g]=rd.at(t),o=side*(rd.edge+.15+hash(t,side,32)*1.1),x=u-Math.sin(g)*o,z=v+Math.cos(g)*o;
+    if((overs.get(Math.floor(x/24)*4096+Math.floor(z/24))||[]).some(q=>{const a=x-q.at[0],b=z-q.at[2];return Math.abs(a*q.C+b*q.S)<q.w+.15&&Math.abs(b*q.C-a*q.S)<q.d+.15}))continue;
+    const m=wrap(x);if(hit(paving,m,z,2.6)||hit(blocks,m,z,.25)||river(m,8)||port(m))continue;
+    spots.push([m,-.01,z,hash(m,z,6)*3.14,.3+hash(m,z,7)*.4,.10+hash(m,z,8)*.17]);
+  }
+  const tufts=grassTufts({spots,name:'neo-lawn-tufts',reach:75,night:30,cap:1600});group.add(tufts.mesh);
   // Soft pools on the pavement share one texture and one instanced draw.
   const cv=document.createElement('canvas');cv.width=cv.height=128;
   const ctx=cv.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64);
@@ -1224,7 +1259,7 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
       transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false}),lamps.length);
   const matrix=new T.Matrix4();
   pools.frustumCulled=false;group.add(pools);
-  return {group,
+  return {group,forest,
     isBlocked(x,z,r){
       const u=wrap(x);
       if(port(u)&&z<axis(u)-9)return true;
@@ -1237,6 +1272,8 @@ export function createNeoCity(scene,course,tape=false,maxTextureSize=7200){
       fieldTime.value=Math.floor(performance.now()*.024)%256;
       atlas.emissiveIntensity=night ? .94 : 0;
       const p=camera.position;
+      for(const v of groves)v.value=night?.35:1;
+      const lap=p.x-wrap(p.x);tufts.update({x:p.x-lap,z:p.z},night);tufts.mesh.position.x=lap;if(hidden)tufts.mesh.visible=false;
       pools.visible=night&&!hidden;
       if(pools.visible){
         let n=0;
