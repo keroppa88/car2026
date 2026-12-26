@@ -866,10 +866,10 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const topS = new Map(); for (const key of cols) { let mx = -Infinity; for (let d = -5; d <= 5; d++) mx = Math.max(mx, top.get(key + d) ?? -Infinity); if (mx > 0) topS.set(key, mx); }
       for (let q = 0; q < nQuad; q++) { const [sd, i] = qInfo[q], t = topS.get(sd * 100000 + i); if (t !== undefined && cy(q) - route[i].y < t - 0.3) steepQ[q] = 1; }
     }
-    // 赤城山: 上がコンクリートなら、その下も道ぎわまで全部コンクリート(利用者の指示。下だけ草の帯を残さない)
+    // 赤城山: 上がコンクリートなら、その下も崖の根元まで全部コンクリート。根元と道の間の 1.2m(k = 0, 1)は草の帯(利用者の指示)
     if (akagi) {
       const topK = new Map(); qInfo.forEach(([sd, i, k], q) => { if (steepQ[q]) { const c = sd * 100000 + i; topK.set(c, Math.max(topK.get(c) ?? -1, k)); } });
-      qInfo.forEach(([sd, i, k], q) => { if (k < (topK.get(sd * 100000 + i) ?? -1)) steepQ[q] = 1; });
+      qInfo.forEach(([sd, i, k], q) => { if (k >= 2 && k < (topK.get(sd * 100000 + i) ?? -1)) steepQ[q] = 1; });
     }
     for (let q = 0; q < nQuad; q++) {
       const t = q * 6, steep = data.roadBlend ? 0 : steepQ[q], cut = data.roadBlend ? 0 : cutQ[q];   // roadBlend(秋名湖): 崖・茂みの暗い色にしない(遠くから黒い線に見えて道が浮いて見える)

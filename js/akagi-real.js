@@ -35,7 +35,19 @@ export function dressAkagi(course, scene, sun) {
       vec3 k0 = diffuseColor.rgb; vec2 w = vAt.xz; float d = length(vViewPosition);
       float gray = 1. - smoothstep(1.10, 1.30, k0.g / max(k0.r, 1e-4)), wall = gray * step(.095, k0.r), paved = gray * (1. - step(.095, k0.r)), lawn = smoothstep(.075, .16, k0.r) * (1. - gray);   // 道ぎわの草地。すぐ奥は森の日陰
       float m2 = texture2D(akB, w / 23.).b;
+#ifdef BANK
+      // コンクリートの割合。vBank.w: 壁の上端の線までの横の距離 m(下が +)。上のさかい目はぼかし、根元は草の帯の葉先が少しかかる。草だけ・壁だけの所では、もう片方の計算を省く
+      vec2 u = vec2(vExtra.y, vAt.y + vExtra.z * .6); float up = (vExtra.z - 1.2) * 2.2, r1 = 0.; wall = 0.;
+      if (vBank.w > -.7 && up > 0.) {
+        r1 = texture2D(akB, u / 2.3).g; wall = 1.;
+        if (vBank.w < .7) wall = smoothstep(-.34, .34, vBank.w + (texture2D(akB, u / 5.7).b - .5) * .4 + (r1 - .5) * .3);
+        if (up < .8) { float blades = .06 + .34 * texture2D(akB, vec2(u.x / 3.1, .37)).g + .30 * texture2D(akB, vec2(u.x / .83, up * .10)).r; wall *= smoothstep(blades - .06, blades + .06, up); }
+      }
+      if (wall > .995) lawn = 0.;
+      vec3 c = vec3(0.); if (wall < .995) c = akForest(w, d, vExtra.x, vExtra.z);
+#else
       vec3 c = akForest(w, d, vExtra.x, vExtra.z);
+#endif
       if (lawn > 0.) {
         // 葉が立って見える草: 目の方向へずらしながら、葉の先の高さから根元へ 4 段しらべ、いちばん高い葉で明暗を決める(先は明るく、根元は暗い)
         vec3 V = (vec4(vViewPosition, 0.) * viewMatrix).xyz; vec2 lean = V.xz / max(abs(V.y), .001); lean *= min(1., 3.2 / max(length(lean), .001));
@@ -51,13 +63,10 @@ export function dressAkagi(course, scene, sun) {
       }
 #ifdef BANK
       // ザラザラの濃いグレーのコンクリート。模様は道のりと高さで貼る(面の向きで切り替えないので、タイルのような継ぎ目が出ない)
-      { vec2 u = vec2(vExtra.y, vAt.y + vExtra.z * .6); float r1 = texture2D(akB, u / 2.3).g, r2 = texture2D(akB, u.yx / 7.9).g;
-        wall = step(.5, vBank.w);   // さかい目はくっきり(ぼかさない・混ぜない)
-        if (wall > 0.) {
-          float streak = texture2D(akB, vec2(u.x / 9., u.y / 160.)).b, blot = texture2D(akB, u / 37.).b;
-          vec3 g = vec3(.040, .040, .039) * mix(.40, 1.60, r1 * .65 + r2 * .35) * mix(.84, 1.12, streak) * mix(.74, 1.22, blot);
-          c = mix(c, g, wall);   // コンクリートの上に緑は出さない
-        } }
+      if (wall > 0.) {
+        float r2 = texture2D(akB, u.yx / 7.9).g, streak = texture2D(akB, vec2(u.x / 9., u.y / 160.)).b, blot = texture2D(akB, u / 37.).b;
+        c = mix(c, vec3(.040, .040, .039) * mix(.40, 1.60, r1 * .65 + r2 * .35) * mix(.84, 1.12, streak) * mix(.74, 1.22, blot), wall);
+      }
 #endif
       if (paved > 0.) c = mix(c, vec3(.088, .089, .089) * mix(.72, 1.25, texture2D(akB, w / 2.1).r) * mix(.8, 1.18, m2), paved);
       diffuseColor.rgb = c;`,
@@ -293,7 +302,7 @@ function lowerCrowns(map) {
   const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.anisotropy = 4; return out;
 }
 
-// 道わきの斜面の点ごとに、まわりとならした向き(xyz)と、コンクリートの割合(w)、道のりを持たせる。面の形は変えない
+// 道わきの斜面の点ごとに、まわりとならした向き(xyz)と、壁の上端の線までの距離(w)、道のりを持たせる。面の形は変えない
 function smoothBanks(course) {
   const { routeS, route, scenery } = course, all = []; scenery.traverse((o) => { if (o.isMesh && o.userData.bank) all.push(o); }); if (!all.length) return;
   const { row, n } = all[0].userData.bank, size = 2 * n * row, N = new Float32Array(size * 3), K = new Float32Array(size * 3), KA = new Float32Array(size), LINKS = 12, link = new Int32Array(size * LINKS), count = new Uint8Array(size), same = new Int32Array(size).fill(-1);
@@ -312,20 +321,26 @@ function smoothBanks(course) {
     }
   }
   for (let g = 0; g < size; g++) { const l = Math.hypot(N[g * 3], N[g * 3 + 1], N[g * 3 + 2]) || 1; for (let q = 0; q < 3; q++) { N[g * 3 + q] /= l; if (KA[g]) K[g * 3 + q] /= KA[g]; } }
-  for (let pass = 0; pass < 4; pass++) {   // 日当たりの向きだけ、となりの点とならす(タイル張りに見えないように)。コンクリートと草のさかい目はぼかさない(利用者の指示)
+  for (let pass = 0; pass < 4; pass++) {   // 日当たりの向きだけ、となりの点とならす(タイル張りに見えないように)。コンクリートと草のさかい目は、下の「壁の上端の線」で決める
     const M = N.slice(); for (let g = 0; g < size; g++) { const m = count[g]; if (!m) continue; for (let q = 0; q < 3; q++) { let s = 0; for (let e = 0; e < m; e++) s += M[link[g * LINKS + e] * 3 + q]; N[g * 3 + q] = M[g * 3 + q] * .4 + s / m * .6; } }
   }
   // 草・茂み・森の色も、点ごとにならす(面ごとの四角い色分けを残さない)
   for (let pass = 0; pass < 2; pass++) { const M = K.slice(), H = KA.slice(); for (let g = 0; g < size; g++) { let m = 0, x = 0, y = 0, z = 0; for (let e = 0; e < count[g]; e++) { const h = link[g * LINKS + e]; if (H[h]) { m++; x += M[h * 3]; y += M[h * 3 + 1]; z += M[h * 3 + 2]; } } if (!m) continue; const w = H[g] ? .5 : 1; K[g * 3] = M[g * 3] * (1 - w) + x / m * w; K[g * 3 + 1] = M[g * 3 + 1] * (1 - w) + y / m * w; K[g * 3 + 2] = M[g * 3 + 2] * (1 - w) + z / m * w; KA[g] = 1; } }
+  // 壁の上端の線: 道の点ごとに、コンクリートが道の端から何 m までかを出し、道に沿ってなめらかにする(3m ごとの列の階段を残さない)
+  const off = (g) => { const f = g - g % row, r = Math.floor(g % (n * row) / row), d = (h) => Math.hypot(at[h * 3] - route[r].x, at[h * 3 + 2] - route[r].z); return d(g) - d(f); };
+  let T = new Float32Array(2 * n).fill(.6);
+  for (const o of all) if (o.userData.level === 'fine') { const { id, wall } = o.userData.bank; for (let i = 0; i < id.length; i++) if (wall[i]) { const s = Math.floor(id[i] / row), d = off(id[i]); if (d > T[s]) T[s] = d; } }
+  for (let pass = 0; pass < 4; pass++) { const M = T.slice(); for (let s = 0; s < 2 * n; s++) { const i = s % n; T[s] = (M[i ? s - 1 : s] + M[s] * 2 + M[i < n - 1 ? s + 1 : s]) / 4; } }
   for (const o of all) {
     const { id, wall } = o.userData.bank, m = id.length, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3), k = o.geometry.getAttribute('color').array;
-    for (let i = 0; i < m; i++) { const g = same[id[i]], on = count[g]; bank[i * 4] = on ? N[g * 3] : 0; bank[i * 4 + 1] = on ? N[g * 3 + 1] : 1; bank[i * 4 + 2] = on ? N[g * 3 + 2] : 0; bank[i * 4 + 3] = wall[i];
+    for (let i = 0; i < m; i++) { const g = same[id[i]], on = count[g]; bank[i * 4] = on ? N[g * 3] : 0; bank[i * 4 + 1] = on ? N[g * 3 + 1] : 1; bank[i * 4 + 2] = on ? N[g * 3 + 2] : 0; const s = Math.floor(id[i] / row), far = off(id[i]); bank[i * 4 + 3] = T[s] - far;
       if (KA[g]) { k[i * 3] = K[g * 3]; k[i * 3 + 1] = K[g * 3 + 1]; k[i * 3 + 2] = K[g * 3 + 2]; } else { k[i * 3] = .11; k[i * 3 + 1] = .17; k[i * 3 + 2] = .055; }
-      const r = Math.floor(id[i] % (n * row) / row), at3 = id[i] * 3; extra[i * 3] = 1; extra[i * 3 + 1] = routeS[r]; extra[i * 3 + 2] = Math.min(33, Math.hypot(at[at3] - route[r].x, at[at3 + 2] - route[r].z)); }   // 模様の横の位置 = 道のり、縦 = 高さと道からの距離
+      if (T[s] > 1.2 && id[i] % row < 4) { k[i * 3] = .15; k[i * 3 + 1] = .205; k[i * 3 + 2] = .07; }   // 壁の根元の草の帯
+      extra[i * 3] = 1; extra[i * 3 + 1] = routeS[s % n]; extra[i * 3 + 2] = Math.min(33, far); }   // 模様の横の位置 = 道のり、縦 = 高さと道の端からの距離
     o.geometry.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); o.geometry.setAttribute('extra', new THREE.BufferAttribute(extra, 3)); delete o.userData.bank;
   }
   // すき間をふさいだ面のうち、コンクリートの下に当たる所
   scenery.traverse((o) => { const W = o.isMesh && o.geometry.userData.stone; if (!W) return; const g = o.geometry, p = g.getAttribute('position'), r = g.getAttribute('normal'), m = p.count, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3);
-    for (let i = 0; i < m; i++) { bank[i * 4] = r.getX(i); bank[i * 4 + 1] = r.getY(i); bank[i * 4 + 2] = r.getZ(i); bank[i * 4 + 3] = W[i]; extra[i * 3] = 1; extra[i * 3 + 1] = p.getX(i) * .7 + p.getZ(i) * .7; }
+    for (let i = 0; i < m; i++) { bank[i * 4] = r.getX(i); bank[i * 4 + 1] = r.getY(i); bank[i * 4 + 2] = r.getZ(i); bank[i * 4 + 3] = W[i] ? 3 : -3; extra[i * 3 + 2] = 9; extra[i * 3] = 1; extra[i * 3 + 1] = p.getX(i) * .7 + p.getZ(i) * .7; }
     g.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); g.setAttribute('extra', new THREE.BufferAttribute(extra, 3)); });
 }
