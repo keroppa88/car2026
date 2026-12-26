@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.js';
 import { loadArt, hash } from './tree-art.js?v=4';
 import { treeGrove } from './tree-grove.js?v=1';
-import { grassTufts } from './grass-tufts.js?v=1';
+import { grassTufts } from './grass-tufts.js?v=2';
 
 // 絵(赤城山と共用)のます: コナラ・ミズナラ、カエデ、クリ、サワグルミ
 const WOODS = [[0, 14], [1, 12], [4, 16], [7, 11], [8, 10], [10, 9], [3, 6], [6, 10], [5, 6], [11, 6]], SUM = WOODS.reduce((s, w) => s + w[1], 0);

@@ -1,5 +1,5 @@
 import {loadArt,artMesh,hash} from './tree-art.js?v=4';
-import {grassTufts} from './grass-tufts.js?v=1';
+import {grassTufts} from './grass-tufts.js?v=2';
 import * as T from '../lib/three.module.js';
 
 // One shared colour / night atlas. Tiles 0..15 are shopfronts, 16..31 signs.

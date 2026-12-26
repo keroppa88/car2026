@@ -18,13 +18,26 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=10';
-import { roadVerge } from './wakkanai-verge.js?v=2';
+import { groves } from './wakkanai-groves.js?v=11';
+import { loadArt } from './tree-art.js?v=4';
+import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
+// 山際から 300 m 以内か。山 = 標高 20 m を超え、ひと続きで 0.5 平方 km 以上の所(町の中の小さな丘は数えない)
+function hillsideOf(h) {
+  const W = 1201, far = new Uint16Array(h.length).fill(65535), seen = new Uint8Array(h.length), stack = [];
+  for (let s = 0; s < h.length; s++) {
+    if (seen[s] || !(h[s] > 20)) continue; const list = [s]; seen[s] = 1; stack.push(s);
+    while (stack.length) { const k = stack.pop(); for (const n of [k - 1, k + 1, k - W, k + W]) if (n >= 0 && n < h.length && !seen[n] && h[n] > 20) { seen[n] = 1; stack.push(n); list.push(n); } }
+    if (list.length >= 2000) for (const k of list) far[k] = 0;
+  }
+  // ますごとの、山までの距離(1 ます = 10)
+  for (const [from, to, d] of [[0, h.length, 1], [h.length - 1, -1, -1]]) for (let k = from; k !== to; k += d) for (const [n, c] of [[k - d, 10], [k - d * W, 10], [k - d * (W + 1), 14], [k - d * (W - 1), 14]]) if (n >= 0 && n < h.length && far[n] + c < far[k]) far[k] = far[n] + c;
+  return (x, z) => far[Math.round(x / 16 + 600) + W * Math.round(z / 16 + 400)] * 1.6 < 300;
+}
 async function unpack(url) {
   const res = await fetch(url);
   if (!res.ok) throw Error(url + ' ' + res.status);
@@ -154,7 +167,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, parkArt, rowanArt] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -170,6 +183,8 @@ export async function buildWakkanai(root, config, lights) {
       return [];
     }),
     shallows('map/wakkanai-ford.bin?v=1'),
+    loadArt('picture/akagi/trees.webp?v=11'),
+    loadArt('picture/wakkanai/rowans.webp?v=4'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   const h = Float32Array.from(raw, (x) => x / 10);
@@ -563,8 +578,18 @@ export async function buildWakkanai(root, config, lights) {
     return false;
   }
   const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22),cover.parking,inside,paved);
-  // 木: 元の林
-  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3));
+  // 木: 公園や川べりの林と、街路樹。taken: 街路樹を植えない所(建物・電柱・店の前・止めた車)
+  const fronts=[...places,...namedBuildings];
+  const taken=(x,z)=>{
+    if(unavailable(x,z,1.1)||atCar(x,z,1.2))return true;
+    for(let a=0;a<8;a++)if(poles.has(poleKey(x+Math.cos(a*.785)*2.6,z+Math.sin(a*.785)*2.6)))return true;
+    return fronts.some(([,a,b,w,d,c,s])=>{   // 名前のある店や施設の前 7 m はあける
+      const u=x-a,v=z-b;return Math.abs(u*c-v*s)<w+7&&Math.abs(u*s+v*c)<d+7||Math.abs(u*c+v*s)<w+7&&Math.abs(v*c-u*s)<d+7;
+    });
+  };
+  taken.ground=streetHeight;taken.hillside=hillsideOf(h);
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{parkArt,rowanArt,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,hillside:taken.hillside,
+    town:(x,z)=>[-3,0,3].some(i=>[-3,0,3].some(j=>urban[Math.round(x/16+600)+i+1201*(Math.round(z/16+400)+j)]))});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
   const lots=cover.parking.map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
@@ -691,7 +716,7 @@ export async function buildWakkanai(root, config, lights) {
       walls.update(eye);
       updatePeople(playerPosition,night.on);
       updateParking(playerPosition);
-      updateGroves(playerPosition);
+      updateGroves(playerPosition,night.on);
       updateVerge(camera.position,night.on);
       vending.update(camera,night.on);
       updateTufts(camera.position,night.on);

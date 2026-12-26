@@ -2,7 +2,7 @@
 // 空き地や庭の草にも、ところどころ株を生やす。自車のまわりだけ、24 m のますごとに一度だけ計算して使い回す。
 import * as T from '../lib/three.module.js';
 import { hash, lump } from './tree-art.js?v=4';
-import { picture, rnd, ink, bladeMap, crossBlade, grassMesh } from './grass-tufts.js?v=1';
+import { picture, rnd, ink, bladeMap, crossBlade, grassMesh } from './grass-tufts.js?v=2';
 
 const CELL=24,REACH={day:70,night:34},TUFTS=2600,EDGES=1100;
 

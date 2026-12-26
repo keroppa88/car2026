@@ -1,9 +1,12 @@
-// Trees inside drawn outlines, using the same tree cards as the Akagi course.
-// Only those within 200 m of the player are drawn.
-import { treeBillboards } from './osm-city.js?v=20261219-st1';
-import { nearbyInstances } from './wakkanai-nearby.js?v=3';
+// 稚内の木(利用者の指示)
+//   市街地の街路樹と、1 本だけで立つ木 = ナナカマド(もらった絵を切り抜いた 13 種類。tools/trees/rowans.py)。ふつう 3.5〜4.5 m、たまに 6 m まで、ごくまれに横へも広い 8 m
+//   公園などで密集している木、山際から 300 m までの住宅地 = 赤城山と同じ木。背は元の 7 割、幹は細くせず横へ茂らせ、枝が低い所から出る絵だけを使う
+import { unlike, hash, lump } from './tree-art.js?v=4';
+import { treeGrove } from './tree-grove.js?v=1';
+import { grassTufts, picture, rnd, ink } from './grass-tufts.js?v=2';
+import * as T from '../lib/three.module.js';
 
-const RANGE=200,SPACING=3.3;
+const SPACING=3.3;
 // [lowest, highest] tree in metres, then the outline.
 const areas=[
   // Both sides of the crematorium car park
@@ -33,10 +36,18 @@ const areas=[
 // 1 本ずつ場所の決まった木 [x, z, 高さ, 地面からの持ち上げ]。警察署の緑地と、標語の塔のわき。
 const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0],[-3706,-45.6,6.2,0]];
 
+// 赤城山の絵のうち、低い所から枝分かれして茂る物: [ます, 割合](0・4 コナラ形, 6 クリ, 3・7・10 カエデ, 11 サワグルミ, 9 シラカンバ)
+const LOW=[[10,20],[7,18],[0,16],[6,15],[4,12],[3,8],[11,6],[9,5]],LOW_ALL=LOW.reduce((n,c)=>n+c[1],0);
+const lowKind=(x,z)=>{let r=hash(x,z,31)*LOW_ALL;for(const [c,w] of LOW)if((r-=w)<0)return c;return 10};
+const SHORT=.70,flip=(x,z)=>hash(x,z,8)<.5?.5:0;
+
+// ナナカマドの絵: ふつうの大きさに使うます / 大きめ(〜6 m)/ 巨木(8 m、株立ちで横に広い)
+const COMMON=[0,1,2,3,4,5,6,9,10,11,12],TALL=[7,9,1,0],GIANT=[8,0];
+
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked){
+export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,sun,streets,taken,hillside,town}){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -58,9 +69,77 @@ export function groves(root,height,inside,surveyed,blocked){
     if(!blocked(x,z,.4))trees.push([x,height(x,z)-.25,z,surveyed[i+2]/10]);
   }
   for(const [x,z,size,lift] of single)trees.push([x,height(x,z)-.2+lift,z,size]);
-  const updates=treeBillboards(trees,'wakkanai-trees').map(mesh=>{
-    root.add(mesh);
-    return nearbyInstances([mesh],RANGE);
+  // まわり 1 ますに仲間が少なければ「単独の木」
+  const near=new Map(),key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
+  for(const t of trees){const k=key(t[0],t[2]);if(!near.has(k))near.set(k,[]);near.get(k).push(t)}
+  const crowd=(x,z,r)=>{let n=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const t of near.get(key(x,z)+i*65536+j)||[])if((t[0]-x)**2+(t[2]-z)**2<r*r)n++;return n};
+  const park=[],rowans=[];
+  for(const [x,y,z,size] of trees){
+    if(crowd(x,z,11)<=2&&town(x,z)&&!hillside(x,z))rowans.push({x,y:y+.17,z});
+    else{const h=size*SHORT;park.push({x,y,z,h,kind:lowKind(x,z)+flip(x,z),w:1.14+hash(x,z,18)*.24,lone:crowd(x,z,8),deep:Math.min(.35,Math.max(0,crowd(x,z,11)-6)*.03)})}
+  }
+  // 幹が見えるふちの木は、となりと同じ絵にしない
+  unlike(park,{cells:LOW.map(c=>c[0]),twins:[[0,4]],away:t=>t.lone<5?0:99,edge:1,apart:15});
+  for(const t of along(streets,taken,near,key))(t.hill?park:rowans).push(t);
+  const spots=new Map();
+  for(const t of rowans)dressRowan(t,spots);
+  const low=rowans.concat(park.filter(t=>t.street)),pads=low.filter(t=>t.street);
+  for(const t of park)if(t.street){t.h=3.4+hash(t.x,t.z,3)*1.8;t.kind=lowKind(t.x,t.z)+flip(t.x,t.z);t.w=1.08+hash(t.x,t.z,18)*.2}
+  const woods=treeGrove({art:parkArt,trees:park,sun,name:'wakkanai-trees',reach:300,night:120});
+  const avenue=treeGrove({art:rowanArt,trees:rowans,sun,name:'wakkanai-rowans',reach:300,night:120,tone:.88});
+  // 木の根元: 歩道の中の四角い土と草
+  const pad=grassTufts({spots:pads.map(t=>[t.x,t.y+.095,t.z,t.turn,1.25,1]),name:'wakkanai-tree-pads',reach:90,night:40,cap:260,geometry:padShape(),map:padMap()});
+  const foot=[];for(const t of pads)for(let n=0;n<5;n++){const a=hash(t.x,t.z,60+n)*6.28,d=.12+hash(t.x,t.z,70+n)*.42;foot.push([t.x+Math.cos(a)*d,t.y+.07,t.z+Math.sin(a)*d,a,.34+hash(t.x,t.z,80+n)*.3,.12+hash(t.x,t.z,90+n)*.2])}
+  const blades=grassTufts({spots:foot,name:'wakkanai-tree-grass',reach:75,night:30,cap:900});
+  root.add(woods.mesh,avenue.mesh,pad.mesh,blades.mesh);
+  document.body.dataset.wakkanaiTrees=JSON.stringify({park:park.length,rowans:rowans.length,street:pads.length,giant:rowans.filter(t=>t.h>6.5).length,tall:rowans.filter(t=>t.h>4.7&&t.h<=6.5).length});
+  return (position,night)=>{for(const g of [woods,avenue,pad,blades])g.update(position,night)};
+}
+
+// 大きさと絵。近く(70 m)に同じ絵をなるべく置かない
+function dressRowan(t,spots){
+  const {x,z}=t,r=hash(x,z,40),giant=r<.006,tall=!giant&&r<.12,list=giant?GIANT:tall?TALL:COMMON;
+  t.h=giant?7.2+hash(x,z,3)*.8:tall?4.9+hash(x,z,3)*1.1:3.4+hash(x,z,3)*1.15;
+  const i=Math.floor(x/70),j=Math.floor(z/70),used=new Map();
+  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const o of spots.get((i+a)*65536+j+b)||[]){const d=(o[0]-x)**2+(o[1]-z)**2;if(d<4900)used.set(o[2],Math.min(d,used.get(o[2])??1e9))}
+  let kind=list[0],most=-1;for(const c of list){const v=(used.get(c)??4900)+hash(x+c*7.3,z,41)*2600;if(v>most){most=v;kind=c}}
+  const k=i*65536+j;if(!spots.has(k))spots.set(k,[]);spots.get(k).push([x,z,kind]);
+  t.kind=kind+flip(x,z);t.w=(giant?1.12:tall?1.04:.94)+hash(x,z,18)*.16;
+}
+
+// 街路樹: 市街地の歩道の車道側に、とぎれとぎれに。間かくはそろえない。出入口・横断歩道・電柱・街灯・店の前はあける
+function along(streets,taken,near,key){
+  const out=[],used=new Map(),cell=(x,z)=>Math.floor(x/14)*65536+Math.floor(z/14);
+  for(const r of streets.all){
+    if(!r.heights||!(r.walk>=2)||r.w<3.2)continue;
+    for(const side of [-1,1]){
+      const h=r.heights[side];if(!h)continue;
+      for(let t=5,gap=0;t<r.len-5;t+=1.5){
+        const cx=r.x+r.dx*t,cz=r.z+r.dz*t,grown=lump(cx,cz,110,side>0?31:32);
+        if(grown<.56)continue;                                   // 並木のある通りと、ない通り
+        const o=r.w+.68,x=cx+r.dz*side*o,z=cz-r.dx*side*o,i=t/r.len*(h.length-1);
+        const hill=taken.hillside(x,z);if(hill&&grown<.70)continue;   // 山に近い住宅地は少なめ(赤城山の木)
+        let kerb=true;for(let k=-3;k<=3;k++)if(!(h[Math.round(i+k)]>.14))kerb=false;
+        if(!kerb||!streets.curb.urban(x,z)||(near.get(key(x,z))||[]).length)continue;
+        const room=13+hash(Math.round(cx/9),Math.round(cz/9),9)*15;let free=true;
+        for(let a=-2;a<3;a++)for(let b=-2;b<3;b++)for(const [u,v] of used.get(cell(x,z)+a*65536+b)||[])if((u-x)**2+(v-z)**2<room*room)free=false;
+        if(!free||taken(x,z))continue;
+        const k=cell(x,z);if(!used.has(k))used.set(k,[]);used.get(k).push([x,z]);
+        out.push({x,z,y:taken.ground(x,z)-.06,street:true,hill,turn:Math.atan2(r.dz,r.dx)});
+      }
+    }
+  }
+  return out;
+}
+
+// 根元の土と草(上から見た絵)
+let ground=null;
+function padMap(){
+  return ground??=picture(c=>{
+    for(let k=0;k<1500;k++){const x=rnd()*2-1,y=rnd()*2-1,e=Math.max(Math.abs(x),Math.abs(y));if(e>.80+rnd()*.17)continue;
+      c.fillStyle=rnd()<.24&&k<900?'rgb('+[118,104,78].map(v=>Math.round(v*(.8+rnd()*.3)))+')':ink(.80+rnd()*.16);c.beginPath();c.ellipse(64+x*62,64+y*62,2+rnd()*4,1.2+rnd()*2.4,rnd()*3,0,7);c.fill()}
   });
-  return position=>{for(const update of updates)update(position)};
+}
+function padShape(){
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.5,0,.5,.5,0,.5,.5,0,-.5,-.5,0,-.5],3));g.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));g.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));g.setIndex([0,1,2,0,2,3]);return g;
 }

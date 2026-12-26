@@ -27,8 +27,8 @@ export function grassMesh(geo,map,n,name){
   const o=new T.InstancedMesh(geo,m,n);o.name=name;o.frustumCulled=false;o.count=0;return o;
 }
 // spots: [[x,y,z,向き,幅,高さ]] を、カメラに近い分だけ置く
-export function grassTufts({spots,name,reach=80,night=36,cap=1500,tint=0xffffff}){
-  const mesh=grassMesh(crossBlade(),bladeMap(),Math.max(1,Math.min(cap,spots.length)),name),CELL=32,grid=new Map(),P=mesh.instanceMatrix.array;mesh.material.color.set(tint);
+export function grassTufts({spots,name,reach=80,night=36,cap=1500,tint=0xffffff,geometry=crossBlade(),map=bladeMap()}){   // geometry・map: ほかの形(木の根元の平らな草など)
+  const mesh=grassMesh(geometry,map,Math.max(1,Math.min(cap,spots.length)),name),CELL=32,grid=new Map(),P=mesh.instanceMatrix.array;mesh.material.color.set(tint);
   for(const s of spots){const k=Math.floor(s[0]/CELL)*65536+Math.floor(s[2]/CELL);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s)}
   let ax=1e9,az=1e9,was=null;
   return {mesh,update({x,z},dark=false){

@@ -30,7 +30,7 @@ import { buildAkagiMap } from './akagi-map.js?v=real20';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { buildNeoMap } from './neo-map.js?v=20261221-blocks';
-import { createNeoCity } from './neo-city.js?v=20261227-woods4';
+import { createNeoCity } from './neo-city.js?v=20261227-woods5';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-dry4';
 import { createMoorGrass } from './moor-real.js?v=6';
 import { createMoorFog } from './moor-fog.js?v=thin3';
@@ -6926,7 +6926,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261227-plain2')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261227-rowan2')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -7569,7 +7569,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const layer = scene.getObjectByName(name);
           if (layer) layer.visible = false;
         }
-        if (gunmaCourse.trees) { const { fujiTrees } = await import('./fuji-trees.js?v=1'); lakeForest = await fujiTrees(gunmaCourse, SUN_DIR); }   // 富士: 森と草
+        if (gunmaCourse.trees) { const { fujiTrees } = await import('./fuji-trees.js?v=2'); lakeForest = await fujiTrees(gunmaCourse, SUN_DIR); }   // 富士: 森と草
         document.body.dataset.mapFog = 'fuji-clear';
       }
       if (AKAGI_COURSE) {
