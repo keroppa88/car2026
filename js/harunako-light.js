@@ -175,10 +175,10 @@ const water=`
   vec3 toEye=swCam-swW;float flat2=max(length(toEye.xz),.01),lkRange=length(toEye),down=toEye.y/flat2;
   vec2 ahead=-toEye.xz/flat2;
   // 波: 向きと大きさのちがう 2 枚を、別々の向きへ流す
-  float r1=texture2D(lakeGrain,vec2(swW.x*.8+swW.z*.6,swW.z*.8-swW.x*.6)*vec2(.0125,.0200)+swTime*vec2(.0075,-.0140)).r-.5;
-  float r2=texture2D(lakeGrain,vec2(swW.x*.5-swW.z*.87,swW.z*.5+swW.x*.87)*vec2(.0026,.0046)-swTime*vec2(.0034,.0056)).r-.5;
+  float r1=texture2D(lakeGrain,vec2(swW.x*.8+swW.z*.6,swW.z*.8-swW.x*.6)*vec2(.0125,.0200)+swTime*vec2(.0019,-.0035)).r-.5;
+  float r2=texture2D(lakeGrain,vec2(swW.x*.5-swW.z*.87,swW.z*.5+swW.x*.87)*vec2(.0026,.0046)-swTime*vec2(.00085,.0014)).r-.5;
   // 風の筋: 100m くらいの大きな帯
-  float gust=texture2D(lakeGrain,vec2(swW.x*.94+swW.z*.34,swW.z*.94-swW.x*.34)*vec2(.000022,.000075)+swTime*vec2(.000040,.000022)+r2*.0016).r;
+  float gust=texture2D(lakeGrain,vec2(swW.x*.94+swW.z*.34,swW.z*.94-swW.x*.34)*vec2(.000022,.000075)+swTime*vec2(.000010,.0000055)+r2*.0016).r;
   float rough=smoothstep(.38,.60,gust);
   float wave=(r1+r2*.75)*mix(.55,1.,rough);
   float bank=texture2D(lakeShade,(swW.xz+vec2(1024.,1724.)+vec2(r2,r1)*1.1)/2048.).b;
