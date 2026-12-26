@@ -1,7 +1,7 @@
 # 利用者からもらったナナカマドの絵を、描き足さずにそのまま切り抜いて 1 枚(4 × 4 ます)にまとめる → picture/wakkanai/rowans.webp
 # 使い方: python3 tools/trees/rowans.py 絵のフォルダ   (絵の名前は SRC の通り)
 # rowans.webp = もとの形、rowans-b.webp = 縦横・幹の長さを変えたアレンジ版(利用者がやって見せた方法)。葉や枝は描き足さない
-# 実は木を大きくしても大きくしない: いったん葉の色で消し、もとの実の絵を、どの木でも同じ大きさ(12cm ほど)で少しだけ戻す。花の色も地味に
+# 実はまだない季節にする(利用者の指示): 絵の赤い実は、すべて葉の色に置きかえる。花の色は地味に
 import sys, os, json, cv2, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); DIR = sys.argv[1]
 SRC = dict(sheet='9e79b8e4-image.png', A='487cf71e-image.png', flower='82037414-image.png', C='7b58c336-image.png', D='99f231e9-image.png', street='01e431a5-image.png', arranged='77d62ea3-image.png')
@@ -56,18 +56,16 @@ CELL = 512
 trees = [paper('A', (60, 20, 620, 580), 572, (298, 372, 455)), paper('flower', (0, 40, 534, 640), 588, (274, 318, 528), white=.55), paper('C', (12, 40, 246, 460), 443, (100, 166, 318)), paper('D', (8, 95, 264, 480), 460, (104, 166, 372)),
   paper('sheet', (166, 364, 303, 530), 520, (215, 256, 494)), paper('sheet', (378, 344, 530, 530), 520, (440, 472, 490)), paper('sheet', (594, 322, 784, 530), 520, (664, 716, 492)), paper('sheet', (828, 260, 998, 530), 520, (890, 944, 478)), paper('sheet', (1028, 278, 1232, 530), 520, (1095, 1175, 490))] + [street(q) for q in STREET] + [
   paper('arranged', (18, 72, 206, 400), 385, (98, 130, 306)), paper('arranged', (240, 64, 478, 400), 385, (334, 376, 300)), paper('arranged', (490, 80, 731, 400), 385, (578, 650, 302))]
-# アレンジ: [もとのます, 幹の長さ, 樹冠の高さ, 横幅, 上へ行くほど横へずれる量, その木の高さ m]
-ARRANGE = [[13, .70, 1.00, 1.10, .04, 4], [14, .80, 1.22, .92, -.05, 4], [15, .75, .98, 1.14, .05, 4], [0, .72, 1.16, .90, .06, 4], [2, .70, .92, 1.22, -.05, 4], [3, .72, 1.05, 1.16, .05, 4], [1, 1.20, .92, .94, -.05, 4], [6, .78, 1.16, .92, .06, 4],
-  [9, .72, 1.05, 1.06, -.06, 4], [10, .74, .94, 1.16, .05, 4], [12, .70, 1.14, .96, .07, 4], [11, .55, 1.08, 1.12, .0, 4], [14, .92, 1.12, 1.16, .05, 5.6], [15, .84, 1.24, 1.10, -.05, 5.6], [9, .80, 1.12, 1.18, .05, 5.6], [15, .66, 1.05, 1.42, .0, 7.6]]
-METRES = [4, 4, 4, 4, 3.7, 4, 4.3, 5.6, 7.6, 4, 4, 4, 4, 4, 4, 4]
-def make(k, t, metres, trunk=1., crown=1., wide=1., lean=0.):
+# アレンジ: [もとのます, 幹の長さ, 樹冠の高さ, 横幅, 上へ行くほど横へずれる量]
+ARRANGE = [[13, .70, 1.00, 1.10, .04], [14, .80, 1.22, .92, -.05], [15, .75, .98, 1.14, .05], [0, .72, 1.16, .90, .06], [2, .70, .92, 1.22, -.05], [3, .72, 1.05, 1.16, .05], [1, 1.20, .92, .94, -.05], [6, .78, 1.16, .92, .06],
+  [9, .72, 1.05, 1.06, -.06], [10, .74, .94, 1.16, .05], [12, .70, 1.14, .96, .07], [11, .55, 1.08, 1.12, .0], [14, .92, 1.12, 1.16, .05], [15, .84, 1.24, 1.10, -.05], [9, .80, 1.12, 1.18, .05], [15, .66, 1.05, 1.42, .0]]
+def make(k, t, trunk=1., crown=1., wide=1., lean=0.):
     ys, xs = np.where(t[..., 3] > .4); t = t[ys.min():]; h, w = t.shape[:2]; foot = np.where(t[-6:, :, 3].max(0) > .5)[0].mean()
-    # 実: 赤いかたまりの中心を拾う(離れた物だけ、多くて 22)
-    n, lab, st, ce = cv2.connectedComponentsWithStats((cv2.GaussianBlur(t[..., 4], (0, 0), 1.2) > .28).astype(np.uint8)); big = sorted((i for i in range(1, n) if st[i, 4] >= 5), key=lambda i: -st[i, 4]); spots = []
-    for i in big:
-        if len(spots) < 22 and all(np.hypot(*(ce[i] - c)) > h * .055 for c, *_ in spots): x, y, a, b, _ = st[i]; q = t[y:y + b, x:x + a]; spots.append((ce[i], q[..., 5:8].copy(), q[..., 4].copy()))
     # 淡すぎる絵の葉を、写真のナナカマドの緑へ寄せる(絵ごとの色の差は残す)。幹はそのまま
     q = t[..., :3]; green = np.clip((q[..., 1] - q[..., 0] - .05) / .08, 0, 1) * np.clip((q[..., 1] - q[..., 2] + .10) / .08, 0, 1); m = (q * (green * t[..., 3])[..., None]).sum((0, 1)) / (green * t[..., 3]).sum()
+    # 実の名残り(樹冠の中の赤み・茶色み)も葉の緑へ。幹と枝(灰色)はそのまま
+    b, g, r = q[..., 0], q[..., 1], q[..., 2]; ripe = np.clip((r - g + .035) / .05, 0, 1) * np.clip((r - b - .10) / .08, 0, 1) * (np.arange(h)[:, None] < h * .72); ripe = cv2.GaussianBlur(cv2.dilate(ripe.astype(np.float32), np.ones((3, 3))), (0, 0), .7)[..., None]
+    q = q * (1 - ripe) + m / m.mean() * q.mean(2, keepdims=True) * .96 * ripe; green = np.maximum(green, ripe[..., 0])
     rgb = spread(np.clip(q * (1 + green[..., None] * ((np.array([.17, .43, .33]) / m) ** .72 - 1)), 0, 1).astype(np.float32), t[..., 3] > .5).astype(np.float32); al = t[..., 3].astype(np.float32)
     # 幹の部分と樹冠を別々の割合で伸び縮みさせる(さかい目はなめらかに)
     span = np.array([(t[y, :, 3] > .5).sum() for y in range(h)]); cut = h - 1
@@ -78,15 +76,9 @@ def make(k, t, metres, trunk=1., crown=1., wide=1., lean=0.):
     small = max(1., 1 / g); src3, srca = (cv2.GaussianBlur(rgb, (0, 0), small * .45), cv2.GaussianBlur(al, (0, 0), small * .45)) if small > 1.05 else (rgb, al)
     C = np.clip(cv2.remap(src3, sx, sy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1); L = np.clip(cv2.remap(srca, sx, sy, cv2.INTER_CUBIC, borderValue=0), 0, 1)
     if g > 1: L = np.clip((L - .5) * max(1, g * .8) + .5, 0, 1)
-    leaf = np.array([.17, .43, .33]); px = .125 / metres * H * g   # 実のかたまり 12cm が何画素か
-    for (cx, cy), P, M in spots:
-        s0 = px / max(P.shape[:2]); a, b = max(2, round(P.shape[1] * s0)), max(2, round(P.shape[0] * s0)); P, M = cv2.resize(P.astype(np.float32), (a, b), interpolation=cv2.INTER_AREA), np.clip(cv2.resize(M.astype(np.float32), (a, b), interpolation=cv2.INTER_AREA) * 1.3, 0, 1)
-        Y0 = np.interp(cy, np.arange(h + 1), down); u = (H - Y0) / H; x = int(round(CELL / 2 + ((cx - foot) * wide + lean * H * u ** 1.6) * g - a / 2)); y = int(round(CELL - 1 - (H - Y0) * g - b / 2))
-        if x < 3 or y < 3 or x + a > CELL - 3 or y + b > CELL - 3: continue
-        M = (M * L[y:y + b, x:x + a] * .78)[..., None]; C[y:y + b, x:x + a] = C[y:y + b, x:x + a] * (1 - M) + (P * .72 + leaf * .22) * M
     L[:2] = 0; L[:, :2] = 0; L[:, -2:] = 0; return (np.dstack([C, L]) * 255).round().astype(np.uint8), round(float((L > .5).any(0).sum() / (L > .5).any(1).sum()), 2)
 from PIL import Image
-for name, jobs in (('rowans', [(trees[k], METRES[k]) for k in range(16)]), ('rowans-b', [(trees[a[0]], a[5], *a[1:5]) for a in ARRANGE])):
+for name, jobs in (('rowans', [(trees[k],) for k in range(16)]), ('rowans-b', [(trees[a[0]], *a[1:5]) for a in ARRANGE])):
     A = np.zeros((CELL * 4, CELL * 4, 4), np.uint8); shape = []
     for k, job in enumerate(jobs): c, ratio = make(k, *job); A[k // 4 * CELL:(k // 4 + 1) * CELL, k % 4 * CELL:(k % 4 + 1) * CELL] = c; shape.append(ratio)
     out = os.path.join(HERE, '../../picture/wakkanai', name + '.webp'); os.makedirs(os.path.dirname(out), exist_ok=True); Image.fromarray(cv2.cvtColor(A, cv2.COLOR_BGRA2RGBA)).save(out, quality=88, alpha_quality=95, exact=True, method=6); print(name, os.path.getsize(out), '幅/高さ', shape)
