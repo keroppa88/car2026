@@ -477,13 +477,15 @@
   .select-preview { width: 100%; height: var(--shot); object-fit: cover; border-radius: 7px; }
   .select-fallback { display: grid; place-items: center; width: 100%; height: var(--shot);
     border-radius: 7px; background: linear-gradient(135deg, #4a2613, #151112); color: #ff9d3f; }
-  /* コース選択: 題名とオレンジの線を上へ寄せ、下に「戻る」の場所(130px)をあける。低い画面ではカードの絵を縮めて収める */
-  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 119px; }
+  /* 車・分野・コース選択: 題名とオレンジの線を上へ寄せ、下に「戻る」の場所(130px)をあける。低い画面ではカードの絵を縮めて収める */
+  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 119px; }   /* --lift: 題名の上の余白を、一番下の著作権表示の下の余白とそろえるずらし(alignTitle) */
   /* カードは、題名の下と「戻る」の上のちょうど真ん中(上下のすき間を同じに) */
   #game-select.courses .select-screen:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100vh - 131px); }
-  #game-select.courses #course-grid { width: 100%; margin: auto 0; padding: 10px 0; box-sizing: border-box; }
-  #game-select.courses::before { top: 4%; }
-  #game-select.courses .select-logo { font-size: clamp(34px, min(10.5vh, 12vw), 84px); line-height: 1.12; margin: 0; }
+  #game-select.courses .select-grid { width: 100%; margin: auto; padding: 10px 0; box-sizing: border-box; }
+  body.is-mobile #game-select.courses #group-grid { width: min(320px, 100%); }
+  #game-select.courses .select-grid.cars { padding-left: 0; padding-right: 0; }
+  #game-select.courses::before { top: calc(4% + var(--lift, 0px)); }
+  #game-select.courses .select-logo { font-size: clamp(34px, min(10.5vh, 12vw), 84px); line-height: 1.12; margin: var(--lift, 0px) 0 0; }
   #game-select.courses .select-kicker { margin: 5px 0 -2px; line-height: 1; }
   #game-select.courses .select-card { min-height: 0; }
   /* PC PLAY ONLY の下に敷く黒い帯。下端のスピードラインもここで隠れる。 */
@@ -528,7 +530,7 @@
     #game-select, #game-select.courses { --shot: 105px; }
     #game-select.courses { padding-bottom: 90px; }
     #game-select.courses .select-screen:not([hidden]) { min-height: calc(100vh - 102px); }
-    #game-select.courses::before { top: 1%; }
+    #game-select.courses::before { top: calc(1% + var(--lift, 0px)); }
     #game-select::before { top: 18%; }
     #game-select::after { bottom: 3%; }
     #title-bottom-bar { height: 26px; }
@@ -655,7 +657,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a17';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a18';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -820,7 +822,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261227-b22');
+    import('./js/main.js?v=20261227-b25');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -1055,6 +1057,21 @@
         return button;
       });
     };
+    // 題名の文字の上の余白 = 著作権表示の文字の下の余白。文字の実際の形で測る(フォントによって行の中の位置が違うため)
+    const pen = document.createElement('canvas').getContext('2d');
+    const inkOf = (el) => {   // 文字の [上端, 下端](画面の座標)
+      const mark = document.createElement('i'); mark.style.cssText = 'display:inline-block;width:0;height:0'; el.append(mark);
+      const base = mark.getBoundingClientRect().bottom, cs = getComputedStyle(el); mark.remove();
+      pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const m = pen.measureText(el.textContent.trim());
+      return [base - m.actualBoundingBoxAscent, base + m.actualBoundingBoxDescent];
+    };
+    const alignTitle = () => {
+      const box = document.getElementById('game-select'), logo = [...box.querySelectorAll('.select-screen:not([hidden]) .select-logo')][0]; if (!logo || !box.offsetHeight || stage === 'start') return;
+      const gap = innerHeight - inkOf(document.getElementById('title-copyright'))[1], now = parseFloat(box.style.getPropertyValue('--lift')) || 0;
+      const top = inkOf(logo)[0] + box.scrollTop - 1.5;   // 1.5: 白いふち
+      box.style.setProperty('--lift', `${Math.max(-40, Math.min(40, now + gap - top)).toFixed(1)}px`);
+    };
+    new ResizeObserver(() => alignTitle()).observe(document.getElementById('game-select'));   // 画面が出た時と、大きさが変わった時
     const paint = () => {
       carButtons.forEach((button, i) => button.classList.toggle('active', i === carIndex));
       groupButtons.forEach((button, i) => button.classList.toggle('active', i === groupIndex));
@@ -1063,7 +1080,8 @@
       guideButton.hidden = stage !== 'car';
       demoButton.hidden = stage !== 'car';
       backButton.hidden = stage === 'car';
-      document.getElementById('game-select').classList.toggle('courses', stage === 'course');
+      document.getElementById('game-select').classList.toggle('courses', stage !== 'start');
+      alignTitle();
     };
     const goBack = () => {
       if (starting || stage === 'car') return;

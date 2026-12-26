@@ -949,11 +949,11 @@ export const MENU_GROUPS = [
     ['moor', '一本道。AIによるThree.js生成、ほぼ全部AIにお任せ。'],
   ] },
   { key: 'others', label: 'Others', courses: [
-    ['route66Original', 'クルージング用。最初期開発マップ、SketchUp等・手作業。'],
+    ['route66Original', 'クルージング用の一本道。最初期開発マップ、SketchUp等・手作業。'],
     ['forest', 'ドリフト用。最初期開発マップ、SketchUp・Voxel・手作業。'],
     ['gunma', 'ドリフト用。AIによるThree.js作成マップ。'],
-    ['neoOriginal', 'クルージング用。AIによるThree.js作成マップ。'],
-    ['nihonbashi', '地図情報を利用したマップ。広すぎて開発中。'],
+    ['neoOriginal', 'クルージング用の一本道。AIによるThree.js作成マップ。'],
+    ['nihonbashi', '地図情報を利用したオープンワールドマップ。広すぎて開発中。'],
   ] },
 ];
 // コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)
