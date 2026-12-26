@@ -4,7 +4,7 @@
 //   createRoute66Desert(): 近くの石ころと、道ばたの枯れ草(カメラの近くだけ)
 // 初期開発版は game-config.js の route66Original(js/route66-scenery.js)。
 import * as THREE from '../lib/three.module.js';
-import { LOTS, TOWN, lotAt, buildTown } from './route66-town.js?v=19';
+import { LOTS, TOWN, lotAt, buildTown } from './route66-town.js?v=20';
 
 const P = 12000, STEP = 8, FAR_STEP = 24, COLS = P / STEP, HALF = 4.5;   // HALF: 舗装の半分の幅
 export const LANE = 1.86;                                                  // 中央線から車線の中央まで

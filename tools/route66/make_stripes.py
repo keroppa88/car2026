@@ -4,7 +4,7 @@ RED, WHITE, YELLOW, BLUE, BLACK, GREEN, PURPLE, ORANGE, PINK, BROWN = [(200, 40,
 LIST = [   # 名前, 幅px, 高さpx, 色2つ, 向き
     ('gas1_pole', 768, 1024, RED, WHITE, 'たて'), ('gas1_canopy', 1024, 256, RED, YELLOW, 'ななめ'), ('gas2_pole', 768, 1008, BLUE, WHITE, 'たて'), ('gas2_canopy', 1024, 256, BLUE, YELLOW, 'ななめ'),
     ('chicken_pole', 1024, 312, BLACK, WHITE, 'たて'), ('chicken_roof', 1024, 157, BLACK, YELLOW, 'ななめ'), ('billboard', 1024, 505, GREEN, WHITE, 'よこ'), ('cafe_sign', 1024, 594, PURPLE, WHITE, 'たて'),
-    ('diner_roof', 1024, 512, ORANGE, WHITE, 'ななめ'), ('diner_fascia', 1024, 64, PINK, BROWN, 'たて')]
+    ('diner_roof', 1024, 512, ORANGE, WHITE, 'ななめ'), ('diner_fascia', 780, 64, PINK, BROWN, 'たて')]
 for name, w, h, a, b, way in LIST:
     import os; path = f'photo/66_{name}.png'
     if os.path.exists(path) and '--force' not in sys.argv: print('そのまま', path); continue
