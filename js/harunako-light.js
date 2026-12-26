@@ -135,7 +135,7 @@ const hillside=`
   needles*=1.+.68*variation;
   diffuseColor.rgb*=mix(vec3(1.),needles,green);
 `;
-// 湖面に映る山の高さの表: いまの目の位置から見て、方角ごとに、逆さに映った山の先がどこまで手前へ来るか(下向きの傾き)を持つ。
+// 湖面に映る山の高さの表: いまの目の位置から見て、方角ごとに、逆さに映った山の先がどこまで手前へ来るか(下向きの傾き)を持つ。長さは本当の半分(利用者の指示)。
 // 景色は描き直さない。山の形は大まかなまま(細かくは映さない: 利用者の指示)。目が 8m 動くたびに作り直す(1 回 0.2 ミリ秒くらい)
 const RAYS=256,REACH=.7;
 function mirrorTable(course){
@@ -161,7 +161,7 @@ function mirrorTable(course){
       for(let d=24;d<3600;d+=Math.max(24,d*.04)){
         const k=cell(eye.x+dx*d,eye.z+dz*d);if(k<0)break;
         if(lake[k]){wet=1;best=0;continue}
-        if(wet)best=Math.max(best,(eye.y-level+Math.max(0,top[k]-level))/d);
+        if(wet)best=Math.max(best,(eye.y-level+Math.max(0,top[k]-level)*.5)/d);
       }
       raw[a]=best;
     }
@@ -175,18 +175,18 @@ const water=`
   vec3 toEye=swCam-swW;float flat2=max(length(toEye.xz),.01),lkRange=length(toEye),down=toEye.y/flat2;
   vec2 ahead=-toEye.xz/flat2;
   // 波: 向きと大きさのちがう 2 枚を、別々の向きへ流す
-  float r1=texture2D(lakeGrain,vec2(swW.x*.8+swW.z*.6,swW.z*.8-swW.x*.6)*vec2(.0125,.0200)+swTime*vec2(.0018,-.0034)).r-.5;
-  float r2=texture2D(lakeGrain,vec2(swW.x*.5-swW.z*.87,swW.z*.5+swW.x*.87)*vec2(.0026,.0046)-swTime*vec2(.0008,.0013)).r-.5;
+  float r1=texture2D(lakeGrain,vec2(swW.x*.8+swW.z*.6,swW.z*.8-swW.x*.6)*vec2(.0125,.0200)+swTime*vec2(.0075,-.0140)).r-.5;
+  float r2=texture2D(lakeGrain,vec2(swW.x*.5-swW.z*.87,swW.z*.5+swW.x*.87)*vec2(.0026,.0046)-swTime*vec2(.0034,.0056)).r-.5;
   // 風の筋: 100m くらいの大きな帯
-  float gust=texture2D(lakeGrain,vec2(swW.x*.94+swW.z*.34,swW.z*.94-swW.x*.34)*vec2(.000022,.000075)+swTime*.0000045+r2*.0016).r;
+  float gust=texture2D(lakeGrain,vec2(swW.x*.94+swW.z*.34,swW.z*.94-swW.x*.34)*vec2(.000022,.000075)+swTime*vec2(.000040,.000022)+r2*.0016).r;
   float rough=smoothstep(.38,.60,gust);
-  float wave=(r1+r2*.8)*mix(.35,1.,rough);
+  float wave=(r1+r2*.75)*mix(.55,1.,rough);
   float bank=texture2D(lakeShade,(swW.xz+vec2(1024.,1724.)+vec2(r2,r1)*1.1)/2048.).b;
   // 映る物: 波で上下に揺れた先が、山より下なら山、上なら空
   float look=max(down+wave*mix(.05,.13,rough)*(1.+down),0.),hill=texture2D(lakeHills,vec2(atan(ahead.y,ahead.x)/6.2831853+.5,.5)).r*`+REACH.toFixed(2)+`;
   float peak=(1.-smoothstep(hill*.74,hill*1.16+.012,look))*step(.004,hill);
   vec3 skyIn=mix(vec3(.70,.80,.89),vec3(.33,.54,.75),smoothstep(.02,.45,look));
-  vec3 seen=mix(skyIn,mix(vec3(.15,.28,.23),vec3(.24,.37,.35),smoothstep(250.,1300.,lkRange)),peak*mix(.90,.58,rough));
+  vec3 seen=mix(skyIn,mix(vec3(.15,.28,.23),vec3(.24,.37,.35),smoothstep(250.,1300.,lkRange)),peak*mix(.45,.29,rough));
   float glance=pow(1.-toEye.y/lkRange,mix(5.,3.6,rough));
   vec3 deep=mix(vec3(.105,.255,.320),vec3(.135,.310,.390),rough);
   vec3 dayWater=mix(deep*(1.+wave*.55),seen,clamp(.24+.72*glance+wave*.30,.04,.93));
@@ -194,7 +194,7 @@ const water=`
   float shine=max(0.,dot(reflect(-toEye/lkRange,normalize(vec3(.30*r1,1.,.30*r2))),swSun));
   dayWater+=vec3(.30,.29,.25)*pow(shine,24.);
   float pathMoon=pow(max(0.,dot(normalize(swW.xz-swCam.xz+vec2(.001)),vec2(.85717,-.51504))),60.);
-  vec3 darkWater=vec3(.043,.076,.106)+vec3(.042,.055,.071)*smoothstep(8.,350.,lkRange)*(1.-.55*peak);
+  vec3 darkWater=vec3(.043,.076,.106)+vec3(.042,.055,.071)*smoothstep(8.,350.,lkRange)*(1.-.28*peak);
   darkWater*=1.+wave*.5;
   darkWater+=vec3(.11,.14,.17)*pathMoon*(.56+r1*1.3+.35*(gust-.5));
   gl_FragColor.rgb=mix(darkWater,dayWater,lakeDay)*mix(vec3(.43,.55,.51),vec3(1.),bank);
