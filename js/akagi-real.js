@@ -2,30 +2,21 @@
 //   地面・道・斜面・ガードレールの表面 / 木(従来の 2D の木。近い所だけ、手前から順に 1 回で描く)/ 道の両端の先 / 地面の区画分け(見える所だけ描く)
 // 絵は tools/akagi/make_real_textures.py で作る。
 import * as THREE from '../lib/three.module.js';
+import { loadArt, assignSpecies, tally, hash, CELL_GLSL } from './tree-art.js?v=1';
 
 const DAY_RANGE = 430, NIGHT_RANGE = 170;       // 木を描く距離 m(昼, 夜)
 const TREE_SIZE = 1.0;                           // 木の大きさ(もとの高さに対して)
 const BELT = 36;                                // 木を生やすのは道のふちからこの距離まで m。その先は山肌の模様に任せる(利用者の指示)
 const TILE = 36;                                // 地面の 1 区画(6m 升目の数)
 
-// 木の絵(tools/akagi/trees/make_trees.py)。4 × 4 ます: 0-2 ミズナラ, 3-5 ブナ, 6-7 シラカンバ, 8 ダケカンバ, 9 カエデ, 10 コナラ, 11 クリ, 12 リョウブ, 13 ツツジ, 14-15 ササ
+// 木の絵: 0-2 ミズナラ(1 は巨木), 11 若いミズナラ, 4・5 コナラ, 3・6 クリ, 7・8・10 カエデ, 9 シラカンバ, 12・13 低木, 14・15 ササ
 let art = null;
-const BOX = [];   // ますの中で絵のある範囲 [左, 右, 下, 上](0〜1)。板をその大きさにして、何もない所を塗らない
-export const treeArt = new THREE.TextureLoader().loadAsync('picture/akagi/trees.webp?v=2').then((t) => {
-  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N * 4; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(t.image, 0, 0, N * 4, N * 4); const p = c.getImageData(0, 0, N * 4, N * 4).data;
-  for (let k = 0; k < 16; k++) { let x0 = N, x1 = 0, y0 = N, y1 = 0; const ox = (k % 4) * N, oy = (k >> 2) * N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (p[((oy + y) * N * 4 + ox + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } BOX[k] = [Math.max(0, (x0 - 1) / N), Math.min(1, (x1 + 2) / N), 0, Math.min(1, 1 - (y0 - 1) / N)]; }
-  art = t;
-});
+export const treeArt = loadArt('picture/akagi/trees.webp?v=6').then((a) => (art = a));
 
-// 樹種の割り当て(利用者の指示の比率): ミズナラ・ブナ 約 80%、その他 20%、シラカンバはコンクリート壁の上に 3 群れだけ。木の位置と高さは変えない
-function plantSpecies(course, all, hash) {
-  const { route, tangents, roadHalf } = course, step = THREE.MathUtils.smoothstep, H = course.groundHeightAt, turn = (k) => hash(k.x, k.z, 8) < .5 ? .5 : 0;
-  const lump = (x, z, s) => { const i = Math.floor(x / s), j = Math.floor(z / s), a = x / s - i, b = z / s - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (hash(i, j, 3) * (1 - u) + hash(i + 1, j, 3) * u) * (1 - v) + (hash(i, j + 1, 3) * (1 - u) + hash(i + 1, j + 1, 3) * u) * v; };
-  const cells = new Map(), C = 24, key = (x, z) => Math.floor(x / C) * 100003 + Math.floor(z / C);
-  for (const t of all) { const k = key(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
-  const around = (x, z) => { const l = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) l.push(...(cells.get(key(x + a * C, z + b * C)) || [])); return l; };
-  // ---- シラカンバの群れ ---- コンクリート壁の上に 3 か所だけ、10〜20 本ずつ(利用者の指示: 群れる木。色が違って目立つので、道のすぐわきには多く置かない)
-  const used = [], WALLS = 3, walls = [];
+// 樹種の並べ方: ミズナラが主役(赤城山ではブナ林がほとんど発達しない)。標高の低い所・南と西向きの斜面にコナラとクリ、林のふちにカエデ。枝だけが突き出て目立つ絵は使わない(利用者の指示)。木の位置と高さは変えない
+function plantSpecies(course, all) {
+  const { route, tangents, roadHalf } = course, step = THREE.MathUtils.smoothstep, H = course.groundHeightAt, used = [], walls = [];
+  // ---- シラカンバの群れ ---- コンクリート壁の上に 3 か所だけ、10〜20 本ずつ(利用者の指示)
   for (let i = 12; i < route.length - 12; i += 4) for (const side of [-1, 1]) {
     const p = route[i], n = tangents[i], at = (d) => [p.x + n.x * side * (roadHalf + d), p.z + n.z * side * (roadHalf + d)]; let wall = 0, top = 0;
     for (let d = 3; d < 14; d += 1) { const rise = H(...at(d + 1)) - H(...at(d)); if (rise > 1.5) { wall += rise; top = d + 1; } }
@@ -33,24 +24,18 @@ function plantSpecies(course, all, hash) {
   }
   walls.sort((a, b) => b.s - a.s);
   for (const s of walls) {
-    if (used.length >= WALLS) break; if (used.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 500)) continue;   // コースの中で離して
-    const want = 12 + Math.floor(hash(s.x, s.z, 6) * 9), near = around(s.x, s.z).filter((t) => !t.kindOf && t.y > s.foot).map((t) => [Math.hypot(t.x - s.x, t.z - s.z), t]).filter(([d]) => d < 20).sort((a, b) => a[0] - b[0]).slice(0, want); if (near.length < 12) continue;
-    used.push(s); for (const [, t] of near) { t.kindOf = 'シラカンバ'; t.kind = 6 + (hash(t.x, t.z, 2) < .5 ? 1 : 0) + turn(t); }
+    if (used.length >= 3) break; if (used.some((u) => Math.hypot(u.x - s.x, u.z - s.z) < 500)) continue;
+    const want = 12 + Math.floor(hash(s.x, s.z, 6) * 9), near = all.filter((t) => t.y > s.foot && Math.abs(t.x - s.x) < 20 && Math.abs(t.z - s.z) < 20).map((t) => [Math.hypot(t.x - s.x, t.z - s.z), t]).filter(([d]) => d < 20).sort((a, b) => a[0] - b[0]).slice(0, want); if (near.length < 12) continue;
+    used.push(s); for (const [, t] of near) { t.kindOf = 'シラカンバ'; t.kind = 9 + (hash(t.x, t.z, 8) < .5 ? .5 : 0); }
   }
-  // ---- その他: 場所の合う木から順に、全体の 20% ----
-  const rest = [];
-  for (const t of all) {
-    if (t.kindOf) continue; const alt = t.y + course.baseHeight, y = H(t.x, t.z), gx = (H(t.x + 6, t.z) - y) / 6, gz = (H(t.x, t.z + 6) - y) / 6, l = Math.hypot(gx, gz) + 1e-3, south = -gz / l, west = gx / l; t.north = -south * step(l, .05, .25);   // x = 東, z = 南。下る向きが斜面の向き
-    const warm = (1 - step(alt, 1060, 1170)) * (.35 + .65 * Math.max(0, south, west)), high = step(alt, 1285, 1345), edge = 1 - t.deep, w = [[warm * 1.3, hash(t.x, t.z, 9) < .5 ? 'コナラ' : 'クリ'], [high * .75, 'ダケカンバ'], [.10 + edge * .55, 'カエデ']], at = hash(t.x, t.z, 10) * (w[0][0] + w[1][0] + w[2][0]), sum = w[0][0] + w[1][0] + w[2][0];
-    rest.push([hash(t.x, t.z, 11) / sum, t, at < w[0][0] ? w[0][1] : at < w[0][0] + w[1][0] ? w[1][1] : w[2][1]]);
-  }
-  rest.sort((a, b) => a[0] - b[0]); const CELL = { ダケカンバ: 8, カエデ: 9, コナラ: 10, クリ: 11 };
-  rest.forEach(([, t, name], i) => {
-    if (i < all.length * .20) { t.kindOf = name; t.kind = CELL[name] + turn(t); return; }
-    const alt = t.y + course.baseHeight, beech = .30 + .42 * step(alt, 1120, 1390) + .16 * (t.north || 0), k = lump(t.x, t.z, 13) * .62 + hash(t.x, t.z, 12) * .38;   // 数本ずつ混ざる
-    t.kindOf = k < beech ? 'ブナ' : 'ミズナラ'; t.kind = (k < beech ? 3 : 0) + Math.floor(hash(t.x, t.z, 13) * 2.999) + turn(t);
-  });
-  const count = {}; for (const t of all) count[t.kindOf] = (count[t.kindOf] || 0) + 1; document.body.dataset.akagiSpecies = JSON.stringify({ ...count, 群れ: used.map((u) => [Math.round(u.x), Math.round(u.z)]) });
+  for (const t of all) { const y = H(t.x, t.z), gx = (H(t.x + 6, t.z) - y) / 6, gz = (H(t.x, t.z + 6) - y) / 6, l = Math.hypot(gx, gz) + 1e-3; t.alt = t.y + course.baseHeight; t.warm = Math.max(0, -gz / l, gx / l) * step(l, .05, .25); }   // x = 東, z = 南。warm: 南・西向き
+  assignSpecies(all, [
+    { name: 'ミズナラ', share: .67, cells: [[0, .46], [11, .28], [2, .19], [1, .07]] },
+    { name: 'コナラ', share: .14, cells: [[4, .6], [5, .4]], fit: (t) => (1 - step(t.alt, 1080, 1230)) * (.5 + t.warm) + .03 },
+    { name: 'クリ', share: .05, cells: [[6, .6], [3, .4]], fit: (t) => (1 - step(t.alt, 1060, 1200)) * (.4 + t.warm) + .02 },
+    { name: 'カエデ', share: .14, cells: [[7, .34], [8, .33], [10, .33]], fit: (t) => .35 + (1 - t.deep) },
+  ]);
+  document.body.dataset.akagiSpecies = JSON.stringify({ ...tally(all), 群れ: used.map((u) => [Math.round(u.x), Math.round(u.z)]) });
 }
 
 export function dressAkagi(course, scene, sun) {
@@ -210,20 +195,20 @@ export function dressAkagi(course, scene, sun) {
 
   // ---- 木 ---- 位置・高さ・本数は今のまま。近い木だけを選び、手前から順に並べて 1 回で描く
   for (const o of course.treesOn) { scenery.remove(o); o.dispose?.(); }
-  const hash = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
   const exact = new Set(course.treesExact.map(([x, z]) => x + ',' + z));   // 座標で決めた木は、いつも残す
-  const all = course.treePts.concat(course.treeFill).filter(([x, , z, , d]) => (d ?? 0) < BELT || exact.has(x + ',' + z)).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, w: wide ? Math.max(.62, Math.min(1, wide / (h * TREE_SIZE * .92))) : 1, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
+  const all = course.treePts.concat(course.treeFill).filter(([x, , z, , d]) => (d ?? 0) < BELT || exact.has(x + ',' + z)).map(([x, y, z, h, d, wide]) => ({ x, y, z, h: h * TREE_SIZE, wide, w: 1, deep: THREE.MathUtils.smoothstep(d ?? 0, 2.5, 8) }));   // deep: 森の奥(0 = 道ぎわ, 1 = 奥)
   // 絵の種類の選び方と明るさのばらつきも、もとの treeBillboards(osm-city.js)と同じ
   for (const t of all) t.tone = .85 + hash(t.x, t.z, 5) * .2;
-  plantSpecies(course, all, hash);
-  for (const [x, y, z, h, w, kind, d, gx, gz] of course.undergrowth) all.push({ x, y, z, h, w: w / h, gx, gz, shrub: true, kind: 12 + kind + (kind === 2 && hash(x, z, 7) < .5 ? 1 : 0) + (hash(x, z, 8) < .5 ? .5 : 0), tone: (kind === 2 ? .50 : .62) + hash(x, z, 5) * .22, deep: THREE.MathUtils.smoothstep(d, 1.5, 7) * .85 });
-  const leafMap = art; leafMap.colorSpace = THREE.SRGBColorSpace; leafMap.anisotropy = 4;
+  plantSpecies(course, all);
+  for (const t of all) { const b = art.box[Math.floor(t.kind)]; t.size = t.h / b[3]; t.w = t.kind < 1 ? .84 : 1; if (t.wide) t.w = Math.max(.62, Math.min(t.w, t.wide / (t.size * (b[1] - b[0])))); }   // size: ますの大きさ(絵の高さが h になるように)
+  for (const [x, y, z, h, w, kind, d, gx, gz] of course.undergrowth) all.push({ x, y, z, h, w: 1.12, size: h / art.box[12 + kind][3], gx, gz, shrub: true, kind: 12 + kind + (kind === 2 && hash(x, z, 7) < .5 ? 1 : 0) + (hash(x, z, 8) < .5 ? .5 : 0), tone: (kind === 2 ? .50 : .62) + hash(x, z, 5) * .22, deep: THREE.MathUtils.smoothstep(d, 1.5, 7) * .85 });
+  const leafMap = art.map;
   const shape = { value: 1 };
   const leaf = new THREE.MeshLambertMaterial({ map: leafMap, alphaTest: .5, side: THREE.DoubleSide });
   leaf.onBeforeCompile = (sh) => {
-    sh.uniforms.sun = { value: sun }; sh.uniforms.shape = shape; sh.uniforms.box = { value: BOX.map((b) => new THREE.Vector4(...b)) };
+    sh.uniforms.sun = { value: sun }; sh.uniforms.shape = shape; sh.uniforms.box = { value: art.box.map((b) => new THREE.Vector4(...b)) };
     sh.vertexShader = 'attribute vec3 look; uniform vec4 box[16]; uniform vec3 sun; varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart;\n' + sh.vertexShader
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n float cell = floor(look.x); vec4 fit = box[int(cell)]; vec2 on = vec2(mix(fit.x, fit.y, uv.x), mix(fit.z, fit.w, uv.y)); bool flip = fract(look.x) > .25; float side = on.x; vMapUv = vec2(mod(cell, 4.) + mix(.006, .994, side), 3. - floor(cell / 4.) + mix(.002, .994, on.y)) * .25;   // 4 × 4 ます。小数 .5 は左右逆')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n ' + CELL_GLSL + '   // 4 × 4 ます。小数 .5 は左右逆')
       .replace('#include <project_vertex>', `
         vec2 leafAt = vec2((on.x - .5) * (flip ? -1. : 1.), on.y); vec4 foot = modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.); float size = length(instanceMatrix[1].xyz), wide = length(instanceMatrix[0].xyz);
         vec3 right = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]) + vec3(1e-5, 0., 0.));
@@ -256,7 +241,7 @@ export function dressAkagi(course, scene, sun) {
     const R = lastRange, pick = [];
     for (const t of all) { const d = Math.hypot(t.x - x, t.z - z); if (d < (t.shrub ? R * .32 : R)) { t.d = d; pick.push(t); } }
     pick.sort((a, b) => a.d - b.d);
-    pick.forEach((t, i) => { const s = (t.shrub ? t.h * Math.min(1, .15 + (R * .32 - t.d) / 25) : t.h * 1.07 * Math.min(1, .15 + (R - t.d) / 50)), o = i * 16; M.fill(0, o, o + 16); M[o] = s * t.w; M[o + 5] = M[o + 10] = s; M[o + 8] = t.gx || 0; M[o + 9] = t.gz || 0; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXYZ(i, t.kind, t.tone, t.deep); });   // 遠くの端では小さく(急に出ない)
+    pick.forEach((t, i) => { const s = t.size * Math.min(1, t.shrub ? .15 + (R * .32 - t.d) / 25 : .15 + (R - t.d) / 50), o = i * 16; M.fill(0, o, o + 16); M[o] = s * t.w; M[o + 5] = M[o + 10] = s; M[o + 8] = t.gx || 0; M[o + 9] = t.gz || 0; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXYZ(i, t.kind, t.tone, t.deep); });   // 遠くの端では小さく(急に出ない)
     trees.count = pick.length; trees.instanceMatrix.needsUpdate = looks.needsUpdate = true;
   };
 
@@ -325,32 +310,6 @@ function extendEnds(course) {
 // 従来の 2D の木の絵(6 種)を元に: 幹だけの部分を 6 割に縮めて葉の茂みを低い所まで下げる(枝は足さない。木の高さは変えない)。
 // 丸い輪郭は、ふちから飛び出す葉で崩す(利用者の指示)。元の絵(osm-city.js)とほかのマップは変えない
 const CROWNS = [[.92, .06, .55, .27], [.80, .03, .62, .25], [.55, .03, .70, .22], [.95, .14, .55, .29], [.70, .05, .66, .30], [.85, .08, .58, .24]];   // [幅, 上, 下, 色あい]: osm-city.js の TREE_KINDS と同じ
-function lowerCrowns(map) {
-  const src = map.image, S = src.height, cv = document.createElement('canvas'); cv.width = src.width; cv.height = S; const c = cv.getContext('2d'); let s = 1226;
-  const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296), between = (a, b) => a + (b - a) * rnd();
-  c.lineCap = 'round';
-  CROWNS.forEach((own, k) => {
-    const from = [0, 1, 2, 5, 1, 5][k], mirror = k === 3 || k === 4 ? -1 : 1, [w, top, bot, hue] = CROWNS[from], sx = from * S;   // 箱形(3)ときのこ形(4)の木は使わず、形のよい木を左右逆にして使う(利用者の指摘)
-    const ox = k * S, mid = ox + S / 2, cut = Math.round((bot + .03) * S), trunk = S - cut, down = trunk * .4;
-    c.save(); c.beginPath(); c.rect(ox + 3, 0, S - 6, S); c.clip();
-    const bell = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
-    // 葉 1 枚: 元の絵と同じ大きさ・色あい
-    const leaf = (x, y, light) => { const r = S * between(.007, .015); c.fillStyle = `hsl(${Math.round((hue + between(-.022, .022)) * 360)},${Math.round(between(46, 68))}%,${Math.round((light + between(-.045, .045)) * 100)}%)`; c.beginPath(); c.ellipse(x, y, r, r * between(.5, .8), rnd() * 3.14, 0, 6.3); c.fill(); };
-    const low = cut + down;
-    // てっぺんは元の高さのまま。同じ葉の茂みを、下げた位置(奥、少し暗く)と元の位置(手前)に 2 枚重ねて、下へ長い樹冠にする
-    const one = document.createElement('canvas'); one.width = S; one.height = cut; const o = one.getContext('2d'); if (mirror < 0) { o.translate(S, 0); o.scale(-1, 1); } o.drawImage(src, sx, 0, S, cut, 0, 0, S, cut); o.setTransform(1, 0, 0, 1, 0, 0);
-    o.globalCompositeOperation = 'destination-out'; for (let q = 0; q < 260; q++) { const e = rnd() < .5 ? 0 : S; o.beginPath(); o.ellipse(e + (e ? -1 : 1) * S * .055 * rnd() * rnd(), rnd() * cut, S * between(.012, .034), S * between(.008, .022), rnd() * 3.14, 0, 6.3); o.fill(); }   // 元の絵の左右のまっすぐな切れ目を、葉の形に欠けさせる
-    const crown = (dy, wide = .94) => { c.save(); c.translate(mid, dy); c.scale(wide < 0 ? -1 : 1, 1); c.drawImage(one, 0, 0, S, cut, -S * Math.abs(wide) / 2, 0, S * Math.abs(wide), cut); c.restore(); };   // wide < 0: 左右逆
-    c.drawImage(src, sx, cut, S, trunk, ox, low, S, trunk * .6);
-    c.fillStyle = '#43352a'; c.fillRect(mid - S * .014, cut * .8, S * .028, low - cut * .8 + 2);
-    c.filter = 'brightness(.50)'; crown(down, -.74); c.filter = 'brightness(.66)'; crown(down * .62, .84); c.filter = 'brightness(.84)'; crown(down * .30, -.90); c.filter = 'none'; crown(0);   // 下の段は左右逆・すこし細く(同じ形が 2 段に重なって見えない)
-    // 丸い輪郭を、はみ出す葉で崩す
-    const midY = S * (top + bot) / 2, ry = S * (bot - top) / 2, rx = S * w / 2 * .92;
-    for (let q = 0; q < 70; q++) { const a = rnd() * 6.283, dy = Math.sin(a) > 0 ? down : 0, x = mid + Math.cos(a) * rx * between(.80, 1.0), y = midY + dy * rnd() + Math.sin(a) * ry * between(.80, 1.02) + (Math.sin(a) > .5 ? dy * .5 : 0); for (let m = between(3, 12); m > 0; m--) leaf(x + bell() * S * .032, y + bell() * S * .024, y < midY ? .32 : .21); }
-    c.restore();
-  });
-  const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.anisotropy = 4; return out;
-}
 
 // 道わきの斜面の点ごとに、まわりとならした向き(xyz)と、壁の上端の線までの距離(w)、道のりを持たせる。面の形は変えない
 function smoothBanks(course) {
