@@ -980,6 +980,8 @@ export const MENU_GROUPS = [
     ['neoOriginal', '日本の街中・初代'], ['route66Original', 'アメリカ・モハベ砂漠・初代'], ['nihonbashi', '地理データ、東京駅エリア'], ['gunma', '架空の山岳アップダウン'], ['forest', 'ラリー、初期作品'], ['wangan', '地理データ、首都高速湾岸線(作成中)'], ['neo', '日本の街中・全12地区'],
   ] },
 ];
+// コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)
+export const REAL_COURSES = new Set(['akagi', 'harunako', 'fuji', 'osaka', 'wakkanai', 'moor', 'route66', 'shonan']);
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている
 //  sky: 'default' = そのマップの初期の空のまま。sky: 'music' = musiclist.txt でその曲に紐づけた空(Music⇒Sky)。top / horizon = 空と地平線の色、clouds = 雲(1 / 2)、rain = 雨、night = 夜(星も出す)
 export const DEMO_MAPS = [

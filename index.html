@@ -425,9 +425,11 @@
   body.is-mobile #group-grid { grid-template-columns: 1fr; width: min(320px, 100%); margin: 0 auto; gap: 12px; }
   /* マウスを重ねたときだけ出す紹介文(絵の下の方に重ねる) */
   .select-card { position: relative; }
-  .select-desc { position: absolute; left: 12px; right: 12px; top: 96px; padding: 6px 8px; border-radius: 0 0 7px 7px;
+  .select-desc { position: absolute; left: 12px; right: 12px; top: calc(var(--shot) - 46px); padding: 6px 8px; border-radius: 0 0 7px 7px;
     background: rgba(0,0,0,.78); color: #fff; font-size: 14px; line-height: 1.35; opacity: 0; transition: opacity 120ms; pointer-events: none; }
   .select-card:hover .select-desc { opacity: 1; }
+  /* 「リアル映像」のシール: 絵の右下のかどに重ねる */
+  .select-card .real-sticker { position: absolute; right: 2px; top: calc(var(--shot) + 20px); transform: translateY(-100%); width: 31%; max-width: 78px; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
   /* ドラクエ風の窓: 黒地・白枠・白文字、→ で選ぶ */
   .dq-window { width: 300px; margin: 18px auto 0; background: #000; border: 4px solid #fff; border-radius: 8px;
     box-shadow: 0 0 0 4px #000; padding: 16px 22px; color: #fff; font: 600 22px "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif; text-align: left; }
@@ -471,9 +473,16 @@
   body.is-mobile .group-card .select-desc { display: none; }
   .select-card:hover { transform: translateY(-3px); border-color: #ff8c1a; }
   .select-card.active { border-color: #fff; box-shadow: 0 0 0 4px #ef4a1f, 0 14px 28px #0008; }
-  .select-preview { width: 100%; height: 142px; object-fit: cover; border-radius: 7px; }
-  .select-fallback { display: grid; place-items: center; width: 100%; height: 142px;
+  #game-select { --shot: 142px; }   /* カードの絵の高さ */
+  .select-preview { width: 100%; height: var(--shot); object-fit: cover; border-radius: 7px; }
+  .select-fallback { display: grid; place-items: center; width: 100%; height: var(--shot);
     border-radius: 7px; background: linear-gradient(135deg, #4a2613, #151112); color: #ff9d3f; }
+  /* コース選択: 題名とオレンジの線を上へ寄せ、下に「戻る」の場所(130px)をあける。低い画面ではカードの絵を縮めて収める */
+  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 130px; }
+  #game-select.courses::before { top: 4%; }
+  #game-select.courses .select-logo { font-size: clamp(34px, min(10.5vh, 12vw), 84px); line-height: 1.12; margin: 0; }
+  #game-select.courses .select-kicker { margin: 0 0 14px; }
+  #game-select.courses .select-card { min-height: 0; }
   /* PC PLAY ONLY の下に敷く黒い帯。下端のスピードラインもここで隠れる。 */
   #title-bottom-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1;
@@ -513,7 +522,9 @@
     .select-grid, .select-grid.cars { grid-template-columns: 1fr 1fr; }
     #course-grid { grid-template-columns: 1fr 1fr; }
     .select-card { min-height: 150px; }
-    .select-preview, .select-fallback { height: 105px; }
+    #game-select, #game-select.courses { --shot: 105px; }
+    #game-select.courses { padding-bottom: 112px; }
+    #game-select.courses::before { top: 1%; }
     #game-select::before { top: 18%; }
     #game-select::after { bottom: 3%; }
     #title-bottom-bar { height: 26px; }
@@ -640,7 +651,7 @@
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, DEMO_MAPS } from './js/game-config.js?v=20261227-a11';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261227-a12';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -805,7 +816,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261227-b11');
+    import('./js/main.js?v=20261227-b14');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
@@ -1027,6 +1038,7 @@
       document.getElementById('course-kicker').textContent = MENU_GROUPS[groupIndex].label.toUpperCase();
       courseButtons = MENU_GROUPS[groupIndex].courses.map(([key, desc], i) => {
         const button = makeCard(key, { ...MAP_CONFIGS[key], desc }, 'course');
+        if (REAL_COURSES.has(key)) button.append(Object.assign(document.createElement('img'), { className: 'real-sticker', src: 'picture/real-sticker.webp?v=1', alt: 'リアル映像' }));
         button.addEventListener('click', () => {
           courseIndex = i; paint();
           if (!IS_MOBILE) return;
@@ -1047,6 +1059,7 @@
       guideButton.hidden = stage !== 'car';
       demoButton.hidden = stage !== 'car';
       backButton.hidden = stage === 'car';
+      document.getElementById('game-select').classList.toggle('courses', stage === 'course');
     };
     const goBack = () => {
       if (starting || stage === 'car') return;
