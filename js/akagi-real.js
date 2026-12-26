@@ -14,6 +14,41 @@ let art = null;
 export const treeArt = loadArt('picture/akagi/trees.webp?v=11').then((a) => (art = a));
 
 // 樹種の並べ方: ミズナラが主役(赤城山ではブナ林がほとんど発達しない)。標高の低い所・南と西向きの斜面にコナラとクリ、林のふちにカエデ。枝だけが突き出て目立つ絵は使わない(利用者の指示)。木の位置と高さは変えない
+// 駐車場の金網のきわの木: 低い枝が金網を越えて駐車場へ出ないようにする(上から張り出すのはよい: 利用者の指示)。
+// 絵を少し小さくする(0.8 まで)→ 低い枝の少ない絵に替える → それでも出る分だけ外へずらす
+// SPREAD: ますごとの、根元から高さ LEVEL(木の高さに対する割合)までの、枝の張り出し(ますの幅 = 1)
+const LEVEL = [.05, .10, .15, .20, .25, .30, .35, .40, .50], SPREAD = [
+  [.03, .03, .03, .03, .04, .34, .38, .43, .48], [.02, .03, .04, .11, .16, .25, .25, .37, .37], [.02, .02, .02, .02, .17, .20, .25, .25, .29], [.02, .02, .03, .05, .23, .36, .37, .43, .46],
+  [.03, .03, .03, .03, .04, .34, .38, .43, .48], [.03, .03, .03, .18, .45, .45, .45, .45, .47], [.05, .05, .05, .36, .41, .41, .48, .48, .49], [.02, .02, .03, .03, .26, .43, .49, .49, .49],
+  [.02, .02, .02, .03, .29, .32, .32, .32, .40], [.03, .04, .04, .05, .21, .30, .30, .39, .46], [.03, .03, .04, .34, .36, .40, .46, .49, .49], [.02, .02, .02, .16, .31, .31, .37, .37, .41]];
+function keepBehindFence(course, all, scenery, box) {
+  const net = scenery.children.find((o) => o.name === 'akagi-parking-fence'); if (!net) return;
+  const p = net.geometry.attributes.position, lines = []; for (let i = 0; i < p.count; i += 6) lines.push([p.getX(i), p.getZ(i), p.getX(i + 1), p.getZ(i + 1), p.getY(i)]);
+  const lots = course.source.parkings || [], inside = (x, z) => lots.some((P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [u, v] = P[j]; if ((b > z) !== (v > z) && x < (u - a) * (z - b) / (v - b) + a) c = !c; } return c; });
+  const low = (kind, f) => { const k = LEVEL.findIndex((q) => q >= f); return SPREAD[kind][k < 0 ? 8 : k]; };
+  let changed = 0;
+  for (const t of all) {
+    let d = 1e9, y = 0, nx = 0, nz = 0;
+    for (const [a, b, u, v, h] of lines) { if (Math.abs(a - t.x) > 20 || Math.abs(b - t.z) > 20) continue; const dx = u - a, dz = v - b, s = Math.max(0, Math.min(1, ((t.x - a) * dx + (t.z - b) * dz) / (dx * dx + dz * dz || 1))), x = t.x - a - dx * s, z = t.z - b - dz * s, q = Math.hypot(x, z); if (q < d) { d = q; y = h; nx = x / (q || 1); nz = z / (q || 1); } }
+    if (d > 12 || inside(t.x, t.z)) continue;
+    const mine = Math.floor(t.kind), over = (kind, k) => {   // 金網から出る長さ m: 高さ 3 m までの枝は 0.2 m まで、上の枝は 2.5 m まで
+      if (t.shrub) return .5 * t.size * k * t.w - d - .1;
+      const h = t.h * k, wide = h / box[kind][3] * t.w; return Math.max(low(kind, (y + 3 - t.y) / h) * wide - d - .2, SPREAD[kind][8] * wide - d - 2.5);
+    };
+    if (over(mine, 1) <= 0) continue; changed++;
+    let best = [mine, .8, over(mine, .8)];
+    if (t.shrub) best = [mine, .7, over(mine, .7)];
+    else { const others = [0, 11, 1, 8, 5, 3, 7].sort((a, b) => hash(t.x + a, t.z, 81) - hash(t.x + b, t.z, 81)); find: for (const k of [.9, .8]) for (const kind of [mine, ...others]) { const o = over(kind, k); if (o < best[2] - .05) best = [kind, k, o]; if (o <= 0) break find; } }
+    const [kind, k, out] = best; t.kind = kind + (t.kind % 1); t.h *= k; t.size = t.shrub ? t.size * k : t.h / box[kind][3];
+    if (out > 0) { t.x += nx * out; t.z += nz * out; t.y = Math.min(t.y, course.groundHeightAt(t.x, t.z) - .05); }
+  }
+  // 長い草: 金網を突き抜ける株は生やさない
+  const G = course.longGrass; for (let i = G.length - 1; i >= 0; i--) {
+    const [x, , z, h] = G[i]; if (h < .3) continue;
+    if (lines.some(([a, b, u, v]) => { if (Math.abs(a - x) > 4 || Math.abs(b - z) > 4) return false; const dx = u - a, dz = v - b, k = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a + dx * k - x, b + dz * k - z) < h * .75; })) G.splice(i, 1);
+  }
+  document.body.dataset.akagiFenceTrees = changed;
+}
 function plantSpecies(course, all) {
   const { route, tangents, roadHalf } = course, step = THREE.MathUtils.smoothstep, H = course.groundHeightAt, used = [], walls = [];
   // ---- シラカンバの群れ ---- コンクリート壁の上に 3 か所だけ、10〜20 本ずつ(利用者の指示)
@@ -226,6 +261,7 @@ export function dressAkagi(course, scene, sun) {
   plantSpecies(course, all); document.body.dataset.akagiPushed = pushed;
   for (const t of all) { const b = art.box[Math.floor(t.kind)]; t.size = t.h / b[3]; if (t.wide) t.w = Math.max(.62, Math.min(t.w, t.wide / (t.size * (b[1] - b[0])))); }   // size: ますの大きさ(絵の高さが h になるように)
   for (const [x, y, z, h, w, kind, d, gx, gz] of course.undergrowth) all.push({ x, y, z, h, w: 1.12, size: h / art.box[12 + kind][3], gx, gz, shrub: true, kind: 12 + kind + (kind === 2 && hash(x, z, 7) < .5 ? 1 : 0) + (hash(x, z, 8) < .5 ? .5 : 0), tone: (kind === 2 ? .50 : .62) + hash(x, z, 5) * .22, deep: THREE.MathUtils.smoothstep(d, 1.5, 7) * .85 });
+  keepBehindFence(course, all, scenery, art.box);
   const leafMap = art.map;
   const shape = { value: 1 };
   const leaf = new THREE.MeshLambertMaterial({ map: leafMap, alphaTest: .5, side: THREE.DoubleSide });

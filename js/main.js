@@ -6511,6 +6511,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           pedestrian = walkingMode(scene,walk,player,AUDIO,{maxZoom:WIDE_ZOOM_COURSE?4000:28});
           const {visitors} = await import("./harunako-visitors.js?v=3");
           updateVisitors = visitors(gunmaCourse,walk);
+        } else if (COURSE_KEY === 'akagi') {   // 赤城山: 車を降りて歩ける
+          const [{ walkingMode }, { akagiWalk }] = await Promise.all([import('./wakkanai-android.js?v=11'), import('./akagi-walk.js?v=1')]);
+          pedestrian = walkingMode(scene, akagiWalk(gunmaCourse), player, AUDIO, { maxZoom: WIDE_ZOOM_COURSE ? 4000 : 28 });
         }
         map = gunmaCourse.group;
         gunmaCourse.setFarShade?.(clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1));   // 今の空の明るさに合わせる
@@ -7590,7 +7593,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=31'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=33'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
@@ -12783,6 +12786,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         AUDIO.setRivals([]);   // 止めている間はライバルの音も消す
       } else {
         if(pedestrian?.active){
+          if (akagiLoop.el) { akagiLoop.el.visible = false; akagiLoop.to = null; akagiLoop.clearAt = 0; }   // 降りている間は、道の端のループ(暗転して反対側へ)をしない
           AUDIO.update(dt,{gear:1,rpm:0,throttle:false,slip:0,drifting:false,brakeSkid:false,speed:0,autoDrive:false});
         }else updatePlayer(dt);
         updateAI(dt, sigStates);
