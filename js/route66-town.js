@@ -112,13 +112,14 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
   const AHEAD = [0, 1], LEFT_LOT = [1, 0];
 
   const pump = (K, u, v, colour) => { K.box('paint', colour, u, .16, v, .72, 1.05, .46); K.box('paint', '#e8e4d8', u, 1.21, v, .72, .42, .46); K.box('glass', '#c8c8c0', u, 1.27, v, .56, .28, .49); K.box('paint', colour, u, 1.63, v, .80, .10, .54); K.tube('paint', '#1b1b1b', [u + .40, 1.25, v], [u + .47, .35, v + .1], .025, .025, 5); };
-  const canopy = (K, u, v, w, d, y, band) => { K.box('paint', '#e6e2d6', u, y, v, w, .56, d, 0, ['metal', '#b9b4a8']); K.box('paint', band, u, y + .17, v, w + .05, .22, d + .05); for (const a of [-1, 1]) for (const b of [-1, 1]) { K.tube('paint', '#d6d2c6', [u + a * (w / 2 - 1.5), 0, v + b * (d / 2 - 1.3)], [u + a * (w / 2 - 1.5), y, v + b * (d / 2 - 1.3)], .13, .13, 10); K.box('concrete', '#c8c0b0', u + a * (w / 2 - 1.5), 0, v + b * (d / 2 - 1.3), .62, .22, .62); } };
+  const canopy = (K, u, v, w, d, y, band) => { if (Array.isArray(band)) band.forEach((c, i) => K.box('paint', c, u, y + .28 * (1 - i), v, w, .28, d, 0, ['metal', '#b9b4a8']));   // 上下 2 色(同じ幅)
+    else { K.box('paint', '#e6e2d6', u, y, v, w, .56, d, 0, ['metal', '#b9b4a8']); K.box('paint', band, u, y + .17, v, w + .05, .22, d + .05); } for (const a of [-1, 1]) for (const b of [-1, 1]) { K.tube('paint', '#d6d2c6', [u + a * (w / 2 - 1.5), 0, v + b * (d / 2 - 1.3)], [u + a * (w / 2 - 1.5), y, v + b * (d / 2 - 1.3)], .13, .13, 10); K.box('concrete', '#c8c0b0', u + a * (w / 2 - 1.5), 0, v + b * (d / 2 - 1.3), .62, .22, .62); } };
   const cooler = (K, u, y, v) => { K.tube('metal', '#cfcac0', [u, y + .18, v], [u, y + 1.45, v], .85, .85, 16); for (const a of [-.6, .6]) K.box('paint', '#6d6a64', u + a, y, v, .1, .2, 1.3); };
-  const station = (K, u, v, colour, logo) => {   // 店(奥)+ 給油の屋根(手前)
-    const W = 16.5, D = 7.6, H = 3.7, front = v + D / 2; K.box('stucco', '#f1ede2', u, 0, v, W, H, D, 0, ['concrete', '#b8b2a6']); K.box('paint', colour, u, H - .62, v, W + .06, .30, D + .06); K.box('stucco', '#e6e1d4', u, H, v, W + .24, .26, D + .24, 0, ['concrete', '#aaa498']);
+  const station = (K, u, v, colour, logo, two = null) => {   // 店(奥)+ 給油の屋根(手前)
+    const W = 16.5, D = 7.6, H = 3.7, front = v + D / 2; K.box('stucco', '#f1ede2', u, 0, v, W, H, D, 0, ['concrete', '#b8b2a6']); if (two) two.forEach((c, i) => K.box('paint', c, u, H - .02 - .28 * i, v, W + .24, .28, D + .24, 0, ['concrete', '#aaa498'])); else { K.box('paint', colour, u, H - .62, v, W + .06, .30, D + .06); K.box('stucco', '#e6e1d4', u, H, v, W + .24, .26, D + .24, 0, ['concrete', '#aaa498']); }
     K.window(u - 3.6, .55, front, 6.4, 2.25, 1, 2); K.window(u + 1.0, .08, front, 1.05, 2.45, 1, 0, '#a8a49a'); K.window(u + 3.2, .55, front, 2.6, 2.25, 1, 0); K.box('metal', '#9e9a90', u + 6.4, .05, front + .02, 2.9, 2.75, .10);   // 大きな窓・入口・整備場のシャッター
     for (const a of [-1.6, .2]) K.window(u + W / 2, 1.5, v + a, .45, .85, 1, 0, '#d8d4c8', true); K.box('wood', '#7a6a58', u + W / 2, 0, v - 2.9, .12, 2.1, .95); cooler(K, u + 5.2, H + .26, v - 1.2);
-    canopy(K, u - 1.2, front + 7.0, 13.6, 8.6, 4.35, colour); for (const a of [-2.7, 2.7]) { K.box('concrete', '#cfc7b6', u - 1.2 + a, 0, front + 7.0, 1.1, .16, 4.6); for (const b of [-1.2, 1.2]) pump(K, u - 1.2 + a, front + 7.0 + b, colour); K.tube('paint', '#d9b23a', [u - 1.2 + a, 0, front + 9.9], [u - 1.2 + a, .95, front + 9.9], .08, .08, 8); K.tube('paint', '#d9b23a', [u - 1.2 + a, 0, front + 4.1], [u - 1.2 + a, .95, front + 4.1], .08, .08, 8); }
+    canopy(K, u - 1.2, front + 7.0, 13.6, 8.6, 4.35, two || colour); for (const a of [-2.7, 2.7]) { K.box('concrete', '#cfc7b6', u - 1.2 + a, 0, front + 7.0, 1.1, .16, 4.6); for (const b of [-1.2, 1.2]) pump(K, u - 1.2 + a, front + 7.0 + b, colour); K.tube('paint', '#d9b23a', [u - 1.2 + a, 0, front + 9.9], [u - 1.2 + a, .95, front + 9.9], .08, .08, 8); K.tube('paint', '#d9b23a', [u - 1.2 + a, 0, front + 4.1], [u - 1.2 + a, .95, front + 4.1], .08, .08, 8); }
     K.box('paint', '#e6e2d6', u - 1.2, 4.30, front + 11.36, 2.5, .68, .08); K.sign(logo, [u - 1.2, 4.34, front + 11.42], LEFT_LOT, 2.4, .60); for (let i = 0; i < 4; i++) K.tube('paint', '#242322', [u - 7.4, i * .23, front + .55], [u - 7.4, i * .23 + .21, front + .55], .33, .33, 12); K.tube('metal', '#8a4a34', [u + 4.75, 0, front + .5], [u + 4.75, .88, front + .5], .29, .29, 12);
   };
   const polePair = (K, u, v, y) => { for (const a of [-.9, .9]) K.tube('metal', '#a8a49a', [u, 0, v + a], [u, y, v + a], .10, .09, 8); };
@@ -126,7 +127,9 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
   for (const lot of LOTS) {
     const K = kit(lot.x, (lot.from + lot.to) / 2);
     if (lot.kind === 'gas') {   // ガソリンスタンド(もとの sa06)
-      station(K, 2, -39.5, '#a8342a', 'gas1_canopy'); K.tube('metal', '#a9a59a', [-20, 0, -19.5], [-20, 7.6, -19.5], .14, .11, 10); K.box('concrete', '#c0b8a8', -20, 0, -19.5, 1.6, .35, 1.6); K.box('paint', '#e6e2d6', -20, 5.2, -19.5, .18, 2.7, 2.05); K.sign('gas1_pole', [-20, 5.25, -19.5], AHEAD, 1.95, 2.6, true);
+      station(K, 2, -39.5, '#a8342a', 'gas1_canopy', ['#f0c818', '#c4201f']);   // 店と給油の屋根のふち: 上が黄色、下が赤(利用者の指示)
+      K.tube('metal', '#a9a59a', [-20, 0, -19.5], [-20, 5.24, -19.5], .14, .12, 10);   // ポールは看板の下まで(絵の前に出ないように)
+      K.box('concrete', '#c0b8a8', -20, 0, -19.5, 1.6, .35, 1.6); K.box('paint', '#e6e2d6', -20, 5.2, -19.5, .18, 2.7, 2.05); K.sign('gas1_pole', [-20, 5.25, -19.5], AHEAD, 1.95, 2.6, true);
     } else if (lot.kind === 'gasAndChicken') {   // ガソリンスタンドとフライドチキンの店(もとの sa04)
       station(K, -15, -40, '#2d5688', 'gas2_canopy');
       const u = 17, v = -38, W = 15, D = 10, H = 3.9, f = v + D / 2; K.box('brick', '#ffffff', u, 0, v, W, H, D, 0, ['concrete', '#b4ada0']); K.box('stucco', '#efe9da', u, H - .02, v, W + .2, .42, D + .2, 0, ['concrete', '#aaa498']);
