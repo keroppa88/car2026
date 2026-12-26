@@ -2517,6 +2517,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   // 地面に色を塗る(groundPaint: 秋名湖の脇道・駐車場・舗装・砂地)。絵(PNG)の R=アスファルト G=林道 B=山道 A=砂地 の割合で、地面の色を変える。
   // 板を重ねないので、地面の高さはそのまま(浮き・段差・途切れが出ない)
+  let paintU = null;   // 塗った舗装の絵(道のふちのぼかしで、舗装へつながる所を見分けるのに使う)
   if (data.groundPaint) {
     const GP = data.groundPaint, C = GP.colors, col = (h) => new THREE.Color(h);
     const tex = new THREE.TextureLoader().load(GP.src + '?v=' + (GP.ver || 1), (t) => {
@@ -2532,6 +2533,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       U.gpMTex = { value: mt }; U.gpM = { value: col(GP.mark.color) }; U.gpO = { value: col(GP.mark.old ?? 0x66676a) };
       // 走るときの路面: 目印の絵の G(古いアスファルト)もアスファルトとして読む
       new THREE.TextureLoader().load(GP.mark.src + '?v=' + (GP.ver || 1) + '&cpu', (t2) => { try { const cv = document.createElement('canvas'); cv.width = t2.image.width; cv.height = t2.image.height; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(t2.image, 0, 0); const px2 = cx.getImageData(0, 0, cv.width, cv.height).data; oldAsphAt = (x, z) => { const i = Math.round((x - GP.x0) / GP.res), j = Math.round((z - GP.z0) / GP.res); return i >= 0 && j >= 0 && i < cv.width && j < cv.height && px2[(j * cv.width + i) * 4 + 1] > 127; }; } catch (e) { /* 読めなくても色は塗れる */ } }); }
+    paintU = U;
     const gpDone = new WeakSet();   // 同じ材質を共有する形が多いので、1 つの材質には 1 回だけ足す(何度も重ねると、うすい塗りが濃くなって白っぽいまだらになる)
     const gpMat = (m) => {
       if (gpDone.has(m)) return; gpDone.add(m);
@@ -2644,7 +2646,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

@@ -114,6 +114,20 @@ const asphalt=earth+`
   float worn=texture2D(lakeGrain,lkP.xz/183.).r-.5;
   diffuseColor.rgb*=.98+.52*fine+.20*worn;
 `;
+// 路肩の外側: 草地へぼかしてつなぐ(赤城山と同じく、利用者の指示)。先に土と落ち葉の色、その外は草地と同じ色。舗装(駐車場・脇道)へつながる所はそのまま
+const verge=earth+`
+  float fine=texture2D(lakeGrain,lkP.xz/8.).r-.5;
+  float worn=texture2D(lakeGrain,lkP.xz/183.).r-.5;
+  vec3 kept=diffuseColor.rgb*(.98+.52*fine+.20*worn);
+  vec2 lkOut=(lkP.xz+lkRim.yz*1.5-gpBox.xy)/gpBox.zw;
+  float joined=max(texture2D(gpTex,lkOut).r,texture2D(gpMTex,lkOut).g);
+  float ragged=(texture2D(lakeGrain,lkP.xz/31.).r-.5)*.55+(texture2D(lakeGrain,lkP.zx/97.).r-.5)*.75+(texture2D(lakeGrain,lkP.xz/11.).r-.5)*.25*(1.-smoothstep(12.,40.,lkD));
+  float out1=lkRim.x+ragged*smoothstep(0.,.35,lkRim.x)*(1.-smoothstep(.86,1.,lkRim.x));
+  float soil=smoothstep(.12,.62,out1)*(1.-smoothstep(.15,.6,joined)),turf=smoothstep(.48,.96,out1)*(1.-smoothstep(.15,.6,joined));
+  float variation=texture2D(lakeGrain,lkP.xz/1100.).r-.5;
+  vec3 meadow=vec3(.17,.26,.08)*mix(vec3(.76,.86,.80),vec3(.38,.58,.57),smoothstep(45.,170.,lkD))*(1.+.68*variation)*(diffuseColor.rgb/max(diffuse,vec3(1e-4)));
+  diffuseColor.rgb=mix(mix(kept,kept*vec3(1.02,.92,.62),soil*.75),meadow,turf);
+`;
 const hillside=`
   float variation=texture2D(lakeGrain,lkP.xz/1100.).r-.5;
   float trees=smoothstep(45.,170.,lkD);
@@ -145,12 +159,20 @@ const water=`
 export function lightLake(course,sun,fog,real=false){
   const uniforms={lakeDay:{value:1},lakeGrain:{value:grainMap()},lakeShade:{value:shadowMap(course,sun)},lakeReal:{value:real?1:0}};
   const seen=new Set();
+  // 路肩の帯: x = 道の側 0 → 草地の側 1、yz = 外向き
+  function rim(o){
+    const g=o.geometry,p=g.getAttribute('position'),P=course.route,N=course.tangents;
+    if(g.getAttribute('lakeRim'))return true;if(p.count!==P.length*2)return false;
+    const a=new Float32Array(p.count*3);
+    for(let i=0;i<p.count;i++){const q=P[i>>1],t=N[i>>1],s=(p.getX(i)-q.x)*t.x+(p.getZ(i)-q.z)*t.z,k=Math.sign(s);a[i*3]=Math.abs(s)>course.roadHalf+.4?1:0;a[i*3+1]=t.x*k;a[i*3+2]=t.z*k}
+    g.setAttribute('lakeRim',new T.BufferAttribute(a,3));return true;
+  }
   function dress(o){
     if(!o.isMesh||!o.material?.isMeshLambertMaterial)return;
     const m=o.material;
     const kind=o.name==='AkagiFarLake'?'water':o.name==='harunako-bldg'?'house':
       o.name==='akagi-trees'||o.name==='harunako-sasa'?'tree':o.name.startsWith('AkagiFarGround')||o.name.startsWith('AkagiMidGround')?'ridge':
-      m.name==='GunmaGrass'?'slope':/^Gunma(Road|Shoulder|EdgeLine|CenterLine)$/.test(m.name)?'road':null;
+      m.name==='GunmaGrass'?'slope':m.name==='GunmaShoulder'&&course.paintU?.gpMTex&&rim(o)?'verge':/^Gunma(Road|Shoulder|EdgeLine|CenterLine)$/.test(m.name)?'road':null;
     if(!kind)return;
     if(kind==='house')facade(o);
     if(seen.has(m))return;
@@ -160,7 +182,7 @@ export function lightLake(course,sun,fog,real=false){
     m.customProgramCacheKey=()=>key+'-harunako-'+kind;
     m.onBeforeCompile=(sh,renderer)=>{
       before.call(m,sh,renderer);
-      Object.assign(sh.uniforms,uniforms);
+      Object.assign(sh.uniforms,uniforms);if(kind==='verge')for(const k of ['gpTex','gpMTex','gpBox'])sh.uniforms[k]=course.paintU[k];
       sh.fragmentShader='uniform float lakeDay,lakeReal; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
       if(kind==='water'){
         // Replace the stock six-wave calculation with the ripple samples below.
@@ -168,16 +190,20 @@ export function lightLake(course,sun,fog,real=false){
           .replace('#include <fog_fragment>',water+'\n#include <fog_fragment>');
         return;
       }
-      const vary='varying vec3 lkP; varying float lkD;\n'+(kind==='house'?'varying vec3 lkFace;\n':'');
-      sh.vertexShader=vary+(kind==='house'?'attribute vec3 lakeFacade;\n':'')+sh.vertexShader.replace('#include <fog_vertex>',`
+      // 脇道・駐車場(地面に塗った舗装)のふちも、まっすぐ切らずに草とまぜる。遠くは元のまま
+      if(kind==='slope')sh.fragmentShader=sh.fragmentShader
+        .replace('vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;','float gpWob=(texture2D(lakeGrain,gpW.xz/41.).r-.5)*1.5+(texture2D(lakeGrain,gpW.zx/113.).r-.5)*1.3;\n            vec2 uv = (gpW.xz + vec2(gpWob,-gpWob)*.6*(1.-smoothstep(40.,110.,length(vViewPosition))) - gpBox.xy) / gpBox.zw;')
+        .replace('gpLo = mix(0.35, 0.08, gpFar), gpHi = mix(0.65, 0.5, gpFar);','gpLo = mix(0.22, 0.08, gpFar), gpHi = mix(0.72, 0.5, gpFar);');
+      const vary='varying vec3 lkP; varying float lkD;\n'+(kind==='house'?'varying vec3 lkFace;\n':kind==='verge'?'varying vec3 lkRim;\n':'');
+      sh.vertexShader=vary+(kind==='house'?'attribute vec3 lakeFacade;\n':kind==='verge'?'attribute vec3 lakeRim;\n':'')+sh.vertexShader.replace('#include <fog_vertex>',`
         #include <fog_vertex>
         lkD=length(mvPosition.xyz);
         lkP=(modelMatrix * vec4(transformed,1.)).xyz;
-        ${kind==='house'?'lkFace=lakeFacade;':''}
+        ${kind==='house'?'lkFace=lakeFacade;':kind==='verge'?'lkRim=lakeRim;':''}
       `);
       const surface=kind==='house'?building:kind==='tree'?m.userData.art?'':'diffuseColor.rgb*=.60+.44*smoothstep(.08,.86,vMapUv.y);':
-        kind==='road'?asphalt:kind==='slope'?earth+hillside:hillside;
-      sh.fragmentShader=vary+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+surface)
+        kind==='road'?asphalt:kind==='verge'?verge:kind==='slope'?earth+hillside:hillside;
+      sh.fragmentShader=vary+(kind==='verge'?'uniform sampler2D gpTex,gpMTex; uniform vec4 gpBox;\n':'')+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+surface)
         .replace('#include <dithering_fragment>',`
           #include <dithering_fragment>
           float veil=.11*smoothstep(44.,310.,lkD)+.31*smoothstep(180.,1450.,lkD);

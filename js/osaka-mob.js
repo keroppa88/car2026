@@ -351,7 +351,7 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
 
 // 赤城山・榛名山の駐車の車(利用者の指示: vox の車を簡易な車に。ミラー・バンパーなども付ける)。止まっているので灯りは光らせない
 // 駐車の車の窓: 透過はしない。ほぼ黒い窓に、見る角度で変わる空の反射をのせる(利用者の指示)。景色は映さず、空・雲・まわりの木の高さを式で作るので軽い
-//   フロント: 透明なガラス(ダッシュボードと座席がうっすら。上ほど空で白い) / 前の横: 黒に弱い反射 / 後ろの横とリア: smoked の割合の車はスモークで真っ黒、反射も弱い
+//   フロント: 透明なガラス(ダッシュボードと座席がうっすら。上ほど空で白い) / 前の横: 黒に弱い反射 / 後ろの横とリア: smoked の割合の車はスモーク(真っ黒ではなく濃いグレーか、こい茶色まじり。大まかな反射)
 function parkedGlass(THREE, smoked) {
   const day = { value: 1 }, m = new THREE.MeshLambertMaterial({ color: 0x0a0b0c, side: THREE.DoubleSide });
   m.name = 'ParkedCarGlass'; m.userData.day = day;
@@ -366,21 +366,26 @@ function parkedGlass(THREE, smoked) {
         vec3 out3 = normalize(vOut), eye = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); if (dot(out3, eye) < 0.) out3 = -out3;
         float u = vPane.y, v = vPane.z, kind = floor(vPane.x + .5), smoke = step(1.5, kind) * step(vCar, ${smoked.toFixed(3)}), front = 1. - step(.5, kind);
         // 実物のガラスはゆるく丸い: 向きを少しずつ変えて、1 枚の中に白い所と暗い所ができるように
-        vec3 along = normalize(cross(vec3(0., 1., 0.), out3)); vec3 bent = normalize(out3 + along * (u - .5) * mix(.30, .55, front) + vec3(0., 1., 0.) * (v - .45) * mix(.34, .22, front)); vec3 go = reflect(-eye, bent);
+        vec3 along = normalize(cross(vec3(0., 1., 0.), out3)); vec3 bent = normalize(out3 + along * (u - .5) * mix(.30, .55, front) + vec3(0., 1., 0.) * (v - .45) * mix(mix(.55, .70, smoke), .22, front)); vec3 go = reflect(-eye, bent);
         // 映る物: 上は空(地平線ほど白い)と大まかな雲(細かい形は映さない: 利用者の指示)、下はまわりの木や建物の暗い色。向き(go)で決まるので、動くと流れる
         vec2 way = go.xz / (abs(go.y) + .35) + vCar * 7.;
-        float skyline = .05 + .30 * gN(vec2(atan(go.z, go.x) * 4.5 + vCar * 9., 3.)), sky = smoothstep(skyline - .035, skyline + .035, go.y), cloud = smoothstep(.28, .72, gN(way * 1.6));
-        vec3 seen = mix(vec3(.045, .06, .045), mix(mix(vec3(.62, .72, .82), vec3(.20, .36, .62), smoothstep(.1, .8, go.y)), vec3(.95), cloud * .85), sky);
+        float skyline = .05 + .30 * gN(vec2(atan(go.z, go.x) * 4.5 + vCar * 9., 3.)), soft = mix(mix(.12, .24, smoke), .035, front), sky = smoothstep(skyline - soft, skyline + soft, go.y), cloud = smoothstep(mix(.28, .15, smoke), mix(.72, .85, smoke), gN(way * mix(1.6, .8, smoke)));   // スモークはさらに大まか
+        vec3 seen = mix(vec3(.056, .064, .056), mix(mix(vec3(.62, .72, .82), vec3(.20, .36, .62), smoothstep(.1, .8, go.y)), vec3(.95), cloud * .85), sky);
         float glance = pow(1. - clamp(dot(out3, eye), 0., 1.), 3.), amount = mix(.13, .88, glance);
-        amount += front * (.50 * smoothstep(.30, 1.0, v + (gN(vec2(u * 2.2 + vCar * 5., vCar * 9.)) - .5) * .7) * (.45 + .55 * cloud));   // 寝ているフロントは、上ほど空で白くなる
-        amount *= mix(1., .38, smoke); amount = min(amount, .92);
+        amount += front * (.34 * smoothstep(.30, 1.0, v + (gN(vec2(u * 2.2 + vCar * 5., vCar * 9.)) - .5) * .7) * (.45 + .55 * cloud));   // 寝ているフロントは、上ほど空で白くなる
+        amount = min(amount * mix(1., .72, smoke) + smoke * .03, mix(.80, .28, front));   // フロントだけ白く目立たないように、白さに上限
         // 窓の中: ほぼ黒。フロントだけ、ダッシュボードと 2 つの座席がうっすら見える
-        vec3 inside = mix(vec3(.013, .016, .017), vec3(.004), smoke);
+        vec3 film = fract(vCar * 13.7) < .5 ? vec3(.021, .022, .025) : vec3(.037, .023, .014);   // スモークの色: 濃いグレーか、こい茶色まじり(車ごと)
+        seen = mix(seen, seen * mix(vec3(.9), film / .026, .55), smoke);
+        vec3 inside = mix(vec3(.016, .019, .020), film, smoke);
         vec2 seat = vec2(abs(abs(u - .5) - .23), v); float back = (1. - smoothstep(.085, .10, seat.x)) * (1. - smoothstep(.60, .64, v)), head = (1. - smoothstep(.045, .06, seat.x)) * (1. - smoothstep(.76, .80, v));
         inside += front * (vec3(.030, .029, .027) * max(back, head) + vec3(.035) * (1. - smoothstep(.13, .17, v + .05 * cos((u - .5) * 6.))));
         vec3 pane3 = mix(inside, seen, amount) ;
         pane3 = mix(inside * .12 + seen * .003, pane3, glassDay);   // 夜は反射を消して、ほぼ黒
         vec2 rim = min(vec2(u, v), 1. - vec2(u, v)); pane3 *= front > .5 || kind > 2.5 ? smoothstep(.0, .03, min(rim.x, rim.y)) * .9 + .1 : 1.;   // ガラスのまわりの黒いゴム
+        #if NUM_DIR_LIGHTS > 0
+        pane3 *= mix(1., .42, glassDay * max(dot(out3, normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz)), 0.));   // 日の当たる向きの窓が、画面処理の日差しで真っ白にならないように
+        #endif
         outgoingLight = pane3;
       }
       #include <output_fragment>`);

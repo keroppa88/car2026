@@ -79,3 +79,4 @@
 - 地面の模様は `tools/akagi/make_real_textures.py` で作る(`picture/akagi/`)。
 - `js/main.js` を変えたら、必ず `index.html` の `main.js?v=` も上げる(上げないと古い版が出る)。
 - 駐車の車の窓(`osaka-mob.js` の `parkedGlass`): 透過はせず、ほぼ黒い窓に見る角度で変わる空の反射をのせる。フロントは透明なガラス(上ほど白い)、後ろは 7 割の車がスモーク(榛名湖はレトロ風に 5 割)。夜は反射なし。MeshLambertMaterial では `cameraPosition` が入らないので、`vViewPosition` から見る向きを出す。
+- 榛名湖の道・脇道・駐車場と草地の境目は `harunako-light.js` の `verge` と `gpWob` でぼかす(まっすぐ切らない)。
