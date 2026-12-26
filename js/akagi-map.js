@@ -2342,7 +2342,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       g.name = 'haruna-building'; scenery.add(g); g.updateMatrixWorld(true); colliders.push(body);
     }
   }
-  let treePts = []; const treeFill = [], longGrass = [];
+  let treePts = []; const treeFill = [], longGrass = [], undergrowth = [];
   // ---- 森(2D の木)。木陰のある所(akagiGrove。道の木陰の模様と同じ式)は、背の高い木を道のすぐ脇に並べて道にかぶせる。
   //      木陰のない所は、木は道から少し離して、日なたの草むらが見える ----
   {
@@ -2412,6 +2412,22 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     }
     // screenTrees: 座標で塗って決めた目隠しの木 [x, z, 高さ, 葉の幅の上限]。道から遠くても残す([4] = 4: 明るさは道ぎわの木に近く)
     if (akagi) for (const [x, z, h, wide] of data.screenTrees || []) treeFill.push([x, groundHeightAt(x, z) - .3, z, h, 4, wide]);
+    if (akagi) {   // 低木とササ [x, y, z, 高さ, 幅, 種類(0 リョウブ・1 ツツジ・2 ササ), 道のふちからの距離, 地面の傾き x, z]: 道わきと林の境目に密に置いて、幹の根元を隠す(利用者の指示)。近くに木のある所だけ。草地・駐車場・崖・木なしと決めた所は除く
+      let q = 71226; const rn = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296), C = 6, near = new Set(), put = new Map(), key = (x, z) => Math.floor(x / C) * 100003 + Math.floor(z / C);
+      for (const t of [...trees, ...treeFill]) if ((t[4] ?? 0) < 14) near.add(key(t[0], t[2]));
+      const grassy = (data.grassAreas || []).map((g) => region(g.pts)), open = data.noTreeSpots || [], openA = (data.noTreeAreas || []).map(region), spots = [];
+      for (const t of [...trees, ...treeFill]) if ((t[4] ?? 0) < 11) for (let k = 0; k < 2; k++) spots.push([t[0] + (rn() - .5) * 2.6, t[2] + (rn() - .5) * 2.6]);   // 幹の根元
+      for (let i = 0; i < n; i++) for (const side of [-1, 1]) for (let k = 0; k < 2; k++) { const p = route[i], nn = tangents[i], off = RAIL + 1.5 + rn() * rn() * 6; spots.push([p.x + nn.x * side * off + (rn() - .5) * 2.4, p.z + nn.z * side * off + (rn() - .5) * 2.4]); }
+      for (const [x, z] of spots) {
+        const a = rn(), b = rn(), c = rn(), g = key(x, z);
+        if (!near.has(g) || (put.get(g) || []).some(([u, w]) => Math.hypot(u - x, w - z) < 1.15)) continue;
+        const r = roadAt(x, z); if (!r || r.d < RAIL + 1.3 || noTree(x, z) || meadowCol(x, z) || inAny(bushes, x, z) || inAny(parkings, x, z) || inAny(flats, x, z) || onOsmRoad(x, z, 1.5, true) || T(x, z) - H(x, z) > .35 || tooSteep(x, z) || grassy.some((P) => inPoly(P, x, z) || edgeDist(P, x, z) < .8) || open.some(([u, w, s]) => Math.hypot(u - x, w - z) < s) || openA.some((P) => inPoly(P, x, z)) || parkings.some((P) => edgeDist(P, x, z) < 1.5)) continue;
+        const y0 = groundHeightAt(x, z), gx = (groundHeightAt(x + 1.2, z) - groundHeightAt(x - 1.2, z)) / 2.4, gz = (groundHeightAt(x, z + 1.2) - groundHeightAt(x, z - 1.2)) / 2.4; if (Math.hypot(gx, gz) > .75) continue;   // 急な崖には置かない
+        if (!put.has(g)) put.set(g, []); put.get(g).push([x, z]);
+        const patch = Math.sin(x * .061 + 1.3) + Math.sin(z * .057 + x * .023) + (a - .5) * 1.5, kind = patch > -.35 ? 2 : b < .45 ? 0 : 1, h = kind === 2 ? .75 + c * .60 : kind ? .90 + c * .65 : 1.5 + c * .95;   // ササは群れて生える
+        undergrowth.push([x, y0 - .10, z, h, h * (kind === 2 ? 2.6 : kind ? 1.9 : 1.45), kind, r.d - RAIL, gx, gz]);
+      }
+    }
     const LONG_GRASS = false;   // 長い草は今は使わない(利用者: たぶん没)。true で出る
     if (akagi && LONG_GRASS) {   // 赤城山の実写風: 森の足元の長い草 [x, y, z, 高さ, 道のふちからの距離]。道のふちから 1.5m より奥だけ
       let q = 151226; const rn = () => ((q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296), grassy = (data.grassAreas || []).map((g) => region(g.pts));
@@ -2625,7 +2641,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { treesExact: data.treesExact || [], treeFill, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
