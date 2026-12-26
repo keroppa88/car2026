@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261226-a5';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261226-a6';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -10599,7 +10599,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         playerOnSand = sandMeshes.includes(roadSurface.object)
           || !!(OSM_COURSE && tokyoEkiCity?.isSand?.(player.pos.x, player.pos.z))   // 日本橋・湘南: 砂浜
           || !!((FUJI_COURSE || AKAGI_COURSE) && roadSurface.object === gunmaCourse?.ground && gunmaCourse.softGroundAt?.(player.pos.x, player.pos.z));   // 富士: 草地・砂地
-        if ((FUJI_COURSE || AKAGI_COURSE) && playerOnSand) {
+        if ((FUJI_COURSE || AKAGI_COURSE) && COURSE_KEY !== 'akagi' && playerOnSand) {   // 赤城山は草地でも遅くしない(利用者の指示)
           // 富士: 草地・砂地では速さが半分まで落ちる
           const cap = PLAYER_TOP_SPEED * 0.5, sp = player.vel.length();
           if (sp > cap) player.vel.multiplyScalar(Math.max(cap / sp, Math.exp(-2.5 * dt)));
