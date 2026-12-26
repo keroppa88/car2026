@@ -1,5 +1,5 @@
 import * as T from '../lib/three.module.js';
-import { buildMobCarGeos } from './osaka-mob.js?v=20261209-5';
+import { buildMobCarGeos } from './osaka-mob.js?v=20261226-1';
 
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const dot=(a,b)=>a.dx*b.dx+a.dz*b.dz;

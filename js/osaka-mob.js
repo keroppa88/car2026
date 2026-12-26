@@ -5,7 +5,8 @@
 // 形はみな同じで、車体の色だけ車ごとにかえる。窓(屋根の部分)は濃いグレー。描画は 3 回(車体・窓とタイヤ・灯り)。
 // 簡易な車の形(利用者の絵から)。detail: ミラー・出っぱったバンパー・ドアの線などを足す(赤城山・榛名山の駐車の車)
 // 返す形: body(車体の色) / dark(色つき) / lamp(灯り) / headR(丸いライト) / headS(四角いライト)
-export function buildMobCarGeos(THREE, { detail = false } = {}) {
+// glass: 窓を別の形にする(pane = [どの窓か, 横の位置, 縦の位置]。0 フロント, 1 前の横, 2 後ろの横, 3 リア)
+export function buildMobCarGeos(THREE, { detail = false, glass = false } = {}) {
   // ---- 形(利用者の絵から。前は +z) ----
   // 車体の色: 下の帯(グレー)より上の車体・屋根・窓の間の柱。窓は濃いグレー。前: 丸いライト 2 つと黒い格子、下は薄いグレー。
   // 後ろ: 外がオレンジ・内が赤のテールランプ 2 組と白いナンバー。タイヤは黒にグレーのホイール
@@ -34,7 +35,15 @@ export function buildMobCarGeos(THREE, { detail = false } = {}) {
   // 屋根(台形): 横と前後のガラスは濃いグレー、屋根の上は車体の色
   const cab = [[0.97, 0.96], [0.24, 1.45], [-1.45, 1.44], [-1.87, 0.96]];
   const winSide = { p: D.p, c: D.c };
-  prism(D, cab, 0.76, WIN, { side: winSide, 0: D, 1: null, 2: D, 3: null });
+  const Gl = { p: [], k: [] };
+  if (glass) {
+    const [[zf, yb], [zt, yt], [zr, yr], [zb]] = cab, H = yt - yb, put = (kind, P) => { for (const q of [0, 1, 2, 0, 2, 3]) { Gl.p.push(...P[q][0]); Gl.k.push(kind, ...P[q][1]); } };
+    put(0, [[[-0.76, yb, zf], [0, 0]], [[0.76, yb, zf], [1, 0]], [[0.76, yt, zt], [1, 1]], [[-0.76, yt, zt], [0, 1]]]);
+    put(3, [[[0.76, yb, zb], [0, 0]], [[-0.76, yb, zb], [1, 0]], [[-0.76, yr, zr], [1, 1]], [[0.76, yr, zr], [0, 1]]]);
+    for (const sx of [-1, 1]) for (const [kind, a, b, c, d] of [[1, zf, -0.4, -0.4, zt], [2, -0.4, zb, zr, -0.4]]) {   // a, b: 下の前と後ろ、c, d: 上の後ろと前
+      const lo = Math.min(a, b), w = Math.abs(a - b), P = [[a, yb], [b, yb], [c, c === zr ? yr : yt], [d, yt]].map(([z, y]) => [[sx * 0.76, y, z], [(z - lo) / w, (y - yb) / H]]); put(kind, sx > 0 ? P : [P[1], P[0], P[3], P[2]]);
+    }
+  } else prism(D, cab, 0.76, WIN, { side: winSide, 0: D, 1: null, 2: D, 3: null });
   quadF(B, [-0.76, 1.45, 0.24], [0.76, 1.45, 0.24], [0.76, 1.44, -1.45], [-0.76, 1.44, -1.45], null);   // 屋根の上
   for (const sx of [-1, 1]) {   // 窓の間の柱(車体の色)
     const x = sx * 0.77, zz0 = -0.28, zz1 = -0.55, yr = (z) => 0.96 + (1.45 - 0.96) * Math.min(1, (0.97 - z) / 0.73);
@@ -102,7 +111,9 @@ export function buildMobCarGeos(THREE, { detail = false } = {}) {
     for (const sx of [-1, 1]) { const x = sx * 0.775, a = [x, 0.955, 0.95], b = [x, 0.955, -1.85], c = [x, 0.985, -1.85], d = [x, 0.985, 0.95]; if (sx > 0) quadF(D, b, a, d, c, MIR); else quadF(D, a, b, c, d, MIR); }
   }
   const geo = (o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); if (o.c) g.setAttribute('color', new THREE.Float32BufferAttribute(o.c, 3)); g.computeVertexNormals(); return g; };
-  return { body: geo(B), dark: geo(D), lamp: geo(Lm), headR: geo(HR), headS: geo(HS) };
+  const out = { body: geo(B), dark: geo(D), lamp: geo(Lm), headR: geo(HR), headS: geo(HS) };
+  if (glass) { out.glass = geo(Gl); out.glass.setAttribute('pane', new THREE.Float32BufferAttribute(Gl.k, 3)); }
+  return out;
 }
 
 export function createOsakaMob(THREE, scene, course, opt = {}) {
@@ -339,20 +350,60 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
 }
 
 // 赤城山・榛名山の駐車の車(利用者の指示: vox の車を簡易な車に。ミラー・バンパーなども付ける)。止まっているので灯りは光らせない
+// 駐車の車の窓: 透過はしない。ほぼ黒い窓に、見る角度で変わる空の反射をのせる(利用者の指示)。景色は映さず、空・雲・まわりの木の高さを式で作るので軽い
+//   フロント: 透明なガラス(ダッシュボードと座席がうっすら。上ほど空で白い) / 前の横: 黒に弱い反射 / 後ろの横とリア: 7 割の車はスモークで真っ黒、反射も弱い
+function parkedGlass(THREE) {
+  const day = { value: 1 }, m = new THREE.MeshLambertMaterial({ color: 0x0a0b0c, side: THREE.DoubleSide });
+  m.name = 'ParkedCarGlass'; m.userData.day = day;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.glassDay = day;
+    sh.vertexShader = 'attribute vec3 pane; varying vec3 vPane, vOut; varying float vCar;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      mat4 carAt = modelMatrix * instanceMatrix; vPane = pane; vOut = mat3(carAt) * normal; vCar = fract(sin(dot(floor(carAt[3].xz * 4. + .5), vec2(12.9898, 78.233))) * 43758.5453);`);
+    sh.fragmentShader = `uniform float glassDay; varying vec3 vPane, vOut; varying float vCar;
+      float gH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float gN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gH(i), gH(i + vec2(1., 0.)), f.x), mix(gH(i + vec2(0., 1.)), gH(i + 1.), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <output_fragment>', `{
+        vec3 out3 = normalize(vOut), eye = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); if (dot(out3, eye) < 0.) out3 = -out3;
+        float u = vPane.y, v = vPane.z, kind = floor(vPane.x + .5), smoke = step(1.5, kind) * step(vCar, .7), front = 1. - step(.5, kind);
+        // 実物のガラスはゆるく丸い: 向きを少しずつ変えて、1 枚の中に白い所と暗い所ができるように
+        vec3 along = normalize(cross(vec3(0., 1., 0.), out3)); vec3 bent = normalize(out3 + along * (u - .5) * mix(.30, .55, front) + vec3(0., 1., 0.) * (v - .45) * mix(.34, .22, front)); vec3 go = reflect(-eye, bent);
+        // 映る物: 上は空(地平線ほど白い)と雲、下はまわりの木や建物の暗い色。向き(go)で決まるので、動くと流れる
+        vec2 way = go.xz / (abs(go.y) + .35) + vCar * 7.;
+        float skyline = .05 + .30 * gN(vec2(atan(go.z, go.x) * 4.5 + vCar * 9., 3.)), sky = smoothstep(skyline - .035, skyline + .035, go.y), cloud = smoothstep(.40, .62, gN(way * 2.6) * .65 + gN(way * 6.) * .35);
+        vec3 seen = mix(vec3(.045, .06, .045), mix(mix(vec3(.62, .72, .82), vec3(.20, .36, .62), smoothstep(.1, .8, go.y)), vec3(.95), cloud * .85), sky);
+        float glance = pow(1. - clamp(dot(out3, eye), 0., 1.), 3.), amount = mix(.13, .88, glance);
+        amount += front * (.50 * smoothstep(.30, 1.0, v + (gN(vec2(u * 2.2 + vCar * 5., vCar * 9.)) - .5) * .7) * (.45 + .55 * cloud));   // 寝ているフロントは、上ほど空で白くなる
+        amount *= mix(1., .38, smoke); amount = min(amount, .92);
+        // 窓の中: ほぼ黒。フロントだけ、ダッシュボードと 2 つの座席がうっすら見える
+        vec3 inside = mix(vec3(.013, .016, .017), vec3(.004), smoke);
+        vec2 seat = vec2(abs(abs(u - .5) - .23), v); float back = (1. - smoothstep(.085, .10, seat.x)) * (1. - smoothstep(.60, .64, v)), head = (1. - smoothstep(.045, .06, seat.x)) * (1. - smoothstep(.76, .80, v));
+        inside += front * (vec3(.030, .029, .027) * max(back, head) + vec3(.035) * (1. - smoothstep(.13, .17, v + .05 * cos((u - .5) * 6.))));
+        vec3 pane3 = mix(inside, seen, amount) ;
+        pane3 = mix(inside * .12 + seen * .003, pane3, glassDay);   // 夜は反射を消して、ほぼ黒
+        vec2 rim = min(vec2(u, v), 1. - vec2(u, v)); pane3 *= front > .5 || kind > 2.5 ? smoothstep(.0, .03, min(rim.x, rim.y)) * .9 + .1 : 1.;   // ガラスのまわりの黒いゴム
+        outgoingLight = pane3;
+      }
+      #include <output_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'parked-car-glass';
+  return m;
+}
+
 export function placeParkedMobCars(THREE, scene, spots) {
-  const G = buildMobCarGeos(THREE, { detail: true }), n = spots.length;
+  const G = buildMobCarGeos(THREE, { detail: true, glass: true }), n = spots.length;
   const COLORS = [0xe8e8e8, 0x1c1c1e, 0xa7abb0, 0x7d1d1d, 0x1f3a6b, 0xe8e8e8, 0x2f4a3a, 0xc9b88f, 0x5a5d62, 0xa7abb0, 0x8a2b1e, 0x24406e];
   const lam = (o) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...o });
   const body = new THREE.InstancedMesh(G.body, lam({}), n), dark = new THREE.InstancedMesh(G.dark, lam({ vertexColors: true }), n);
   const lamp = new THREE.InstancedMesh(G.lamp, lam({ vertexColors: true, color: 0x9a9a9a }), n);
   const headR = new THREE.InstancedMesh(G.headR, lam({ vertexColors: true, color: 0xb0b0b0 }), n), headS = new THREE.InstancedMesh(G.headS, lam({ vertexColors: true, color: 0xb0b0b0 }), n);
+  const glass = new THREE.InstancedMesh(G.glass, parkedGlass(THREE), n); glass.onBeforeRender = () => { glass.material.userData.day.value = document.body.dataset.nightMode === 'true' ? 0 : 1; };
   const mt = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color();
   spots.forEach((p, k) => {
     e.set(p.pitch || 0, p.heading, p.roll || 0); q.setFromEuler(e); mt.compose(v.set(p.x, p.y, p.z), q, one);
-    for (const m of [body, dark, lamp]) m.setMatrixAt(k, mt);
+    for (const m of [body, dark, lamp, glass]) m.setMatrixAt(k, mt);
     (k % 2 ? headS : headR).setMatrixAt(k, mt); (k % 2 ? headR : headS).setMatrixAt(k, zero);
     body.setColorAt(k, c.setHex(COLORS[(k * 7 + 3) % COLORS.length]));
   });
-  for (const m of [body, dark, lamp, headR, headS]) { m.name = 'parked-mob-cars'; m.computeBoundingSphere(); scene.add(m); }
+  for (const m of [body, dark, lamp, headR, headS, glass]) { m.name = 'parked-mob-cars'; m.computeBoundingSphere(); scene.add(m); }
   return n;
 }
