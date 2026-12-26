@@ -230,22 +230,13 @@ function drawBroadleaf(g, R, i, sheet) {
     }
   }
 }
-// 松林でない所の木: 赤城山と同じ、樹種ごとの絵(picture/akagi/trees.webp のます)。ミズナラ・コナラ・カエデ・クリ・サワグルミ
-const WOODS = [0, 1, 4, 7, 8, 10, 6, 0, 3, 5, 1, 4];
-function drawPhotoTree(g, i, photo) {
-  const k = WOODS[i], c = photo.width / 4, wide = i === 7 || i > 9 ? -1 : 1;   // 同じ絵の 2 回目は左右逆
-  g.save(); g.translate(S / 2, 0); g.scale(wide, 1); g.drawImage(photo, (k % 4) * c + 2, Math.floor(k / 4) * c + 2, c - 4, c - 3, -S / 2, 4, S, S - 4); g.restore();
-  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'hsla(122,20%,17%,.42)'; g.fillRect(0, 0, S, S);   // 夏の日差しで黄緑に飛ばないように
-  const shade = g.createLinearGradient(0, S * .3, 0, S);   // 下ほど暗く(藪に沈む)
-  shade.addColorStop(0, 'hsla(90,30%,8%,0)'); shade.addColorStop(1, 'hsla(90,30%,8%,.42)'); g.fillStyle = shade; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'source-over';
-}
-export function thicketAtlas(seeded, sheet = null, photo = null) {
+export function thicketAtlas(seeded, sheet = null) {
   const canvas = document.createElement('canvas'); canvas.width = PX * COLS; canvas.height = PX * ROWS;
   const g = canvas.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
   for (let i = 0; i < COLS * ROWS; i++) {
     const R = seeded(1909 + i * 97);
     g.save(); g.scale(PX / S, PX / S); g.translate((i % COLS) * S, Math.floor(i / COLS) * S); g.beginPath(); g.rect(5, 5, S - 10, S - 5); g.clip();
-    if (i < PINES.length) { if (photo) drawPhotoTree(g, i, photo); else if (sheet) drawBroadleaf(g, R, i, sheet); else drawPine(g, R, PINES[i]); } else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
+    if (i < PINES.length) { if (sheet) drawBroadleaf(g, R, i, sheet); else drawPine(g, R, PINES[i]); } else { THICKET[i - PINES.length][1](g, R); foot(g, R); }
     g.restore();
   }
   return canvas;
@@ -345,6 +336,8 @@ function plantFence(woods, city, h) {
   document.body.dataset.shonanFence = length.toFixed(0);
 }
 
+// 使う松の絵: 葉の詰まった 5 種類だけ。ほかは樹冠に穴があき、幹と枝が骨のように見えるので使わない(利用者の指示)
+const FULL = [1, 4, 8, 9, 10];
 // 植え方。coast: 国道134号の松林(金網つき)。grove: それ以外の林(赤城山と同じ木。高さは元の約 0.7 倍)
 const STYLES = {
   coast: { fence: true, low: 1, inset: FENCE_IN, rows: [[3.4, 6.5, .11, 5, 10], [6, 11, .125, 8.5, 12.2], [11, 17, .025, 10, 13.2]] },
@@ -397,15 +390,13 @@ export function plantThicket(woods, city, h, styleName = 'coast') {
         }
         // 金網の外の足元に、小さい雑草をまばらに
         if (style.fence && R() < .06 * (seen === 1)) put(w, ...at(s, FENCE_IN * .4), KIND[R() < .5 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .7, .4 + R() * .45, R, 0);
-        // 林のふち: 歩道・道との境目が一直線に見えないように、短い草を不ぞろいに
-        if (grove && R() < .34 * (seen === 1)) put(w, ...at(s + R() * .4, .10 + R() * .45), KIND[R() < .75 ? 'grass' : 'mat'][Math.floor(R() * 2)], .6 + R() * .9, .28 + R() * .42, R, 0);
         // 高い所: 松。手前は若木と低い松、奥に大きい松。かたまりと切れ目を作る
         for (const [d0, d1, chance, low, high] of style.rows) {
           if (R() > chance * plot.pine * (seen === 1 ? 1 : .5)) continue;
           const depth = d0 + (d1 - d0) * R(), [px, pz] = at(s, depth);
           if (trunks.some(([a, b, g]) => (a - px) ** 2 + (b - pz) ** 2 < g * g)) continue;
           const height = (low + (high - low) * R()) * (R() < .05 && !grove ? 1.2 : 1), young = !grove && (height < 6.4 || R() < .07);
-          const kind = grove ? Math.floor(R() * PINES.length) : young ? 5 + Math.floor(R() * 2) : [0, 1, 2, 3, 4, 7, 8, 9, 10, 11][Math.floor(R() * 10)];
+          const kind = grove ? Math.floor(R() * PINES.length) : FULL[Math.floor(R() * FULL.length)];
           const width = height * (grove ? (kind === 2 ? .8 : .98) + R() * .34 : young ? .8 + R() * .3 : .86 + R() * .36);
           if (put(w, px, pz, kind, width, height, R, Math.min(1.3, depth / 18))) trunks.push([px, pz, 1.5 + R() * 1.6]);
         }
@@ -421,7 +412,7 @@ export function plantThicket(woods, city, h, styleName = 'coast') {
       }
     }
   }
-  const sheet = thicketAtlas(seeded, grove && !h.photo ? h.trees().image : null, grove ? h.photo : null);
+  const sheet = thicketAtlas(seeded, grove ? h.trees().image : null);
   // こまごとの、絵のある範囲 [横の半幅, 下, 上](0..1)。板をこの大きさに切り詰めて、余白を描かない
   const probe = document.createElement('canvas'), m = 64; probe.width = m * COLS; probe.height = m * ROWS; const pc = probe.getContext('2d', { willReadFrequently: true }); pc.drawImage(sheet, 0, 0, probe.width, probe.height);
   const pd = pc.getImageData(0, 0, probe.width, probe.height).data;

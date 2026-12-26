@@ -1,9 +1,9 @@
-// Trees inside drawn outlines. 木の絵は樹種ごと(赤城山と同じ方式。picture/wakkanai/trees.webp)。近い木だけを描く。
-// ます: 4-6 カエデ, 7-8 ミズナラ, 9 ハルニレ, 10-11 シラカンバ
-import { assignSpecies, unlike, hash, lump, tally } from './tree-art.js?v=4';
-import { treeGrove } from './tree-grove.js?v=1';
+// Trees inside drawn outlines, using the same tree cards as the Akagi course.
+// Only those within 200 m of the player are drawn.
+import { treeBillboards } from './osm-city.js?v=20261219-st1';
+import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 
-const SPACING=3.3;
+const RANGE=200,SPACING=3.3;
 // [lowest, highest] tree in metres, then the outline.
 const areas=[
   // Both sides of the crematorium car park
@@ -36,7 +36,7 @@ const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0]
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked,{art,sun}){
+export function groves(root,height,inside,surveyed,blocked){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -58,22 +58,9 @@ export function groves(root,height,inside,surveyed,blocked,{art,sun}){
     if(!blocked(x,z,.4))trees.push([x,height(x,z)-.25,z,surveyed[i+2]/10]);
   }
   for(const [x,z,size,lift] of single)trees.push([x,height(x,z)-.2+lift,z,size]);
-  // 元からある木: 場所と高さはそのまま。まわりに木が多いほど林の奥とみて下を暗くする
-  const near=new Map(),key=(x,z)=>Math.floor(x/8)*65536+Math.floor(z/8);
-  for(const [x,,z] of trees){const k=key(x,z);near.set(k,(near.get(k)||0)+1)}
-  const list=trees.map(([x,y,z,size])=>{
-    let n=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)n+=near.get(key(x,z)+i*65536+j)||0;
-    return {x,y,z,h:size*.93,crowd:n,deep:Math.min(.6,Math.max(0,n-7)*.045)};
+  const updates=treeBillboards(trees,'wakkanai-trees').map(mesh=>{
+    root.add(mesh);
+    return nearbyInstances([mesh],RANGE);
   });
-  assignSpecies(list,[
-    {name:'カエデ',share:.27,cells:[[4,.34],[5,.33],[6,.33]]},
-    {name:'ミズナラ',share:.27,cells:[[7,.7],[8,.3]],fit:t=>.4+Math.min(1,t.crowd/14)},
-    {name:'ハルニレ',share:.34,cells:[[9,1]]},
-    {name:'シラカンバ',share:.12,cells:[[10,.5],[11,.5]],fit:t=>.3+(lump(t.x,t.z,40,9)>.55?1:0)},
-  ]);
-  unlike(list,{cells:[4,5,6,7,8,9,10,11],away:t=>t.crowd<7?0:99,edge:1,apart:16});
-  const grove=treeGrove({art,trees:list,sun,name:'wakkanai-trees',reach:300,night:120});
-  root.add(grove.mesh);
-  document.body.dataset.wakkanaiSpecies=JSON.stringify(tally(list));
-  return (position,night)=>grove.update(position,night);
+  return position=>{for(const update of updates)update(position)};
 }

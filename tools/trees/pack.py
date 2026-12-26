@@ -40,13 +40,10 @@ def mine(k):   # 自作の絵は、写真ふうの絵と並べてものっぺり
     fine = l - ndimage.uniform_filter(l, (5, 5, 1)); return np.dstack([np.clip(g + fine * .5, 0, 255), c[..., 3:]]).astype(np.uint8)
 SETS = {
   'akagi/trees': ['konara_A*', 'konara_C*', 'shirakamba_A', 'itayakaede_D', 'konara_A', 'sawagurumi_B*', 'kuri_B', 'itayakaede_A', 'itayakaede_B', 'shirakamba_D', 'itayakaede_C', 'sawagurumi_C*', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],   # 枝だけが突き出た絵(mizunara_D, konara_D など)と、幹の太い巨木(mizunara_A〜D)は使わない(利用者の指示)。* = 若いミズナラ(幹の細いほかの木の絵を、色だけ寄せたもの)
-  # 稚内: 0-3 空き、4-6 カエデ、7-8 ミズナラ、9 ハルニレ、10-11 シラカンバ、12-13 低木、14-15 ササ
-  'wakkanai/trees': [None, None, None, None, 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'konara_A*', 'konara_C*', 'harunire_D', 'shirakamba_D', 'shirakamba_A', 'shrub_A', 'shrub_B', 'miyakozasa_A', 'miyakozasa_D'],
   'harunako/trees': ['sawagurumi_B*', 'konara_C*', 'konara_A*', 'itayakaede_A', 'itayakaede_B', 'itayakaede_C', 'sawagurumi_A', 'sawagurumi_C', 'harunire_A', 'harunire_D', 'konara_A', 'kuri_B', 'shirakamba_D', 'shrub_A', 'miyakozasa_A', 'miyakozasa_D'],
 }
 for out, names in SETS.items():
     A = np.zeros((CELL * 4, CELL * 4, 4), np.uint8)
-    for k, n in enumerate(names):
-        if n is not None: A[k // 4 * CELL:(k // 4 + 1) * CELL, k % 4 * CELL:(k % 4 + 1) * CELL] = mine(n) if isinstance(n, int) else cell(n)
+    for k, n in enumerate(names): A[k // 4 * CELL:(k // 4 + 1) * CELL, k % 4 * CELL:(k % 4 + 1) * CELL] = mine(n) if isinstance(n, int) else cell(n)
     p = os.path.join(HERE, '../../picture', out + '.webp'); os.makedirs(os.path.dirname(p), exist_ok=True); Image.fromarray(A).save(p, quality=86, alpha_quality=95, exact=True, method=6); print(out, os.path.getsize(p))
     bg = np.zeros(A.shape[:2] + (3,), np.float32) + ([159, 192, 224] if 'haru' in out else [60, 70, 60]); a = A[..., 3:] / 255.; Image.fromarray((A[..., :3] * a + bg * (1 - a)).astype(np.uint8)).save('/tmp/' + out.split('/')[0] + '.jpg', quality=90)
