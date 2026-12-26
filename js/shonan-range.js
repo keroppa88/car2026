@@ -18,6 +18,7 @@ const RULES = {
   group: [600, 30, 0, true],         // 船・踏切など
   small: [500, 30, 240, true],       // 線路まわりのほか
 };
+const TREES = new Set(['woods', 'thicket', 'pines', 'island', 'median-hedges']);
 const RAIL_COLOURS = new Set([0xd9dcdd, 0xc3cbd1]);
 function kind(o) {
   if (o.name === 'shonan-surface') return 'ground';
@@ -92,13 +93,13 @@ export function rangeCity(city) {
     box.setFromObject(o); if (box.isEmpty()) return;
     const c = box.getCenter(new T.Vector3()); box.getSize(size);
     const [ahead, behind, , cast] = RULES[name];
-    items.push({ o, x: c.x, z: c.z, r: Math.hypot(size.x, size.z) / 2, ahead, behind, cast, dim: NIGHT[name] ?? .5, ground: name === 'ground', tall: name === 'building' });
+    items.push({ o, x: c.x, z: c.z, r: Math.hypot(size.x, size.z) / 2, ahead, behind, cast, dim: NIGHT[name] ?? .5, ground: name === 'ground', tall: name === 'building', tree: TREES.has(name) });
   };
   for (const o of [...city.children]) {
     if (o.isGroup) { if (/^(boat-|rail-crossing)/.test(o.name)) add(o, 'group'); continue; }
     if (!o.isMesh) continue;
     const name = kind(o); if (!name) continue;
-    if (o.isInstancedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius += 14; o.frustumCulled = true; items.push({ o, x: o.boundingSphere.center.x, z: o.boundingSphere.center.z, r: o.boundingSphere.radius, ahead: RULES[name][0], dim: NIGHT[name] ?? .5, behind: RULES[name][1], cast: true }); continue; }
+    if (o.isInstancedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius += 14; o.frustumCulled = true; items.push({ o, x: o.boundingSphere.center.x, z: o.boundingSphere.center.z, r: o.boundingSphere.radius, ahead: RULES[name][0], dim: NIGHT[name] ?? .5, behind: RULES[name][1], cast: true, tree: TREES.has(name) }); continue; }
     const cell = RULES[name][2], plain = !Array.isArray(o.material) && !o.geometry.groups.length && !Object.values(o.geometry.attributes).some((a) => a.isInterleavedBufferAttribute);
     const parts = cell && plain ? split(o, cell) : null;
     if (parts) {   // 元の物は入れ物として残す(夜の明かりなど、ほかの所から表示を切り替えるため)
@@ -115,11 +116,12 @@ export function rangeCity(city) {
     // mirror: バックミラーを出している間は、後ろも残す。all: 地図など全体を見る時
     update(camera, mirror = false, all = false, night = false) {
       camera.getWorldDirection(f); const l = Math.hypot(f.x, f.z) || 1, fx = f.x / l, fz = f.z / l, { x, y, z } = camera.position;
+      const open = !!globalThis.__devTool?.on;   // 開発ツール(U)を開いている間は、全部の木を出す
       const down = f.y < -.75, high = Math.max(0, y - 4); shown = 0;   // 真下を見る時は前後の区別をしない
       for (const i of items) {
         const dx = i.x - x, dz = i.z - z, d = Math.hypot(dx, dz) - i.r;
         const far = i.ahead * (night ? i.dim : 1) + (i.ground || i.tall ? high * 60 : high * 8);
-        i.o.visible = all || (d < far && (down || dx * fx + dz * fz > -(mirror ? Math.max(i.behind, 220) : i.behind + high) - i.r));
+        i.o.visible = all || (open && i.tree) || (d < far && (down || dx * fx + dz * fz > -(mirror ? Math.max(i.behind, 220) : i.behind + high) - i.r));
         if (i.o.visible) shown++;
       }
       document.body.dataset.shonanShown = shown + '/' + items.length;

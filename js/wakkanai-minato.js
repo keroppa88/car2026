@@ -34,14 +34,7 @@ export function minato(mesh,roads,h,ground,grain) {
     if(r[3]===-42390&&r[4]===-6411)routes[i]=surface[i]=[...r.slice(0,3),-42354,...r.slice(4)];
     else surface[i]=replace(r,left,right);
   });
-  surface.push([74,2,'',-44311,-6278,-44275,-6281]);
-  // The survey grid averages the embankment into the short underpass.
-  for(const z of [-640,-624]){
-    const k=600-4416/16+1201*(400+z/16);
-    h[k-1]=8.1;
-    h[k]=3.85;
-    h[k+1]=4.35;
-  }
+  surface.push([94,2,'',-44311,-6278,-44228,-6284]);   // 歩道が陸橋の入口をふさがないよう、歩道の外まで
   // Level the terrain triangles that straddle the east landing. The
   // asphalt, the suspension surface and the end of the deck share this plane.
   for(let x=-4240;x<=-4208;x+=16)for(let z=-512;z<=-480;z+=16)

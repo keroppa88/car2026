@@ -1,7 +1,7 @@
 // 富士スピードウェイ: 森の木(樹種ごとの絵)・下草・ガードレールの根元の草と、芝・森・舗装のさかい目のぼかし。木の位置と本数は変えない。
 import * as T from '../lib/three.module.js';
-import { loadArt, hash } from './tree-art.js?v=4';
-import { treeGrove } from './tree-grove.js?v=1';
+import { loadArt, hash } from './tree-art.js?v=5';
+import { treeGrove } from './tree-grove.js?v=3';
 import { grassTufts } from './grass-tufts.js?v=2';
 
 // 絵(赤城山と共用)のます: コナラ・ミズナラ、カエデ、クリ、サワグルミ
@@ -34,7 +34,7 @@ export async function fujiTrees(course, sun) {
 foot.push([u, ground(u, v) - .04, v, hash(u, v, 15) * 3.14, .45 + hash(u, v, 16) * .5, .16 + hash(u, v, 14) * .24]);
     }
   }
-  const groves = [treeGrove({ art, trees, sun, name: 'fuji-trees', reach: 900, night: 420, cap: 2100 }), treeGrove({ art, trees: low, sun, name: 'fuji-undergrowth', reach: 260, night: 90, cap: 1300, tone: .9 }), grassTufts({ spots: foot, name: 'fuji-fence-grass', reach: 95, night: 0, cap: 1200 })];
+  const groves = [treeGrove({ art, trees, sun, name: 'fuji-trees', reach: 900, night: 420, cap: 2100 }), treeGrove({ art, trees: low, sun, name: 'fuji-undergrowth', reach: 260, night: 90, cap: 1300, tone: .9, whole: false }), grassTufts({ spots: foot, name: 'fuji-fence-grass', reach: 95, night: 0, cap: 1200 })];
   for (const g of groves) course.scenery.add(g.mesh);
   softEdges(course.ground.material);
   document.body.dataset.fujiTrees = [trees.length, low.length, foot.length].join();

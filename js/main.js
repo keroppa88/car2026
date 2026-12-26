@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261227-pines';
+import { decorateOsmCity } from './osm-city.js?v=20261227-trim';
 import { realFilm } from './real-film.js?v=20261226-turf';
 import { LOOKS } from './real-looks.js?v=14';
 import { autoCasters, groundLast } from './real-range.js?v=4';
@@ -34,7 +34,7 @@ import { createNeoCity } from './neo-city.js?v=20261227-woods5';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-dry4';
 import { createMoorGrass } from './moor-real.js?v=6';
 import { createMoorFog } from './moor-fog.js?v=thin3';
-import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=26';
+import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=27';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
@@ -6926,7 +6926,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261227-rowan9')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20261227-level5')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
@@ -7569,7 +7569,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const layer = scene.getObjectByName(name);
           if (layer) layer.visible = false;
         }
-        if (gunmaCourse.trees) { const { fujiTrees } = await import('./fuji-trees.js?v=2'); lakeForest = await fujiTrees(gunmaCourse, SUN_DIR); }   // 富士: 森と草
+        if (gunmaCourse.trees) { const { fujiTrees } = await import('./fuji-trees.js?v=3'); lakeForest = await fujiTrees(gunmaCourse, SUN_DIR); }   // 富士: 森と草
         document.body.dataset.mapFog = 'fuji-clear';
       }
       if (AKAGI_COURSE) {
@@ -7590,7 +7590,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=30'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=31'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {

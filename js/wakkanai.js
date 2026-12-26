@@ -6,7 +6,7 @@ import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=33';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=24';
-import { minato } from './wakkanai-minato.js?v=4';
+import { minato } from './wakkanai-minato.js?v=level3';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261224-local1';
 import { parkedCars } from './wakkanai-parking.js?v=11';
@@ -18,7 +18,7 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=16';
+import { groves } from './wakkanai-groves.js?v=18';
 import { loadArt } from './tree-art.js?v=5';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
@@ -26,7 +26,7 @@ import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
-// 山際から 300 m 以内か。山 = 標高 20 m を超え、ひと続きで 0.5 平方 km 以上の所(町の中の小さな丘は数えない)
+// 山際から reach m 以内か(木の種類は 20 m: 利用者の指示)。山 = 標高 20 m を超え、ひと続きで 0.5 平方 km 以上の所(町の中の小さな丘は数えない)
 function hillsideOf(h) {
   const W = 1201, far = new Uint16Array(h.length).fill(65535), seen = new Uint8Array(h.length), stack = [];
   for (let s = 0; s < h.length; s++) {
@@ -36,7 +36,7 @@ function hillsideOf(h) {
   }
   // ますごとの、山までの距離(1 ます = 10)
   for (const [from, to, d] of [[0, h.length, 1], [h.length - 1, -1, -1]]) for (let k = from; k !== to; k += d) for (const [n, c] of [[k - d, 10], [k - d * W, 10], [k - d * (W + 1), 14], [k - d * (W - 1), 14]]) if (n >= 0 && n < h.length && far[n] + c < far[k]) far[k] = far[n] + c;
-  return (x, z) => far[Math.round(x / 16 + 600) + W * Math.round(z / 16 + 400)] * 1.6 < 300;
+  return (x, z, reach = 20) => far[Math.round(x / 16 + 600) + W * Math.round(z / 16 + 400)] * 1.6 < reach;
 }
 async function unpack(url) {
   const res = await fetch(url);
@@ -60,6 +60,23 @@ function inside(x, z, polygon = boundary) {
     if (b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b)) ok = !ok;
   }
   return ok;
+}
+// 道の下のますを、道(横に平ら)と土手に分ける。戻り値: ます → 三角形 [[ます内 x, z, 高さ] x3](slope: 土手)
+function levelRoad(h){
+  const at=(x,z)=>x/16+600+(z/16+400)*1201,W=-4432,E=-4416;
+  // The survey grid averages the embankment into the short underpass.
+  for(const [z,y] of [[-640,8.25],[-624,7.85]]){h[at(W,z)]=y;h[at(E,z)]=3.85;h[at(E+16,z)]=4.35}
+  h[at(E,-608)]=7.4;
+  const y=(x,z)=>h[at(x,z)],edge={[-640]:-4422.6,[-624]:-4422.8};   // edge: 土手の上のへり(歩道のすぐ外)
+  const cells=new Map();
+  for(const z of [-656,-640,-624]){
+    const v=z+16,n=y(W,z),s=y(W,v),nw=[0,0,n],sw=[0,16,s],ne=[16,0,y(E,z)],se=[16,16,y(E,v)],a=edge[z]&&[edge[z]-W,0,n],b=edge[v]&&[edge[v]-W,16,s];
+    const road=a&&b?[[nw,sw,b],[nw,b,a]]:b?[[nw,sw,b],[nw,b,ne]]:[[nw,sw,a],[sw,se,a]],bank=a&&b?[[a,b,se],[a,se,ne]]:b?[[ne,b,se]]:[[a,se,ne]];
+    for(const f of bank)f.slope=true;
+    for(const f of [...road,...bank])if((f[1][1]-f[0][1])*(f[2][0]-f[0][0])<(f[1][0]-f[0][0])*(f[2][1]-f[0][1]))f.reverse();   // 面を上向きに
+    cells.set(at(W,z),[...road,...bank]);
+  }
+  return cells;
 }
 // Cut the former large building site down to the southern access road.
 // Edit the DEM shared by the roads, visible ground and wheel contacts.
@@ -289,6 +306,8 @@ export async function buildWakkanai(root, config, lights) {
   prepareStation(roads, h);
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
+  // 水色の指定の道: 立体交差の下の低い地面へ傾いていた道を、横に平らにする。歩道の外から低い地面までは土手
+  const levelled=levelRoad(h);
   // Same diagonal as the terrain index buffer. Vertical suspension rays are O(1).
   function heightAt(x, z, normal) {
     const u = Math.min(1199.999, Math.max(0, x / 16 + 600)),
@@ -298,6 +317,14 @@ export async function buildWakkanai(root, config, lights) {
       a = u - i,
       b = v - j,
       k = i + j * 1201;
+    const bank = levelled.get(k);
+    if (bank) for (const f of bank) {
+      const [[ax,az,ay],[bx,bz,by],[cx,cz,cy]] = f, px = a*16-ax, pz = b*16-az, det = (bx-ax)*(cz-az)-(bz-az)*(cx-ax);
+      const p = (px*(cz-az)-pz*(cx-ax))/det, q = (pz*(bx-ax)-px*(bz-az))/det;
+      if (p < -1e-6 || q < -1e-6 || p+q > 1.000001) continue;
+      if (normal) normal.set(((bz-az)*(cy-ay)-(by-ay)*(cz-az))/det, 1, ((by-ay)*(cx-ax)-(bx-ax)*(cy-ay))/det).normalize();
+      return ay+p*(by-ay)+q*(cy-ay);
+    }
     const upper = a + b > 1,
       y = upper ? h[k + 1202] : h[k];
     const dx = upper ? y - h[k + 1201] : h[k + 1] - y,
@@ -305,13 +332,28 @@ export async function buildWakkanai(root, config, lights) {
     if (normal) normal.set(-dx, 16, -dz).normalize();
     return upper ? y + (a - 1) * dx + (b - 1) * dz : y + a * dx + b * dz;
   }
+  heightAt.folds = poly => {
+    let x=0,z=0;for(const p of poly){x+=p[0]/poly.length;z+=p[1]/poly.length}
+    const i=Math.floor(x/16),j=Math.floor(z/16),list=levelled.get(i+600+(j+400)*1201);
+    return list&&list.map(f=>{
+      let part=poly;
+      for(let e=0;e<3&&part.length;e++){
+        const [a,b]=f[e],[c,d]=f[(e+1)%3],[u,v]=f[(e+2)%3],s=Math.sign((c-a)*(v-b)-(d-b)*(u-a)),side=([p,q])=>s*((c-a)*(q-j*16-b)-(d-b)*(p-i*16-a)),next=[];
+        part.forEach((p,n)=>{const q=part[(n+1)%part.length],m=side(p),o=side(q);if(m>=-1e-6)next.push(p);if(m*o<0&&Math.abs(m)>1e-6&&Math.abs(o)>1e-6){const t=m/(m-o);next.push([p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])])}});
+        part=next;
+      }
+      return part;
+    }).filter(p=>p.length>2);
+  };
   // At a bank the wheel rays use the same triangles as the visible slope.
   // Roads, bridges and buildings retain the survey grid as their reference.
   trimRiverMouth(water);
   const banks = new Map(water.banks.map(([k, xyz, faces]) => [k, { xyz, faces }]));
+  for (const [k, list] of levelled) banks.set(k, { xyz: list.flatMap(f => f.flatMap(([u,v]) => [u*100, v*100, null])), faces: list.flatMap((_, i) => [i*3, i*3+1, i*3+2]), slope: list.map(f => f.slope) });
   function bankHeight(x, z, normal) {
     const i = Math.floor(x / 16), j = Math.floor(z / 16);
     const cell = banks.get(i + 600 + (j + 400) * 1201);
+    if (cell?.slope) return heightAt(x, z, normal);
     if (cell?.faces) {
       const { xyz, faces } = cell;
       const u = x - i * 16, v = z - j * 16;
@@ -446,7 +488,7 @@ export async function buildWakkanai(root, config, lights) {
         }
       // Original grid vertices come first so the bank rims can interpolate
       // their colours from the same DEM diagonal without turning fields green.
-      for (const [x,z,a,{xyz,faces}] of patches) {
+      for (const [x,z,a,{xyz,faces,slope}] of patches) {
         const base = pos.length / 3;
         for (let t = 0; t < xyz.length; t += 3) {
           const u = xyz[t] / 100, v = xyz[t+1] / 100;
@@ -458,7 +500,7 @@ export async function buildWakkanai(root, config, lights) {
           pos.push(x+u,y,z+v);
           const upper = u+v > 16;
           const p = upper ? 1-v/16 : u/16, q = upper ? 1-u/16 : v/16;
-          const blend = Math.min(1, Math.max(0, (top-y)*1.25));
+          const blend = slope ? (slope[t/9|0] ? 1 : 0) : Math.min(1, Math.max(0, (top-y)*1.25));
           for (let n = 0; n < 3; n++) {
             const offset = 3*a+n;
             const old = rgb[offset+(upper ? 306 : 0)]*(1-p-q) +
@@ -589,6 +631,8 @@ export async function buildWakkanai(root, config, lights) {
     });
   };
   taken.ground=streetHeight;taken.hillside=hillsideOf(h);
+  // 建物がすぐ近く(4.5 m 以内)にあるか: 街路樹を小さくする
+  taken.tight=(x,z)=>[1.6,2.4,3.2,4,4.5].some(r=>occupied(x,z,r));
   // 下草を生やせる所: 舗装・町の地面・砂浜・水の中でない、自然の地面
   const landNode=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400),pond=new Set(water.cells);
   const wild=(x,z)=>{
@@ -1273,6 +1317,11 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
       drape(right, out, axis, true);
       return;
     }
+    // 土手のあるますでは、土手の折れ目でも切る
+    const folds=height.folds?.(poly);
+    if(folds)for(const part of folds)lay(part,out);else lay(poly,out);
+  }
+  function lay(poly,out){
     if(out===yards)for(let i=2;i<poly.length;i++)finishes.push(currentLot);
     const dy = out===cornerTops ? .025+WALK_RISE : (out===islands||out===walkExtension||out===forecourt) ? .031 :
       out === paint ? 0.043 : out === asphalt ? 0.025 : (out===terminalPaving||out===terminalLawns) ? .013 : out === yards ? 0.016 : 0.021;

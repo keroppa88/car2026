@@ -1,9 +1,9 @@
 // 稚内の木(利用者の指示)
-//   市街地の街路樹と、1 本だけで立つ木 = ナナカマド(もらった絵を切り抜いた 16 種類と、その縦横・幹の長さを変えたアレンジ 16 種類。tools/trees/rowans.py)。ふつう 3.5〜4.5 m、たまに 6 m まで、ごくまれに横へも広い 8 m
-//   公園などで密集している木、山際から 300 m までの住宅地 = 赤城山と同じ木。背は元の 7 割、幹は細くせず横へ茂らせ、枝が低い所から出る絵だけを使う
+//   市街地の街路樹と、1 本だけで立つ木 = ナナカマド(もらった絵を切り抜いた 16 種類と、その縦横・幹の長さを変えたアレンジ 16 種類。tools/trees/rowans.py)。ふつう 3.5〜4.5 m。街路樹はどれもこの大きさで、根元が歩道の土に収まる細い株だけ。街路樹でない木はたまに 6 m まで。8 m の巨木は使わない。建物が間近(4.5 m 以内)の街路樹は 2.3〜2.9 m
+//   公園などで密集している木、山際から 20 m まで = 赤城山と同じ木。背は元の 7 割、幹は細くせず横へ茂らせ、枝が低い所から出る絵だけを使う
 //   下草(低木・ササ)は、川の土手と山の近くの緑地だけ
 import { unlike, hash, lump } from './tree-art.js?v=5';
-import { treeGrove } from './tree-grove.js?v=2';
+import { treeGrove } from './tree-grove.js?v=3';
 import { grassTufts, picture, rnd, ink } from './grass-tufts.js?v=2';
 import * as T from '../lib/three.module.js';
 
@@ -44,8 +44,8 @@ const lowKind=(x,z)=>{let r=hash(x,z,31)*LOW_ALL;for(const [c,w] of LOW)if((r-=w
 const stationPark=(x,z)=>x>-4205&&x<-4152&&z>-2195&&z<-2055;
 const SHORT=.70,flip=(x,z)=>hash(x,z,8)<.5?.5:0;
 
-// ナナカマドの絵(16 からはアレンジ版): ふつうの大きさ / 大きめ(〜6 m)/ 巨木(8 m、株立ちで横に広い)
-const COMMON=[0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27],TALL=[7,28,29,30],GIANT=[8,31];
+// ナナカマドの絵(16 からはアレンジ版): ふつうの大きさ / 大きめ(〜6 m)/ 街路樹(根元の幅が 30 cm までの株)
+const COMMON=[0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27],TALL=[7,28,29,30],STREET=[0,1,2,3,5,7,9,10,11,13,14,16,17,19,20,22,24,27,28,30];
 
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
@@ -87,7 +87,7 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,row
   const spots=new Map();
   for(const t of rowans)dressRowan(t,spots);
   const low=rowans.concat(park.filter(t=>t.street)),pads=low.filter(t=>t.street);
-  for(const t of park)if(t.street){t.h=3.4+hash(t.x,t.z,3)*1.8;t.kind=lowKind(t.x,t.z)+flip(t.x,t.z);t.w=1.08+hash(t.x,t.z,18)*.2}
+  for(const t of park)if(t.street){t.h=t.tight?small(t.x,t.z):3.4+hash(t.x,t.z,3)*1.8;t.kind=lowKind(t.x,t.z)+flip(t.x,t.z);t.w=1.08+hash(t.x,t.z,18)*.2}
   const woods=treeGrove({art:parkArt,trees:park,sun,name:'wakkanai-trees',reach:300,night:120});
   const arranged=rowans.filter(t=>t.kind>=16);for(const t of arranged)t.kind-=16;
   const avenue=treeGrove({art:rowanArt,trees:rowans.filter(t=>!arranged.includes(t)),sun,name:'wakkanai-rowans',reach:300,night:120,tone:.88});
@@ -97,27 +97,29 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,row
     if(!wild(x,z)||blocked(x,z,.7)||!streets.clear(x,z))return;
     const sasa=hash(x,z,51)<.62;brush.push({x,z,y:height(x,z)-.08,h:(sasa?.45+hash(x,z,52)*.55:.7+hash(x,z,52)*.9)*tall,kind:(sasa?14:12)+Math.floor(hash(x,z,53)*2)+flip(x,z),w:1.05+hash(x,z,54)*.35,deep:0});
   };
-  for(const t of park)if(!t.street&&(banks.has(t.x,t.z)||hillside(t.x,t.z)))for(let n=0;n<2;n++){const a=hash(t.x,t.z,55+n)*6.28,d=1.2+hash(t.x,t.z,57+n)*4;if(hash(t.x,t.z,59+n)<.62)grow(t.x+Math.cos(a)*d,t.z+Math.sin(a)*d,1)}
+  for(const t of park)if(!t.street&&(banks.has(t.x,t.z)||hillside(t.x,t.z,300)))for(let n=0;n<2;n++){const a=hash(t.x,t.z,55+n)*6.28,d=1.2+hash(t.x,t.z,57+n)*4;if(hash(t.x,t.z,59+n)<.62)grow(t.x+Math.cos(a)*d,t.z+Math.sin(a)*d,1)}
   for(const [cx,cz] of banks.cells)for(let n=0;n<8;n++){const x=cx+(hash(cx,cz,n)-.5)*16,z=cz+(hash(cz,cx,n+20)-.5)*16;if(lump(x,z,11,61)>.57)grow(x,z,.85)}
-  const under=treeGrove({art:parkArt,trees:brush,sun,name:'wakkanai-brush',reach:140,night:55,cap:1400,tone:.86});
+  const under=treeGrove({art:parkArt,trees:brush,sun,name:'wakkanai-brush',reach:140,night:55,cap:1400,tone:.86,whole:false});
   // 木の根元: 歩道の中の四角い土と草
   const pad=grassTufts({spots:pads.map(t=>[t.x,t.y+.095,t.z,t.turn,1.25,1]),name:'wakkanai-tree-pads',reach:90,night:0,cap:260,geometry:padShape(),map:padMap()});
   const foot=[];for(const t of pads)for(let n=0;n<5;n++){const a=hash(t.x,t.z,60+n)*6.28,d=.12+hash(t.x,t.z,70+n)*.42;foot.push([t.x+Math.cos(a)*d,t.y+.07,t.z+Math.sin(a)*d,a,.34+hash(t.x,t.z,80+n)*.3,.12+hash(t.x,t.z,90+n)*.2])}
   const blades=grassTufts({spots:foot,name:'wakkanai-tree-grass',reach:75,night:0,cap:900});
   root.add(woods.mesh,avenue.mesh,avenue2.mesh,under.mesh,pad.mesh,blades.mesh);
-  document.body.dataset.wakkanaiTrees=JSON.stringify({park:park.length,rowans:rowans.length,street:pads.length,brush:brush.length,giant:rowans.filter(t=>t.h>6.5).length,tall:rowans.filter(t=>t.h>4.7&&t.h<=6.5).length});
+  document.body.dataset.wakkanaiTrees=JSON.stringify({park:park.length,rowans:rowans.length,street:pads.length,tight:pads.filter(t=>t.tight).length,hill:pads.filter(t=>t.hill).length,brush:brush.length,top:Math.max(...rowans.map(t=>t.h)).toFixed(1),tall:rowans.filter(t=>t.h>4.7&&t.h<=6.5).length});
   return (position,night)=>{for(const g of [woods,avenue,avenue2,under,pad,blades])g.update(position,night)};
 }
 
+// 建物が間近の街路樹の高さ
+const small=(x,z)=>2.3+hash(x,z,3)*.6;
 // 大きさと絵。近く(70 m)に同じ絵をなるべく置かない
 function dressRowan(t,spots){
-  const {x,z}=t,r=hash(x,z,40),giant=r<.006,tall=!giant&&r<.12,list=giant?GIANT:tall?TALL:COMMON;
-  t.h=giant?7.2+hash(x,z,3)*.8:tall?4.9+hash(x,z,3)*1.1:3.4+hash(x,z,3)*1.15;
+  const {x,z}=t,r=hash(x,z,40),tall=!t.street&&r<.12,list=t.street?STREET:tall?TALL:COMMON;
+  t.h=t.tight?small(x,z):tall?4.9+hash(x,z,3)*1.1:3.4+hash(x,z,3)*1.15;
   const i=Math.floor(x/70),j=Math.floor(z/70),used=new Map();
   for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const o of spots.get((i+a)*65536+j+b)||[]){const d=(o[0]-x)**2+(o[1]-z)**2;if(d<4900)used.set(o[2],Math.min(d,used.get(o[2])??1e9))}
   let kind=list[0],most=-1;for(const c of list){const v=(used.get(c)??4900)+hash(x+c*7.3,z,41)*2600;if(v>most){most=v;kind=c}}
   const k=i*65536+j;if(!spots.has(k))spots.set(k,[]);spots.get(k).push([x,z,kind]);
-  t.kind=kind+flip(x,z);t.w=(giant?1.12:tall?1.04:.94)+hash(x,z,18)*.16;
+  t.kind=kind+flip(x,z);t.w=(tall?1.04:.94)+hash(x,z,18)*.16;
 }
 
 // 街路樹: 市街地の歩道の車道側に、とぎれとぎれに。間かくはそろえない。出入口・横断歩道・電柱・街灯・店の前はあける
@@ -138,7 +140,7 @@ function along(streets,taken,near,key){
         for(let a=-2;a<3;a++)for(let b=-2;b<3;b++)for(const [u,v] of used.get(cell(x,z)+a*65536+b)||[])if((u-x)**2+(v-z)**2<room*room)free=false;
         if(!free||taken(x,z))continue;
         const k=cell(x,z);if(!used.has(k))used.set(k,[]);used.get(k).push([x,z]);
-        out.push({x,z,y:taken.ground(x,z)-.06,street:true,hill,turn:Math.atan2(r.dz,r.dx)});
+        out.push({x,z,y:taken.ground(x,z)-.06,street:true,hill,tight:taken.tight(x,z),turn:Math.atan2(r.dz,r.dx)});
       }
     }
   }

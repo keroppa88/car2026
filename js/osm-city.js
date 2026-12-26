@@ -2506,8 +2506,21 @@ function billboard(mat) {
 // ---- 中央分離帯の低い植え込み(湘南): 緑地の上に高さ 0.75m の箱。端は交差点に出ないよう 0.5m ずつ縮める ----
 // 色は濃い緑が基本。約 2.5m ごとに区切り、濃い緑の数種類から選んで並べる。
 const HEDGE_GREENS = [0x2c5426, 0x35612d, 0x274a22, 0x3d6b34, 0x2f5a30].map((h) => new THREE.Color(h));
+// 刈り込みの箱: 直角の角を、斜めにひと削りする(丸くはしない)。y0 / y1: 下と上、free: [手前の端, 向こうの端] が開いているか(となりと続く端は、上だけまっすぐつなぐ)
+function trimmedBox(out, cx, cz, ang, len, wid, y0, y1, free = [true, true], col = null) {
+  const c = Math.min(0.16, wid * 0.18, (y1 - y0) * 0.3, len * 0.3), tx = Math.sin(ang), tz = Math.cos(ang);
+  const ring = (i) => { const pts = [], B = wid / 2 - i, k = c * (i ? 0.6 : 1); for (const [e, f] of [[1, free[1]], [-1, free[0]]]) { const A = len / 2 - (f ? i : 0), q = f ? k : 0; for (const [a, b] of [[A - q, B], [A, B - q], [A, q - B], [A - q, -B]]) pts.push([e * a, e * b]); } return pts; };
+  const low = ring(0), top = ring(c), at = ([a, b], y) => [cx + tx * a + tz * b, y, cz + tz * a - tx * b];
+  const tri = (p, q, r, shade) => {
+    const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-7) return;
+    const mx = (p[0] + q[0] + r[0]) / 3 - cx, mz = (p[2] + q[2] + r[2]) / 3 - cz, flip = (Math.abs(ny) > 1e-6 * l ? ny : nx * mx + nz * mz) < 0, s = (flip ? -1 : 1) / l; nx *= s; ny *= s; nz *= s;
+    out.p.push(...p, ...(flip ? r : q), ...(flip ? q : r)); for (let i = 0; i < 3; i++) { out.n.push(nx, ny, nz); if (col) out.c.push(col.r * shade, col.g * shade, col.b * shade); }
+  };
+  for (let i = 0; i < 8; i++) { const j = (i + 1) % 8, a = at(low[i], y0), b = at(low[j], y0), d = at(low[i], y1 - c), e = at(low[j], y1 - c), u = at(top[i], y1), v = at(top[j], y1); tri(a, b, e, .5); tri(a, e, d, .5); tri(d, e, v, .7); tri(d, v, u, .7); }
+  for (let i = 1; i < 7; i++) tri(at(top[0], y1), at(top[i], y1), at(top[i + 1], y1), 1);
+}
 function buildHedges(data, g, native, railCheck = null) {
-  const o = { p: [], n: [], c: [] }, H = 0.75;   // 膝丈の1.5倍
+  const o = { p: [], n: [], c: [] }, all = [], H = 0.75;   // 膝丈の1.5倍
   let seed = 0;
   for (const [x, z, ang, len, wid, cont] of data.medians || []) {
     const L = cont ? len : len - 1.0, W = Math.min(1.2, Math.max(0.5, wid - 0.6)); if (L < (cont ? 0.3 : 1)) continue;   // cont: となりと続く短い区切り(端を縮めない)   // 幅は一定(1.2m)で緑地帯の真ん中。狭い所だけ細く
@@ -2542,19 +2555,14 @@ function buildHedges(data, g, native, railCheck = null) {
       const cx = x + tx * off, cz = z + tz * off;
       if (railCheck && railCheck(cx, cz, 1)) continue;   // 線路の上には植え込みを置かない
       const col = HEDGE_GREENS[Math.floor(R() * HEDGE_GREENS.length)];
-      const hx = tx * seg / 2, hz = tz * seg / 2, nx = tz * W / 2, nz = -tx * W / 2;
-      const c = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => [cx + hx * a + nx * b, cz + hz * a + nz * b]);
-      const top = []; rect(cx, cz, ang, seg, W, y1, top); upward(top);
-      for (let q = 0; q < top.length; q += 3) { o.p.push(top[q], top[q + 1], top[q + 2]); o.n.push(0, 1, 0); o.c.push(col.r, col.g, col.b); }
-      for (let i = 0; i < 4; i++) {
-        const [ax, az] = c[i], [bx, bz] = c[(i + 1) % 4], l = Math.hypot(bx - ax, bz - az);
-        let ex = (bz - az) / l, ez = -(bx - ax) / l;
-        if (ex * (ax - cx) + ez * (az - cz) < 0) { ex = -ex; ez = -ez; }   // 外向き
-        o.p.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
-        for (let q = 0; q < 6; q++) { o.n.push(ex, 0, ez); o.c.push(col.r * 0.85, col.g * 0.85, col.b * 0.85); }   // 横は少し暗く
-      }
+      all.push({ x: cx, z: cz, ang, tx, tz, len: seg, W, y0, y1, col });
     }
   }
+  // となりの植え込みと続いている端は削らない
+  const cells = new Map(), key = (x, z) => Math.floor(x / 4) * 65536 + Math.floor(z / 4);
+  for (const b of all) { const k = key(b.x, b.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
+  const joined = (b, e) => { const x = b.x + b.tx * e * (b.len / 2 + 0.12), z = b.z + b.tz * e * (b.len / 2 + 0.12); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of cells.get(key(x, z) + i * 65536 + j) || []) { const u = x - q.x, v = z - q.z; if (q !== b && Math.abs(u * q.tx + v * q.tz) < q.len / 2 + 0.05 && Math.abs(u * q.tz - v * q.tx) < q.W / 2) return true; } return false; };
+  for (const b of all) trimmedBox(o, b.x, b.z, b.ang, b.len, b.W, b.y0, b.y1, [!joined(b, -1), !joined(b, 1)], b.col);
   if (!o.p.length) return;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3));
@@ -2769,7 +2777,7 @@ function buildTrees(data, g, big = 1, nativeSurfaces = false) {
       if (k === 0) { rect(x, z, ang, len, wid, 0.035, flat); return; }
       const W = Math.max(0.6, wid - 0.2), L = Math.max(0.5, len - 0.6), cb = k === 2 ? 0.2 : h;
       boxInto(conc, x, cb / 2, z, W, cb, L, ang);
-      if (k === 2) boxInto(hedge, x, cb + (h - cb) / 2, z, Math.max(0.4, W - 0.6), Math.max(0.2, h - cb), Math.max(0.3, L - 0.6), ang);
+      if (k === 2) trimmedBox(hedge, x, z, ang, Math.max(0.3, L - 0.6), Math.max(0.4, W - 0.6), cb, cb + Math.max(0.2, h - cb));
     });
     if (flat.length) g.add(flatMesh(flat, 0x6e6e6c));
     if (conc.p.length) g.add(solidMesh(conc, new THREE.MeshLambertMaterial({ color: 0xb8b5ac })));
@@ -3224,7 +3232,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
-    if (native) { const { rangeCity } = await import('./shonan-range.js?v=5'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
+    if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);

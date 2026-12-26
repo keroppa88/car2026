@@ -6,7 +6,7 @@ import * as THREE from '../lib/three.module.js';
 const TAU = Math.PI * 2;
 // 敷地 [道の位置, 半分の長さ, 手前の横, 奥の横, 種類]。地面はここだけ平らにし、古いコンクリートの色にする(route66-map.js)
 // ★ 建物の確認用の並び。true: 600 m ごとに全部の建物と看板がくり返し出てくる。false: 本番の並び
-export const CHECK = true;
+export const CHECK = false;
 export const TOWN = CHECK ? 600 : 12000;   // 建物の並びがくり返す長さ(1 周 12000 を割り切る数)
 export const LOTS = CHECK ? [
   { x: 150, half: 27, from: -8, to: -46, kind: 'gas' },

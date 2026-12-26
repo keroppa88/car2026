@@ -302,10 +302,10 @@ export function dressAkagi(course, scene, sun) {
   document.body.dataset.akagiTrees = all.length;
   return {
     trees, land,
-    update(camera, isNight) {
+    update(camera, isNight) {   // 開発ツール(U)を開いている間は、全部の木を出す
       if (!clear) { keepAlpha(); clear = true; }
-      const p = camera.position, R = isNight ? NIGHT_RANGE : DAY_RANGE; if (night !== isNight || !lastRange) for (const [m, k] of glows) m.emissiveIntensity = isNight ? 0 : k; night = isNight; shape.value = night ? .35 : 1;
-      if (Math.hypot(p.x - last.x, p.z - last.z) > 10 || lastRange !== R) { last.copy(p); lastRange = R; relay(p.x, p.z); }
+      const p = camera.position, all = !!globalThis.__devTool?.on, R = all ? 1e6 : isNight ? NIGHT_RANGE : DAY_RANGE; if (night !== isNight || !lastRange) for (const [m, k] of glows) m.emissiveIntensity = isNight ? 0 : k; night = isNight; shape.value = night ? .35 : 1;
+      if (!all && Math.hypot(p.x - last.x, p.z - last.z) > 10 || lastRange !== R) { last.copy(p); lastRange = R; relay(p.x, p.z); }
       for (const [m, x, z] of meadow) m.visible = Math.hypot(x - p.x, z - p.z) < (night ? 70 : 125);
       for (const [o, x, z, r] of parts) o.visible = Math.hypot(x - p.x, z - p.z) - r < (night ? 130 : 320);
     },
