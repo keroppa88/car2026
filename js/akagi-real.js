@@ -92,6 +92,9 @@ export function dressAkagi(course, scene, sun) {
         }
         float tuft = texture2D(akB, w / 5.3).g * .5 + texture2D(akA, w / 8.3).b * .5, dry = texture2D(akB, w.yx / 9.7).b;   // 株ごとの明暗と、枯れ葉まじり
         vec3 g = mix(vec3(.034, .062, .014), vec3(.074, .098, .026), smoothstep(.25, .80, m2)); g = mix(g, vec3(.128, .116, .050), smoothstep(.52, .84, dry) * .55);
+#ifdef BANK
+        g = mix(g, vec3(.078, .068, .045), (1. - smoothstep(.0, .42, vExtra.z + (tuft - .5) * .55)) * .45);   // 道ぎわは土がのぞく
+#endif
         g *= mix(mix(.50, 1.45, tuft), mix(.24, 1.80, tall) * mix(.72, 1.24, tuft), close); c = mix(c, g, lawn);
       }
 #ifdef BANK
@@ -110,7 +113,16 @@ export function dressAkagi(course, scene, sun) {
       vec3 c = vec3(.074, .076, .079) * mix(.70, 1.28, grit) * mix(.80, 1.20, big * .5 + far * .5) * mix(.90, 1.10, mid);
       float lane = abs(x - H * .5), tk = (lane - .74) / .27, track = exp(-tk * tk); c *= 1. - .17 * track;                          // タイヤの通り跡
       float crack = 1. - smoothstep(.0, .012 + d * .0006, abs(texture2D(akB, w / 5.9).b - .5)); c *= 1. - .42 * crack * smoothstep(.58, .70, big) * (1. - smoothstep(30., 70., d));   // ところどころ細いひび
-      float rim = smoothstep(H - .05, H + .95, x + (mid - .5) * .7); c = mix(c, mix(vec3(.066, .052, .032), vec3(.050, .062, .024), big) * mix(.5, 1.5, texture2D(akA, w / 3.1).b), rim * .62);   // 路肩にたまった落ち葉と土
+      float rim = smoothstep(H - .05, H + .95, x + (mid - .5) * .7); c = mix(c, mix(vec3(.066, .052, .032), vec3(.050, .062, .024), big) * mix(.5, 1.5, texture2D(akA, w / 3.1).b), rim * mix(.15, .62, vExtra.z));   // 路肩にたまった落ち葉と土
+      // 草地とのさかい目: まっすぐ切らず、土をはさんで草の色へぼかす。ところどころ草が路肩へはみ出す。vExtra.z: となりが草地(1)か、舗装(0)か
+      float into = x - H; if (into > .02 && vExtra.z > .01) {
+        float a1 = texture2D(akB, w / 4.3).b - .5, a2 = texture2D(akA, w.yx / 2.1).b - .5, reach = texture2D(akB, w / 19.).b;   // こまかい乱れと、大きなはみ出し
+        float fringe = .90 - (.16 + .62 * smoothstep(.50, .74, reach)) * vExtra.z + a1 * .34 + a2 * .22, soil = smoothstep(fringe - .34, fringe + .02, into) * vExtra.z, turf = smoothstep(fringe - .07, fringe + .11, into) * vExtra.z;
+        float m2 = texture2D(akB, w / 23.).b, tuft = texture2D(akB, w / 5.3).g * .5 + texture2D(akA, w / 8.3).b * .5, blade = texture2D(akB, w / 1.9).r * .5 + texture2D(akB, w.yx / 3.3).g * .5;
+        vec3 g = mix(vec3(.034, .062, .014), vec3(.074, .098, .026), smoothstep(.25, .80, m2)); g = mix(g, vec3(.128, .116, .050), smoothstep(.52, .84, texture2D(akB, w.yx / 9.7).b) * .55);
+        g *= mix(.50, 1.45, tuft) * mix(1., mix(.45, 1.55, blade), 1. - smoothstep(25., 70., d));
+        c = mix(mix(c, vec3(.074, .062, .040) * mix(.6, 1.4, blade), soil * .62), g, turf);
+      }
       diffuseColor.rgb = c;`,
     lot: `
       vec2 w = vAt.xz; float d = length(vViewPosition), big = texture2D(akB, w / 33.).b, mid = texture2D(akB, w.yx / 7.7).b, grit = mix(texture2D(akB, w / 1.9).r, .5, smoothstep(18., 60., d));
@@ -175,12 +187,13 @@ export function dressAkagi(course, scene, sun) {
   // ---- 道・路肩・線 / 道わきの地面 / 駐車場 / ガードレール ----
   const lanes = (g, name) => {   // 道の帯(道の 1 点に 2 頂点)なら、横の位置と道のりを持たせる
     if (g.userData.band) return true; const p = g.getAttribute('position'); if (p.count !== n * 2) return false;
-    extra(g, (a, i) => { const r = i >> 1, q = route[r], t = tangents[r]; a[i * 3] = (p.getX(i) - q.x) * t.x + (p.getZ(i) - q.z) * t.z; a[i * 3 + 1] = routeS[r]; }); return true;
+    extra(g, (a, i) => { const r = i >> 1, q = route[r], t = tangents[r]; a[i * 3] = (p.getX(i) - q.x) * t.x + (p.getZ(i) - q.z) * t.z; a[i * 3 + 1] = routeS[r];
+      const side = Math.sign(a[i * 3]), o = roadHalf + 1.7; a[i * 3 + 2] = name === 'GunmaShoulder' && course.softGroundAt(q.x + t.x * side * o, q.z + t.z * side * o) ? 1 : 0; }); return true;
   };
   const surface = (o) => {
     if (!o.isMesh || Array.isArray(o.material) || o.isInstancedMesh && o.name !== 'GunmaGuardrail') return;
     const name = o.material.name;
-    if (name === 'GunmaRoad' || name === 'GunmaShoulder') { const band = lanes(o.geometry); if (!band) extra(o.geometry, flat(0)); o.material = dress(o.material, band ? 'road' : 'lot'); }
+    if (name === 'GunmaRoad' || name === 'GunmaShoulder') { const band = lanes(o.geometry, name); if (!band) extra(o.geometry, flat(0)); o.material = dress(o.material, band ? 'road' : 'lot'); }
     else if (name === 'GunmaCenterLine' || name === 'GunmaEdgeLine') { extra(o.geometry, flat(0)); o.material = dress(o.material, 'line'); }
     else if (name === 'GunmaGrass' && o.geometry.getAttribute('bank')) o.material = dress(o.material, 'bank');
     else if (name === 'GunmaGrass') { extra(o.geometry, flat(1)); o.material = dress(o.material, 'ground'); }
@@ -261,6 +274,20 @@ export function dressAkagi(course, scene, sun) {
   let night = false;
   // ---- 長い草 ---- 従来の 2D の草の株(akagi-grass-tufts)と同じ絵を長くした物。道のふちから 1.5m より奥の森の足元に(利用者の指示)。40m 四方ごとに、近くだけ描く
   const meadow = [];
+  // 道のふちの短い草: かたまりごとに、ところどころ路肩へはみ出す。塗った舗装(駐車場への道)のふちにも(利用者の指示)
+  {
+    const H = course.groundHeightAt, put = (x, z, lift, tall) => { if (course.softGroundAt(x, z) || lift) course.longGrass.push([x, H(x, z) - .03, z, tall, 0]); };
+    for (let i = 1; i < n - 1; i++) for (const side of [-1, 1]) {
+      const p = route[i], q = route[i + 1], t = tangents[i], o1 = roadHalf + 1.7; if (!course.softGroundAt(p.x + t.x * side * o1, p.z + t.z * side * o1)) continue;
+      const many = 5 * Math.max(0, hash(Math.floor(i / 4), side, 21) - .30);   // 12 m ごとに、多い所と少ない所
+      for (let k = 0; k < many; k++) { const f = hash(i, side, 22 + k), o = roadHalf + .62 + hash(i, side, 32 + k) * .62; put(p.x + (q.x - p.x) * f + t.x * side * o, p.z + (q.z - p.z) * f + t.z * side * o, true, .13 + hash(i, side, 42 + k) * .17); }
+    }
+    for (const A of course.source.paintAreas || []) for (let e = 0; e < A.pts.length; e++) {
+      const [ax, az] = A.pts[e], [bx, bz] = A.pts[(e + 1) % A.pts.length], l = Math.hypot(bx - ax, bz - az), nx = (bz - az) / l, nz = -(bx - ax) / l;
+      for (let s = 0; s < l; s += .55) { const f = (s + hash(ax + s, az, 51) * .5) / l, x = ax + (bx - ax) * f, z = az + (bz - az) * f; if (hash(x, z, 52) < .30) continue;
+        const a = course.softGroundAt(x + nx * .8, z + nz * .8), b = course.softGroundAt(x - nx * .8, z - nz * .8); if (a === b) continue; const o = (hash(x, z, 53) * .5 - .18) * (a ? 1 : -1); let road = 1e9; for (let i = 0; i < n; i += 2) road = Math.min(road, Math.hypot(route[i].x - x, route[i].z - z)); if (road < roadHalf + 1.6) continue; put(x + nx * o, z + nz * o, true, .15 + hash(x, z, 54) * .20); }
+    }
+  }
   if (course.longGrass.length) { let tuft = null; scenery.traverse((o) => { if (!tuft && o.name === 'akagi-grass-tufts') tuft = o; });
     const cells = new Map(); for (const g of course.longGrass) { const k = Math.floor(g[0] / 40) + ',' + Math.floor(g[2] / 40); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(g); }
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Z = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), blade = tuft.material.clone(); blade.onBeforeCompile = tuft.material.onBeforeCompile; blade.customProgramCacheKey = tuft.material.customProgramCacheKey; blade.color.setRGB(.40, .44, .28);
@@ -300,7 +327,7 @@ function extendEnds(course) {
       for (let k = 0; k <= N; k++) offs.forEach((o, i) => { const [x, z] = at(k, o); p.push(x, height(k, o, x, z), z); if (colour) c.push(...colour(o)); if (k < N && i + 1 < w) { const a = k * w + i; idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); if (colour) g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    const track = (g) => { const p = g.getAttribute('position'), a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { a[i * 3] = (p.getX(i) - A.x) * sx + (p.getZ(i) - A.z) * sz; a[i * 3 + 1] = course.routeS[e] + (e ? 1 : -1) * (i >> 1) * STEP; } g.setAttribute('extra', new THREE.BufferAttribute(a, 3)); g.userData.band = true; return g; };
+    const track = (g) => { const p = g.getAttribute('position'), a = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { a[i * 3] = (p.getX(i) - A.x) * sx + (p.getZ(i) - A.z) * sz; a[i * 3 + 1] = course.routeS[e] + (e ? 1 : -1) * (i >> 1) * STEP; a[i * 3 + 2] = 1; } g.setAttribute('extra', new THREE.BufferAttribute(a, 3)); g.userData.band = true; return g; };
     const add = (name, g, material, to = group) => { const m = new THREE.Mesh(g, material); m.name = name; to.add(m); };
     const flat = (lift) => (k) => y[k] + lift;
     add('GunmaRoad', track(ribbon([-R, R], flat(0))), look.GunmaRoad);

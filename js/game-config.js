@@ -519,7 +519,7 @@ export const MAP_CONFIGS = {
     preview: 'picture/akagi.png?v=20261117',
     dustNormalInterval: 0.056,   // 草地の砂煙は榛名湖(0.028 / 0.012)の半分の量(利用者の指示)
     dustHeavyInterval: 0.024,
-    courseData: 'map/akagi-course.json?v=20261226-3',
+    courseData: 'map/akagi-course.json?v=20261227-1',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],

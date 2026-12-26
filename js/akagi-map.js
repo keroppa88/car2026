@@ -133,7 +133,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   const CUT = 2.2, FILL = 0.75, DITCH = 1.2;   // 崖の傾き(高さ/横)、盛り土の傾き、崖の下の側溝・草の幅
   // ---- 塗って決めた場所(tools/akagi/apply_top_paint.py): 草原(木なし)・草むら(木なし)・駐車場(平らな舗装)・トイレ ----
   const region = (pts) => { const xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]); return { pts, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; };
-  const rampAreas = (data.rampAreas || []).map((A) => Object.assign(region(A.pts), { blend: A.blend ?? 4 }));
+  const rampAreas = (data.rampAreas || []).map((A) => Object.assign(region(A.pts), { blend: A.blend ?? 4, grade: A.grade }));
   flattenAreas = (data.flattenAreas || []).map((A) => Object.assign(region(A.pts), { y: A.y, blend: A.blend ?? 8 }));
   const inPoly = (P, x, z) => {
     if (x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) return false;
@@ -340,11 +340,17 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     for (let i = 0; i < n; i++) if (!w[i]) { let j = i; while (j < n && !w[j]) j++; if (i > 0 && j < n && j - i <= 3) for (let k = i; k < j; k++) w[k] = 1; i = j; }
     for (let i = 0; i < n; i++) if (w[i]) { let j = i; while (j < n && w[j]) j++; if (j - i < 3) for (let k = i; k < j; k++) w[k] = 0; i = j; }
   }
+  // 道のふちでは道の高さ、grade m 先で元の地形。元の地形の傾きに、ふちの高さの差を均等に足すので、坂の角度が途中で変わらない
+  const gradeY = (A, x, z, r) => {
+    const e = r.d - EDGE; if (e <= 0) return r.y - 0.05; if (e >= A.grade) return T(x, z);
+    const q = route[r.i], nn = tangents[r.i], sd = (x - q.x) * nn.x + (z - q.z) * nn.z > 0 ? 1 : -1;
+    return T(x, z) - (T(x - nn.x * sd * e, z - nn.z * sd * e) - (r.y - 0.05)) * (1 - e / A.grade);
+  };
   const H = (x, z) => {
     let h = H0(x, z);
     const lg = legsAt(x, z); if (lg.length && lg[0].d <= EDGE) return h;   // 道路面は一切変更しない
     // 本線とのつなぎ目(rampAreas: { pts, blend }): 中は本線の路面の高さ(側溝・段差なし)、外へ blend m で元の地面へ
-    for (const A of rampAreas) { if (x < A.x0 - A.blend || x > A.x1 + A.blend || z < A.z0 - A.blend || z > A.z1 + A.blend) continue; const e = inPoly(A, x, z) ? 0 : edgeDist(A, x, z); if (e >= A.blend) continue; const r = roadAt(x, z); if (!r) continue; const y = r.y - 0.05; if (e <= 0) return y; h = THREE.MathUtils.lerp(y, h, THREE.MathUtils.smoothstep(e, 0, A.blend)); }
+    for (const A of rampAreas) { if (x < A.x0 - A.blend || x > A.x1 + A.blend || z < A.z0 - A.blend || z > A.z1 + A.blend) continue; const e = inPoly(A, x, z) ? 0 : edgeDist(A, x, z); if (e >= A.blend) continue; const r = roadAt(x, z); if (!r) continue; const y = A.grade ? gradeY(A, x, z, r) : r.y - 0.05; if (e <= 0) return y; h = THREE.MathUtils.lerp(y, h, THREE.MathUtils.smoothstep(e, 0, A.blend)); }   // grade: 道のふちから grade m かけて、段差を作らずに一定の坂で元の地面へ
     if (lg.length && lg[0].d < EDGE + WALK + 4) {   // 歩道: 路肩の外 2m は道の高さ(歩道の板の下)。その先 4m で元の地面へ
       const i = lg[0].i, q = route[i], nn = tangents[i], sd = (x - q.x) * nn.x + (z - q.z) * nn.z > 0 ? 0 : 1;
       if (walk[sd][i]) { const e = lg[0].d - EDGE - WALK; if (e <= 0) return lg[0].y - 0.05; h = THREE.MathUtils.lerp(lg[0].y - 0.05, h, THREE.MathUtils.smoothstep(e, 0, 4)); }
@@ -1016,7 +1022,16 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const railPt = (i, along = 0) => { const p = route[i], nn = tangents[i], fx = -nn.z, fz = nn.x; return [p.x + nn.x * side * RAIL + fx * along, p.y, p.z + nn.z * side * RAIL + fz * along]; };
     const quad = (P, A, Bq, y0, y1) => P.push(A[0], A[1] + y0, A[2], Bq[0], Bq[1] + y0, Bq[2], Bq[0], Bq[1] + y1, Bq[2], A[0], A[1] + y0, A[2], Bq[0], Bq[1] + y1, Bq[2], A[0], A[1] + y1, A[2]);
     const nx1 = (i) => (closed ? (i + 1) % n : i + 1), pv1 = (i) => (closed ? (i + n - 1) % n : i - 1);   // 一周の輪は最後の点の次が最初の点
+    // 絵の線のとおりに曲げる所(railCurves: { side, from, to, pts }): 点 from から to までの間は、道に平行ではなく、線 pts を通るなめらかな一続きにする
+    const curves = (data.railCurves || []).filter((q) => q.side === side).map((q) => {
+      const V3 = (p) => new THREE.Vector3(p[0], 0, p[p.length - 1]), path = new THREE.CatmullRomCurve3([railPt(q.from - 1), railPt(q.from), ...q.pts, railPt(q.to), railPt(q.to + 1)].map(V3), false, 'centripetal');
+      const all = path.getSpacedPoints(200), near = (p) => { let k = 0, d = 1e9; all.forEach((a, i) => { const e = Math.hypot(a.x - p[0], a.z - p[2]); if (e < d) { d = e; k = i; } }); return k; };
+      const a = near(railPt(q.from)), b = near(railPt(q.to)), m = Math.max(2, Math.round((b - a) / 200 * path.getLength() / 0.8)), y0 = route[q.from].y, y1 = route[q.to].y;
+      return { ...q, line: Array.from({ length: m + 1 }, (_, k) => { if (!k) return railPt(q.from); if (k === m) return railPt(q.to); const c = all[Math.round(a + (b - a) * k / m)]; return [c.x, y0 + (y1 - y0) * k / m, c.z]; }) };
+    });
+    for (const { line } of curves) for (let k = 0; k + 1 < line.length; k++) { quad(panel, line[k], line[k + 1], 0.45, 0.8); quad(wall, line[k], line[k + 1], -0.1, 1.1); }
     for (let i = 0; i < (closed ? n : n - 1); i++) {
+      if (curves.some((q) => i >= q.from && i < q.to)) continue;
       if (!has[i] || !has[nx1(i)]) continue;
       const A = railPt(i), Bq = railPt(nx1(i));
       quad(panel, A, Bq, 0.45, 0.8); quad(wall, A, Bq, -0.1, 1.1);
@@ -1039,12 +1054,13 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.8 + ROOT, 0.12), railMat, n + 1), M = new THREE.Matrix4();
     let c = 0;
     for (let i = 0; i < n; i++) {
-      if (!has[i]) continue;
-      const end = closed ? !has[pv1(i)] || !has[nx1(i)] : i === 0 || !has[i - 1] || i === n - 1 || !has[i + 1];
+      if (!has[i] || curves.some((q) => i > q.from && i < q.to)) continue;
+      const end = curves.some((q) => i === q.from || i === q.to) || (closed ? !has[pv1(i)] || !has[nx1(i)] : i === 0 || !has[i - 1] || i === n - 1 || !has[i + 1]);
       if (i % 2 && !end) continue;
       const p = route[i], nn = tangents[i];
       posts.setMatrixAt(c++, M.makeTranslation(p.x + nn.x * side * (RAIL + 0.08), p.y + 0.4 - ROOT / 2, p.z + nn.z * side * (RAIL + 0.08)));
     }
+    for (const { line } of curves) { const m = line.length - 1, k = Math.max(2, Math.round(m * 0.8 / 3.6)); for (let j = 1; j < k; j++) { const [x, y, z] = line[Math.round(m * j / k)]; posts.setMatrixAt(c++, M.makeTranslation(x, y + 0.4 - ROOT / 2, z)); } }
     posts.count = c; posts.name = 'GunmaGuardrail'; posts.computeBoundingSphere(); scenery.add(posts);
   }
 
