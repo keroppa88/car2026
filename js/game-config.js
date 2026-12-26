@@ -933,7 +933,12 @@ MAP_CONFIGS.route66 = {
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
 export const MENU_GROUPS = [
   { key: 'driving', label: 'Driving', desc: 'Enjoy Drift Driving.', courses: [
-    ['akagi', '地理データ、あの漫画の舞台'], ['haruna', '地理データ、あの漫画の舞台'], ['harunako', '地理データ、湖を一周'], ['tokyo', '首都高速サーキット'], ['fuji', '地理データ、サーキット'], ['indy', 'オーバルコース'],
+    ['akagi', 'あの漫画の舞台。地理情報利用のリアルドライビング。'],
+    ['harunako', 'あの漫画の舞台、観光名所。地理情報利用のリアルドライビング。'],
+    ['haruna', 'あの漫画の舞台。地図情報利用。レトロ風わびさび。'],
+    ['tokyo', '最初期開発マップ。SketchUp等を利用した完全人力構築。'],
+    ['fuji', '地図情報利用。有名リアルサーキット。'],
+    ['indy', '最初期開発マップ。SketchUp等を利用した完全人力構築による適当オーバルコース。'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
     ['wakkanai', 'リアル・オープンワールド。地図情報利用。'],
