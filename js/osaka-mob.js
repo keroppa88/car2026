@@ -351,8 +351,8 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
 
 // 赤城山・榛名山の駐車の車(利用者の指示: vox の車を簡易な車に。ミラー・バンパーなども付ける)。止まっているので灯りは光らせない
 // 駐車の車の窓: 透過はしない。ほぼ黒い窓に、見る角度で変わる空の反射をのせる(利用者の指示)。景色は映さず、空・雲・まわりの木の高さを式で作るので軽い
-//   フロント: 透明なガラス(ダッシュボードと座席がうっすら。上ほど空で白い) / 前の横: 黒に弱い反射 / 後ろの横とリア: 7 割の車はスモークで真っ黒、反射も弱い
-function parkedGlass(THREE) {
+//   フロント: 透明なガラス(ダッシュボードと座席がうっすら。上ほど空で白い) / 前の横: 黒に弱い反射 / 後ろの横とリア: smoked の割合の車はスモークで真っ黒、反射も弱い
+function parkedGlass(THREE, smoked) {
   const day = { value: 1 }, m = new THREE.MeshLambertMaterial({ color: 0x0a0b0c, side: THREE.DoubleSide });
   m.name = 'ParkedCarGlass'; m.userData.day = day;
   m.onBeforeCompile = (sh) => {
@@ -364,7 +364,7 @@ function parkedGlass(THREE) {
       float gN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gH(i), gH(i + vec2(1., 0.)), f.x), mix(gH(i + vec2(0., 1.)), gH(i + 1.), f.x), f.y); }
       ` + sh.fragmentShader.replace('#include <output_fragment>', `{
         vec3 out3 = normalize(vOut), eye = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); if (dot(out3, eye) < 0.) out3 = -out3;
-        float u = vPane.y, v = vPane.z, kind = floor(vPane.x + .5), smoke = step(1.5, kind) * step(vCar, .7), front = 1. - step(.5, kind);
+        float u = vPane.y, v = vPane.z, kind = floor(vPane.x + .5), smoke = step(1.5, kind) * step(vCar, ${smoked.toFixed(3)}), front = 1. - step(.5, kind);
         // 実物のガラスはゆるく丸い: 向きを少しずつ変えて、1 枚の中に白い所と暗い所ができるように
         vec3 along = normalize(cross(vec3(0., 1., 0.), out3)); vec3 bent = normalize(out3 + along * (u - .5) * mix(.30, .55, front) + vec3(0., 1., 0.) * (v - .45) * mix(.34, .22, front)); vec3 go = reflect(-eye, bent);
         // 映る物: 上は空(地平線ほど白い)と大まかな雲(細かい形は映さない: 利用者の指示)、下はまわりの木や建物の暗い色。向き(go)で決まるので、動くと流れる
@@ -385,18 +385,18 @@ function parkedGlass(THREE) {
       }
       #include <output_fragment>`);
   };
-  m.customProgramCacheKey = () => 'parked-car-glass';
+  m.customProgramCacheKey = () => 'parked-car-glass' + smoked;
   return m;
 }
 
-export function placeParkedMobCars(THREE, scene, spots) {
+export function placeParkedMobCars(THREE, scene, spots, { smoked = .7 } = {}) {
   const G = buildMobCarGeos(THREE, { detail: true, glass: true }), n = spots.length;
   const COLORS = [0xe8e8e8, 0x1c1c1e, 0xa7abb0, 0x7d1d1d, 0x1f3a6b, 0xe8e8e8, 0x2f4a3a, 0xc9b88f, 0x5a5d62, 0xa7abb0, 0x8a2b1e, 0x24406e];
   const lam = (o) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...o });
   const body = new THREE.InstancedMesh(G.body, lam({}), n), dark = new THREE.InstancedMesh(G.dark, lam({ vertexColors: true }), n);
   const lamp = new THREE.InstancedMesh(G.lamp, lam({ vertexColors: true, color: 0x9a9a9a }), n);
   const headR = new THREE.InstancedMesh(G.headR, lam({ vertexColors: true, color: 0xb0b0b0 }), n), headS = new THREE.InstancedMesh(G.headS, lam({ vertexColors: true, color: 0xb0b0b0 }), n);
-  const glass = new THREE.InstancedMesh(G.glass, parkedGlass(THREE), n); glass.onBeforeRender = () => { glass.material.userData.day.value = document.body.dataset.nightMode === 'true' ? 0 : 1; };
+  const glass = new THREE.InstancedMesh(G.glass, parkedGlass(THREE, smoked), n); glass.onBeforeRender = () => { glass.material.userData.day.value = document.body.dataset.nightMode === 'true' ? 0 : 1; };
   const mt = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color();
   spots.forEach((p, k) => {
     e.set(p.pitch || 0, p.heading, p.roll || 0); q.setFromEuler(e); mt.compose(v.set(p.x, p.y, p.z), q, one);

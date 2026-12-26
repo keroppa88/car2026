@@ -25,7 +25,7 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20261226-1';
 import { buildFujiMap } from './fuji-map.js?v=20261225-kerb';
 import { buildOsakaMap } from './osaka-map.js?v=20261225-sign';
-import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261226-2';
+import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261226-3';
 import { buildAkagiMap } from './akagi-map.js?v=real18';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
@@ -4885,7 +4885,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   async function placeAkagiParkedCars() {
     if (!gunmaCourse?.parkedCars?.length) return;
     // 赤城山・榛名山: 駐車の車は vox ではなく簡易な車(大阪のモブの車にミラー・バンパーなどを足したもの)。まとめて描くので軽い(利用者の指示)
-    const n = placeParkedMobCars(THREE, scene, gunmaCourse.parkedCars);
+    const n = placeParkedMobCars(THREE, scene, gunmaCourse.parkedCars, { smoked: COURSE_KEY === 'harunako' ? .5 : .7 });   // 榛名湖はレトロ風に、スモークの車は半分(利用者の指示)
     document.body.dataset.akagiParkedCars = 'mob x' + n;
     return;
     // 台数が多い所(榛名山の拡張の駐車)は車種を増やす(それでもトラック・軽トラは入れない)
@@ -12676,7 +12676,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     movers: realMovers,
   }) : null;
 
+  // 上の黒帯(ボンネット視点)のうち、バックミラーの枠の中だけをくりぬく(帯で後ろの景色が隠れないように)
+  let mirrorHole = null;
+  function cutBarForMirror(on) {
+    const bar = bonnetBarsEl?.firstChild; if (!bar || mirrorHole === on) return; mirrorHole = on;
+    const L = 'calc(50% - 17vw)', R = 'calc(50% + 17vw)';
+    bar.style.clipPath = on ? `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${L} 12px, ${L} 100%, ${R} 100%, ${R} 12px, ${L} 12px)` : 'none';
+  }
   function renderMirror() {
+    cutBarForMirror(mirrorView && !topView);
     if (!mirrorView || topView) return;
     const W = window.innerWidth, H = window.innerHeight;
     const w = Math.round(W * 0.34), h = Math.round(w * 0.26);
@@ -12869,7 +12877,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (renderReal && !topView) renderReal();
       else if (!sharpCar) renderer.render(scene, camera);
       if (!renderReal || topView) filterVideo8?.();
-      if(!pedestrian?.active)renderMirror();
+      if(!pedestrian?.active)renderMirror(); else cutBarForMirror(false);
       drawMiniMap();
     } catch (err) {
       // 1フレームの例外でrequestAnimationFrameの連鎖が止まって完全フリーズする
