@@ -88,9 +88,9 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,sun
   const woods=treeGrove({art:parkArt,trees:park,sun,name:'wakkanai-trees',reach:300,night:120});
   const avenue=treeGrove({art:rowanArt,trees:rowans,sun,name:'wakkanai-rowans',reach:300,night:120,tone:.88});
   // 木の根元: 歩道の中の四角い土と草
-  const pad=grassTufts({spots:pads.map(t=>[t.x,t.y+.095,t.z,t.turn,1.25,1]),name:'wakkanai-tree-pads',reach:90,night:40,cap:260,geometry:padShape(),map:padMap()});
+  const pad=grassTufts({spots:pads.map(t=>[t.x,t.y+.095,t.z,t.turn,1.25,1]),name:'wakkanai-tree-pads',reach:90,night:0,cap:260,geometry:padShape(),map:padMap()});
   const foot=[];for(const t of pads)for(let n=0;n<5;n++){const a=hash(t.x,t.z,60+n)*6.28,d=.12+hash(t.x,t.z,70+n)*.42;foot.push([t.x+Math.cos(a)*d,t.y+.07,t.z+Math.sin(a)*d,a,.34+hash(t.x,t.z,80+n)*.3,.12+hash(t.x,t.z,90+n)*.2])}
-  const blades=grassTufts({spots:foot,name:'wakkanai-tree-grass',reach:75,night:30,cap:900});
+  const blades=grassTufts({spots:foot,name:'wakkanai-tree-grass',reach:75,night:0,cap:900});
   root.add(woods.mesh,avenue.mesh,pad.mesh,blades.mesh);
   document.body.dataset.wakkanaiTrees=JSON.stringify({park:park.length,rowans:rowans.length,street:pads.length,giant:rowans.filter(t=>t.h>6.5).length,tall:rowans.filter(t=>t.h>4.7&&t.h<=6.5).length});
   return (position,night)=>{for(const g of [woods,avenue,pad,blades])g.update(position,night)};
