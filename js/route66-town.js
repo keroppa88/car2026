@@ -163,7 +163,6 @@ export function buildTown(scenery, spot, groundHeightAt, span, P, billboard) {
       K.box('paint', '#b3352c', 7.2, .38, f + .72, 5.2, .16, .62); K.box('paint', '#b3352c', 7.2, .5, f + .42, 5.2, .55, .12); for (const u of [4.8, 7.2, 9.6]) K.box('metal', '#c8c4ba', u, .1, f + .72, .08, .3, .5);
       // 看板(枠の外側で 2.1 × 1.35 m): 玄関の屋根の前のふちから、道の側へ突き出す。両方の車から読める
       { const c = f + 5.2; K.box('wood', '#7a5230', 0, 2.9, c, .13, 1.35, 2.1); for (const y of [2.88, 4.17]) K.box('wood', '#6a4526', 0, y, c, .24, .09, 2.14); for (const a of [-1.03, 1.03]) K.box('wood', '#6a4526', 0, 2.9, c + a, .24, 1.35, .08); K.sign('cafe_sign', [0, 3.0, c], AHEAD, 1.96, 1.137, true); for (const y of [2.94, 4.2]) K.tube('wood', '#6a4a2c', [0, y, f + 2.6], [0, y, c - 1], .06, .06, 6); }
-      for (const a of [-.55, .55]) K.tube('metal', '#5c7a68', [13.9, 0, f + 6 + a], [13.9, 2.5, f + 6 + a], .04, .04, 6); K.box('metal', '#9a9c96', 13.9, 1.85, f + 6, .04, .7, 1.4); K.sign('cafe_blue', [13.9, 1.85, f + 6], AHEAD, 1.4, .7, true, false);
       // 給水塔: カフェに向かって左うしろ(画面の赤い車の位置、2026-12-25)。寸法は写真から: 遠景の写真で脚 54 : 台から上 58、直径 30。
       // 脚立の人の座高とはしごの段を物差しにして、台 4.5 m・全高 9.3 m・直径 2.5 m。大きさだけ変えたい時は k(1 = この寸法)
       { const k = 1, H = 4.5 * k, TIP = 5.15 * k, CONE = 5.9 * k, RING = 6.35 * k, TOP = 9.12 * k, R = 1.25 * k, FOOT = 1.15 * k, NECK = .60 * k, CAGE = 1.14 * k, U = -23.1, V = -40.0, SKIN = '#e3d193', IRON = '#5d544c', PALE = '#d9d5ca', N = 28;
