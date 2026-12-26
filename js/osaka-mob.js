@@ -367,9 +367,9 @@ function parkedGlass(THREE) {
         float u = vPane.y, v = vPane.z, kind = floor(vPane.x + .5), smoke = step(1.5, kind) * step(vCar, .7), front = 1. - step(.5, kind);
         // 実物のガラスはゆるく丸い: 向きを少しずつ変えて、1 枚の中に白い所と暗い所ができるように
         vec3 along = normalize(cross(vec3(0., 1., 0.), out3)); vec3 bent = normalize(out3 + along * (u - .5) * mix(.30, .55, front) + vec3(0., 1., 0.) * (v - .45) * mix(.34, .22, front)); vec3 go = reflect(-eye, bent);
-        // 映る物: 上は空(地平線ほど白い)と雲、下はまわりの木や建物の暗い色。向き(go)で決まるので、動くと流れる
+        // 映る物: 上は空(地平線ほど白い)と大まかな雲(細かい形は映さない: 利用者の指示)、下はまわりの木や建物の暗い色。向き(go)で決まるので、動くと流れる
         vec2 way = go.xz / (abs(go.y) + .35) + vCar * 7.;
-        float skyline = .05 + .30 * gN(vec2(atan(go.z, go.x) * 4.5 + vCar * 9., 3.)), sky = smoothstep(skyline - .035, skyline + .035, go.y), cloud = smoothstep(.40, .62, gN(way * 2.6) * .65 + gN(way * 6.) * .35);
+        float skyline = .05 + .30 * gN(vec2(atan(go.z, go.x) * 4.5 + vCar * 9., 3.)), sky = smoothstep(skyline - .035, skyline + .035, go.y), cloud = smoothstep(.28, .72, gN(way * 1.6));
         vec3 seen = mix(vec3(.045, .06, .045), mix(mix(vec3(.62, .72, .82), vec3(.20, .36, .62), smoothstep(.1, .8, go.y)), vec3(.95), cloud * .85), sky);
         float glance = pow(1. - clamp(dot(out3, eye), 0., 1.), 3.), amount = mix(.13, .88, glance);
         amount += front * (.50 * smoothstep(.30, 1.0, v + (gN(vec2(u * 2.2 + vCar * 5., vCar * 9.)) - .5) * .7) * (.45 + .55 * cloud));   // 寝ているフロントは、上ほど空で白くなる
