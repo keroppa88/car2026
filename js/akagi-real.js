@@ -36,12 +36,12 @@ export function dressAkagi(course, scene, sun) {
       float gray = 1. - smoothstep(1.10, 1.30, k0.g / max(k0.r, 1e-4)), wall = gray * step(.095, k0.r), paved = gray * (1. - step(.095, k0.r)), lawn = smoothstep(.075, .16, k0.r) * (1. - gray);   // 道ぎわの草地。すぐ奥は森の日陰
       float m2 = texture2D(akB, w / 23.).b;
 #ifdef BANK
-      // コンクリートの割合。vBank.w: 壁の上端の線までの横の距離 m(下が +)。上のさかい目はぼかし、根元は草の帯の葉先が少しかかる。草だけ・壁だけの所では、もう片方の計算を省く
+      // コンクリートの割合。vBank.w: 壁の上端の線までの横の距離 m(下が +)。上のさかい目はぼかし、根元も、草の帯からぼかしてつなぐ。草だけ・壁だけの所では、もう片方の計算を省く
       vec2 u = vec2(vExtra.y, vAt.y + vExtra.z * .6); float up = (vExtra.z - 1.2) * 2.2, r1 = 0.; wall = 0.;
       if (vBank.w > -.7 && up > 0.) {
         r1 = texture2D(akB, u / 2.3).g; wall = 1.;
         if (vBank.w < .7) wall = smoothstep(-.34, .34, vBank.w + (texture2D(akB, u / 5.7).b - .5) * .4 + (r1 - .5) * .3);
-        if (up < .8) { float blades = .06 + .34 * texture2D(akB, vec2(u.x / 3.1, .37)).g + .30 * texture2D(akB, vec2(u.x / .83, up * .10)).r; wall *= smoothstep(blades - .06, blades + .06, up); }
+        if (up < 1.4) { float blades = .06 + .34 * texture2D(akB, vec2(u.x / 3.1, .37)).g + .30 * texture2D(akB, vec2(u.x / .83, up * .10)).r; wall *= smoothstep(0., blades + .55, up); }
       }
       if (wall > .995) lawn = 0.;
       vec3 c = vec3(0.); if (wall < .995) c = akForest(w, d, vExtra.x, vExtra.z);

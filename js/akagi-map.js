@@ -875,7 +875,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const t = q * 6, steep = data.roadBlend ? 0 : steepQ[q], cut = data.roadBlend ? 0 : cutQ[q];   // roadBlend(秋名湖): 崖・茂みの暗い色にしない(遠くから黒い線に見えて道が浮いて見える)
       for (let j = 0; j < 6; j++) {
         if (steep) { const v2 = 0.85 + 0.25 * Math.sin(pos.getX(t + j) * 0.7 + pos.getY(t + j) * 1.3) * Math.sin(pos.getZ(t + j) * 0.5); C.setRGB(rock[0] * v2, rock[1] * v2, rock[2] * v2); }
-        else if (!data.roadBlend && (cut > 0.4 || cutA.getX(t + j) > 0.4)) C.setRGB(0.05, 0.085, 0.03);   // 崖の上のふち・低い切り土: 茂み
+        else if (!data.roadBlend && !akagi && (cut > 0.4 || cutA.getX(t + j) > 0.4)) C.setRGB(0.05, 0.085, 0.03);   // 崖の上のふち・低い切り土: 茂み。赤城山では使わない(道わきが黒い堀に見える、と利用者)
         else C.setRGB(col.getX(t + j), col.getY(t + j), col.getZ(t + j));
         col.setXYZ(t + j, C.r, C.g, C.b);
       }
