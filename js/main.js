@@ -6509,7 +6509,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const {walkingMode} = await import('./wakkanai-android.js?v=11');
           const walk = lake.lakeWalk(gunmaCourse);
           pedestrian = walkingMode(scene,walk,player,AUDIO,{maxZoom:WIDE_ZOOM_COURSE?4000:28});
-          const {visitors} = await import("./harunako-visitors.js?v=2");
+          const {visitors} = await import("./harunako-visitors.js?v=3");
           updateVisitors = visitors(gunmaCourse,walk);
         }
         map = gunmaCourse.group;
