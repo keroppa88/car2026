@@ -478,10 +478,13 @@
   .select-fallback { display: grid; place-items: center; width: 100%; height: var(--shot);
     border-radius: 7px; background: linear-gradient(135deg, #4a2613, #151112); color: #ff9d3f; }
   /* コース選択: 題名とオレンジの線を上へ寄せ、下に「戻る」の場所(130px)をあける。低い画面ではカードの絵を縮めて収める */
-  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 130px; }
+  #game-select.courses { --shot: clamp(76px, calc((100vh - 402px) / 2), 142px); place-items: start center; padding: 12px 18px 119px; }
+  /* カードは、題名の下と「戻る」の上のちょうど真ん中(上下のすき間を同じに) */
+  #game-select.courses .select-screen:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100vh - 131px); }
+  #game-select.courses #course-grid { width: 100%; margin: auto 0; padding: 10px 0; box-sizing: border-box; }
   #game-select.courses::before { top: 4%; }
   #game-select.courses .select-logo { font-size: clamp(34px, min(10.5vh, 12vw), 84px); line-height: 1.12; margin: 0; }
-  #game-select.courses .select-kicker { margin: 0 0 14px; }
+  #game-select.courses .select-kicker { margin: 5px 0 -2px; line-height: 1; }
   #game-select.courses .select-card { min-height: 0; }
   /* PC PLAY ONLY の下に敷く黒い帯。下端のスピードラインもここで隠れる。 */
   #title-bottom-bar {
@@ -523,7 +526,8 @@
     #course-grid { grid-template-columns: 1fr 1fr; }
     .select-card { min-height: 150px; }
     #game-select, #game-select.courses { --shot: 105px; }
-    #game-select.courses { padding-bottom: 112px; }
+    #game-select.courses { padding-bottom: 90px; }
+    #game-select.courses .select-screen:not([hidden]) { min-height: calc(100vh - 102px); }
     #game-select.courses::before { top: 1%; }
     #game-select::before { top: 18%; }
     #game-select::after { bottom: 3%; }
@@ -816,7 +820,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261227-b15');
+    import('./js/main.js?v=20261227-b17');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
