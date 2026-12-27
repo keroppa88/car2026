@@ -145,8 +145,12 @@ function along(streets,taken,near,key){
         const room=13+hash(Math.round(cx/9),Math.round(cz/9),9)*15;let free=true;
         for(let a=-2;a<3;a++)for(let b=-2;b<3;b++)for(const [u,v] of used.get(cell(x,z)+a*65536+b)||[])if((u-x)**2+(v-z)**2<room*room)free=false;
         if(!free||taken(x,z))continue;
+        // 足元が車道より低い所: 両側とも低ければ橋の上なので植えない(橋の下の地面から歩道を突き抜けていた)。片側だけなら川沿いの道なので、歩道の高さに立てる
+        const low=(s,on)=>{const px=cx+r.dx*on,pz=cz+r.dz*on,at=o=>taken.ground(px+r.dz*s*o,pz-r.dx*s*o),deck=at(r.w-.4);return at(r.w+.68)<deck-.35||at(r.w+1.9)<deck-.35};
+        if([0,-2.4,2.4].some(on=>low(side,on)&&low(-side,on)))continue;
+        const deck=taken.ground(cx+r.dz*side*(r.w-.4),cz-r.dx*side*(r.w-.4))+.14,own=taken.ground(x,z),y=(own<deck-.3?deck:own)-.06;
         const k=cell(x,z);if(!used.has(k))used.set(k,[]);used.get(k).push([x,z]);
-        out.push({x,z,y:taken.ground(x,z)-.06,street:true,hill,tight:taken.tight(x,z),turn:Math.atan2(r.dz,r.dx)});
+        out.push({x,z,y,street:true,hill,tight:taken.tight(x,z),turn:Math.atan2(r.dz,r.dx)});
       }
     }
   }
