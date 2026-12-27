@@ -3,14 +3,16 @@
 import * as T from '../lib/three.module.js';
 export const shrinePlot=[[-5752.25,2600.75],[-5800.25,2612.25],[-5789,2650.25],[-5742.75,2634]];
 const O={x:-5773.3,z:2621.2,yaw:-1.2703},co=Math.cos(O.yaw),si=Math.sin(O.yaw),GATE=19.4;
-export const shrinePlace=['坂ノ下神社',O.x-9*.955,O.z+9*.296,8,26,O.yaw];
+// 社殿は 3 畳ほど(利用者の話): 下の形を、間口と高さ .52 倍・奥行 .38 倍にする → 3.2 × 1.8 m。鳥居は .65 倍
+const K=[.52,.52,.38],G=.65;
+export const shrinePlace=['坂ノ下神社',O.x-9*.955,O.z+9*.296,5,24,O.yaw];
 const local=(x,z)=>{const a=x-O.x,b=z-O.z;return [a*co-b*si,a*si+b*co]};
 // ササを生やさない所: 社殿のまわりと、鳥居からの参道
-export const shrineClear=(x,z)=>{const [u,v]=local(x,z);return Math.abs(u)<4.4&&v>-4&&v<4.6||Math.abs(u)<1.15+.35*Math.sin(v*.7)&&v>0&&v<GATE+7||Math.abs(v-GATE)<.8&&Math.abs(u)<3.1};
+export const shrineClear=(x,z)=>{const [u,v]=local(x,z);return Math.abs(u)<2.5&&v>-1.9&&v<2.6||Math.abs(u)<1.7+.25*Math.sin(v*.7)&&v>0&&v<GATE+7||Math.abs(v-GATE)<.7&&Math.abs(u)<2.1};
 
 export function shrine(root,height){
   const g0=new T.Group();g0.name='坂ノ下神社';const at=(u,v)=>height(O.x+u*co+v*si,O.z-u*si+v*co);
-  const base=Math.max(...[[-3,-2.6],[3,-2.6],[-3,2.6],[3,2.6]].map(p=>at(...p)));
+  const base=Math.max(...[[-1.6,-1],[1.6,-1],[-1.6,1],[1.6,1]].map(p=>at(...p)));
   g0.position.set(O.x,base,O.z);g0.rotation.y=O.yaw;root.add(g0);
   const P=[],N=[],C=[],M=new T.Matrix4(),NM=new T.Matrix3(),V=new T.Vector3(),tint=new T.Color();
   function add(geo,u,y,v,color,rx=0,ry=0,rz=0){
@@ -53,8 +55,9 @@ export function shrine(root,height){
   box(0,1.5,d/2+.04,1.85,2.45,.1,0x8c877e);
   for(const s of [-1,1]){box(s*.43,1.45,d/2+.1,.83,2.2,.05,0xe9e8e3);box(s*.43,1.75,d/2+.13,.68,.95,.03,0x4a545a);box(s*.43,2.35,d/2+.13,.68,.18,.03,0x5a646a)}
   box(0,.12,d/2+.75,2.3,.3,1.3,0xa5a39c);box(0,-.12,d/2+1.55,2.3,.34,.5,0xa5a39c);
+  for(let i=0;i<P.length;i+=3){for(const k of [0,1,2])P[i+k]*=K[k];const n=[0,1,2].map(k=>N[i+k]/K[k]),l=Math.hypot(...n);for(const k of [0,1,2])N[i+k]=n[k]/l}
   // 鳥居: 灰色の太い丸太を組んだ形
-  const gy=Math.min(at(-2.2,GATE),at(2.2,GATE))-base,PIPE=0xa9b1bc,log=(u,y,r,l,rz)=>add(new T.CylinderGeometry(r,r,l,18),u,gy+y,GATE,PIPE,0,0,rz);
+  const gy=Math.min(at(-1.4,GATE),at(1.4,GATE))-base,PIPE=0xa9b1bc,log=(u,y,r,l,rz)=>add(new T.CylinderGeometry(r*G,r*G,l*G,18),u*G,gy+y*G,GATE,PIPE,0,0,rz);
   for(const s of [-1,1])log(s*2.2,2.45,.21,5.9,s*.055);
   log(0,5.35,.25,7.2,Math.PI/2);log(0,4.25,.19,4.3,Math.PI/2);
   for(const s of [-1,1])log(s*2.06,4.25,.225,.12,s*.055);
@@ -62,9 +65,9 @@ export function shrine(root,height){
   g0.add(new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true})));
   // 額
   const cv=document.createElement('canvas');cv.width=512;cv.height=128;const c=cv.getContext('2d');c.fillStyle='#b9b2a2';c.fillRect(0,0,512,128);c.strokeStyle='#4a443b';c.lineWidth=8;c.strokeRect(4,4,504,120);c.fillStyle='#1c1a17';c.font='900 88px serif';c.textAlign='center';c.textBaseline='middle';c.fillText('坂ノ下神社',256,68,470);
-  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;const plate=new T.Mesh(new T.PlaneGeometry(1.7,.42),new T.MeshLambertMaterial({map}));plate.position.set(0,2.98,pv+.09);g0.add(plate);
+  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;const plate=new T.Mesh(new T.PlaneGeometry(1.7*K[0],.42*K[1]),new T.MeshLambertMaterial({map}));plate.position.set(0,2.98*K[1],(pv+.09)*K[2]+.005);g0.add(plate);
   return (x,z,r=0)=>{
     if(Math.abs(x-O.x)>40+r||Math.abs(z-O.z)>40+r)return false;const [u,v]=local(x,z);
-    return Math.abs(u)<w/2+.1+r&&Math.abs(v)<d/2+.1+r||Math.abs(u)<1.2+r&&v>0&&v<d/2+1.8+r||[-1,1].some(s=>Math.hypot(u-s*2.3,v-GATE)<.3+r);
+    return Math.abs(u)<w/2*K[0]+.05+r&&Math.abs(v)<d/2*K[2]+.05+r||Math.abs(u)<.65+r&&v>0&&v<1.65+r||[-1,1].some(s=>Math.hypot(u-s*2.3*G,v-GATE)<.2+r);
   };
 }
