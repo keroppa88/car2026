@@ -18,12 +18,13 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=18';
+import { groves } from './wakkanai-groves.js?v=19';
 import { loadArt } from './tree-art.js?v=5';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
+import { mansion, gradeMansion, endMansionRoad, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=2';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -214,6 +215,7 @@ export async function buildWakkanai(root, config, lights) {
     h[k] = quay.levels[i] / 10;
   });
   gradeHillSites(h);
+  gradeMansion(h);
   gradeAccessLot(h,water);
   komadoriRoads(roads);
   // Replace the old block and its narrow outbuilding without reseeding neighbours.
@@ -228,6 +230,9 @@ export async function buildWakkanai(root, config, lights) {
   for(const house of houses)if(house[0]===-32347&&house[1]===10785)house[2]=0;
   for(const house of houses)if(house[0]===-17726&&house[1]===7414)house[2]=0;
   extendHillLanes(roads);
+  endMansionRoad(roads);
+  // 大河原侯爵邸: もとの駐車場(赤い線)に屋敷を建て、道の行き止まり(水色の線)を駐車場にする
+  {const i=cover.parking.findIndex(p=>p[0][0]===-4658.1&&p[0][1]===-1367.8);if(i>=0)cover.parking[i]=mansionParking;}
   bendQuayRoad(roads);
   bendCemeteryRoad(roads);
   // Pull this corner building back from the pavement. The centre is chosen so
@@ -611,7 +616,8 @@ export async function buildWakkanai(root, config, lights) {
   const atKomadori=komadoriHospital(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
   const atDepot=oilDepot(root,heightAt);
-  const occupied=(x,z,r) => atDepot(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
+  const manor=mansion(root,heightAt);
+  const occupied=(x,z,r) => atDepot(x,z,r) || manor.blocked(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -726,7 +732,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      vending.blocked(x,z,r) || atDepot(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      vending.blocked(x,z,r) || atDepot(x,z,r) || manor.blocked(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       (heightAt(x, z) < 0.35 || wet(x, z)) && !fordable(x, z) ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
@@ -786,6 +792,7 @@ export async function buildWakkanai(root, config, lights) {
       updateGroves(playerPosition,night.on);
       updateVerge(camera.position,night.on);
       vending.update(camera,night.on);
+      manor.update(night.on);
       updateTufts(camera.position,night.on);
       cremate(dt,camera,playerPosition,night.on);
       range.update(camera,mirror,aerial,night.on);
@@ -1498,6 +1505,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   // Carry the same paving under the pavement edge, up to the station corner.
   drape([[-4190.7,-1911],[-4190,-1911],[-4190,-1896.4],[-4190.7,-1896.4]],yards,0,true);
   const lots=parking.slice();
+  drape(mansionLawn,terminalLawns,0,true);
   for(const [shade,poly] of depotPaving){   // 油槽所の舗装(衛星写真)
     currentLot={base:quayConcrete.clone().multiplyScalar(shade),x:poly[0][0],z:poly[0][1]};
     lots.push(poly); drape(poly,yards,0,true);
@@ -2936,6 +2944,7 @@ function placeLookup(places){
   rect('稚内火葬場',-438.625,3209.4375,72.7,28.6,-Math.atan2(205.8,307.7));
   rect('稚内火葬場',-404.9375,3283.0625,12,18.7,-Math.atan2(205.8,307.7));
   rect('開基百年記念塔',tx,tz,12,12,bearing);
+  rect(...mansionPlace);
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);
   const outlines=[];
