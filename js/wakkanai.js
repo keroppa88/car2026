@@ -18,13 +18,13 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=19';
+import { groves } from './wakkanai-groves.js?v=20';
 import { loadArt } from './tree-art.js?v=5';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
-import { mansion, gradeMansion, endMansionRoad, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=3';
+import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=5';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
 import * as T from '../lib/three.module.js';
 
@@ -232,7 +232,8 @@ export async function buildWakkanai(root, config, lights) {
   for(const house of houses)if(house[0]===-17726&&house[1]===7414)house[2]=0;
   extendHillLanes(roads);
   endMansionRoad(roads);
-  // 大河原侯爵邸: もとの駐車場(赤い線)に屋敷を建て、道の行き止まり(水色の線)を駐車場にする
+  // 大河原侯爵邸: もとの場所の駐車場をなくし、移った先の駐車場と小さい家 2 軒を置く
+  moveMansionHouses(houses);
   {const i=cover.parking.findIndex(p=>p[0][0]===-4658.1&&p[0][1]===-1367.8);if(i>=0)cover.parking[i]=mansionParking;}
   bendQuayRoad(roads);
   bendCemeteryRoad(roads);
@@ -1474,6 +1475,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
     // The full Minami-Wakkanai forecourt replaces this smaller parking surface.
     if(lot[0][0]===-3645.3&&lot[0][1]===178.9)continue;
     currentLot=lotFinish(lot,true);
+    if(lot===mansionParking)currentLot.base=new T.Color(0x6d7074);   // 侯爵邸の駐車場はアスファルト
     if(shore.inside(currentLot.x,currentLot.z))Object.assign(currentLot,{base:quayConcrete.clone().multiplyScalar(1.14)});
     const outline = lot.map(([x,z]) => new T.Vector2(x,z));
     for (const tri of T.ShapeUtils.triangulateShape(outline, []))
