@@ -804,7 +804,7 @@ export const MAP_CONFIGS = {
   // 地図ファイルは読み込みの仕組みのために東京駅のものを使い、見た目と当たり判定は osm-city.js。
   nihonbashi: {
     ...commonMap,
-    label: 'TOKYO(開発中)',
+    label: 'TOKYO',
     file: 'map/map_tokyoeki.glb',
     preview: 'picture/nihonbashi.png',
     cityData: 'map/nihonbashi-city.json?v=20261219-cw9',
@@ -953,7 +953,7 @@ export const MENU_GROUPS = [
     ['forest', '森林のラリー。'],
     ['gunma', 'アップダウン＆ドリフトの試作品。'],
     ['neoOriginal', '日本の都市郊外。'],
-    ['nihonbashi', '広すぎて放置中。'],
+    ['nihonbashi', '広すぎて開発放置中。'],
   ] },
 ];
 // コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)

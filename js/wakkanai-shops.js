@@ -994,7 +994,7 @@ export const roadsideLandmarks = [
 ];
 // Town buildings drawn by hand on their surveyed footprint. buildTown keeps
 // their yard and collision and leaves out the generic walls.
-export const drawnHouses=new Set(['-17931,14341','-18123,10960','-27425,3539','-21175,4385','-18433,16843']);
+export const drawnHouses=new Set(['-17920,14342','-18123,10960','-27425,3539','-21175,4385','-18433,16843']);
 
 // 三菱自動車: beige two-storey showroom towards Route 40, white workshop wing
 // behind it, and the large roof sign on the drawn rectangle.
@@ -1153,27 +1153,27 @@ function buildTwinSign(height,box,face){
   }
 }
 
-// 国道の東側の赤茶色の3階建て(利用者の写真)。ピンクの線の四角形そのままの敷地で、両端に白い筋の塔。店名は入れない。
+// 国道の東側の赤茶色の3階建て(利用者の写真)。四隅が90度の長方形で、両端に白い筋の塔。店名は入れない。
 // u は道から見て右、v は道のほうへ。
 function buildTwinTowerBlock(height,box,face,group){
-  const plot=[[-1801.25,1413.25],[-1801.25,1456.75],[-1784.25,1456.75],[-1785.75,1409.5]];
-  const site={x:-1801.25,z:1435,yaw:-Math.PI/2},half=21.75,inset=1.1;
-  const base=Math.min(...plot.map(([x,z])=>height(x,z)),height(-1801.25,1435));
+  const plot=[[-1801.9,1412],[-1801.9,1456.4],[-1782,1456.4],[-1782,1412]];   // 赤い線。南はローソンの壁まで
+  const site={x:-1801.9,z:1434.2,yaw:-Math.PI/2},half=22.2,inset=1.1;
+  const base=Math.min(...plot.map(([x,z])=>height(x,z)),height(-1801.9,1434.2));
   const red=0x673a35,dark=0x2f3436,tile=0x8f857c,ivory=0xf1f0ec,frame=0xf4f5f4,beige=0xc9bca9,brown=0x5b302b;
   const glass=[0x8fa3ad,0x7d929d,0xa3b4bb],shade=0x3d484e;
   function part(u,y,v,w,h,d,color,solid=false,pitch=0){
     const [x,z]=world(site,u,v);
     box(x,base+y,z,w,h,d,color,solid,site.yaw,pitch);
   }
-  // 本体: 線の四角形を立ち上げる。正面だけ塔より少し奥
-  const top=11.2,outline=plot.map(([x,z])=>[Math.max(x,-1801.25+inset),z]);
+  // 本体: 長方形を立ち上げる。正面だけ塔より少し奥
+  const top=11.2,outline=plot.map(([x,z])=>[Math.max(x,-1801.9+inset),z]);
   const body=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(outline.map(([x,z])=>new T.Vector2(x+2300,450-z))),{depth:top+1,bevelEnabled:false}),
     [new T.MeshLambertMaterial({color:0x6a6d6e}),new T.MeshLambertMaterial({color:red})]);
   body.rotation.x=-Math.PI/2;
   body.position.y=base-1;
   group.add(body);
   const f=-inset;   // 正面の壁
-  part(0,2,-8.6,43.2,6,13.6,red,true);   // 当たり判定(本体の内側)
+  part(0,2,-10.4,44.2,6,18.6,red,true);   // 当たり判定(本体の内側)
   const window=(u,y,w,h,cols,rows)=>{
     part(u,y,f+.05,w,h,.12,frame);
     for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
@@ -1240,8 +1240,7 @@ function buildTwinTowerBlock(height,box,face,group){
   }
   // 裏(東)の窓
   for(const y of [2,5.9,9.1])for(let i=0;i<9;i++){
-    const u=-18.5+i*4.6,t=(u+half)/(2*half);
-    const back=-(17-(1-t)*1.3)-.04;
+    const u=-18.4+i*4.6,back=-19.94;
     part(u,y,back,1.7,1.2,.14,frame);
     part(u,y,back-.05,1.5,1,.1,glass[i%3]);
   }
