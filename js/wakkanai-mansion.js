@@ -1,19 +1,20 @@
-// 大河原侯爵邸(架空の洋館。利用者の写真を参考に設計)。はじめ稚内公園の近くに建て、丘の上(水色の線)へ丸ごと移した(x −1010, z +3760)。正面は東(駐車場と海)向き。
-// 建物の座標は u = 正面から見て右(北)、y = 上、v = 正面(東)へ。原点は赤い線の東の辺の真ん中。
+// 大河原侯爵邸(架空の洋館。利用者の写真を参考に設計)。はじめ稚内公園の近くに建て、丘の上(水色の線)へ丸ごと移し、駐車場のある正面を西の海へ向けた。
+// 建物の座標は u = 正面から見て右(南)、y = 上、v = 正面(西)へ。原点は敷地の正面の辺の真ん中。
 import * as T from '../lib/three.module.js';
-export const mansionPlot=[[-5670.25,2392.75],[-5678.25,2470.75],[-5653.75,2474.25],[-5644,2391.25]];
+export const mansionPlot=[[-5692.75,2435.25],[-5684.75,2357.25],[-5709.25,2353.75],[-5719,2436.75]];
 // 駐車場
-export const mansionParking=[[-5643,2388.5],[-5638.75,2389],[-5621.25,2389.5],[-5632.25,2476.5],[-5650.8,2475.2]];
-export const mansionLawn=[[-5649.8,2392],[-5644.2,2391.4],[-5653.9,2474],[-5659.5,2473.4]];
-const site={x:-5648.9,z:2432.75,yaw:1.4538},GROUND=82;
-export const mansionPlace=['大河原侯爵邸',-5661.3,2432.4,79,25,1.4538];
+export const mansionParking=[[-5720,2439.5],[-5724.25,2439],[-5741.75,2438.5],[-5730.75,2351.5],[-5712.2,2352.8]];
+export const mansionLawn=[[-5713.2,2436],[-5718.8,2436.6],[-5709.1,2354],[-5703.5,2354.6]];
+const site={x:-5714.1,z:2395.25,yaw:1.4538+Math.PI},GROUND=91;
+export const mansionPlace=['大河原侯爵邸',-5701.7,2395.6,79,25,1.4538];
 
-// 丘の斜面をならす: 屋敷は水平な台地、駐車場はわずかな下り。まわりへは 85 m かけて自然の斜面につなぐ
+// 尾根の上をならす: 屋敷は水平な台地、駐車場は海のほうへわずかに下る。まわりへは 85 m かけて自然の斜面につなぐ。
+// 海側は、尾根の出っぱりを削るだけで盛らない(正面から海が見えるように)
 export function gradeMansion(h){
-  for(let j=141;j<=163;j++)for(let i=-362;i<=-343;i++){
+  for(let j=134;j<=160;j++)for(let i=-363;i<=-348;i++){
     const x=i*16,z=j*16,k=i+600+(j+400)*1201;
-    const d=Math.hypot(Math.max(-5674-x,0,x+5608),Math.max(2380-z,0,z-2480)),t=Math.min(1,Math.max(0,(d-11)/85)),w=1-t*t*(3-2*t);
-    const flat=GROUND-Math.max(0,x+5634)*.024;
+    const flat=GROUND-Math.max(0,-5722-x)*.03,sea=x<-5742&&h[k]<flat;
+    const d=Math.hypot(Math.max(-5742-x,0,x+5689),Math.max(2352-z,0,z-2440)),t=Math.min(1,Math.max(0,(d-(sea?4:11))/(sea?30:85))),w=1-t*t*(3-2*t);
     h[k]+=(flat-h[k])*w;
   }
 }
@@ -23,14 +24,18 @@ export function endMansionRoad(roads){
   if(old){while(old.length>7&&old.at(-1)>-13740)old.length-=2;old.push(-46304,-13712);}
   const lane=roads.find(r=>r[3]===-56016&&r[4]===23418);
   if(lane){
-    const a=[-5601.6,2341.8],b=[-5620.5,2354.3],c=[-5640.4,2366],d=[-5640.4,2388.4],add=[];   // 滑らかな曲線
-    for(let i=12;i>0;i--){const t=i/12,s=1-t;for(const k of [0,1])add.push(Math.round(10*(s*s*s*a[k]+3*s*s*t*b[k]+3*s*t*t*c[k]+t*t*t*d[k])))}
+    // 屋敷の北を回って、駐車場の北のはしへ。点をなめらかにつなぐ
+    const p=[[-5601.6,2341.8],[-5618,2347],[-5636,2346],[-5656,2338],[-5676,2329.5],[-5696,2327],[-5711,2331],[-5720,2341],[-5721.7,2353]],add=[],at=i=>p[Math.max(0,Math.min(p.length-1,i))];
+    for(let i=p.length-2;i>=0;i--)for(let n=4;n>0;n--){
+      const t=n/4,a=i?at(i-1):[-5585,2331],b=at(i),c=at(i+1),d=at(i+2);
+      for(const k of [0,1])add.push(Math.round(5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t*t*t)));
+    }
     lane.splice(3,0,...add);
   }
 }
 // いっしょに移す小さい家 2 軒 [もとの x, z](0.1 m)
 export function moveMansionHouses(houses){
-  for(const o of houses)if((o[0]===-46481&&o[1]===-12483)||(o[0]===-47252&&o[1]===-13510)){o[0]-=10100;o[1]+=37600}
+  for(const o of houses)if((o[0]===-46481&&o[1]===-12483)||(o[0]===-47252&&o[1]===-13510)){o[0]=-103530-o[0];o[1]=10680-o[1]}
 }
 
 function tile(size,paint){
@@ -201,7 +206,7 @@ export function mansion(root,height){
   let dark=null;
   return {
     blocked(x,z,r=0){
-      if(x< -5685-r||x> -5638+r||z<2385-r||z>2480+r)return false;
+      if(x< -5725-r||x> -5678+r||z<2348-r||z>2443+r)return false;
       const dx=x-site.x,dz=z-site.z,u=dx*c-dz*s,v=dx*s+dz*c;
       return solid.some(([a,b,w,d])=>Math.abs(u-a)<w+r&&Math.abs(v-b)<d+r)||round.some(([a,b,d])=>Math.hypot(u-a,v-b)<d+r);
     },
