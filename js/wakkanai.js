@@ -15,7 +15,7 @@ import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenL
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
-import { wakkanaiRange } from './wakkanai-range.js?v=2';
+import { wakkanaiRange } from './wakkanai-range.js?v=3';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
 import { groves } from './wakkanai-groves.js?v=23';
@@ -26,6 +26,7 @@ import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
 import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=6';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
+import { baseFence, gatePaving } from './wakkanai-fence.js?v=1';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
 import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=4';
 import * as T from '../lib/three.module.js';
@@ -630,7 +631,7 @@ export async function buildWakkanai(root, config, lights) {
   const manor=mansion(root,heightAt);
   const port=airport(root,heightAt);
   const atShrine=shrine(root,heightAt);
-  const atRadar=radarBase(root,heightAt);
+  const atDomes=radarBase(root,heightAt),atFence=baseFence(root,heightAt,roads),atRadar=(x,z,r)=>atDomes(x,z,r)||atFence(x,z,r);
   const occupied=(x,z,r) => atDepot(x,z,r) || manor.blocked(x,z,r) || port.blocked(x,z,r) || atShrine(x,z,r) || atRadar(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
@@ -680,7 +681,7 @@ export async function buildWakkanai(root, config, lights) {
     town:(x,z)=>[-3,0,3].some(i=>[-3,0,3].some(j=>urban[Math.round(x/16+600)+i+1201*(Math.round(z/16+400)+j)]))});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
-  const lots=[...cover.parking,...depotPaving.map(p=>p[1]),...airportPaving.map(p=>p[1]),...airportSlab.map(p=>p[1]),...radarPaving.map(p=>p[1])].map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
+  const lots=[...cover.parking,...depotPaving.map(p=>p[1]),...airportPaving.map(p=>p[1]),...airportSlab.map(p=>p[1]),...radarPaving.map(p=>p[1]),...gatePaving.map(p=>p[1])].map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
   const grassy=(x,z)=>{
     const lawn=yardMaterial.lawn(x,z);if(lawn!==undefined)return lawn;
     const k=nodeAt(x,z);if(!(h[k]>0)||paved[k]||apronNodes.has(k)||developed(k)||cover.ground[k]&32||(cover.ground[k]&15)>9)return false;
@@ -1527,7 +1528,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
     currentLot={base:new T.Color(color),x:poly[0][0],z:poly[0][1]};
     lots.push(poly); drape(poly,yards,0,true);
   }
-  for(const [shade,poly] of [...depotPaving,...radarPaving]){   // 油槽所と稚内分屯地の舗装(衛星写真)
+  for(const [shade,poly] of [...depotPaving,...radarPaving,...gatePaving]){   // 油槽所と稚内分屯地の舗装(衛星写真)
     currentLot={base:quayConcrete.clone().multiplyScalar(shade),x:poly[0][0],z:poly[0][1]};
     lots.push(poly); drape(poly,yards,0,true);
   }

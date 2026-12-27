@@ -33,7 +33,7 @@ export function wakkanaiRange(root, { h, lake, land, seas }) {
     if (!o.frustumCulled) { if (cast && /parked|trees/.test(o.name)) always.push(o); continue; }   // 近くの分だけを自分で選んでいる物
     if (o.renderOrder > 0 && !m.transparent) { add(o, 700, false); continue; }   // 道路の面(昼の距離は streets 側と同じ)
     if (o.isInstancedMesh && m.isMeshBasicMaterial) continue;   // 夜の明かり
-    add(o, o.name === 'Wakkanai inland water' ? 2600 : 0, cast);
+    add(o, o.userData.reach || (o.name === 'Wakkanai inland water' ? 2600 : 0), cast);   // reach: 物ごとに決めた距離(金網など)
   }
 
   // ---- 海が見えるか ---- まわり 96 方向に高さの表をたどり、陸に隠れない海があるかを調べる(16 m 進むごと)
