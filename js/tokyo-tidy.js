@@ -46,7 +46,7 @@ export function buildPillars(tidy, g, depth) {
     const tx = Math.sin(ang), tz = Math.cos(ang), nx = tz, nz = -tx, at = (s, t, y, ww) => [x + nx * s * ww / 2 + tx * t * d / 2, y, z + nz * s * ww / 2 + tz * t * d / 2];
     const face = (a, b, e, f, n, m) => { for (const v of [a, b, e, a, e, f]) { o.p.push(...v); o.n.push(...n); const k = c * m * (v[1] < 1 ? .8 : 1); o.c.push(k, k * .99, k * .96); } };
     for (const s of [-1, 1]) { face(at(s, -1, y0, w), at(s, 1, y0, w), at(s, 1, y1, w1), at(s, -1, y1, w1), [nx * s, 0, nz * s], 1); face(at(-1, s, y0, w), at(1, s, y0, w), at(1, s, y1, w1), at(-1, s, y1, w1), [tx * s, 0, tz * s], .96); }
-    face(at(-1, -1, y0, w), at(1, -1, y0, w), at(1, 1, y0, w), at(-1, 1, y0, w), [0, -1, 0], .8); face(at(-1, -1, y1, w1), at(1, -1, y1, w1), at(1, 1, y1, w1), at(-1, 1, y1, w1), [0, 1, 0], 1);
+    face(at(-1, -1, y0, w), at(1, -1, y0, w), at(1, 1, y0, w), at(-1, 1, y0, w), [0, -1, 0], .45); face(at(-1, -1, y1, w1), at(1, -1, y1, w1), at(1, 1, y1, w1), at(-1, 1, y1, w1), [0, 1, 0], 1);
   };
   for (const [x, z, a, w, d, top] of tidy.piers) put(x, z, -depth, top, a, w, d, .50);
   for (const [x, z, a, w, d, lo, hi] of tidy.beams) { const m = (lo + hi) / 2; put(x, z, lo, m, a, Math.max(1.5, w - 2.4), d, .52, w); put(x, z, m, hi, a, w, d, .52); }
@@ -95,7 +95,7 @@ export function cityWater(m, still = 0) {
     sh.fragmentShader = 'varying vec3 waterAt; uniform float flow;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 p = waterAt.xz; float d = length(vViewPosition), near = 1. - smoothstep(60., 260., d), t = flow; vec3 eye = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
         float a = wv(p * vec2(.55, .9) + vec2(t * .35, t * .12)) + .5 * wv(p * vec2(1.7, 1.2) - vec2(t * .5, -t * .3)), streak = wv(p * vec2(.018, .05) + t * .01), fres = pow(1. - clamp(dot(eye, up), 0., 1.), 3.2);
-        float shine = clamp(fres * 1.05 + (a - .75) * mix(.10, .34, near) * ${still ? '.45' : '1.'} + (streak - .5) * .16, 0., 1.); diffuseColor.rgb = mix(${still ? 'vec3(.050, .072, .052)' : 'vec3(.040, .078, .086)'}, vec3(.30, .39, .47), shine); }`);
+        float shine = clamp(fres * 1.05 + (a - .75) * mix(.07, .17, near) * ${still ? '.45' : '1.'} + (streak - .5) * .16, 0., 1.); diffuseColor.rgb = mix(${still ? 'vec3(.050, .072, .052)' : 'vec3(.040, .078, .086)'}, vec3(.30, .39, .47), shine); }`);
   };
   m.customProgramCacheKey = () => 'tokyo-water' + still;
 }

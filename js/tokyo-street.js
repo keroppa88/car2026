@@ -125,7 +125,7 @@ export function buildStreet(data, group) {
       for (const {mesh,matrices} of batches) {
         mesh.count = 0;
         for (const m of matrices) {
-          if ((x-m[12])**2+(z-m[14])**2 > 430**2) continue;
+          if ((x-m[12])**2+(z-m[14])**2 > 320**2) continue;
           mesh.instanceMatrix.array.set(m,16*mesh.count++);
         }
         mesh.instanceMatrix.needsUpdate = true;

@@ -47,12 +47,16 @@ def tapers(roads, drop):
 
 def build(d):
     roads = d['roads']; drop = clean_roads(d); prof = tapers(roads, drop); parts, bridge = [], []
+    deg = defaultdict(int)
+    for i, r in enumerate(roads):
+        if i not in drop:
+            for q in r['pts']: deg[tuple(q)] += 1
     for i, r in enumerate(roads):
         if i in drop: continue
         p, t = resample(r['pts'], 6); 
         if len(p) < 2: continue
-        h = np.interp(t, *zip(*prof[i])); q = strip(p, -h, h) + [Point(p[k, :2]).buffer(h[k], 12) for k in range(1, len(p) - 1)]
-        ends = [Point(p[k, :2]).buffer(h[k], 12) for k in (0, -1)]
+        h = np.interp(t, *zip(*prof[i])); q = strip(p, -h, h) + [Point(p[k, :2]).buffer(h[k], 12) for k in range(1, len(p) - 1) if not (deg[tuple(r['pts'][0])] < 2 and t[k] - t[0] < h[k]) and not (deg[tuple(r['pts'][-1])] < 2 and t[-1] - t[k] < h[k])]
+        ends = [Point(p[k, :2]).buffer(h[k], 12) for k in (0, -1) if deg[tuple(r['pts'][k])] > 1]   # 行き止まり・地図の端は、丸くせずまっすぐ切る
         (bridge if r['bridge'] else parts).append(unary_union(q + (ends if True else [])))
     A = unary_union(parts); B = unary_union(bridge)
     juncs = [shape(o) for o in d['pjunc'] if len(o) > 2]; J = unary_union([q for q in juncs if q.area > 4 and q.intersection(A).area > .35 * q.area])

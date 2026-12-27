@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261228-tk15';
+import { decorateOsmCity } from './osm-city.js?v=20261228-tk20';
 import { realFilm } from './real-film.js?v=20261228-metro2';
 import { LOOKS } from './real-looks.js?v=17';
 import { autoCasters, groundLast } from './real-range.js?v=4';

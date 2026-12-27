@@ -95,7 +95,7 @@ const BODY = `#include <color_fragment>
     col = mix(col, air, glassy * (.20 + .55 * away + .16 * sky) * (1. - nightOn));
     // 夜: 窓ごとに点ける・消す。ガラスのビルは同じ階で続けて点く
     float room = h21(vec2(cellX * 1.31 + seed, cellY * 2.17 + seed * .7)), storey = h21(vec2(cellY, seed * 3.1)), share = style > 9.5 ? .5 : style > 8.5 ? 0. : style > 7.5 ? .55 : cellY < 0. ? .55 : style < 1.5 ? .10 + .34 * storey : .12 + .20 * r1;
-    litUp = win * step(room, share) * (.55 + .45 * h21(vec2(cellX, cellY) + 9.)); litTint = mix(litTint, vec3(.86, .93, 1.), step(.62, h21(vec2(seed, cellY)))); 
+    litUp = win * step(room, share) * (.55 + .45 * h21(vec2(cellX, cellY) + 9.)); litTint = mix(litTint, vec3(.86, .93, 1.), step(.62, h21(vec2(seed, cellY))) * step(style, 7.5)); 
     { float room_ = 1. - clamp(fwidth(v) * 1.5, 0., 1.), yy2 = fract((v - base) / fh), things = h21(vec2(floor(u * 1.7), cellY + seed)); litUp *= mix(.62, (.40 + .60 * smoothstep(.1, .85, v < base ? v / base : yy2)) * (.72 + .28 * things) * (1. - .45 * step(v < base ? .30 : .42, things) * step(v < base ? v / base : yy2, .45)), room_); }   // 部屋の中: 天井の明かり、手前の物の影
     diffuseColor.rgb = col;
   }`;
@@ -108,7 +108,7 @@ export function facadeMaterial() {
     if (!/attribute vec2 uv/.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader;
     sh.fragmentShader = FRAG + '\n' + sh.fragmentShader.replace('#include <color_fragment>', BODY).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= litTint * litUp;');
   };
-  m.customProgramCacheKey = () => 'tokyo-facade-8'; return m;
+  m.customProgramCacheKey = () => 'tokyo-facade-9'; return m;
 }
 
 // 壁を 320 m の区画ごとにためて、まとめて描く
@@ -131,8 +131,8 @@ export class Walls {
 
 // 建物(地図の形)
 export function buildTokyoBuildings(data, g, mat, roofMat) {
-  const W = new Walls(), roofs = new Map(), box = new T.Color();
-  const roof = (x, z) => { const k = Math.floor(x / TILE) + ',' + Math.floor(z / TILE); let o = roofs.get(k); if (!o) roofs.set(k, o = { p: [], c: [] }); return o; };
+  const low = new Walls(), high = new Walls(), roofs = new Map(), box = new T.Color();   // 高いビル(40m 以上)は遠くからも見せ、低い建物は近くだけ描く
+  const roof = (x, z, up) => { const k = up + ',' + Math.floor(x / TILE) + ',' + Math.floor(z / TILE); let o = roofs.get(k); if (!o) roofs.set(k, o = { p: [], c: [], up }); return o; };
   data.buildings.forEach((b, i) => {
     const R = rng((b.n ?? i) * 131 + 17), pts = b.p; let a = 0; for (let k = 0; k < pts.length; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % pts.length]; a += x0 * z1 - x1 * z0; }
     const area = Math.abs(a) / 2, h = Math.max(4, b.h ?? (area < 400 ? 4 + R() * 5 : Math.min(70, 10 + Math.sqrt(area) * .9 * (.6 + R() * .8)))), sgn = a > 0 ? 1 : -1, lk = b.look, seed = 1 + (i * 37) % 997;
@@ -140,13 +140,13 @@ export function buildTokyoBuildings(data, g, mat, roofMat) {
     if (lk) { style = lk.style != null ? [BAND, PUNCH, GLASS, BALCONY, RIBS, GRID, GRID, RIBS][lk.style] : style; wall = lk.wall != null ? lk.wall : wall; if (style === GLASS && lk.wall != null) wall = box.set(lk.wall).multiplyScalar(.30).getHex(); }
     if (b.grey) { wall = 0xb9bcbf; if (style === GLASS) style = BAND; }
     if (h < 5.5 || area < 22 || b.plain) style = PLAIN;
-    const y0 = b.y0 || 0, o = W.at(pts[0][0], pts[0][1]), bands = lk && (lk.base != null || lk.top != null) ? [[y0, lk.baseH || 0, lk.base], [lk.baseH || y0, lk.top != null ? h - lk.topH : h, null], [lk.top != null ? h - lk.topH : h, h, lk.top]].filter((q) => q[1] > q[0]) : [[y0, h, null]];
+    const up = h >= 40 ? 1 : 0, W = up ? high : low, y0 = b.y0 || 0, o = W.at(pts[0][0], pts[0][1]), bands = lk && (lk.base != null || lk.top != null) ? [[y0, lk.baseH || 0, lk.base], [lk.baseH || y0, lk.top != null ? h - lk.topH : h, null], [lk.top != null ? h - lk.topH : h, h, lk.top]].filter((q) => q[1] > q[0]) : [[y0, h, null]];
     const ring = (r, fl) => { for (let k = 0; k < r.length; k++) {
       const [x0, z0] = r[k], [x1, z1] = r[(k + 1) % r.length], L = Math.hypot(x1 - x0, z1 - z0); if (L < .05) continue; const nx = (z1 - z0) / L * sgn, nz = -(x1 - x0) / L * sgn, f = fl ? +(fl[k] ?? 1) : 1;
       for (const [ya, yb, hex] of bands) W.quad(o, x0, z0, x1, z1, ya, yb, nx, nz, hex ?? wall, L, h, style * 4 + (style === GLASS || style === RIBS ? Math.max(1, f) : f), seed); } };
     ring(pts, b.front); for (const r of b.holes || []) ring(r, null);
     // 屋上: 面と、機械室の箱
-    const q = roof(pts[0][0], pts[0][1]), v2 = ([x, z]) => new T.Vector2(x, z), V = [...pts, ...(b.holes || []).flat()]; let tris = []; try { tris = T.ShapeUtils.triangulateShape(pts.map(v2), (b.holes || []).map((r) => r.map(v2))); } catch { /* 形のこわれた物は屋根なし */ }
+    const q = roof(pts[0][0], pts[0][1], up), v2 = ([x, z]) => new T.Vector2(x, z), V = [...pts, ...(b.holes || []).flat()]; let tris = []; try { tris = T.ShapeUtils.triangulateShape(pts.map(v2), (b.holes || []).map((r) => r.map(v2))); } catch { /* 形のこわれた物は屋根なし */ }
     const rr = R(), tone = rr < .06 ? 0x5f7a5a : rr < .5 ? 0x8b8d8c : rr < .8 ? 0x77797a : 0x9d9a92; box.set(tone).multiplyScalar(.82 + R() * .3); const put = (y, up) => { for (const t of tris) { const [A, B, D] = t.map((k) => V[k]), cw = (B[0] - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (B[1] - A[1]) > 0; for (const P of cw === up ? [A, D, B] : [A, B, D]) { q.p.push(P[0], y, P[1]); q.c.push(box.r, box.g, box.b); } } };
     put(h - .35, true); if (y0) put(y0, false);
     if (h > 14 && area > 90 && !lk) {
@@ -160,14 +160,14 @@ export function buildTokyoBuildings(data, g, mat, roofMat) {
       }
     }
   });
-  for (const m of W.meshes(mat, 'tokyo-bldg')) g.add(m);
-  for (const o of roofs.values()) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(o.p, 3)); b.setAttribute('color', new T.Float32BufferAttribute(o.c, 3)); b.computeVertexNormals(); const m = new T.Mesh(b, roofMat); m.name = 'tokyo-bldg'; m.matrixAutoUpdate = false; m.userData.noLift = true; g.add(m); }
+  for (const m of [...low.meshes(mat, 'tokyo-bldg'), ...high.meshes(mat, 'tokyo-tower')]) g.add(m);
+  for (const o of roofs.values()) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(o.p, 3)); b.setAttribute('color', new T.Float32BufferAttribute(o.c, 3)); b.computeVertexNormals(); const m = new T.Mesh(b, roofMat); m.name = o.up ? 'tokyo-tower' : 'tokyo-bldg'; m.matrixAutoUpdate = false; m.userData.noLift = true; g.add(m); }
 }
 
 // 国の 3D 都市モデルの形(三角形)の壁。窓は面の向きにそって貼る
 const FROM = [BAND, PUNCH, GLASS, BALCONY, RIBS, GRID, GRID, RIBS];
 // tris: [[A, B, C, N, 色, 柄], ...]。同じ平面の三角形をまとめ、その面の長さに窓を合わせる(三角形ごとに窓がずれない)
-export function landmarkWalls(W, tris, top, seed) {
+export function landmarkWalls(W, tris, top, seed, fine = W) {   // fine: 小さい出っぱり(3㎡ 未満)。近くだけで描く
   const planes = [];
   for (const t of tris) {
     const [A, , , N] = t, l = Math.hypot(N.x, N.z) || 1, nx = N.x / l, nz = N.z / l, d = A.x * nx + A.z * nz;
@@ -179,7 +179,7 @@ export function landmarkWalls(W, tris, top, seed) {
   for (const p of planes) {
     let { style, hex } = p; if (style === 'aqua') { style = 2; hex = 0x7fb3bd; } const s = style === 'station' ? STATION : style === 'temple' ? TEMPLE : FROM[style] ?? BAND, c = W.C.set(hex), L = p.hi - p.lo, face = s === STATION || s === TEMPLE ? 2 : L < 1.6 ? 1 : L > wide * .8 ? 3 : 2; if (s === GLASS) c.multiplyScalar(.30);
     for (const [A, B, C, N] of p.list) {
-      const o = W.at(A.x, A.z), b = o.p.length / 3;
+      const e = Math.abs(p.hi - p.lo) < 1.6 && p.list.length < 9 || Math.hypot((B.y - A.y) * (C.z - A.z) - (B.z - A.z) * (C.y - A.y), (B.z - A.z) * (C.x - A.x) - (B.x - A.x) * (C.z - A.z), (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)) < 3, o = (e ? fine : W).at(A.x, A.z), b = o.p.length / 3;
       for (const P of [A, B, C]) { o.p.push(P.x, P.y, P.z); o.n.push(N.x * 127, N.y * 127, N.z * 127, 0); o.c.push(c.r * 65535, c.g * 65535, c.b * 65535, 65535); o.u.push(-P.x * p.nz + P.z * p.nx - p.lo, P.y); o.w.push(L, top, s * 4 + face, seed); } o.i.push(b, b + 1, b + 2);
     }
   }
