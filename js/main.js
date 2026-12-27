@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a21';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261227-a22';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -2556,8 +2556,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const CAM_PITCH_MIN_FIRST_PERSON = CAM_LOOK_BASE_PITCH - (Math.PI / 2 - 0.02);
   // V相当の視点切替。ドラッグで振った向きはそのまま残し、
   // 一周して通常カメラへ戻った時だけ既定の位置へ戻す。
-  function switchBonnetView() {
-    bonnetView = (bonnetView + 1) % 3;
+  function switchBonnetView(next = (bonnetView + 1) % 3) {
+    bonnetView = next;
     if (gunmaCourse?.moon) { gunmaCourse.moon.visible = nightMode && bonnetView !== 1; gunmaCourse.moon.setChase?.(bonnetView === 0); }   // 榛名湖: ボンネット視点では月を出さない(利用者の指示)
     if (bonnetView !== 0) return;
     demoCamCycleAt = performance.now();
@@ -2566,6 +2566,21 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     cam.dist = 10;
     cam.lastDrag = 0;
     cam.panX = cam.panZ = 0;
+  }
+  // 赤城山・榛名山・榛名湖のデモのタップ: 第三者視点 → 運転視点 → ボンネットカメラ → 昼夜変更(視点はそのまま) → 第三者視点 …(利用者の指示)
+  let demoNightTapped = false;
+  function demoTapStep() {
+    if (!AKAGI_COURSE) { switchBonnetView(); return; }
+    if (bonnetView === 1 && !demoNightTapped) {
+      demoNightTapped = true;
+      nightMode = weatherStars = !nightMode;
+      lampOverride = null;
+      applyNight();
+      refreshWeatherControls();
+      return;
+    }
+    demoNightTapped = false;
+    switchBonnetView(bonnetView === 0 ? 2 : bonnetView === 2 ? 1 : 0);
   }
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if(pedestrian?.active){
@@ -2795,7 +2810,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // ドラッグした場合はデモを継続し、カメラだけ動かす。
     // 4コースデモを終わるのは左上の「戻る」ボタンだけ(PC・スマホ共通)。
     if (demoActive && (DEMO_SEQUENCE_ACTIVE || CAR2_MODE) && demoTapMove < 12) {
-      if (DEMO_SEQUENCE_ACTIVE || IS_MOBILE) switchBonnetView();
+      if (DEMO_SEQUENCE_ACTIVE) demoTapStep();
+      else if (IS_MOBILE) switchBonnetView();
       else exitCar2Demo();
     }
     demoTapMove = 1e9;
@@ -7918,7 +7934,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (DEBUG_MAP && pageQuery.get('debugNight') === '1' && !nightMode) {
         nightMode = true;
       }
-      if (COURSE_KEY === 'harunako') nightMode = true;   // 榛名湖: 最初から N を押した夜間の状態(利用者の指示)
+      if (COURSE_KEY === 'harunako' || COURSE_KEY === 'haruna') nightMode = true;   // 榛名湖・榛名山: 最初から N を押した夜間の状態(利用者の指示)
       // 初期の照明を確定させる。horizonの明度が最初から50%未満なら
       // この時点で地表も暗い状態から始まる。
       applyNight();
@@ -8384,8 +8400,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const hint = document.querySelector('#demo .hint');
     if (hint) {
       hint.textContent = IS_MOBILE
-        ? 'スワイプでカメラ / タップで視点切替'
-        : 'ドラッグ：カメラ移動 クリック：アングル変更';
+        ? `スワイプでカメラ / タップで視点${AKAGI_COURSE ? '・昼夜' : ''}切替`
+        : `ドラッグ：カメラ移動 クリック：${AKAGI_COURSE ? '視点・昼夜' : 'アングル'}変更`;
     }
     enterDemo(car2AutoRoute);
     // 操作の説明は始めに少し見せて、触らなければ「戻る」と同じく消す(触ると出る)

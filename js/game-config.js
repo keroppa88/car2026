@@ -968,13 +968,13 @@ export const DEMO_MAPS = [
   { course: 'tokyo', video: 'fNFzfwLM72c', label: "Bee Gees,Stayin' Alive (1977)", top: 'ca2f31', horizon: '7ba139', clouds: 1 },
   { course: 'indy', video: 'KRsg4sy9yqo', label: '井上陽水,今夜、私に (1988)', night: true },
   { course: 'fuji', video: '8SC7jU4kTRc', label: 'T-SQUARE,TRUTH (1987)', sky: 'default' },
-  { course: 'akagi', video: 'fQxg16yG4oE', label: 'NIKO,Night of Fire (1997)', night: true },
+  { course: 'akagi', video: 'fQxg16yG4oE', label: 'NIKO,Night of Fire (1997)', sky: 'default' },
   { course: 'nihonbashi', video: '3mIbWMIGkMM', label: '三善英史,雨 (1972)', top: '36789e', horizon: 'c1a450', rain: true, clouds: 2 },
   { course: 'shonan', video: '0P1FloeKyF0', label: 'サザンオールスターズ,真夏の果実 (1990)', top: 'd57e63', horizon: 'd2a252', clouds: 2 },
   { course: 'osaka', video: '0ynG0pWQIkg', label: '上田正樹,悲しい色やね (1983)', sky: 'default' },
   { course: 'harunako', video: 'IthrMLDxoCQ', label: 'Akira Senju,The Mystery Of Rampo (1995)', night: true },   // 榛名湖: マップの最初の曲。夜(このマップは夜間モードで始まる)
   { course: 'wakkanai', video: 'Jo5edOMBpmk', label: '手嶌葵,雪の降るまちを (2010)', sky: 'default' },   // 稚内: Y の自動運転と同じ一周の道を走る
-  { course: 'haruna', video: 'NNaJxMutEIE', label: "Max Coveri,Running In The 90's (1998)", sky: 'default' },
+  { course: 'haruna', video: 'NNaJxMutEIE', label: "Max Coveri,Running In The 90's (1998)", night: true },
   { course: 'gunma', video: '2T7TXVtGGFc', label: 'Yellow Magic Orchestra,Tong Poo (1978)', sky: 'default' },
   { course: 'route66Original', video: 'TMQeYF_xOxE', label: 'David Ferguson,The Housebuilding Song (2021)', sky: 'default' },
   { course: 'forest', video: 'AgHaGrZkkv4', label: 'The Doors,People Are Strange (1967)', sky: 'music' },
