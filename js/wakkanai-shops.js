@@ -316,10 +316,16 @@ function signFace(style) {
       c.fillStyle = '#cc2820';
       c.fill();
       break;
+    case '黄赤の線':
+    case '赤黄の線': {   // 給油所の帯の線: 横に黄色 → 赤。側面は逆向きにして、角で色がつながる
+      const g=c.createLinearGradient(0,0,1024,0);
+      ['#ffd400','#ff8a00','#e60012'].forEach((col,i)=>g.addColorStop(style==='黄赤の線'?i/2:1-i/2,col));
+      c.fillStyle=g; c.fillRect(0,0,1024,512);
+      break;
+    }
     case 'モダ':
     case 'ホクレン':
     case 'KYGNUS':
-    case 'SERVICE':
     case 'apollostation':
       fill(ROOF);
       label(style,512,256,310,959,'#404040');
@@ -541,7 +547,7 @@ const forecourts = [
   { name:'朝日', brand:'モダ', x:-1850.6,z:1624.1,yaw:1.31,left:-23,right:23,curb:16,span:39,depth:11,posts:[-16,-8,0,8,16],replace:[[-18506,16241],[-18695,16344]] },
   { name:'チセキ', brand:'ENEOS', x:-1906,z:527.6,yaw:1.57,left:-23,right:15,curb:19,span:13,depth:12,posts:[-4,4],replace:[[-19060,5276],[-19166,5314]] },
   { name:'ホクレン', brand:'ホクレン', x:-1735.5,z:1910.7,yaw:1.17,left:-15,right:15,curb:16,span:21,depth:12,posts:[-6,5],replace:[[-17341,19102],[-17424,19102]] },
-  { name:'給油所', brand:'SERVICE', x:-1868.6,z:1422.8,yaw:1.57,left:-15,right:18,curb:15,span:11,depth:19,posts:[0],replace:[[-18686,14228]] },
+  { name:'給油所', x:-1868.6,z:1422.8,yaw:1.558,left:-18,right:21,curb:19.4,replace:[[-18686,14228]] },
   { name:'北海道エネルギー', brand:'ENEOS', x:-1817.2,z:947.2,yaw:-1.57,left:-19,right:19,curb:19,span:28,depth:9,posts:[-10,0,10],replace:[[-18172,9472]] },
   { name:'出光', brand:'apollostation', x:-4367.9,z:-1223.2,yaw:-1.51,left:-12,right:12,curb:11,span:17,depth:10,posts:[-5,5],replace:[[-43679,-12232]] },
   { name:'大黒', x:-3364.1, z:178.8, yaw:2.737, left:-12.5, right:12.7, curb:23.0 },
@@ -626,6 +632,43 @@ function buildForecourt(site,height,box,face) {
     }
     return;
   }
+  if (site.name==='給油所') {
+    // 赤い線の敷地いっぱいの給油所(利用者の指示)。店名なし・看板なし。白い帯の真ん中に、黄色から赤へ変わる線
+    const top=5.3, u=1.5, span=26, near=14, far=-2.2, mid=(near+far)/2, deep=near-far, wall=0xe9eaea;
+    const line=(at,y,v,w,h,turn=0)=>sign(at,y,v,w,h,turn%2?'赤黄の線':'黄赤の線',turn*Math.PI/2);
+    part(u,top+.5,mid,span,1,deep,ROOF);
+    part(u,top-.06,mid,span-.16,.13,deep-.16,white);
+    line(u,top+.5,near,span,.34);
+    line(u,top+.5,far,span,.34,2);
+    for (const f of [-1,1]) line(u+f*span/2,top+.5,mid,deep,.34,f);
+    for (const pu of [-7.5,0,7.5]) {
+      const foot=height(...world(site,u+pu,6))-base;
+      for (const v of [2.4,9.6]) column(u+pu,v,top,.5);
+      part(u+pu,foot+.04,6,1.5,.34,8.6,zinc,true);
+      for (const v of [4.4,7.6]) {
+        part(u+pu,foot+1.18,v,.9,2,1.42,white);
+        part(u+pu,foot+1.58,v,.94,.72,1.46,black);
+        for (const f of [-1,1]) {
+          part(u+pu+f*.49,foot+1.6,v,.06,.38,.76,zinc);
+          part(u+pu+f*.5,foot+.94,v+.53,.09,1.38,.13,black);
+        }
+      }
+      for (const f of [-1,1]) for (const v of [2.5,9.5]) part(u+pu+f*2,top-.16,v,1.1,.09,.46,white);
+    }
+    // 店舗: 白い平屋。ガラスの事務所と、右に整備用のシャッター 2 つ
+    const w=26, back=-9.2, front=-2.8, h=4.4, y0=front+.03;
+    part(u,h/2-.3,(back+front)/2,w,h+.6,front-back,wall,true);
+    part(u,h+.09,(back+front)/2,w+.2,.18,front-back+.2,ROOF);
+    line(u,3.78,front+.03,w,.3);
+    for (const f of [-1,1]) line(u+f*(w/2+.02),3.78,(back+front)/2,front-back,.3,f);
+    ribbon(u-7.6,1.6,y0+.03,8.6,2.7,6);
+    ribbon(u-1.7,1.45,y0+.03,2.1,2.9,2);
+    for (const c of [3.6,9]) {
+      part(u+c,1.6,y0+.02,4.5,3.2,.1,0xb9bdbd);
+      for (let i=1;i<8;i++) part(u+c,i*.4,y0+.08,4.4,.04,.04,0x8f9494);
+    }
+    return;
+  }
   if (site.brand) {
     const {span,depth,posts,brand}=site;
     const wide=brand==='モダ';
@@ -678,7 +721,6 @@ function buildForecourt(site,height,box,face) {
     }
     // Existing back buildings border these three canopy footprints.
     const frontage = {
-      '給油所':[0,-9.8,14],
       '北海道エネルギー':[-7.8,-15.35,15],
       '出光':[1,-5,13],
     }[site.name];
@@ -2319,7 +2361,7 @@ export function retailStrip(root, height) {
   for(const site of forecourts){
     const start=blocks.length;
     buildForecourt(site,height,box,face);
-    record(site.brand===site.name?site.name:(site.brand||'ENEOS')+' '+site.name,start);
+    record(site.brand===site.name||site.name==='給油所'?site.name:(site.brand||'ENEOS')+' '+site.name,start);
   }
   // One draw per visible sign design. Matrices are relative to the shop group.
   const panels=[],plane=new T.PlaneGeometry(),local=new T.Vector3();
