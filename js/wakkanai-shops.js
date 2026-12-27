@@ -316,6 +316,32 @@ function signFace(style) {
       c.fillStyle = '#cc2820';
       c.fill();
       break;
+    case '食事の看板':
+      fill(0x1d1f20);
+      label('ラーメン 餃子 カレー カツ丼 定食 からあげ',512,270,270,985);
+      break;
+    case '深夜の看板':
+      fill(0x1d1f20);
+      label('深夜1時まで営業中!!',512,270,350,900);
+      break;
+    case 'やきとり':
+      fill(0xc23a4e);
+      label('やきとり',512,268,330,900,'#17090c');
+      break;
+    case '焼鳥':
+      fill(0xc23a4e);
+      label('焼',512,140,225,430,'#17090c');
+      label('鳥',512,375,225,430,'#17090c');
+      break;
+    case 'コインランドリー':
+      fill(0x8fc4e4);
+      fill(0xe9f3f8,0,0,1024,26); fill(0xe9f3f8,0,486,1024,26);
+      fill(0xd8485f,0,400,1024,34);
+      label('コインランドリー',470,225,235,860,'#ffffff');
+      label('コインランドリー',470,218,225,840,'#d62f5e');
+      c.fillStyle='#d8323f';
+      c.beginPath(); c.moveTo(950,70); c.lineTo(1005,220); c.lineTo(968,220); c.lineTo(968,380); c.lineTo(932,380); c.lineTo(932,220); c.lineTo(895,220); c.fill();
+      break;
     case '黄赤の線':
     case '赤黄の線': {   // 給油所の帯の線: 横に黄色 → 赤。側面は逆向きにして、角で色がつながる
       const g=c.createLinearGradient(0,0,1024,0);
@@ -968,7 +994,7 @@ export const roadsideLandmarks = [
 ];
 // Town buildings drawn by hand on their surveyed footprint. buildTown keeps
 // their yard and collision and leaves out the generic walls.
-export const drawnHouses=new Set(['-27425,3539','-21175,4385','-18433,16843']);
+export const drawnHouses=new Set(['-17931,14341','-18123,10960','-27425,3539','-21175,4385','-18433,16843']);
 
 // 三菱自動車: beige two-storey showroom towards Route 40, white workshop wing
 // behind it, and the large roof sign on the drawn rectangle.
@@ -1125,6 +1151,221 @@ function buildTwinSign(height,box,face){
     face(x,foot+geo[0],z,angle,w,geo[1],'GEO');
     face(x,foot+auto[0],z,angle,w,auto[1],'AUTOBACS');
   }
+}
+
+// 国道の東側の赤茶色の3階建て(利用者の写真)。ピンクの線の四角形そのままの敷地で、両端に白い筋の塔。店名は入れない。
+// u は道から見て右、v は道のほうへ。
+function buildTwinTowerBlock(height,box,face,group){
+  const plot=[[-1801.25,1413.25],[-1801.25,1456.75],[-1784.25,1456.75],[-1785.75,1409.5]];
+  const site={x:-1801.25,z:1435,yaw:-Math.PI/2},half=21.75,inset=1.1;
+  const base=Math.min(...plot.map(([x,z])=>height(x,z)),height(-1801.25,1435));
+  const red=0x673a35,dark=0x2f3436,tile=0x8f857c,ivory=0xf1f0ec,frame=0xf4f5f4,beige=0xc9bca9,brown=0x5b302b;
+  const glass=[0x8fa3ad,0x7d929d,0xa3b4bb],shade=0x3d484e;
+  function part(u,y,v,w,h,d,color,solid=false,pitch=0){
+    const [x,z]=world(site,u,v);
+    box(x,base+y,z,w,h,d,color,solid,site.yaw,pitch);
+  }
+  // 本体: 線の四角形を立ち上げる。正面だけ塔より少し奥
+  const top=11.2,outline=plot.map(([x,z])=>[Math.max(x,-1801.25+inset),z]);
+  const body=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(outline.map(([x,z])=>new T.Vector2(x+2300,450-z))),{depth:top+1,bevelEnabled:false}),
+    [new T.MeshLambertMaterial({color:0x6a6d6e}),new T.MeshLambertMaterial({color:red})]);
+  body.rotation.x=-Math.PI/2;
+  body.position.y=base-1;
+  group.add(body);
+  const f=-inset;   // 正面の壁
+  part(0,2,-8.6,43.2,6,13.6,red,true);   // 当たり判定(本体の内側)
+  const window=(u,y,w,h,cols,rows)=>{
+    part(u,y,f+.05,w,h,.12,frame);
+    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+      const hh=rows>1?(j?h*.3:h*.7):h, yy=rows>1?(j?y+h*.35:y-h*.15):y;
+      part(u+w*((i+.5)/cols-.5),yy,f+.1,w/cols-.14,hh-.14,.08,glass[(i+j)%3]);
+    }
+  };
+  for(const y of [6,9.2]){
+    for(const u of [-7.3,-3,1.3,5.7])window(u,y,3.85,2.25,4,2);
+    for(const u of [-15.3,-11.6,10.4,14.4])window(u,y+.05,2,1.3,2,1);
+  }
+  for(const u of [-13.5,-9.4,-5.15,-.85,3.5,7.9,12.4])part(u,7.75,f+.1,.13,6.5,.16,dark);
+  // 軒の黒い帯と、その上の少し寝かせた瓦の帯
+  part(0,10.95,f+.12,35,.95,.4,dark);
+  part(0,12,f-.35,34.6,1.35,.16,tile,false,-.42);
+  part(0,12.62,f-.75,34.8,.16,.4,dark);
+  part(0,11.85,f-.85,34.4,1.4,.5,dark);
+  // 1階: 左から茶色の帯・黒い看板・ベージュの帯(文字なし)
+  part(-9.9,3.95,.1,14.4,1,1.9,brown);
+  part(-9.9,4.52,.12,14.5,.16,1.96,ivory);
+  part(2.5,4,.22,10.7,1.25,2.1,0x1d1f20);
+  part(2.5,4.72,.22,10.8,.18,2.14,ivory);
+  part(2.5,2.95,f+.25,10.4,.7,.3,0x1d1f20);
+  for(const [y,v,h,title] of [[4,1.27,1.2,'食事の看板'],[2.95,f+.4,.66,'深夜の看板']]){
+    const [x,z]=world(site,2.5,v);
+    face(x,base+y,z,site.yaw,10.3,h,title);
+  }
+  part(12.4,3.95,.1,9.4,1,1.9,beige);
+  part(12.4,4.52,.12,9.5,.16,1.96,ivory);
+  const shop=(u,w,cols,y=1.35,h=2.5)=>{
+    part(u,y,f+.05,w,h,.12,dark);
+    for(let i=0;i<cols;i++)part(u+w*((i+.5)/cols-.5),y,f+.11,w/cols-.12,h-.16,.08,i%3===1?0x71868e:shade);
+  };
+  part(-13.1,1.7,f+.06,7,3.4,.14,ivory);   // 白いシャッター
+  for(let i=1;i<9;i++)part(-13.1,i*.37,f+.14,6.9,.035,.04,0xc9cccb);
+  part(-11.6,1.1,f+.16,1.05,2.1,.06,shade);
+  part(-6.2,1.6,f+.04,6.2,3.3,.1,0x8b7b6c);
+  shop(-6.2,5.7,5);
+  part(2.5,1.4,f+.04,10.5,2.8,.1,0x8a6f58);
+  shop(2.5,9.8,8);
+  part(12.4,1.7,f+.04,9.2,3.4,.1,beige);
+  shop(10,3,3,1.4,2.7);
+  shop(14.4,4.6,3,1.5,2.7);
+  // 両端の塔: 赤茶の壁の真ん中に白い筋。上は幅いっぱいに開く
+  const high=14.2,wide=4.7,stripe=new T.MeshLambertMaterial({color:ivory});
+  for(const side of [-1,1]){
+    const u=side*(half-wide/2);
+    part(u,high/2-.5,-3,wide,high+1,6,red,true);
+    part(u,high+.05,-3,wide+.16,.14,6.16,dark);
+    const shape=new T.Shape([[-.42,3.2],[.42,3.2],[.42,12.5],[wide/2,13.35],[wide/2,high],[-wide/2,high],[-wide/2,13.35],[-.42,12.5]].map(p=>new T.Vector2(...p)));
+    const mesh=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.1,bevelEnabled:false}),stripe);
+    const [x,z]=world(site,u,0);
+    mesh.position.set(x+2300,base,z-450);
+    mesh.rotation.y=site.yaw;
+    group.add(mesh);
+    for(const y of [5.8,9.1])part(u,y,.1,.62,1.9,.08,shade);
+    // 階段室の入口: 前へ出た赤茶の箱と、黒い戸
+    part(u,1.45,.35,wide+.5,3.9,.9,red,true);
+    part(u,3.42,.35,wide+.6,.12,1,dark);
+    part(u,1.2,.81,2.1,2.4,.06,0x23282b);
+    for(const k of [-1,1])part(u+k*.5,1.25,.85,.86,2.1,.05,shade);
+    // 外側の壁
+    for(const y of [5.8,9.1])part(side*(half+.02),y,-3.6,.1,1.2,1.5,shade);
+  }
+  // 裏(東)の窓
+  for(const y of [2,5.9,9.1])for(let i=0;i<9;i++){
+    const u=-18.5+i*4.6,t=(u+half)/(2*half);
+    const back=-(17-(1-t)*1.3)-.04;
+    part(u,y,back,1.7,1.2,.14,frame);
+    part(u,y,back-.05,1.5,1,.1,glass[i%3]);
+  }
+}
+
+// 国道と斜めの道の角の古い2階建て(利用者の写真)。焼き鳥屋とコインランドリー。店名は入れず、種類の言葉だけ。
+// 正面は国道(西)側。u は道から見て右(南)、v は道のほうへ。北の面は斜めの道に向く。
+function buildYakitori(height,box,face,group){
+  const site={x:-1820.7,z:1096,yaw:-Math.PI/2};
+  const base=Math.min(...[[-8,0],[9,0],[9,-16],[-8,-16]].map(p=>height(...world(site,...p))));
+  const old=0xd3d6d2,clean=0xf0f1ee,green=0x7d9f8a,timber=0x4a3429,wood=0x5d4030,grey=0x7f888c,teal=0x4c6b74,roofRed=0x86282e,
+    glass=0x5b6d78,frame=0xeef0ef,dark=0x26292b;
+  function part(u,y,v,w,h,d,color,solid=false){
+    const [x,z]=world(site,u,v);
+    box(x,base+y,z,w,h,d,color,solid,site.yaw);
+  }
+  function sign(u,y,v,w,h,title,turn=0){
+    const [x,z]=world(site,u,v);
+    face(x,base+y,z,site.yaw+turn*Math.PI/2,w,h,title);
+  }
+  // 正面から見た形を奥へ押し出す
+  function profile(points,front,back,color){
+    const mesh=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(points.map(p=>new T.Vector2(...p))),{depth:front-back,bevelEnabled:false}),
+      new T.MeshLambertMaterial({color}));
+    const [x,z]=world(site,0,back);
+    mesh.position.set(x+2300,base,z-450);
+    mesh.rotation.y=site.yaw;
+    group.add(mesh);
+  }
+  // 右へ下がる屋根の本体と、赤い屋根
+  profile([[-4.4,-1],[9.1,-1],[9.1,2.35],[6.3,4.95],[-4.4,7.6]],0,-16.6,old);
+  profile([[-4.4,7.6],[6.3,4.95],[9.6,1.9],[9.72,2.05],[6.42,5.16],[-4.4,7.84]],.4,-16.9,roofRed);
+  profile([[6.1,3],[9,2.35],[6.3,4.85],[6.1,4.9]],.05,-.1,0x737c82);   // 右上のトタン
+  part(7.6,1.45,.03,2.9,2.9,.06,clean);
+  // 左の、上が平らな高い部分: 緑の縁取り
+  part(-6.2,3.85,-6.1,4,9.7,12.2,old,true);
+  part(-6.2,8.74,-6.1,4.16,.12,12.36,0x8e3b3a);
+  part(-6.2,8.1,.03,4.02,1.2,.1,green);
+  part(-7.95,5.9,.03,.5,5.6,.1,green);
+  // 2階の窓と青い看板
+  for(const u of [-6.1,-2.2,.65]){
+    part(u,4.75,.06,1.85,1.3,.12,frame);
+    for(const k of [-1,1])part(u+k*.44,4.75,.11,.78,1.14,.08,glass);
+  }
+  part(-5.55,6.35,.2,4.15,1.95,.22,0xe9eef0);
+  sign(-5.55,6.35,.32,4.05,1.85,'コインランドリー');
+  // 1階: 白い壁に焦げ茶の木組みと腰板
+  part(-2.9,1.95,.05,12,3.9,.12,clean);
+  part(-2.9,.45,.12,11.8,.95,.1,wood);
+  for(let i=0;i<30;i++)part(-8.6+i*.4,.45,.18,.03,.93,.03,timber);
+  for(const u of [-.9,1,2.9])part(u,1.75,.13,.13,1.7,.08,timber);
+  part(.9,2.6,.13,4,.13,.08,timber);
+  part(-2.9,3.92,.12,12.1,.1,.2,timber);
+  // 前へ出たひさし(白い板と木組み)と柱
+  const out=1.35,left=-9,right=-1.7,mid=(left+right)/2,long=right-left;
+  part(mid,3.28,out/2,long,1.12,out,clean);
+  part(mid,3.93,out/2+.05,long+.4,.14,out+.4,timber);
+  for(const y of [2.75,3.8])part(mid,y,out+.02,long+.06,.12,.08,timber);
+  for(const u of [left,-3.3,right])part(u,3.28,out+.02,.13,1.12,.09,timber);
+  for(const u of [-8.8,-6.4,-4.1,-1.85])part(u,1.35,out-.15,.24,2.75,.24,wood,true);
+  part(-6.1,3.28,out+.06,4.7,.98,.1,0xc23a4e);
+  sign(-6.1,3.28,out+.12,4.6,.92,'やきとり');
+  part(mid,.06,out/2,long+.2,.16,out+.3,0x9a4f48);
+  part(-5.15,1.12,.14,1.7,2.2,.12,0x3b2a22);
+  for(const k of [-1,1])part(-5.15+k*.42,1.35,.21,.6,1.1,.05,0x8b7a64);
+  part(-3,1.75,.14,.95,1,.1,timber);
+  part(-3,1.75,.18,.72,.78,.08,dark);
+  // 赤ちょうちん
+  const lamp=new T.InstancedMesh(new T.SphereGeometry(.2,10,8),new T.MeshLambertMaterial({color:0xd3221f,emissive:0x5a0806}),5),dummy=new T.Object3D();
+  for(let i=0;i<5;i++){
+    const [x,z]=world(site,-8.1+i*.85,out-.05);
+    dummy.position.set(x+2300,base+2.4,z-450);
+    dummy.scale.set(1,1.15,1);
+    dummy.updateMatrix();
+    lamp.setMatrixAt(i,dummy.matrix);
+    part(-8.1+i*.85,2.4+.24,out-.05,.16,.05,.16,dark);
+  }
+  lamp.computeBoundingSphere();
+  group.add(lamp);
+  // 煙突のダクト・シャッター・室外機とタンク
+  part(2.4,4.2,.22,.46,3.4,.42,0x4d413b);
+  part(3.7,1.3,.05,1.95,2.65,.14,0x8d8574);
+  part(3.7,2.72,.12,2.05,.34,.3,0x6d6557);
+  for(let i=1;i<10;i++)part(3.7,i*.26,.13,1.85,.03,.03,0x756e60);
+  part(5.7,1.55,.35,1.25,.85,.6,0xe4e5e2);
+  part(1.55,.7,.45,.42,1.4,.42,0xb9bfbe);
+  part(.35,.75,.5,1,1.35,.45,0xdcdedb);
+  // 北の面(斜めの道に向く): 緑の縁、上は灰色の板、窓2つ、青い羽目板、ガラスの玄関
+  const n=-8.2;
+  const north=(v,y,d,h,color,o=.04)=>part(n-o,y,v,.1,h,d,color);
+  north(-6.1,8.35,12.2,.75,green); for(const v of [-11.9,-.3])north(v,4.4,.6,8.4,green);
+  north(-6.1,7.25,11,1.45,0x8f9896); north(-9.2,6.1,3.2,.9,0xa7aeab); north(-2.4,6.35,3.2,.4,0xa3aaa7);
+  for(const v of [-9.9,-5.75]){
+    north(v,4.95,2,1.2,frame,.07);
+    for(const k of [-1,1])north(v+k*.48,4.95,.86,1.02,glass,.11);
+  }
+  north(-10.1,3.7,4.6,1.4,clean,.09);
+  north(-4.85,3.3,5.7,1.2,teal,.08);
+  for(let i=1;i<6;i++)north(-4.85,2.7+i*.2,5.7,.025,0x3c565e,.12);
+  part(n-.8,1.42,-10.2,1.5,2.9,4.7,0xe6e9e8,true);
+  part(n-.85,2.95,-10.2,1.9,.12,4.9,0xcfd6d8);
+  for(const v of [-12,-10.9,-9.6,-8.4])part(n-1.57,1.65,v,.06,1.7,v===-10.9||v===-9.6?1.15:.95,0x566870);
+  north(-7.15,1.1,.85,2.1,0xe6e8e6,.09); north(-7.15,1.6,.6,.8,glass,.13);
+  north(-1.35,1.3,1.6,2.6,clean,.06); north(-1.35,.45,1.7,.9,wood,.1);
+  part(n-.45,.98,-3.4,.72,1.9,1.2,0xf2f4f4,true);   // 自動販売機
+  part(n-.83,1.35,-3.4,.04,.75,1,0x37464f); part(n-.83,.6,-3.62,.04,.5,.5,0x2c62c4);
+  part(n-.25,2.1,-1.2,.35,.62,.85,0xdedfdb);
+  // 奥の低い棟
+  part(-3.9,1.2,-14.4,8,3.4,4.3,0xa39c90,true);
+  part(-4,3.02,-14.5,8.5,.22,4.9,0x6f6a63);
+  part(n-.06,1.15,-14.2,.1,2.2,2.2,0x8d8574);
+  // 南の面の窓
+  for(const v of [-5,-11])part(9.13,1.45,v,.08,1.2,1.1,frame);
+  for(const v of [-5,-11])part(9.17,1.45,v,.06,1,.9,glass);
+  // 角の小屋(クリーム色の壁に灰色の腰板)と、柱の上の看板
+  const hu=-11.2,hv=1.2;
+  part(hu,1.95,hv,3.1,1.7,2.5,0xddd6c4,true);
+  part(hu,.55,hv,3.14,1.15,2.54,0x6a6c6e);
+  part(hu,2.84,hv,3.3,.12,2.7,0x34383b);
+  part(hu+.9,1.25,hv+1.28,.95,2.1,.08,0x5a4636); part(hu+.9,1.75,hv+1.33,.7,.85,.05,0x9aa7ac);
+  part(hu-.65,1.75,hv+1.27,.95,.95,.08,0x54402f); part(hu-.65,1.75,hv+1.32,.75,.75,.05,glass);
+  part(-13.1,2.1,2.9,.16,4.4,.16,dark,true);
+  part(-13.1,3.55,3.75,.26,1.5,1.5,dark);
+  for(const k of [-1,1])sign(-13.1+k*.14,3.55,3.75,1.4,1.4,'焼鳥',k);
 }
 
 // Ramen shop on Route 40: one white storey whose top third is red. The front
@@ -2346,6 +2587,8 @@ export function retailStrip(root, height) {
   buildBestHome(height,box,face);
   buildRamen(height,box,face);
   buildTwinSign(height,box,face);
+  buildTwinTowerBlock(height,box,face,group);
+  buildYakitori(height,box,face,group);
   for(const site of roadsideLandmarks){
     const start=blocks.length;
     buildRoadsideLandmark(site,height,box,face,group);

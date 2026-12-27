@@ -5,13 +5,13 @@ import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOff
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=33';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=20261227-gas1';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=20261227-red1';
 import { minato } from './wakkanai-minato.js?v=level3';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261224-local1';
 import { parkedCars } from './wakkanai-parking.js?v=11';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-sbend1';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261227-gas1';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261227-red1';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=8';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
@@ -300,6 +300,11 @@ export async function buildWakkanai(root, config, lights) {
   for(const house of houses)if(house[0]===12771&&house[1]===-13956)house[2]=0;
   // 国道沿いの給油所の裏の4階建てをなくす(利用者の指示)
   for(const house of houses)if(house[0]===-18871&&house[1]===14227)house[2]=0;
+  // その向かい: ピンクの線の範囲に赤茶の3階建て(wakkanai-shops.js の buildTwinTowerBlock)。範囲に入る小さい建物2つはなくす
+  for(const house of houses){
+    if(house[0]===-17926&&house[1]===14384)house.splice(0,4,-17931,14341,453,163);
+    if((house[0]===-17873&&house[1]===14192)||(house[0]===-17839&&house[1]===14282))house[2]=0;
+  }
   // Drawn clearance on the eastern hills: one long building.
   const hillPlot=[[-942,1839.75],[-851.5,1817],[-735.5,1848.5],[-739.75,1934.5],[-886,2000.5],[-991,1979.25],[-1003.75,1882.25],[-968.25,1833.5]];
   for(const house of houses)if(house[0]>-10040&&house[0]<-7350&&house[1]>18170&&house[1]<20010&&
