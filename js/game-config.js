@@ -933,27 +933,27 @@ MAP_CONFIGS.route66 = {
 // コース選択: まず分野(Cruising / Driving / Others)を選び、その分野のコースを選ぶ。desc はカードにマウスを重ねたときに出す紹介文
 export const MENU_GROUPS = [
   { key: 'driving', label: 'Driving', desc: 'Enjoy Drift Driving.', courses: [
-    ['akagi', 'あの漫画の舞台。リアルドリフトドライビング。'],
-    ['harunako', 'あの漫画の舞台。群馬県の観光名所。リアルドライビング。'],
-    ['haruna', 'あの漫画の舞台。レトロ風わびさびドリフトドライビング。'],
-    ['tokyo', '開発番号02、完全手動構築のレトロ風ドライビング。'],
+    ['akagi', 'あの漫画の舞台。ドリフト。'],
+    ['harunako', 'あの漫画の舞台。群馬県の観光名所。'],
+    ['haruna', 'あの漫画の舞台。レトロ風わびさびのドリフト。'],
+    ['tokyo', 'シンプル、レトロ風ドライビング。全部手作業で製作。'],
     ['fuji', 'あの有名サーキット。'],
-    ['indy', '開発番号03・完全手動構築の適当オーバルコース。'],
+    ['indy', '適当オーバルコース。'],
   ] },
   { key: 'cruising', label: 'Cruising', desc: 'Auto driving, chill and enjoy the music.', courses: [
-    ['wakkanai', '北海道最北端。リアル描写のオープンワールド。'],
+    ['wakkanai', '北海道、最北の街。リアル描写のオープンワールド。'],
     ['osaka', '夜の高速道路。'],
-    ['route66', 'アメリカの砂漠。初期作をリアル描写化・リニューアル。'],
+    ['route66', 'アメリカの砂漠。初期作をリアル化・リニューアル。'],
     ['shonan', '夏の海。真夏の果実、狂った果実。'],
-    ['sea', '開発番号04、レトロ・シンプル・わびさび、完全手動構築。'],
-    ['moor', 'イギリス・ヨークシャー。全部AIにお任せ。'],
+    ['sea', '超シンプル。'],
+    ['moor', 'イギリス・ヨークシャー。強風。'],
   ] },
-  { key: 'others', label: 'Others', courses: [
-    ['route66Original', 'アメリカの砂漠。開発番号01・完全手動構築。'],
-    ['forest', '森林のラリー。開発番号05、完全手動構築。'],
-    ['gunma', 'アップダウン・ドリフトの試作品。'],
+  { key: 'others', label: 'Others', desc: 'Early works etc.', courses: [
+    ['route66Original', 'アメリカの砂漠。'],
+    ['forest', '森林のラリー。'],
+    ['gunma', 'アップダウン＆ドリフトの試作品。'],
     ['neoOriginal', '日本の都市郊外。'],
-    ['nihonbashi', '広すぎて開発中。'],
+    ['nihonbashi', '広すぎて放置中。'],
   ] },
 ];
 // コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)
