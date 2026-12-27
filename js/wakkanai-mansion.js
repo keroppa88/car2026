@@ -176,9 +176,9 @@ export function mansion(root,height){
     stone:new T.MeshLambertMaterial({map:stone}),roof:new T.MeshLambertMaterial({map:slate,side:T.DoubleSide}),
     trim:new T.MeshLambertMaterial({vertexColors:true}),dome:new T.MeshLambertMaterial({vertexColors:true}),
     glass:new T.MeshLambertMaterial({color:0x4d5f6b}),lit,
-    ivy:new T.MeshLambertMaterial({color:0xb4c2ac,alphaTest:.5,side:T.DoubleSide,visible:false}),
+    ivy:new T.MeshLambertMaterial({color:0xb4c2ac,transparent:true,depthWrite:false,alphaTest:.01,side:T.DoubleSide,visible:false}),
   };
-  new T.TextureLoader().load(new URL('../picture/wakkanai/ivy.webp?v=2',import.meta.url).href,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;mats.ivy.map=t;mats.ivy.visible=true;mats.ivy.needsUpdate=true});
+  new T.TextureLoader().load(new URL('../picture/wakkanai/ivy.webp?v=3',import.meta.url).href,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;mats.ivy.map=t;mats.ivy.visible=true;mats.ivy.needsUpdate=true});
   for(const name in lists){
     const l=lists[name],g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(l.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(l.n,3));

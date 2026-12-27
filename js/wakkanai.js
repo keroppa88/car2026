@@ -24,7 +24,7 @@ import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
-import { mansion, gradeMansion, endMansionRoad, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=2';
+import { mansion, gradeMansion, endMansionRoad, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=3';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
