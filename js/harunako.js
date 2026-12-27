@@ -1,4 +1,5 @@
 import { BufferAttribute, MathUtils } from '../lib/three.module.js';
+export { regrade } from './harunako-regrade.js?v=5';
 
 // Keep every original sample. Only split descending edges at a sharp crest,
 // sharing the new shoulder point between both faces of the edge.

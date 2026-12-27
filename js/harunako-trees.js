@@ -43,7 +43,7 @@ export async function lakeTrees(course, sun, data) {
   for (const t of trees) if (t.d > 13) for (let k = 0; k < 5; k++) { const a = hash(t.x, t.z, 50 + k) * 6.283, r = .7 + hash(t.x, t.z, 60 + k) * 3; spots.push([t.x + Math.cos(a) * r, t.z + Math.sin(a) * r]); }
   for (const [x, z] of spots) {
     const patch = lump(x, z, 9, 3) * .65 + lump(x, z, 24, 4) * .35 - .27; if (patch < 0) continue;
-    const k = Math.floor(x / 1.05) * 100003 + Math.floor(z / 1.05); if (used.has(k)) continue; const d = toRoad(x, z); if (d < 2.3 || bare(x, z) || inLake(x, z)) continue;
+    const k = Math.floor(x / 1.05) * 100003 + Math.floor(z / 1.05); if (used.has(k)) continue; const d = toRoad(x, z); if (d < 2.3 || bare(x, z) || inLake(x, z) || course.onDeck?.(x, z)) continue;   // onDeck: 斜面から切り出した脇道の上
     let tree = 99; for (const t of treeNear(x, z)) tree = Math.min(tree, Math.hypot(t.x - x, t.z - z)); if (tree > 8.8) continue;   // 林の中と、林のすぐそばの斜面だけ
     const y = H(x, z), gx = (H(x + 1.2, z) - H(x - 1.2, z)) / 2.4, gz = (H(x, z + 1.2) - H(x, z - 1.2)) / 2.4; if (Math.hypot(gx, gz) > .8) continue;
     if (atHome(x, z, 1.2) || cars(x, z).some((c) => Math.hypot(c.x - x, c.z - z) < 3)) continue;

@@ -347,7 +347,9 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const q = route[r.i], nn = tangents[r.i], sd = (x - q.x) * nn.x + (z - q.z) * nn.z > 0 ? 1 : -1;
     return T(x, z) - (T(x - nn.x * sd * e, z - nn.z * sd * e) - (r.y - 0.05)) * (1 - e / A.grade);
   };
+  let regradeY = null;   // 榛名湖: 作りなおした地面の高さ(js/harunako-regrade.js)
   const H = (x, z) => {
+    if (regradeY) { const y = regradeY(x, z); if (y != null) return y; }
     let h = H0(x, z);
     const lg = legsAt(x, z); if (lg.length && lg[0].d <= EDGE) return h;   // 道路面は一切変更しない
     // 本線から駐車場への進入路(accessRoads: { line: [[x, z, 高さ], ...], half, blend }): 中心線の高さで、横は水平。まわり blend m で元の斜面へ(斜面を削る・盛る)。本線のそばでは本線の高さ
@@ -534,7 +536,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   // 車が走る地面の高さ。shallowDrop(秋名湖)では、道わきの細かい地面より外は、見えている(粗く描いた)地面の高さ(車が浮いて見えないように)
   // roadBlend(秋名湖): 道わきの細かい地面の上では、車はその三角形の高さを走る(見た目の地面と高さが一致する。利用者の指示)
   let stripY = null;
-  const Hv = !data.shallowDrop ? H : (x, z) => { const r = roadAt(x, z); if (r && r.d < EDGE) return H(x, z); const sy = stripY ? stripY(x, z) : null; if (sy != null) return sy; if (r && r.d < EDGE + STRIP - 1) return H(x, z); return visGroundY(x, z) ?? H(x, z); };
+  const Hv = !data.shallowDrop ? H : (x, z) => { if (regradeY) { const y = regradeY(x, z); if (y != null) return y; } const r = roadAt(x, z); if (r && r.d < EDGE) return H(x, z); const sy = stripY ? stripY(x, z) : null; if (sy != null) return sy; if (r && r.d < EDGE + STRIP - 1) return H(x, z); return visGroundY(x, z) ?? H(x, z); };
   const groundHeightAt = (x, z) => Hv(x, z);
   const groundNormalAt = (x, z) => new THREE.Vector3(Hv(x - 1, z) - Hv(x + 1, z), 2, Hv(x, z - 1) - Hv(x, z + 1)).normalize();
   const terrainHeightAt = (x, z) => (x < minX || x > maxX || z < minZ || z > maxZ ? -Infinity : Hv(x, z));
@@ -993,6 +995,12 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     }
   }
 
+  // 榛名湖: 東の岸の護岸、斜面に傾いていた道と駐車場の地面を作りなおす(regrade)。ここから先に置く物は、新しい高さに立つ
+  let regradeWalls = [], onDeck = null;
+  if (lake?.regrade && data.regrade) {
+    const g = lake.regrade(data.regrade, { ground, meshes: scenery.children.filter((o) => o.name === 'akagi-roadside'), sample: groundHeightAt, room: (x, z) => nearestRoute(x, z).d - EDGE, scenery });
+    regradeY = g.at; regradeWalls = g.walls; onDeck = g.onDeck;
+  }
   // roadBlend(秋名湖): 道路の面は、裏から見ても上向きの面として明るさを決める(遠くから低く見たとき、道のふちの裏が黒い線に見えて道が浮いて見えないように)
   if (data.roadBlend) group.traverse((o) => { if (!o.isMesh || !/^Gunma(Road|Shoulder|EdgeLine)$/.test(o.name)) return; const m = o.material, prev = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(normal, upV) < 0.0) normal = -normal; }'); };
@@ -1001,7 +1009,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
 
   // ---- ガードレール(白、高さ 0.8m、両側)。見えない壁(高さ 1.2m)で当たり判定 ----
   const railMat = new THREE.MeshLambertMaterial({ name: 'GunmaGuardrail', color: 0xf0f0e8, emissive: 0x303030, side: THREE.DoubleSide });
-  const colliders = [];
+  const colliders = [...regradeWalls];
   // 駐車場の出入口だけを短く開ける。従来の5m判定は駐車場周囲に長い欠落を作っていた。
   const nearParking = (x, z) => nearParkingEntrance(x, z);
   // 草原の例外は高所スタートから連続する草原区間だけ。森林・崖側・谷側では植生に関係なく設置する。
@@ -2685,7 +2693,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { dustAt, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { dustAt, onDeck, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
