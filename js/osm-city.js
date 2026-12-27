@@ -1,6 +1,7 @@
 import * as THREE from '../lib/three.module.js';
-import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tokyo-facade.js?v=8';
-import { applyTidy, carriageFaces, carriageMask, buildPillars, paving } from './tokyo-tidy.js?v=2';
+import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tokyo-facade.js?v=10';
+import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
+import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=5';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
 
 // 日本橋ステージ: OpenStreetMap のデータ(map/nihonbashi-city.json、tools/osm_to_city.py で作る)から街を組み立てる。
@@ -165,7 +166,7 @@ function buildPWalk(data, g) {
   const signed = (r) => { let a = 0; for (let i = 0; i < r.length; i++) { const [x0, z0] = r[i], [x1, z1] = r[(i + 1) % r.length]; a += x0 * z1 - x1 * z0; } return a / 2; };
   for (const w of data.pwalk) {
     const contour = w.o.map(([x, z]) => new THREE.Vector2(x, z)), holes = w.h.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z)));
-    let tris; try { tris = THREE.ShapeUtils.triangulateShape(contour, holes); } catch (e) { continue; }
+    let tris; try { tris = data.walkTop && w.h.length ? [] : THREE.ShapeUtils.triangulateShape(contour, holes); } catch (e) { continue; }   // walkTop: 穴のある歩道は、穴のない形に切り分けてある
     const V = [...w.o, ...w.h.flat()];
     for (const [a, b, c] of tris) for (const k of [a, b, c]) { top.push(V[k][0], H, V[k][1]); if (!data._tokyo) sup.push(V[k][0], H, V[k][1]); }
     // 縁: 立ち上がり(見える)と、外へ下がる坂(見えない支え)
@@ -186,6 +187,7 @@ function buildPWalk(data, g) {
       }
     }
   }
+  for (const w of data.walkTop || []) for (const f of THREE.ShapeUtils.triangulateShape(w.o.map(([x, z]) => new THREE.Vector2(x, z)), [])) for (const k of f) top.push(w.o[k][0], H, w.o[k][1]);
   // 歩道: ビルの敷地(LOT_COLORS・PWALK_LOT)より明るい灰色で分ける
   if (data._tokyo) {
     top = data._tokyo.ramp(top).p;
@@ -1968,14 +1970,14 @@ function buildWater(data, g, wallsOnly = false) {
     }
     const add = (m, order) => { m.renderOrder = order; m.userData.noLift = true; g.add(m); };
     if (!wallsOnly && s.rings.length) {
-      add(polyFill(s.rings, -s.d, s.color ?? WATER), -1.8);
+      const face = polyFill(s.rings, -s.d, s.color ?? WATER); if (data.pillars) cityWater(face.material, s.d === MOAT_DEPTH ? 1 : 0); add(face, -1.8);
       const mk = polyFill(s.rings, 0, WATER); mk.material = maskMat; add(mk, -1.6);
     }
     if (!wallsOnly && floor.length) {
-      add(flatMesh(floor, WATER), -1.8);
+      const face = flatMesh(floor, WATER); if (data.pillars) cityWater(face.material); add(face, -1.8);
       const mk = flatMesh(mask, WATER); mk.material = maskMat; add(mk, -1.6);
     }
-    if (wall.p.length) add(solidMesh(wall, new THREE.MeshLambertMaterial({ color: s.wall, side: THREE.DoubleSide })), -1.8);
+    if (wall.p.length) { const m = new THREE.MeshLambertMaterial({ color: s.wall, side: THREE.DoubleSide }); if (data.pillars) bankWall(m, s.d === MOAT_DEPTH); add(solidMesh(wall, m), -1.8); }
   }
 }
 
@@ -2917,7 +2919,8 @@ function buildLandmarks(lm, g, wallMats, roofMat, tokyoMat = null) {
     const base = L.color ?? (style === 2 ? GLASS_COLORS[Math.floor(R() * GLASS_COLORS.length)] : WALL_COLORS[Math.floor(R() * WALL_COLORS.length)]);
     const col = new THREE.Color(base), S = STYLES[style], W = walls[style], w = L.walls;
     const rcol = TW && /丸の内駅舎/.test(L.label) ? new THREE.Color(0x4b4d51) : L.roofColor ? new THREE.Color(L.roofColor) : col.clone().multiplyScalar(0.72);
-    const tris = [];
+    const tris = [], temple = TW && /本願寺/.test(L.label);
+    if (temple) addHonganji(g);
     for (let k = 0; k + 8 < w.length; k += 9) {
       A.set(w[k], w[k + 1], w[k + 2]); B.set(w[k + 3], w[k + 4], w[k + 5]); C.set(w[k + 6], w[k + 7], w[k + 8]);
       N.subVectors(B, A).cross(T.subVectors(C, A)); if (N.lengthSq() < 1e-8) continue; N.normalize();
@@ -2925,6 +2928,10 @@ function buildLandmarks(lm, g, wallMats, roofMat, tokyoMat = null) {
         const f = L.front, mx = (A.x + B.x + C.x) / 3, mz = (A.z + B.z + C.z) / 3;
         const d = (mx - f.x) * f.nx + (mz - f.z) * f.nz, s = (mx - f.x) * -f.nz + (mz - f.z) * f.nx;
         if (d > -1.5 && d < 8 && Math.abs(s) < f.w / 2 + 1 && (A.y + B.y + C.y) / 3 < 30) continue;
+      }
+      if (temple) {
+        const k = honganjiPart(A, B, C, N); if (k === 'temple') { tris.push([A.clone(), B.clone(), C.clone(), N.clone(), TEMPLE_STONE, 'temple']); continue; }
+        const c = A._c || (A._c = new THREE.Color()); c.set(k === 'copper' ? COPPER : k === 'roof' ? 0x8f8a80 : TEMPLE_STONE); for (const P of [A, B, C]) { RP.push(P.x, P.y, P.z); RC.push(c.r, c.g, c.b); } continue;
       }
       if (Math.abs(N.y) > 0.5) {   // 傾いた面・水平な面は窓を貼らず屋根の色で
         for (const P of [A, B, C]) { RP.push(P.x, P.y, P.z); RC.push(rcol.r, rcol.g, rcol.b); }
@@ -2947,7 +2954,7 @@ function buildLandmarks(lm, g, wallMats, roofMat, tokyoMat = null) {
       }
     }
     if (tris.length) landmarkWalls(TW, tris, top, i + 1);
-    for (let k = 0; k < L.roofs.length; k += 3) { RP.push(L.roofs[k], L.roofs[k + 1], L.roofs[k + 2]); RC.push(rcol.r, rcol.g, rcol.b); }
+    for (let k = 0; k < L.roofs.length; k += 3) { if (temple) { const y = L.roofs[k + 1]; RP.push(L.roofs[k], y, L.roofs[k + 2]); RC.push(.30, .285, .26); continue; } RP.push(L.roofs[k], L.roofs[k + 1], L.roofs[k + 2]); RC.push(rcol.r, rcol.g, rcol.b); }
   });
   if (TW) for (const m of TW.meshes(tokyoMat, 'plateau-landmarks')) g.add(m);
   for (const L of lm.landmarks) if (L.front) buildFront(L.front, g);
@@ -3170,7 +3177,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         Promise.all([import('./tokyo-street.js?v=1'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
-        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=2')).then(r => r.ok ? r.json() : null).catch(() => null)
+        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=7')).then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
       if (tidy && street) T('tidy', () => applyTidy(data, tidy, street));
       if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city); });
@@ -3203,11 +3210,11 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       const gm = flatMesh(ground, WALK);   // 地面は他の面より奥に描く(遠くで水面や公園が地面に負けないように)
       gm.material.polygonOffsetFactor = 4; gm.material.polygonOffsetUnits = 4; gm.userData.noLift = true;
       city.add(gm);
-      city.add(polyFill(data.parks, 0.02, GRASS));
+      city.add(polyFill(data.pillars ? data.parks.filter((p) => !inCourt(...p.o[0])) : data.parks, 0.02, data.pillars ? 0x77803f : GRASS));
       gm.renderOrder = -1.4;   // 空(-2)のあと、水の穴(-1.8 / -1.6)のあと
       T('buildLots', () => buildLots(data, city));
       T('buildWater', () => buildWater(data, city));
-      if (data.beaches && data.beaches.length) city.add(polyFill(data.beaches, 0.026, SAND));   // 砂浜
+      if (data.beaches && data.beaches.length) { const m = polyFill(data.beaches, 0.026, SAND); if (data.pillars) bareGround(m.material); city.add(m); }   // 砂浜
       if (data.rocks && data.rocks.length) city.add(polyFill(data.rocks, 0.027, 0x9a9b98));   // 岩場(黒っぽいグレー)
       if (data.piers && data.piers.length) city.add(polyFill(data.piers, 0.028, data.woods && data.woods.length ? 0x9a9b98 : WALK));   // TOKYO は地面と同じグレー   // 堤防・突堤(グレー)
       if (data.parking && data.parking.length) city.add(polyFill(data.parking, 0.03, ASPHALT));   // 駐車場(アスファルトの面)

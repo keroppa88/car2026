@@ -2,7 +2,8 @@
 import * as THREE from '../lib/three.module.js';
 
 export function applyTidy(data, tidy, street) {
-  Object.assign(data, { carriage: tidy.carriage, pwalk: tidy.pwalk, railBlocks: tidy.railBlocks, pillars: tidy });
+  Object.assign(data, { carriage: tidy.carriage, pwalk: tidy.pwalk, walkTop: tidy.walkTop, railBlocks: tidy.railBlocks, pillars: tidy });
+  for (const [i, [pts, junctions]] of Object.entries(tidy.roadPts || {})) Object.assign(data.roads[i], { pts, junctions });   // 中心線の細かい折れをならした道
   const gone = new Set(tidy.drop);
   data.roads.forEach((r, i) => { r.ed = tidy.edges[i]; r.quiet = tidy.quiet[i]; });
   data.roads = data.roads.filter((r, i) => !gone.has(i));
@@ -67,4 +68,45 @@ export function paving(m) {
         diffuseColor.rgb *= 1. + (patch_ - .5) * .14; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.04, .97, .90), step(.72, patch_)); diffuseColor.rgb *= 1. + near * ((stone(c) - .5) * .16 - joint * .22); }`);
   };
   m.customProgramCacheKey = () => 'tokyo-paving';
+}
+
+// 市場の跡地: 残ったコンクリートの床・はがした跡の土・建物の柱の列の跡
+export function bareGround(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec2 bareAt;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nbareAt = (modelMatrix * vec4(transformed, 1.)).xz;');
+    sh.fragmentShader = `varying vec2 bareAt; float br(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(br(i), br(i + vec2(1., 0.)), f.x), mix(br(i + vec2(0., 1.)), br(i + 1.), f.x), f.y); }\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 p = mat2(.71, .70, -.70, .71) * bareAt; float w = length(fwidth(p)), near = 1. - smoothstep(.4, 2.5, w), lump = bn(p / 34.) * .6 + bn(p / 9.) * .3 + bn(p / 2.3) * .1 * near;
+        vec3 slab = vec3(.275, .265, .245) * (.86 + .24 * br(floor(p / vec2(9., 6.)))), soil = vec3(.195, .155, .112) * (.8 + .4 * bn(p / 3.)), dark = vec3(.12, .116, .112);
+        vec2 e = abs(fract(p / vec2(9., 6.)) - .5) * vec2(9., 6.); slab *= 1. - .30 * near * smoothstep(.12 + w, 0., min(4.5 - e.x, 3. - e.y));
+        float rows = step(.62, br(floor(p / 60.))) * step(.5, fract(p.y / 5.)) * step(.35, bn(p / vec2(3., 1.2)));
+        diffuseColor.rgb = mix(soil, slab, smoothstep(.44, .52, lump)); diffuseColor.rgb = mix(diffuseColor.rgb, dark, max(rows * .55, smoothstep(.70, .76, bn(p / 46. + 9.)) * .75)); }`);
+  };
+  m.customProgramCacheKey = () => 'tokyo-bare';
+}
+
+const NOISE = `float wn(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float wv(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wn(i), wn(i + vec2(1., 0.)), f.x), mix(wn(i + vec2(0., 1.)), wn(i + 1.), f.x), f.y); }\n`;
+// 川・堀の水面: 真上からは深い色、遠くは空の色。さざ波でゆらぐ。夜は暗く
+export function cityWater(m, still = 0) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.flow = { get value() { return performance.now() / 1000 % 4000; } };
+    sh.vertexShader = 'varying vec3 waterAt;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nwaterAt = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = 'varying vec3 waterAt; uniform float flow;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 p = waterAt.xz; float d = length(vViewPosition), near = 1. - smoothstep(60., 260., d), t = flow; vec3 eye = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
+        float a = wv(p * vec2(.55, .9) + vec2(t * .35, t * .12)) + .5 * wv(p * vec2(1.7, 1.2) - vec2(t * .5, -t * .3)), streak = wv(p * vec2(.018, .05) + t * .01), fres = pow(1. - clamp(dot(eye, up), 0., 1.), 3.2);
+        float shine = clamp(fres * 1.05 + (a - .75) * mix(.10, .34, near) * ${still ? '.45' : '1.'} + (streak - .5) * .16, 0., 1.); diffuseColor.rgb = mix(${still ? 'vec3(.050, .072, .052)' : 'vec3(.040, .078, .086)'}, vec3(.30, .39, .47), shine); }`);
+  };
+  m.customProgramCacheKey = () => 'tokyo-water' + still;
+}
+// 石垣(堀)・護岸(川)の壁。moat: 大小の石を積んだ壁
+export function bankWall(m, moat) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 bankAt;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nbankAt = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = 'varying vec3 bankAt;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 dx = dFdx(bankAt), dy = dFdy(bankAt), n = normalize(cross(dx, dy) + 1e-6); vec2 q = vec2(dot(bankAt, normalize(vec3(n.z, 0., -n.x) + 1e-5)), bankAt.y); float near = 1. - smoothstep(.05, .35, length(fwidth(q)));
+        ${moat ? 'vec2 s = q / vec2(1.15, .62); s.x += .5 * mod(floor(s.y), 2.) + .25 * wn(vec2(floor(s.y), 3.)); vec2 e = abs(fract(s) - .5); float gap = max(smoothstep(.44, .5, e.x), smoothstep(.40, .5, e.y)); diffuseColor.rgb *= (.72 + .5 * wn(floor(s))) * (1. - gap * .55 * near);' : 'float seam = smoothstep(.485, .5, abs(fract(q.x / 6.) - .5)); diffuseColor.rgb *= (.85 + .28 * wv(q * vec2(.5, .25))) * (1. - seam * .4 * near);'}
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .58, .46), smoothstep(${moat ? '-1.6, -2.9' : '-3.4, -4.8'}, bankAt.y)); }`);
+  };
+  m.customProgramCacheKey = () => 'tokyo-bank' + (moat ? 1 : 0);
 }

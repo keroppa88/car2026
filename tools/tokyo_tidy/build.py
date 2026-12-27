@@ -13,6 +13,7 @@ def step(name, fn):
     v = fn(); f.write_bytes(pickle.dumps(v)); print('== %s %.0f 秒' % (name, time.time() - T0), flush=True); return v
 
 d, st, W = load('nihonbashi-city.json'), load('nihonbashi-street.json'), load('nihonbashi-rail-walls.json')
+RP = carriage.smooth_roads(d)
 g = step('shape', lambda: carriage.build(d)); B, drop = g['B'], g['drop']
 def smooth():
     C, P = carriage.surface(d, g)
@@ -30,11 +31,19 @@ cols, beams, rcols = step('pillars', pill)
 FR = step('fronts', lambda: fronts.build(d, C, P, B, load('nihonbashi-landmarks.json')))
 GR = step('green', lambda: green.build(d, st, C, P, B, K, stops, cols + rcols, isle))
 
+def solid(g):   # 穴のある形を、穴の真ん中を通る線で切り分けて、穴のない形だけにする(三角形に分ける時の細いすき間をなくす)
+    out = []
+    for p in polys(g):
+        if not p.interiors: out.append(p); continue
+        c = Polygon(p.interiors[0]).centroid; x0, z0, x1, z1 = p.bounds; tall = z1 - z0 > x1 - x0
+        for b in ((box(x0 - 1, z0 - 1, x1 + 1, c.y), box(x0 - 1, c.y, x1 + 1, z1 + 1)) if tall else (box(x0 - 1, z0 - 1, c.x, z1 + 1), box(c.x, z0 - 1, x1 + 1, z1 + 1))): out += solid(flat(p.intersection(b)))
+    return out
 def write():
     r2 = lambda v: [round(float(q), 2) for q in v]; tiles = []; x0, z0, x1, z1 = C.bounds; S = 160; L = polys(C); tr = STRtree(L)
     for x in np.arange(math.floor(x0 / S) * S, x1, S):
         for z in np.arange(math.floor(z0 / S) * S, z1, S):
-            for k in tr.query(box(x, z, x + S, z + S)): tiles += dump(flat(shapely.clip_by_rect(L[k], x, z, x + S, z + S)), .01)
+            for k in tr.query(box(x, z, x + S, z + S)):
+                for p in solid(flat(shapely.clip_by_rect(L[k], x, z, x + S, z + S))): tiles += dump(p.buffer(.015, join_style=2, mitre_limit=2), .01)
     # れんがの高架の足元: 車道にはみ出す所を削る
     road = C.union(B).buffer(.35, join_style=2); blocks = []; cut = 0
     for b in W['blocks']:
@@ -43,7 +52,7 @@ def write():
         for p in polys(q):
             if p.area > 6: p = p.segmentize(12); blocks.append({'o': high(p.exterior), 'h': [high(h) for h in p.interiors]})
     print('れんがの高架を車道の外へ削る %.0f㎡' % cut)
-    o = {'carriage': tiles, 'pwalk': dump(P, 2), 'drop': sorted(drop), 'edges': {str(k): v for k, v in ED.items()},
+    o = {'roadPts': {str(k): v for k, v in RP.items()}, 'carriage': tiles, 'pwalk': dump(P, 2), 'walkTop': [q for w in dump(P, 2) if w['h'] for p in solid(shape(w['o'], w['h'])) for q in dump(p.buffer(.01, join_style=2, mitre_limit=2), .01)], 'drop': sorted(drop), 'edges': {str(k): v for k, v in ED.items()},
          'quiet': {str(k): [r2(q) for q in v] for k, v in quiet.items()},
          'crosswalks': [[*r2(q['c']), round(math.atan2(*q['t']), 4), round(q['W'] - .3, 2), q['D']] for q in K], 'stoplines': [[*r2(c), round(a, 4), round(l, 2)] for c, a, l, _ in stops],
          'piers': [[*r2(q[:2]), round(q[2], 3), *r2(q[3:])] for q in cols], 'beams': [[*r2(q[:2]), round(q[2], 3), *r2(q[3:])] for q in beams], 'railPiers': [[*r2(q[:2]), round(q[2], 3), *r2(q[3:])] for q in rcols],

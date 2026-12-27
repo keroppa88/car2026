@@ -128,7 +128,7 @@ export const LOOKS = {
     yellow: 0,
     turf: { colour: .72, tint: [.98, .92, .74], from: [.02, .10] },
     leaf: { colour: .82, tint: [.78, .80, .66], from: [.03, .14] },
-    road: 1.35,
+    road: 1.18,
     wallFoot: .84,
     haze: [4200, .58],
     far: null,

@@ -4,7 +4,7 @@
 //  - 入口はいちばん大きい道に面した壁(壁ごとの向きは tools/tokyo_tidy/fronts.py)
 import * as T from '../lib/three.module.js';
 
-export const GLASS = 0, RIBS = 1, BAND = 2, GRID = 3, PUNCH = 4, FRONT = 5, BALCONY = 6, PLAIN = 7, STATION = 8;
+export const GLASS = 0, RIBS = 1, BAND = 2, GRID = 3, PUNCH = 4, FRONT = 5, BALCONY = 6, PLAIN = 7, STATION = 8, TEMPLE = 10;
 const TILE = 320;
 // 航空写真に合わせた色。ガラスは「映り込む前の」濃い色
 const GLASSES = [0x24364a, 0x1d2b3b, 0x2c4256, 0x3c5468, 0x52697a, 0x6d8593, 0x3f5c5e, 0x587a76, 0x262b31, 0x343a42, 0x8197a2, 0x2a3f55];
@@ -64,7 +64,12 @@ const BODY = `#include <color_fragment>
         win = hole * bars(x, .12, .82); col = mix(wall, wall * .40, hole); col = mix(col, glass * 1.1, win * .85); col = mix(col, r2 < .4 ? vec3(.33, .36, .38) : wall * 1.06, rail); col = mix(col, wall * .85, hole * bars(x, 0., .03)); col = mix(col, vec3(.5), win * bars(x * 2., .46, .5) * .5); glassy = win * .4; cellX = floor(x); cellY = floor(y); }
       else if (face > .5) { float x = u / 5.; win = bars(x, .42, .58) * bars(y, .36, .66) * span(v, base, top); col = mix(wall, glass, win); cellX = floor(x); cellY = floor(y); glassy = win; }
     }
-    if (style > 8.5) {                                       // 建設中のビルを囲う防音シート
+    if (style > 9.5) {                                       // 築地本願寺: 石の壁に、丸い頭の縦長の窓
+      float n = max(1., floor(L / 4.2 + .5)), cw = L / n, x = (fract(u / cw) - .5) * cw, tall = step(2.6, L), px = max(fwidth(u), .005), hole = 0., rim = 0.;
+      for (int k = 0; k < 2; k++) { float y0 = k == 0 ? 1.3 : 6.4, y1 = k == 0 ? 3.0 : 9.1, hw = k == 0 ? .75 : .95; float d = v > y1 ? length(vec2(x, v - y1)) - hw : max(abs(x) - hw, y0 - v); if (v < y1 + hw + .6 && v > y0 - .6) { hole = max(hole, clamp(.5 - d / px, 0., 1.)); rim = max(rim, clamp(.5 - (d - .38) / px, 0., 1.)); } }
+      hole *= tall; rim *= tall; float course = bars(v / .62, .0, .05) * .5 + bars(u / 1.4 + .5 * mod(floor(v / .62), 2.), .0, .025) * .5, band_ = max(span(v, 4.7, 5.3), max(span(v, 11.2, 11.7), span(v, H - 1., H)));
+      col = wall * (.94 + .10 * h21(floor(vec2(u / 1.4 + .5 * mod(floor(v / .62), 2.), v / .62)) + seed)); col = mix(col, wall * .72, course * .55); col = mix(col, wall * 1.16, max(band_, rim)); col = mix(col, vec3(.055, .065, .075), hole); col = mix(col, wall * .8, hole * max(bars(x / 100. + .5, .4994, .5006), 0.)); col = mix(col, wall * .70, span(v, -1., .9)); win = hole; glassy = hole * .7; cellX = floor(u / cw); cellY = floor(v / 5.);
+    } else if (style > 8.5) {                                       // 建設中のビルを囲う防音シート
       float seam = max(bars(u / 1.8, .0, .03), bars(v / 3.4, .0, .02)), sag = h21(vec2(floor(u / 1.8), floor(v / 3.4)) + seed); col = wall * (.90 + .16 * sag); col = mix(col, wall * .55, seam * .7); win = 0.; glassy = 0.;
     } else if (style > 7.5) {                                       // 東京駅の駅舎: 赤れんが・白い横の帯・白い枠の縦長の窓、足元は花こう岩
       vec3 brick = vec3(.335, .105, .060) * (.86 + .28 * mix(.5, h21(floor(vec2(u * 4.4 + .5 * mod(floor(v * 13.), 2.), v * 13.))), clamp(1.5 - fwidth(u) * 5., 0., 1.))), white = vec3(.66, .62, .55);
@@ -89,7 +94,7 @@ const BODY = `#include <color_fragment>
     float wob = (h21(vec2(cellX, cellY) + seed * 1.7) - .5) * .10 * (1. - clamp(fwidth(v) * .8, 0., 1.)), sky = smoothstep(-.12 + wob, .55 + wob, lift); vec3 air = mix(vec3(.10, .115, .13), mix(vec3(.50, .60, .70), vec3(.17, .30, .50), smoothstep(.1, .8, lift)), sky);
     col = mix(col, air, glassy * (.20 + .55 * away + .16 * sky) * (1. - nightOn));
     // 夜: 窓ごとに点ける・消す。ガラスのビルは同じ階で続けて点く
-    float room = h21(vec2(cellX * 1.31 + seed, cellY * 2.17 + seed * .7)), storey = h21(vec2(cellY, seed * 3.1)), share = style > 8.5 ? 0. : style > 7.5 ? .55 : cellY < 0. ? .55 : style < 1.5 ? .10 + .34 * storey : .12 + .20 * r1;
+    float room = h21(vec2(cellX * 1.31 + seed, cellY * 2.17 + seed * .7)), storey = h21(vec2(cellY, seed * 3.1)), share = style > 9.5 ? .5 : style > 8.5 ? 0. : style > 7.5 ? .55 : cellY < 0. ? .55 : style < 1.5 ? .10 + .34 * storey : .12 + .20 * r1;
     litUp = win * step(room, share) * (.55 + .45 * h21(vec2(cellX, cellY) + 9.)); litTint = mix(litTint, vec3(.86, .93, 1.), step(.62, h21(vec2(seed, cellY)))); 
     { float room_ = 1. - clamp(fwidth(v) * 1.5, 0., 1.), yy2 = fract((v - base) / fh), things = h21(vec2(floor(u * 1.7), cellY + seed)); litUp *= mix(.62, (.40 + .60 * smoothstep(.1, .85, v < base ? v / base : yy2)) * (.72 + .28 * things) * (1. - .45 * step(v < base ? .30 : .42, things) * step(v < base ? v / base : yy2, .45)), room_); }   // 部屋の中: 天井の明かり、手前の物の影
     diffuseColor.rgb = col;
@@ -103,7 +108,7 @@ export function facadeMaterial() {
     if (!/attribute vec2 uv/.test(sh.vertexShader)) sh.vertexShader = sh.vertexShader;
     sh.fragmentShader = FRAG + '\n' + sh.fragmentShader.replace('#include <color_fragment>', BODY).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= litTint * litUp;');
   };
-  m.customProgramCacheKey = () => 'tokyo-facade-7'; return m;
+  m.customProgramCacheKey = () => 'tokyo-facade-8'; return m;
 }
 
 // 壁を 320 m の区画ごとにためて、まとめて描く
@@ -172,7 +177,7 @@ export function landmarkWalls(W, tris, top, seed) {
   }
   const wide = planes.reduce((a, p) => Math.max(a, p.hi - p.lo), 0);
   for (const p of planes) {
-    let { style, hex } = p; if (style === 'aqua') { style = 2; hex = 0x7fb3bd; } const s = style === 'station' ? STATION : FROM[style] ?? BAND, c = W.C.set(hex), L = p.hi - p.lo, face = s === STATION ? 2 : L < 1.6 ? 1 : L > wide * .8 ? 3 : 2; if (s === GLASS) c.multiplyScalar(.30);
+    let { style, hex } = p; if (style === 'aqua') { style = 2; hex = 0x7fb3bd; } const s = style === 'station' ? STATION : style === 'temple' ? TEMPLE : FROM[style] ?? BAND, c = W.C.set(hex), L = p.hi - p.lo, face = s === STATION || s === TEMPLE ? 2 : L < 1.6 ? 1 : L > wide * .8 ? 3 : 2; if (s === GLASS) c.multiplyScalar(.30);
     for (const [A, B, C, N] of p.list) {
       const o = W.at(A.x, A.z), b = o.p.length / 3;
       for (const P of [A, B, C]) { o.p.push(P.x, P.y, P.z); o.n.push(N.x * 127, N.y * 127, N.z * 127, 0); o.c.push(c.r * 65535, c.g * 65535, c.b * 65535, 65535); o.u.push(-P.x * p.nz + P.z * p.nx - p.lo, P.y); o.w.push(L, top, s * 4 + face, seed); } o.i.push(b, b + 1, b + 2);

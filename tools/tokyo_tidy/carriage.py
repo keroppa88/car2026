@@ -8,6 +8,10 @@ def clean_roads(d):
     for r in d['roads']:
         for p in r['pts']: use[tuple(p)] += 1
     drop = set()
+    # 築地本願寺の前庭: 石畳にする(js/tokyo-honganji.js)ので、中の車路は道として描かない
+    court = lambda x, z: 24 < (x - 210) * -.685246 + (z - 1062) * -.728312 < 94 and -48 < (x - 210) * .728312 + (z - 1062) * -.685246 < 46
+    for i, r in enumerate(d['roads']):
+        if width(r) < 7 and not r['bridge'] and np.mean([court(*p) for p in resample(r['pts'], 2)[0]]) > .3: drop.add(i)
     for _ in range(3):
         for i, r in enumerate(d['roads']):
             if i in drop or r['kind'] != 'service' or r['bridge']: continue
@@ -145,3 +149,27 @@ def isles(d, C, P, marks):
     M = flat(M.intersection(C.buffer(-.1)).difference(gate)); M = flat(M.buffer(-.34, join_style=2).buffer(.34)); M = [q for q in polys(M.simplify(.05)) if q.area > 5]
     out += M; print('中央分離帯', len(M))
     I = unary_union(out); P2 = flat(P.union(I)).buffer(.05, join_style=2).buffer(-.05, join_style=2); print('島', len(out), '%.0f㎡' % I.area); return tidy(C.difference(I), P2), flat(P2), [v for v in out if v.area > 6]
+
+def smooth_roads(d):
+    """中心線の細かい折れ(ジグザグ)をなだらかにする。交差点の点と両はしは動かさない。動かすのは 1.6m まで"""
+    out = {}
+    for i, r in enumerate(d['roads']):
+        if r['bridge'] or len(r['pts']) < 3: continue
+        P = np.array(r['pts'], float); fix = sorted({0, len(P) - 1, *r['junctions']}); new, junc, moved = [], [], 0
+        for a, b in zip(fix, fix[1:]):
+            q = P[a:b + 1]
+            if len(q) > 2:
+                t, s = resample(q, 3); keep = np.ones(len(t), bool); u = np.linspace(0, s[-1], max(3, int(s[-1] / 3) + 1)); t = np.stack([np.interp(u, cum(q), q[:, k]) for k in (0, 1)], 1); o = t.copy(); w = min(7, (len(t) - 1) // 2)
+                for _ in range(3):
+                    pad = np.concatenate([2 * t[0] - t[1:w + 1][::-1], t, 2 * t[-1] - t[-w - 1:-1][::-1]]); g = np.exp(-np.linspace(-2, 2, 2 * w + 1) ** 2 / 2); g /= g.sum(); t = np.stack([np.convolve(pad[:, k], g, 'valid') for k in (0, 1)], 1)
+                v = t - o; l = np.hypot(*v.T); t = o + v * np.minimum(1, 1.6 / np.maximum(l, 1e-9))[:, None]; t[0], t[-1] = o[0], o[-1]; moved = max(moved, float(np.minimum(l, 1.6).max()))
+                q = np.array(LineString(t).simplify(.04).coords)
+            if a in r['junctions']: junc.append(len(new))
+            new += [list(v) for v in q[:-1]]
+        if fix[-1] in r['junctions']: junc.append(len(new))
+        new.append(list(P[-1]))
+        if moved < .12: continue
+        r['pts'] = [[round(x, 2), round(z, 2)] for x, z in new]
+        for k, f in zip(junc, [f for f in fix if f in r['junctions']]): r['pts'][k] = [float(v) for v in P[f]]
+        r['pts'][0], r['pts'][-1] = [float(v) for v in P[0]], [float(v) for v in P[-1]]; r['junctions'] = junc; out[i] = [r['pts'], junc]
+    print('中心線をならした道', len(out)); return out

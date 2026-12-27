@@ -5,7 +5,7 @@ from common import *
 class Spot:
     """そこに柱を立ててよいか"""
     def __init__(self, d, C, B, keep, extra):
-        self.C = C.union(B).buffer(.45); shapely.prepare(self.C)
+        self.C = C.union(B).buffer(.15); shapely.prepare(self.C)
         rects = []
         for (x, z, a, l, w), (k, h) in zip(d['medians'], d['medianH']):   # 一段高い中央分離帯の上は使える
             if k and w >= 2.0:
@@ -16,7 +16,7 @@ class Spot:
         self.low = []   # 高架どうし: 下を通る帯 (形, 高さ)
     def set_decks(self, decks): self.deck = STRtree([g for g, _ in decks]); self.dy = np.array([y for _, y in decks])
     def ok(self, g, top):
-        if self.C.intersects(g) and not self.med.contains(g): return False
+        if self.C.intersects(g): return False
         if len(self.cross.query(g, predicate='intersects')): return False
         if len(self.house.query(g, predicate='intersects')): return False
         k = self.deck.query(g, predicate='intersects'); return not (len(k) and (self.dy[k] < top - 2.2).any())

@@ -23,7 +23,7 @@ def scatter(g, gap, n_try=1.0):
 
 def build(d, st, C, P, B, K, stops, cols, isle):
     from pillars import decks_of
-    road = C.union(B); shapely.prepare(road); shapely.prepare(P); walk = Rays(P.boundary); HS = STRtree([shape(b['p']) for b in d['buildings'] if not b.get('y0')]); wet = unary_union([shape(w['o'], w.get('h')) for w in d['water']]); shapely.prepare(wet)
+    road = C.union(B); shapely.prepare(road); shapely.prepare(P); walk = Rays(P.boundary); kerb = Rays(road.boundary); HS = STRtree([shape(b['p']) for b in d['buildings'] if not b.get('y0')]); wet = unary_union([shape(w['o'], w.get('h')) for w in d['water']]); shapely.prepare(wet)
     cross = STRtree([q['g'] for q in K]); stop = STRtree([Point(s[0]) for s in stops]); col = STRtree([Point(q[0], q[1]) for q in cols]); deck = decks_of(d); DK = STRtree([g for g, y in deck]); dy = np.array([y for _, y in deck])
     # ---- 灯・信号 ----
     moved = 0; res = {}
@@ -59,13 +59,13 @@ def build(d, st, C, P, B, K, stops, cols, isle):
         if len(p) < 12: continue
         n = normals(p); loose = r['name'] == '行幸通り'
         for sg in (-1, 1):
-            v = walk.hit(p, n * sg, 24); last = -99
+            v = (kerb if loose else walk).hit(p, n * sg, 24); last = -99
             for k in range(3, len(p) - 3):
                 if s[k] - last < STEP[sp]: continue
                 e = v[k]
                 if not np.isfinite(e) or abs(v[k + 3] - e) > .5 or abs(v[k - 3] - e) > .5: continue
                 x, z = p[k] + n[k] * sg * (e + .95); f = p[k] + n[k] * sg * (e + (1.9 if loose else 2.7))
-                if road.distance(Point(x, z)) < .55 or not P.contains(Point(x, z)) or not (loose or P.contains(Point(*f)) or C.distance(Point(*f)) > 2): continue
+                if road.distance(Point(x, z)) < .55 or not (loose or P.contains(Point(x, z))) or not (loose or P.contains(Point(*f)) or C.distance(Point(*f)) > 2): continue
                 if not (free(x, z, STEP[sp] * .82) and clear(HS, x, z, 2.2) and clear(cross, x, z, 3.2) and clear(stop, x, z, 5) and clear(lamp, x, z, 1.8) and clear(col, x, z, 3)) or under(x, z) or wet.contains(Point(x, z)): continue
                 narrow = clear(HS, x, z, 4) ; add(x, z, sp, 1 if narrow else .82); last = s[k]; count[sp] += 1
     print('街路樹', sum(count.values()), dict(count))
@@ -81,7 +81,8 @@ def build(d, st, C, P, B, K, stops, cols, isle):
             if off in (22, 40) and yok(*q, .8) and rnd.random() < .8: trees.append([round(q[0], 1), round(q[1], 1), LOW, round(rnd.uniform(.9, 1.4), 1)])
     # ---- 公園・林 ----
     wood = [shape(w['o'], w.get('h')) for w in d['woods']]; W = unary_union(wood); no = unary_union([road.buffer(1.2)]); pave = unary_union([shape(q['o'], q.get('h')) for q in d['paintPolys'] if q['k'] != 'grass']); houses = lambda g: unary_union([HS.geometries[k] for k in HS.query(g)]).buffer(2) if len(HS.query(g)) else Polygon()
-    room = lambda g: flat(g.difference(houses(g)).difference(road.intersection(g.envelope.buffer(3)).buffer(1.5)).difference(wet).difference(pave))
+    U_, V_ = (-.685246, -.728312), (.728312, -.685246); Q = lambda u, v: (210 + U_[0] * u + V_[0] * v, 1062 + U_[1] * u + V_[1] * v); court = Polygon([Q(24, -48), Q(94, -48), Q(94, 46), Q(24, 46)])   # 築地本願寺の前庭
+    room = lambda g: flat(g.difference(houses(g)).difference(road.intersection(g.envelope.buffer(3)).buffer(1.5)).difference(wet).difference(pave).difference(court))
     gaien = box(-1330, -760, -850, -130); hama = box(-960, 1480, -180, 2130); hibiya = box(-1530, 0, -1020, 560)
     for w in wood:
         g = room(w)
@@ -104,6 +105,7 @@ def build(d, st, C, P, B, K, stops, cols, isle):
                 elif hibiya.contains(c): k = KEYAKI if r < .35 else KUSU if r < .65 else ICHO if r < .82 else KAEDE
                 else: k = SAKURA if r < .45 else KEYAKI if r < .7 else KUSU if r < .85 else MIZUKI
                 add(x, z, k, .95); count['公園'] += 1
+    for u, v in ((88, -20), (88, -30), (88, 30), (80, 40), (66, -44), (52, -44), (38, -44)): add(*Q(u, v), KUSU, .8)
     # ---- 分離帯の植え込み ----
     beds = []
     for q in isle:
@@ -120,8 +122,9 @@ def build(d, st, C, P, B, K, stops, cols, isle):
                 else: pts_ = [(p.x, p.y) for p in (ring.interpolate(k * ring.length / max(n, 1)) for k in range(n))]
                 for x, z in pts_: trees.append([round(x + rnd.uniform(-.1, .1), 1), round(z + rnd.uniform(-.1, .1), 1), LOW, round(rnd.uniform(.72, 1.0), 2)])
             if wide_:
-                for x, z in scatter(flat(m.buffer(-1.2)), 8.5):
-                    if free(x, z, 6) and clear(cross, x, z, 5): add(x, z, MIZUKI if m.area < 400 else KEYAKI, .85); count['分離帯'] += 1
+                yae = box(-215, -575, -30, -285).contains(m.centroid)   # 八重洲口の広場の島: 写真のとおり木を多めに
+                for x, z in scatter(flat(m.buffer(-.9 if yae else -1.2)), 5.2 if yae else 8.5):
+                    if free(x, z, 4.4 if yae else 6) and clear(cross, x, z, 5): add(x, z, (KEYAKI, SHINA, KUSU, KAEDE)[rnd.integers(4)] if yae else MIZUKI if m.area < 400 else KEYAKI, .82); count['分離帯'] += 1
     # ---- 歩道の柵: 広い道の縁石の 35cm 内側。横断歩道・角・車の出入り口は開ける ----
     fence, used = [], defaultdict(list)
     for r in d['roads']:
