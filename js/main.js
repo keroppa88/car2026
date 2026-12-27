@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261228-tk20';
+import { decorateOsmCity } from './osm-city.js?v=20261228-tk22';
 import { realFilm } from './real-film.js?v=20261228-metro2';
 import { LOOKS } from './real-looks.js?v=17';
 import { autoCasters, groundLast } from './real-range.js?v=4';
@@ -25,7 +25,7 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20261227-lean1';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261227-1';
-import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261227-1';
+import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
 import { buildAkagiMap } from './akagi-map.js?v=real25';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
@@ -2537,6 +2537,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const PLAYER_TRACK_HALF = 0.78;
 
   const aiCars = []; // { group, tilt, pos, heading, v, base, wps, idx, radius }
+  let tokyoLife = null;   // TOKYO: 走る車・駐車の車・人(js/tokyo-life.js)
   let osakaMob = null;   // 大阪のモブの車(簡易な車をたくさん。js/osaka-mob.js)
 
   // デモ自動運転のルートと、切り替え式デモカメラの状態
@@ -6912,6 +6913,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
+      if (COURSE_KEY === 'nihonbashi') tokyoEkiCity.ready?.then(async () => {
+        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=5')).tokyoLife(scene, city, { mobile: IS_MOBILE });
+        city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
+      }).catch((e) => console.warn('[tokyo-life]', e));
       if(WAKKANAI_COURSE){
         const {redLoop}=await import('./wakkanai-loop.js?v=3');
         wakLoop=redLoop(tokyoEkiCity.roadAxes);
@@ -10098,9 +10103,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       let targetKmh = curve > 0.6 ? 30 : curve > 0.35 ? 45 : curve > 0.18 ? 60 : 70;
       if (loop && curve > 1.2) targetKmh = 18;   // 折り返すような急な角(TOKYO)はもっと落とす
       if (!loop && left < 12) targetKmh = Math.min(targetKmh, 20 + left * 3);   // 終点の手前で減速
-      const target = targetKmh / 3.6;
+      const target = Math.min(targetKmh / 3.6, tokyoLife ? tokyoLife.cap(player) : Infinity);   // TOKYO: 前の車に追いついたら合わせる
       document.body.dataset.autoDriveTargetKmh = String(targetKmh);
-      return { throttle: speed < target, brake: speed > target + 2, handbrake: false, steer: clamp(diff * 2.0, -1, 1) };
+      return { throttle: speed < target, brake: speed > target + (tokyoLife ? .6 : 2), handbrake: false, steer: clamp(diff * 2.0, -1, 1) };
     }
     let wp = wps[autoIdx];
     const reach = Math.max(9, speed * 0.4);
@@ -10532,6 +10537,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           );
         }
       }
+      if (tokyoLife) for (const m of tokyoLife.solid(player.pos.x, player.pos.z)) collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW);   // TOKYO: 走る車・駐車の車
       if (osakaMob) for (const m of osakaMob.cars) {   // 大阪のモブの車
         if (m.placed && Math.abs(m.x - player.pos.x) < 8 && Math.abs(m.z - player.pos.z) < 8 && Math.abs(m.y - player.pos.y) < 3
           && collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW)) osakaMob.hit(m);
@@ -12804,6 +12810,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       updateVisitors?.(camera.position, weatherDuskLevel() > 0);
       if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, pedestrian?.active ? pedestrian.position : player.pos, mirrorView && !topView && !pedestrian?.active);
       else tokyoEkiCity?.update(dt, camera, mirrorView && !pedestrian?.active, topView);
+      tokyoLife?.update(pauseMode || musicMode ? 0 : dt, player, camera, neoLampsOn);
       if (NEO_COURSE) {
         // 街並み: CPU車は見える範囲(約400m)の半分、カメラから200m以内だけ描く(真上表示は全部)。
         // 80mより遠い車は車体を隠し、同じ大きさ・平均の色の箱で代わりに描く(灯火はそのまま)。

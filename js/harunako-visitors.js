@@ -2,7 +2,7 @@ import * as T from '../lib/three.module.js';
 import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 
 // Pixel rectangles from the bottom left of the transparent spring atlas.
-const sprites = [
+export const sprites = [
   [3,901,151,216], [227,909,104,208], [451,903,108,214],
   [675,897,69,220], [899,910,102,207], [1123,902,138,215],
   [3,680,125,213], [227,680,106,213], [451,680,155,213],
@@ -17,7 +17,7 @@ const sprites = [
 
 // Height, front, back, side. Keep joined hands, pushchairs and shared
 // props on a single card. Use the original pose if no other view exists.
-const poses = {
+export const poses = {
   father:[1.76,0],mother:[1.65,1],pram:[1.64,2],baby:[1.75,3],buggy:[1.74,4],
   child:[1.66,5,6,7],couple:[1.73,8,9,8],selfie:[1.78,10],
   map:[1.73,11,12,12],ice:[1.71,13],snack:[1.73,14],photo:[1.7,15],

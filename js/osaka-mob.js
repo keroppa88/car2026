@@ -351,13 +351,13 @@ export function createOsakaMob(THREE, scene, course, opt = {}) {
 // 赤城山・榛名山の駐車の車(利用者の指示: vox の車を簡易な車に。ミラー・バンパーなども付ける)。止まっているので灯りは光らせない
 // 駐車の車の窓: 透過はしない。ほぼ黒い窓に、見る角度で変わる空の反射をのせる(利用者の指示)。景色は映さず、空・雲・まわりの木の高さを式で作るので軽い
 //   フロント: 透明なガラス(ダッシュボードと座席がうっすら。上ほど空で白い) / 前の横: 黒に弱い反射 / 後ろの横とリア: smoked の割合の車はスモーク(真っ黒ではなく濃いグレーか、こい茶色まじり。大まかな反射)
-function parkedGlass(THREE, smoked) {
+export function parkedGlass(THREE, smoked, moving = false) {
   const day = { value: 1 }, m = new THREE.MeshLambertMaterial({ color: 0x0a0b0c, side: THREE.DoubleSide });
   m.name = 'ParkedCarGlass'; m.userData.day = day;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.glassDay = day;
     sh.vertexShader = 'attribute vec3 pane; varying vec3 vPane, vOut; varying float vCar;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      mat4 carAt = modelMatrix * instanceMatrix; vPane = pane; vOut = mat3(carAt) * normal; vCar = fract(sin(dot(floor(carAt[3].xz * 4. + .5), vec2(12.9898, 78.233))) * 43758.5453);`);
+      mat4 carAt = modelMatrix * instanceMatrix; vPane = pane; vOut = mat3(carAt) * normal; vCar = fract(sin(${moving ? 'float(gl_InstanceID) * 12.9898 + 3.' : 'dot(floor(carAt[3].xz * 4. + .5), vec2(12.9898, 78.233))'}) * 43758.5453);`);
     sh.fragmentShader = `uniform float glassDay; varying vec3 vPane, vOut; varying float vCar;
       float gH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float gN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gH(i), gH(i + vec2(1., 0.)), f.x), mix(gH(i + vec2(0., 1.)), gH(i + 1.), f.x), f.y); }
@@ -389,11 +389,11 @@ function parkedGlass(THREE, smoked) {
       }
       #include <output_fragment>`);
   };
-  m.customProgramCacheKey = () => 'parked-car-glass' + smoked;
+  m.customProgramCacheKey = () => 'parked-car-glass' + smoked + moving;
   return m;
 }
 
-export function placeParkedMobCars(THREE, scene, spots, { smoked = .7 } = {}) {
+export function placeParkedMobCars(THREE, scene, spots, { smoked = .7, made = null } = {}) {
   const G = buildMobCarGeos(THREE, { detail: true, glass: true }), n = spots.length;
   const COLORS = [0xe8e8e8, 0x1c1c1e, 0xa7abb0, 0x7d1d1d, 0x1f3a6b, 0xe8e8e8, 0x2f4a3a, 0xc9b88f, 0x5a5d62, 0xa7abb0, 0x8a2b1e, 0x24406e];
   const lam = (o) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...o });
@@ -408,6 +408,6 @@ export function placeParkedMobCars(THREE, scene, spots, { smoked = .7 } = {}) {
     (k % 2 ? headS : headR).setMatrixAt(k, mt); (k % 2 ? headR : headS).setMatrixAt(k, zero);
     body.setColorAt(k, c.setHex(COLORS[(k * 7 + 3) % COLORS.length]));
   });
-  for (const m of [body, dark, lamp, headR, headS, glass]) { m.name = 'parked-mob-cars'; m.computeBoundingSphere(); scene.add(m); }
+  for (const m of [body, dark, lamp, headR, headS, glass]) { m.name = 'parked-mob-cars'; m.computeBoundingSphere(); scene.add(m); made?.push(m); }
   return n;
 }

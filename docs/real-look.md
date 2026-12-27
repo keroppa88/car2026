@@ -109,3 +109,8 @@
 - **外壁**は `js/tokyo-facade.js`: 窓・ガラス・入口を壁の長さと高さから計算で描く。大きいビルはガラス張り・白い縦の柱・石の格子。となりとくっつく壁は窓なし。入口はいちばん大きい道の側。色は利用者の航空写真から。
 - **木**は `js/tokyo-green.js` と `picture/tokyo/trees.webp`(`tools/trees/tokyo.py`。赤城山・榛名湖の絵を使い、イチョウは形を円すいに整えて黄色に、松は色を深く)。通りごとの樹種は `tools/tokyo_tidy/green.py` の `STREET`。
 - 画面の設定は `real-looks.js` の `metro`(晩秋の晴れ。イチョウは黄色、ほかは緑)。
+
+### TOKYO: 見えない物を描かない・走る車・人(2026-12-28)
+- `js/tokyo-seen.js`: カメラから 1080 本の視線を伸ばし、手前のビルに隠れる物・ビルの裏側の壁・見上げている時の屋上を、描く三角形の表から外す。仕事は 11 コマに分ける。影はもとの形(`item.whole`)で描く。さえぎる物は `data.buildings`(地面から壁のある 5m 以上)だけ。
+- 確かめ方: `__sight.all()` にすると省かない画面になる。2 つの画面を引き算して、雲以外に差が出ないこと。
+- `js/tokyo-traffic.js`(動き)と `js/tokyo-life.js`(描く)。車線・停止線・駐車は `tools/tokyo_tidy/traffic.py`、人は `people.py`。`build.py` をやり直したら、この 2 つもこの順でやり直す。

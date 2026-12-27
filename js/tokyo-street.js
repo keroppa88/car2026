@@ -111,6 +111,7 @@ export function buildStreet(data, group) {
   }
   let seconds = 0, prevX = Infinity, prevZ = Infinity;
   return {
+    state: (phase) => signalState(seconds, phase, false),   // 走る車が見る、いまの信号
     setNight(on) {
       bulb.emissiveIntensity = on ? 1.6 : 0;
       for (const b of batches) if (b.material.transparent) b.mesh.visible = on;

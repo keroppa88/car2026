@@ -3186,7 +3186,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         import('./tokyo-markings.js?v=20261228-1'),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-rail-walls.json?v=1'))
           .then(r => r.ok ? r.json() : null).catch(() => null),
-        Promise.all([import('./tokyo-street.js?v=2'),
+        Promise.all([import('./tokyo-street.js?v=3'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=9')).then(r => r.ok ? r.json() : null).catch(() => null)
@@ -3305,7 +3305,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
     if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
-    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=3'); T('range', () => { range = rangeTokyo(city); }); }
+    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=6'); T('range', () => { range = rangeTokyo(city, data); }); }
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
@@ -3318,6 +3318,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     updateEnoden: (dt, x, z) => enoden?.update(dt, x, z),
     // 湘南: 段差の判定の基準にする高さ(ぶつかる前に居た所の地面)
     setBlockFrom: (x, z) => blocked.setFrom?.(x, z),
+    signal: (phase) => lampCtl?.state?.(phase),   // TOKYO: いまの信号(0 青 1 黄 2 赤)
     surfaceKind: (x, z) => (blocked.onRoad && blocked.onRoad(x, z) ? 1 : blocked.isSand && blocked.isSand(x, z) ? 2 : 0),
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null

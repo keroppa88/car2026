@@ -1,0 +1,152 @@
+"""TOKYO: 走る車の車線と、駐車の車の位置を作る → map/nihonbashi-traffic.json
+build.py(nihonbashi-tidy.json)のあとに動かす。車線は、画面に引いてある白線(js/tokyo-markings.js)と同じ割り方。左側通行。"""
+import json, random, collections
+from common import *
+
+MAIN = {'trunk': 13.5, 'primary': 13.5, 'secondary': 12.5, 'tertiary': 10.5, 'unclassified': 8.5}   # 走る道と、流れる速さ(m/s)
+rnd = random.Random(20261228)
+d, t = load('nihonbashi-city.json'), load('nihonbashi-tidy.json')
+drop = set(t['drop'])
+for i, v in t['roadPts'].items(): d['roads'][int(i)]['pts'] = v[0]
+C = unary_union([shape(w['o'], w['h']) for w in t['carriage']]); shapely.prepare(C)
+span = unary_union([q for i, r in enumerate(d['roads']) if i not in drop and r['bridge'] for p in [resample(r['pts'], 3)[0]] if len(p) > 1 for q in strip(p, np.full(len(p), -width(r) / 2), np.full(len(p), width(r) / 2))])   # 橋(車道の面とは別に描いている)
+inner = C.union(span).buffer(.05).buffer(-.8); shapely.prepare(inner)
+
+def kindof(r): return r['kind'].replace('_link', '')
+def runs(r):   # 走る車の道かどうか
+    k = kindof(r)
+    if k not in MAIN: return False
+    w = width(r); return w >= (3 if r['oneway'] else 5.6) and not (k == 'unclassified' and w < 6.5)
+
+deg = collections.Counter(tuple(q) for i, r in enumerate(d['roads']) if i not in drop for q in {tuple(p) for p in r['pts']})
+
+FULL = C.union(span).buffer(.05).buffer(-.05); shapely.prepare(FULL)
+_e = shapely.segmentize(FULL.boundary, 40); EDGE = STRtree([LineString(np.array(l.coords)[k:k + 2]) for l in getattr(_e, 'geoms', [_e]) for k in range(len(l.coords) - 1)])
+def room_at(q):   # 車道のふちまでの距離(外なら負)
+    p = shapely.points(q); ix, dd = EDGE.query_nearest(p, return_distance=True, all_matches=False); return dd * np.where(shapely.contains(FULL, p), 1, -1)
+
+def edges_at(i, r, s):   # 道のり s での右・左のふち
+    e = t['edges'].get(str(i)) if isinstance(t['edges'], dict) else t['edges'][i]
+    h = width(r) / 2
+    if not e: return np.full(len(s), h - .3), np.full(len(s), h - .3)
+    return np.interp(s, e[0], e[1]) - .3, np.interp(s, e[0], e[2]) - .3
+
+lanes, segs = [], []   # lanes: 点の列, 速さ, 組, 左から何番目
+for i, r in enumerate(d['roads']):
+    if i in drop or not runs(r): continue
+    P = [tuple(p) for p in r['pts']]; cum = np.concatenate([[0], np.cumsum([math.dist(a, b) for a, b in zip(P, P[1:])])])
+    cut = [0] + [k for k in range(1, len(P) - 1) if deg[P[k]] > 1] + [len(P) - 1]
+    for a, b in zip(cut, cut[1:]):
+        L = cum[b] - cum[a]
+        if L < .5: continue
+        n = max(2, int(L / 3) + 1); s = np.linspace(cum[a], cum[b], n)
+        p = np.stack([np.interp(s, cum, [q[0] for q in P]), np.interp(s, cum, [q[1] for q in P])], 1); nn = normals(p)
+        # 左(+)の向きを確かめる: 進む向き (dx,dz) の左は (dz,-dx)
+        T = np.gradient(p, axis=0); left = np.stack([T[:, 1], -T[:, 0]], 1); left /= np.linalg.norm(left, axis=1)[:, None] + 1e-9
+        R, Lf = edges_at(i, r, s); W = R + Lf; w = float(np.median(W))
+        N = max(1, min(int(r['lanes']), int(w / 2.35)))
+        def lane(u, back):
+            q = p + left * u[:, None]; g = room_at(q); low = (g < 1.25) & (g > -1.5)   # 縁石に近すぎる所は、広い方へ少し寄せる
+            if low.any():
+                mv = np.zeros(len(q)); best = g.copy()
+                for o in (.3, -.3, .6, -.6, .9, -.9, 1.2, -1.2):
+                    h = room_at(q + left * o); better = low & (best < 1.25) & (h > best + .1); mv[better] = o; best[better] = h[better]
+                mv = np.convolve(np.pad(mv, 2, mode='edge'), np.ones(5) / 5, 'valid'); q = q + left * mv[:, None]
+            return q[::-1] if back else q
+        for back in ([False] if r['oneway'] else [False, True]):
+            if r['oneway']: us = [(-R + W * (j + .5) / N) for j in range(N)][::-1]   # 左から
+            else:
+                M = max(2, N); half = M // 2
+                us = [(-R + W * (j + .5) / M) for j in range(half, M)][::-1] if not back else [(-R + W * (j + .5) / M) for j in range(half)]
+            segs.append(dict(a=P[a] if not back else P[b], b=P[b] if not back else P[a], v=MAIN[kindof(r)], road=i, lanes=[lane(u, back) for u in us], len=L))
+
+# つながり: 行き止まりに入らないよう、ぐるぐる回れる一番大きなまとまりだけ使う
+out_at = collections.defaultdict(list)
+for k, g in enumerate(segs): out_at[g['a']].append(k)
+def head(q, end): v = q[-1] - q[max(0, len(q) - 3)] if end else q[min(2, len(q) - 1)] - q[0]; return math.atan2(v[0], v[1])
+def turn(g, h):
+    a = head(h['lanes'][0], 0) - head(g['lanes'][0], 1); return (a + math.pi) % (2 * math.pi) - math.pi   # +: 左へ
+nxt = []
+for g in segs: nxt.append([k for k in out_at[g['b']] if abs(turn(g, segs[k])) < math.radians(112) and not (segs[k]['road'] == g['road'] and segs[k]['b'] == g['a'])])
+import networkx as nx
+G = nx.DiGraph(); G.add_nodes_from(range(len(segs))); G.add_edges_from((a, b) for a, v in enumerate(nxt) for b in v)
+bad = {k for k, g in enumerate(segs) if np.mean(shapely.contains_xy(inner, np.concatenate(g['lanes']))) < .8}   # 車道からはみ出す所(高架など)
+G.remove_nodes_from(bad); keep = sorted(k for c in nx.strongly_connected_components(G) if len(c) >= 50 for k in c); idx = {k: j for j, k in enumerate(keep)}
+print('区間', len(segs), '車道外', len(bad), '使う', len(keep), '延長km', round(sum(segs[k]['len'] for k in keep) / 1000, 1))
+
+# 停止線と信号: 車線が停止線を横切る所。信号は、その先で自分の方を向いている一番近い物
+SL = [LineString([(x - math.cos(a) * w / 2, z + math.sin(a) * w / 2), (x + math.cos(a) * w / 2, z - math.sin(a) * w / 2)]) for x, z, a, w in t['stoplines']]
+tree = STRtree(SL); sig = np.array([q[:4] for q in t['car']]); held = 0; blind = 0
+def stops(q):
+    global held, blind
+    l = LineString(q); o = []
+    for k in tree.query(l, predicate='intersects'):
+        X = l.intersection(SL[k])
+        if X.is_empty: continue
+        X = X.centroid; s = l.project(X); a, b = l.interpolate(max(0, s - 1)), l.interpolate(min(l.length, s + 1)); hx, hz = b.x - a.x, b.y - a.y; m = math.hypot(hx, hz) or 1; hx, hz = hx / m, hz / m
+        f = (sig[:, 0] - X.x) * hx + (sig[:, 1] - X.y) * hz; e = np.abs((sig[:, 0] - X.x) * hz - (sig[:, 1] - X.y) * hx); face = np.abs(np.sin(sig[:, 2]) * hx + np.cos(sig[:, 2]) * hz)
+        same = np.sin(sig[:, 2]) * hx + np.cos(sig[:, 2]) * hz
+        ok = (f > -4) & (f < 65) & (e < 22) & (same > .8)
+        if not ok.any(): blind += 1; continue
+        j = np.where(ok)[0][np.argmin((f + e)[ok])]; o.append([round(max(0, s - .6), 1), int(sig[j, 3])]); held += 1
+    return sorted(o)
+
+out = []
+for k in keep:
+    g = segs[k]; L = []
+    for q in g['lanes']:
+        l = LineString(q).simplify(.08); L.append([[round(v, 2) for c in l.coords for v in c], [v for e in stops(q) for v in e]])
+    N = [[idx[j], round(turn(g, segs[j]), 2)] for j in nxt[k] if j in idx]
+    out.append([g['v'], L, N])
+print('停止線', held, '信号なし', blind, '車線', sum(len(g[1]) for g in out))
+
+# ---- 駐車の車 ----
+used = {segs[k]['road'] for k in keep}; CAR = (1.95, 4.75); near = []
+def rect(x, z, a, w=CAR[0], l=CAR[1]):
+    f = np.array([math.sin(a), math.cos(a)]); n = np.array([f[1], -f[0]]); c = np.array([x, z]); return Polygon([c + f * l / 2 * i + n * w / 2 * j for i, j in ((1, 1), (1, -1), (-1, -1), (-1, 1))])
+solid = [shape(b['p']) for b in d['buildings']]
+solid += [Point(q[0], q[1]).buffer(.35) for q in t['lamps']] + [Point(t['trees'][k], t['trees'][k + 1]).buffer(.5) for k in range(0, len(t['trees']), 4)]
+solid += [Point(q[0], q[1]).buffer(max(q[3], q[4]) / 2) for q in t['piers'] + t['railPiers']]
+solid += [rect(q[0], q[1], q[2], q[4], q[3]) for q in t.get('fences', []) if len(q) > 4] if 0 else []
+solid = STRtree(solid); cross = STRtree([Point(q[0], q[1]).buffer(q[3] / 2 + 3) for q in t['crosswalks']] + [Point(q[0], q[1]).buffer(4) for q in t['stoplines']])
+knots = STRtree([Point(q) for q, c in deg.items() if c > 1]); start = Point(398.4, -685.4)
+lot = []
+for p in d['parking']:
+    g = shape(p['o'], p.get('h') or []).buffer(-.35)
+    g = max(polys(g), key=lambda v: v.area, default=None)
+    if g is None or g.area < 25: continue
+    q = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]; e = q[1] - q[0], q[2] - q[1]; u, v = (e if np.linalg.norm(e[0]) > np.linalg.norm(e[1]) else e[::-1]); o = q.mean(0); lu, lv = np.linalg.norm(u), np.linalg.norm(v); u, v = u / lu, v / lv
+    if lv >= 5.2:   # 長い辺に沿って直角に。奥行きがあれば、通路 6m をはさんで向かい合わせに並べる
+        row, y = [], -lv / 2 + 2.6; row.append((y, 1)); y += 5.2 + 6
+        while y + 2.6 <= lv / 2 + .2:
+            row.append((y, -1)); y += 5.2
+            if y + 2.6 <= lv / 2 + .2: row.append((y, 1)); y += 5.2 + 6
+        spots = [(o + u * x + v * y, math.atan2(*(v * s))) for y, s in row for x in np.arange(-lu / 2 + 1.4, lu / 2 - 1.2, 2.6)]
+    else: spots = [(o + u * x, math.atan2(*u)) for x in np.arange(-lu / 2 + 2.6, lu / 2 - 2.4, 5.6)]
+    n = 0
+    for c, a in spots:
+        b = rect(*c, a)
+        if rnd.random() < .72 or n >= 5 or not g.buffer(.3).contains(b) or len(solid.query(b.buffer(.15), predicate='intersects')) or b.distance(start) < 25: continue
+        if rnd.random() < .25: a += math.pi
+        lot.append((c[0] + rnd.uniform(-.08, .08), c[1] + rnd.uniform(-.08, .08), a + rnd.uniform(-.02, .02))); n += 1
+side = []
+for i, r in enumerate(d['roads']):   # 裏通りの左はし(走る車が通らない道だけ)
+    if i in drop or i in used or r['bridge'] or r['kind'] not in ('residential', 'unclassified', 'tertiary', 'service'): continue
+    w = width(r)
+    if w < (4.9 if r['oneway'] else 6): continue
+    p, s = resample(r['pts'], 1.5)
+    if s[-1] < 26: continue
+    R, Lf = edges_at(i, r, s); T = np.gradient(p, axis=0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-9; left = np.stack([T[:, 1], -T[:, 0]], 1); at = rnd.uniform(9, 700)
+    while at < s[-1] - 9:
+        k = int(np.searchsorted(s, at)); sg = 1 if r['oneway'] or rnd.random() < .5 else -1; e = (Lf if sg > 0 else R)[k] + .3
+        c = p[k] + left[k] * sg * (e - 1.25); a = math.atan2(*(T[k] * sg)); b = rect(*c, a)
+        if C.contains(b) and R[k] + Lf[k] + .6 > 4.9 and not len(solid.query(b.buffer(.2), predicate='intersects')) and not len(cross.query(b, predicate='intersects')) and not len(knots.query(Point(c).buffer(9), predicate='intersects')) and b.distance(start) > 25: side.append((c[0], c[1], a)); at += rnd.uniform(260, 800)
+        else: at += 5
+park, seen = [], []
+for q in lot + side:
+    b = rect(*q)
+    if any(abs(q[0] - o[0]) < 6 and abs(q[1] - o[1]) < 6 and b.intersects(o[2]) for o in seen): continue
+    seen.append((q[0], q[1], b)); park.append([round(q[0], 2), round(q[1], 2), round(q[2], 3)])
+print('駐車: 駐車場', len(lot), '道ばた', len(side), '合計', len(park))
+json.dump({'segs': out, 'park': park}, open('map/nihonbashi-traffic.json', 'w'), separators=(',', ':'))
+import os; print('書き出し', round(os.path.getsize('map/nihonbashi-traffic.json') / 1e6, 2), 'MB')
