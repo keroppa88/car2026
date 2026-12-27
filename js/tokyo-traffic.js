@@ -54,7 +54,9 @@ export function createTraffic(net, { count = 28, signal = () => 0, random = Math
   function spawn(c, pl, first) {
     const f = [Math.sin(pl.heading), Math.cos(pl.heading)], lead = first ? 0 : Math.min(110, pl.v * 5), cx = pl.x + f[0] * lead, cz = pl.z + f[1] * lead;
     for (let n = 0; n < 14; n++) {
-      const a = random() * PI2, r = first ? 25 + random() * 190 : 70 + random() * 200, list = cells.get(key(cx + Math.sin(a) * r, cz + Math.cos(a) * r)); if (!list) continue;
+      const mine = n < 9 && random() < .8, a = random() * PI2, r = first ? 25 + random() * 190 : 70 + random() * 200;   // 多くは、いま走っている道の前と後ろに出す
+      const t = first ? (random() < .7 ? 24 + random() * 230 : -24 - random() * 110) : random() < .72 ? 192 + random() * 120 : -62 - random() * 90, X = mine ? pl.x + f[0] * t : cx + Math.sin(a) * r, Z = mine ? pl.z + f[1] * t : cz + Math.cos(a) * r;
+      let list = cells.get(key(X, Z)); if (!list) continue; if (mine) { list = list.filter((o) => Math.abs((o[2] - pl.x) * f[1] - (o[3] - pl.z) * f[0]) < 20); if (!list.length) continue; }
       const [l, s, x, z] = list[Math.floor(random() * list.length)], dx = x - pl.x, dz = z - pl.z, d = Math.hypot(dx, dz), front = (dx * f[0] + dz * f[1]) / (d || 1);
       if (d > 330 || d < (first ? 22 : front > .5 ? 190 : front > -.2 ? 110 : 60)) continue;   // 目の前に急に出さない
       if (l.stops.some(([q0]) => s > q0 && s < q0 + 30) || s > l.L - 1) continue;
