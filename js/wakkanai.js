@@ -23,6 +23,7 @@ import { loadArt } from './tree-art.js?v=5';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
+import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -305,6 +306,9 @@ export async function buildWakkanai(root, config, lights) {
     if(house[0]===-17926&&house[1]===14384)house.splice(0,4,-17931,14341,453,163);
     if((house[0]===-17873&&house[1]===14192)||(house[0]===-17839&&house[1]===14282))house[2]=0;
   }
+  // 北洋ふ頭の油槽所: 四角い家で代用していたタンクと小屋をなくし、wakkanai-tanks.js で作る
+  for(const house of houses)if(house[0]>-37370&&house[0]<-34880&&house[1]>-10490&&house[1]<-9480&&
+    inside(house[0]/10,house[1]/10,depotPlot))house[2]=0;
   // Drawn clearance on the eastern hills: one long building.
   const hillPlot=[[-942,1839.75],[-851.5,1817],[-735.5,1848.5],[-739.75,1934.5],[-886,2000.5],[-991,1979.25],[-1003.75,1882.25],[-968.25,1833.5]];
   for(const house of houses)if(house[0]>-10040&&house[0]<-7350&&house[1]>18170&&house[1]<20010&&
@@ -606,7 +610,8 @@ export async function buildWakkanai(root, config, lights) {
   const atMinami=minamiStation(root,heightAt);
   const atKomadori=komadoriHospital(root,heightAt);
   const atHall=daikokuHall(mesh,heightAt);
-  const occupied=(x,z,r) => atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
+  const atDepot=oilDepot(root,heightAt);
+  const occupied=(x,z,r) => atDepot(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -721,7 +726,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      vending.blocked(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      vending.blocked(x,z,r) || atDepot(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       (heightAt(x, z) < 0.35 || wet(x, z)) && !fordable(x, z) ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
@@ -1493,6 +1498,10 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   // Carry the same paving under the pavement edge, up to the station corner.
   drape([[-4190.7,-1911],[-4190,-1911],[-4190,-1896.4],[-4190.7,-1896.4]],yards,0,true);
   const lots=parking.slice();
+  for(const [shade,poly] of depotPaving){   // 油槽所の舗装(衛星写真)
+    currentLot={base:quayConcrete.clone().multiplyScalar(shade),x:poly[0][0],z:poly[0][1]};
+    lots.push(poly); drape(poly,yards,0,true);
+  }
   shopPaving((poly,out)=>{if(out===yards)lots.push(poly);drape(poly,out)}, yards, paint);
   // Share the surveyed seam so there is no grass sliver between the two finishes.
   const plazaCorner=[-3649.5,204.25],streetCorner=[-3636.5,180.75];
