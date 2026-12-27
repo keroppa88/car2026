@@ -26,7 +26,7 @@ import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
 import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=6';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
-import { baseFence, gatePaving } from './wakkanai-fence.js?v=1';
+import { baseFence, gatePaving } from './wakkanai-fence.js?v=2';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
 import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=4';
 import * as T from '../lib/three.module.js';
