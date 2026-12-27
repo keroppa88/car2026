@@ -116,6 +116,28 @@ export const LOOKS = {
     glow: .07, contrast: .12, grain: .024, smear: 1, crisp: .30,
     car: { hemi: .84, sun: .70, colour: 0xfff4e6 },
   },
+  // TOKYO: 晩秋の晴れた都心。澄んだ青空、低めのあたたかい日差し、ビルの谷間の青い日陰。イチョウは黄色、ほかの木は緑
+  metro: {
+    sun: [-.50, .62, .60],
+    levels: [[800, 4], [720, 0], [630, 0], [540, 0], [450, 0]],
+    nightLines: 630,
+    sunlight: [1.10, .97, .80], sunPower: 2.05,
+    skylight: [.50, .60, .78], skyPower: .92, skyLow: .62,
+    bounce: [.92, .86, .76], bouncePower: .26,
+    shadowSoft: [1.1, 2.2],
+    yellow: 0,
+    turf: { colour: .72, tint: [.98, .92, .74], from: [.02, .10] },
+    leaf: { colour: .82, tint: [.78, .80, .66], from: [.03, .14] },
+    road: 1.35,
+    wallFoot: .84,
+    haze: [4200, .58],
+    far: null,
+    sea: 'own',
+    horizon: [.74, 6.0],
+    clouds: { kind: 'winter', shade: [.76, .81, .87], light: [.975, .97, .96], speed: .0014, amount: .45 },
+    glow: .10, contrast: .20, grain: .022, smear: 1, crisp: .30,
+    car: { hemi: .60, sun: .84, colour: 0xfff1da },
+  },
   // 嵐が丘: イングランドの荒野。低い雲に覆われた、風の強い曇りの日。日差しはごく弱く、影はほとんど出ない
   moor: {
     sun: [.62, .56, .52],

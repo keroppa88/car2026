@@ -191,7 +191,13 @@ export function drawTokyoSpan(ctx, r, body, half, emit, fill, excluded) {
     for (let k = 0; k <= n; k++) {
       if (k === 0 && rows.length) continue;
       const cx = x+dx*k/n, cz = z+dz*k/n;
-      const edges = [-1,1].map(side => {
+      const edges = r.ed ? [-1,1].map(side => {   // ならしたふち(tools/tokyo_tidy/lanes.py): [道のり, 右, 左, 右に縁石, 左に縁石, 右にふち, 左にふち]
+        const [at, right, left, kr, kl, hr, hl] = r.ed, q = (r.from || 0) + distance + len*k/n;
+        let j = 1; while (j < at.length-1 && at[j] < q) j++;
+        const list = side > 0 ? left : right, t = Math.min(1, Math.max(0, (q-at[j-1]) / ((at[j]-at[j-1]) || 1))), e = list[j-1]+(list[j]-list[j-1])*t;
+        const raised = !!(side > 0 ? kl : kr), found = side > 0 ? hl : hr, divider = r.oneway && side < 0 && r.lanes >= 2 && !raised;
+        return { u: side*(e-(raised ? 0.3 : divider ? 0.25 : found ? 0.45 : 0.3)), raised, divider, shift: null };
+      }) : [-1,1].map(side => {
         const shift = ctx.curb(cx+side*half*nx, cz+side*half*nz, side*nx, side*nz, Math.min(1.8,half*0.4));
         const raised = shift !== null;
         const divider = r.oneway && side < 0 && r.lanes >= 2 && !raised;

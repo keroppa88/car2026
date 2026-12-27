@@ -1,0 +1,37 @@
+// TOKYO の木・植え込み・歩道の柵。場所は tools/tokyo_tidy/green.py、絵は tools/trees/tokyo.py
+import * as T from '../lib/three.module.js';
+import { loadArt, hash } from './tree-art.js?v=5';
+import { treeGrove } from './tree-grove.js?v=3';
+// 樹種 → 絵のます(green.py の番号順): ケヤキ、サクラ、カエデ・プラタナス、シナノキ、イチョウ、松、ハナミズキ、クスノキ、低木
+const CELLS = [[0, 1, 2], [3, 4], [5, 6], [7, 5], [8, 9, 10], [11], [12, 3], [15, 7], [13, 13, 14]];
+const box = (o, x, y, z, a, w, h, d, top) => {   // w: 横、d: a の向き
+  const tx = Math.sin(a) * d / 2, tz = Math.cos(a) * d / 2, nx = Math.cos(a) * w / 2, nz = -Math.sin(a) * w / 2, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [x + nx * s + tx * t, z + nz * s + tz * t]);
+  for (let k = 0; k < 4; k++) { const [p, q] = c[k], [r, s] = c[(k + 1) % 4], l = Math.hypot(r - p, s - q) || 1, n = [(s - q) / l, 0, -(r - p) / l]; for (const v of [[p, y, q], [r, y, s], [r, y + h, s], [p, y, q], [r, y + h, s], [p, y + h, q]]) { o.p.push(...v); o.n.push(...n); } }
+  if (top) for (const k of [0, 2, 1, 0, 3, 2]) { o.p.push(c[k][0], y + h, c[k][1]); o.n.push(0, 1, 0); }
+};
+export async function buildGreen(tidy, city, sun) {
+  const art = await loadArt('picture/tokyo/trees.webp?v=1'), big = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
+  for (let i = 0; i < t.length; i += 4) {
+    const [x, z, k, h] = [t[i], t[i + 1], t[i + 2], t[i + 3]], c = CELLS[k], r = hash(x, z, 3), kind = c[Math.floor(hash(x, z, 1) * c.length)] + (r < .5 ? .5 : 0);
+    if (k === 8) low.push({ x, y: .12, z, h, kind, w: 1.15 }); else { big.push({ x, y: .1, z, h, kind, w: (k === 4 ? .95 : 1) * (.9 + hash(x, z, 5) * .2) }); }
+  }
+  const out = [treeGrove({ art, trees: big, sun, name: 'tokyo-trees', reach: 360, night: 210, cap: 1500, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 95, night: 60, cap: 1300, tone: .80, whole: false })];
+  for (const o of out) city.add(o.mesh); city.userData.lineside = [...(city.userData.lineside || []), ...out];
+  return big.length;
+}
+// 植え込みの土と草の面、歩道の柵(どちらも絵を待たずに作れる)
+export function buildBeds(tidy, city) {
+  const v2 = ([x, z]) => new T.Vector2(x, z), P = [];
+  for (const { o, h } of tidy.beds) { const V = [...o, ...h.flat()]; let f; try { f = T.ShapeUtils.triangulateShape(o.map(v2), h.map((r) => r.map(v2))); } catch { continue; } for (const [a, b, c] of f) for (const k of [a, c, b]) P.push(V[k][0], .19, V[k][1]); }
+  const mesh = (p, n, m, name) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); const q = new T.Mesh(g, m); q.name = name; q.matrixAutoUpdate = false; q.userData.noLift = true; city.add(q); };
+  if (P.length) mesh(P, P.map((v, i) => i % 3 === 1 ? 1 : 0), new T.MeshLambertMaterial({ color: 0x4d5a30, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -6 }), 'tokyo-beds');
+  const o = { p: [], n: [] };
+  for (const l of tidy.fences) {
+    let rest = 0; for (let i = 1; i < l.length; i++) {
+      const [x, z] = l[i - 1], [X, Z] = l[i], L = Math.hypot(X - x, Z - z), a = Math.atan2(X - x, Z - z); if (L < .05) continue;
+      for (let d = 0; d < L; d += 40) { const e = Math.min(L, d + 40), m = (d + e) / 2 / L, cx = x + (X - x) * m, cz = z + (Z - z) * m; box(o, cx, .92, cz, a, .06, .06, e - d, true); box(o, cx, .55, cz, a, .04, .04, e - d); }
+      let d = rest; for (; d < L; d += 2.5) box(o, x + (X - x) * d / L, .14, z + (Z - z) * d / L, a, .07, .82, .07); rest = d - L;
+    }
+  }
+  mesh(o.p, o.n, new T.MeshLambertMaterial({ color: 0xa9aca9 }), 'tokyo-fence');
+}
