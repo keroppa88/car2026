@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=14';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=15';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -85,7 +85,7 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           #define SIDE(v) abs(2. * texture2D(depthTex, st + v).x - texture2D(depthTex, st + 2. * (v)).x - depth)
           vec3 X = SIDE(dx) < SIDE(-dx) ? a : b, Y = SIDE(dy) < SIDE(-dy) ? c : d;
           vec3 N = normalize(cross(X, Y)); if (dot(N, p) > 0.) N = -N;
-          if (N.y < -.15 && p.y < 0.) N = vec3(0., 1., 0.);   // 目より下の面が下を向くことはない(重ねた路面の、奥行きのずれによる誤り)
+          if (N.y < -.15 && p.y < 0.${L.domes ? ' && !(dist < 500. && raw.b - raw.r > .05)' : ''}) N = vec3(0., 1., 0.);   // 目より下の面が下を向くことはない(重ねた路面の、奥行きのずれによる誤り)
           vec3 W = p + camPos;
           vec3 base = pow(raw, vec3(2.2)) * gain;
           float hi = max(raw.r, max(raw.g, raw.b)), lo = min(raw.r, min(raw.g, raw.b)), sat = (hi - lo) / max(hi, .02);
