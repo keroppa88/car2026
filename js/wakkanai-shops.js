@@ -1068,20 +1068,20 @@ function buildSubaru(height,box,face,group){
 // boxes, blue over orange. Its width
 // and heading follow the drawn quadrilateral.
 function buildTwinSign(height,box,face){
-  const site={x:-1808.2,z:1621.4,yaw:.2765},w=8.16,thick=1.2;
-  const foot=Math.min(...[-2.6,2.6].map(u=>height(...world(site,u,0))));
+  const site={x:-1808.2,z:1621.4,yaw:.2765},w=6.53,thick=.6,geo=[13.44,3.12],auto=[9.56,2.88];   // 板: 中心の高さ・縦。大きさ 0.8 倍・厚さ 1/2・柱の太さ 1/3(利用者の指示)
+  const foot=Math.min(...[-2.08,2.08].map(u=>height(...world(site,u,0))));
   function part(u,y,wide,high,deep,color,solid=false){
     const [px,pz]=world(site,u,0);
     box(px,foot+y,pz,wide,high,deep,color,solid,site.yaw);
   }
-  for(const u of [-2.6,2.6])part(u,7,1.1,15,1.1,0xeceeee,true);
-  part(0,13.05,w,3.9,thick,0x00a2e8);
-  part(0,8.2,w,3.6,thick,0xff7f27);
+  for(const u of [-2.08,2.08])part(u,7,.37,15,.37,0xeceeee,true);
+  part(0,geo[0],w,geo[1],thick,0x00a2e8);
+  part(0,auto[0],w,auto[1],thick,0xff7f27);
   for(const f of [-1,1]){
     const [x,z]=world(site,0,f*thick/2);
     const angle=site.yaw+(f<0?Math.PI:0);
-    face(x,foot+13.05,z,angle,w,3.9,'GEO');
-    face(x,foot+8.2,z,angle,w,3.6,'AUTOBACS');
+    face(x,foot+geo[0],z,angle,w,geo[1],'GEO');
+    face(x,foot+auto[0],z,angle,w,auto[1],'AUTOBACS');
   }
 }
 
