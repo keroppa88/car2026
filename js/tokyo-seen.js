@@ -6,7 +6,7 @@ import * as T from '../lib/three.module.js';
 const R = 3, C = 18, BIG = 26;   // さえぎる物の升 m / 並べておく升 m / 大きい三角形とみなす大きさ m
 const FACING = /^(tokyo-(bldg|tower)|plateau-(landmarks|detail))$/;
 
-export function seeTokyo(items, data) {
+export function seeTokyo(items, data, under = []) {
   const [X0, Z0, X1, Z1] = [data.bounds[0] - 60, data.bounds[1] - 60, data.bounds[2] + 60, data.bounds[3] + 60];
   // さえぎる物: 地面まで壁のあるビルの、中に完全に入っている升だけ(少し小さめに見る)
   const W = Math.ceil((X1 - X0) / R), H = Math.ceil((Z1 - Z0) / R), tall = new Uint8Array(W * H); let top = 0;
@@ -49,21 +49,24 @@ export function seeTokyo(items, data) {
     else for (let j = Math.max(0, Math.floor((G.z0 - Z0) / C)); j <= Math.min(h - 1, Math.floor((G.z1 - Z0) / C)); j++) for (let i = Math.max(0, Math.floor((G.x0 - X0) / C)); i <= Math.min(w - 1, Math.floor((G.x1 - X0) / C)); i++) (at[j * w + i] ||= []).push(G);
     G.cells = null; G.tris = Int32Array.from(G.tris);
   }
-  const need = new Float32Array(w * h).fill(9), hit = []; let mark = 0;
+  // 掘割・トンネル(ひとまとまりで描く物): 通っている升のどれも見えない時は出さない
+  const pit = new Set(); for (const o of under) { const A = o.geometry.attributes.position?.array || []; for (let i = 0; i < A.length; i += 9) pit.add(cell((A[i] + A[i + 3] + A[i + 6]) / 3, (A[i + 2] + A[i + 5] + A[i + 8]) / 3)); } pit.delete(-1); const show = under.map((o) => o.visible);
+  const need = new Float32Array(w * h).fill(9), done = new Float32Array(w * h).fill(-9), hit = []; let mark = 0;
   const RAYS = 1080, LOOK = 6, MAKE = 4, sin = new Float32Array(RAYS), cos = new Float32Array(RAYS); for (let i = 0; i < RAYS; i++) { sin[i] = Math.sin((i + .37) / RAYS * Math.PI * 2); cos[i] = Math.cos((i + .37) / RAYS * Math.PI * 2); }
   function look(x, y, z, reach, from = 0, step = 1) {   // 視線。need[升] = その升で見える一番低い角度(高さ/距離)
+    const home = tall[Math.floor((z - Z0) / R) * W + Math.floor((x - X0) / R)] > y;   // カメラがビルの中に入った時は、そのビルを出るまでさえぎらない
     for (let r = from; r < RAYS; r += step) {
-      const dx = sin[r], dz = cos[r]; let up = -9, last = -1;
+      const dx = sin[r], dz = cos[r]; let up = -9, last = -1, inn = home;
       for (let d = 1; d < reach; d += d < 500 ? 2.4 : 4.5) {
         const X = x + dx * d - X0, Z = z + dz * d - Z0; if (X < 0 || Z < 0) break; const i = (X / R) | 0, j = (Z / R) | 0; if (i >= W || j >= H) break;
         const k = ((Z / C) | 0) * w + ((X / C) | 0); if (k !== last) { last = k; if (need[k] === 9) hit.push(k); if (up < need[k]) need[k] = up; if (up > (262 - y) / d) break; }
-        const t = tall[j * W + i]; if (t) { const a = (t - y) / d; if (a > up) up = a; }
+        const t = tall[j * W + i]; if (inn) { if (t > y) continue; inn = false; } if (t) { const a = (t - y) / d; if (a > up) up = a; }
       }
     }
   }
   const e = { x: 1e9, y: 0, z: 1e9 }, stat = { ms: 0, tris: 0, full: tiles.reduce((s, t) => s + (t.ix ? t.ix.length : t.full.attributes.position.count) / 3, 0) }; let on = null;
   for (const t of tiles) { const m = new T.Mesh(t.full, t.o.material); m.name = t.o.name; m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(t.o.matrixWorld); m.renderOrder = t.o.renderOrder; t.it.whole = m; }   // 影用: もとの形のまま
-  function use(k) { if (on === k) return; on = k; for (const t of tiles) { t.o.geometry = k ? t.seen : t.full; t.it.none = false; } }
+  function use(k) { if (on === k) return; on = k; for (const t of tiles) { t.o.geometry = k ? t.seen : t.full; t.it.none = false; } if (!k) under.forEach((o, i) => { o.visible = show[i]; }); }
   let job = null;
   function start(x, y, z, fx, fz) { job = { k: 0, x, y, z, fx, fz }; e.x = x; e.y = y; e.z = z; for (const k of hit) need[k] = 9; hit.length = 0; }
   function work(k) {
@@ -85,10 +88,13 @@ export function seeTokyo(items, data) {
     }
     if (part < MAKE) return; let all = 0;
     for (const t of tiles) { t.it.none = !t.n; all += t.n / 3; if (t.was === t.sum && t.last === t.n) continue; t.was = t.sum; t.last = t.n; t.seen.setDrawRange(0, t.n); if (t.n) { const A = t.seen.index; A.array.set(t.next.subarray(0, t.n)); A.updateRange.offset = 0; A.updateRange.count = t.n; A.needsUpdate = true; } }
-    stat.tris = all;
+    stat.tris = all; done.set(need); let open = false; for (const c of pit) { const d = Math.hypot(X0 + ((c % w) + .5) * C - x, Z0 + (((c / w) | 0) + .5) * C - z); if (d < 1300 && (d < 60 || (2 - y) / d >= need[c] - .02)) { open = true; break; } }
+    under.forEach((o, i) => { o.visible = show[i] && open; });
   }
   return {
     stat, tiles,
+    // 点(x, z)の高さ top までの物が、見えるかどうか(wide: 横の広がり)
+    sees(x, z, top, wide = 0) { if (!on) return true; const d = Math.hypot(x - e.x, z - e.z); for (let i = wide ? -1 : 1; i < 2; i += 2) for (let j = wide ? -1 : 1; j < 2; j += 2) { const c = cell(x + i * wide, z + j * wide); if (c < 0 || done[c] < 9 && (top + 1 - e.y) / Math.max(1, d - 14) >= done[c] - .03) return true; } return false; },
     all() { use(false); },
     // 調べる仕事は 11 コマに分ける(6 コマで視線、5 コマで表の作り直し)。はじめと、大きく飛んだ時は 1 回で
     update({ x, y, z }) {

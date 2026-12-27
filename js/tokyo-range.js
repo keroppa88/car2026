@@ -1,7 +1,7 @@
 // TOKYO: 見える範囲だけ描く。大きい 1 つの塊を区画に分け、遠い区画・後ろの区画を出さない(湘南の shonan-range.js と同じ考え方)
 import * as T from '../lib/three.module.js';
 import { split } from './shonan-range.js?v=6';
-import { seeTokyo } from './tokyo-seen.js?v=4';
+import { seeTokyo } from './tokyo-seen.js?v=6';
 // [前, 後ろ, 区画の大きさ, 影を落とすか](m)
 const RULES = { 'tokyo-bldg': [900, 60, 0, true], 'tokyo-tower': [3600, 60, 0, true], 'tokyo-honganji': [900, 60, 0, true], 'plateau-landmarks': [4200, 60, 640, true], 'plateau-detail': [420, 40, 320, false], 'tokyo-fence': [230, 20, 160, true], 'tokyo-beds': [700, 30, 320, false], 'tokyo-pillars': [1100, 40, 0, true], 'pwalk-top': [750, 40, 320, false], 'pwalk-curb': [320, 20, 240, false],
   'tokyoeki-markings': [1400, 50, 400, false], shutoko: [2200, 60, 400, true], 'shutoko-road': [1500, 60, 400, false], 'shutoko-line': [900, 40, 400, false], rail: [800, 50, 400, true], 'rail-track': [360, 40, 240, false], lines: [520, 30, 320, false], other: [1300, 50, 400, true] };
@@ -20,7 +20,7 @@ export function rangeTokyo(city, data) {
     else add(o, name);
   }
   for (const { o } of items) o.traverse((q) => { q.matrixWorldAutoUpdate = false; });
-  const f = new T.Vector3(), sight = seeTokyo(items, data); globalThis.__sight = sight;
+  const f = new T.Vector3(), sight = seeTokyo(items, data, city.children.filter((o) => /^shutoko-(trench|tunnel|cover)/.test(o.name))); globalThis.__sight = sight;
   return {
     update(camera, mirror = false, all = false, night = false) {
       camera.getWorldDirection(f); const l = Math.hypot(f.x, f.z) || 1, fx = f.x / l, fz = f.z / l, { x, y, z } = camera.position, down = f.y < -.75, high = Math.max(0, y - 4); let n = 0;

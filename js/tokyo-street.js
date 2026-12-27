@@ -121,12 +121,14 @@ export function buildStreet(data, group) {
       for (const s of signals) s.material.map = s.maps[signalState(seconds,s.phase,s.ped)];
       if (!camera) return;
       const {x,z} = camera.position;
-      if ((x-prevX)**2+(z-prevZ)**2 < 25**2) return;
+      if ((x-prevX)**2+(z-prevZ)**2 < 8**2) return;
       prevX=x; prevZ=z;
+      const sight = globalThis.__sight;
       for (const {mesh,matrices} of batches) {
         mesh.count = 0;
         for (const m of matrices) {
-          if ((x-m[12])**2+(z-m[14])**2 > 320**2) continue;
+          const d = (x-m[12])**2+(z-m[14])**2;
+          if (d > 320**2 || d > 45**2 && sight && !sight.sees(m[12],m[14],9,2)) continue;   // ビルに隠れた街灯・信号は描かない
           mesh.instanceMatrix.array.set(m,16*mesh.count++);
         }
         mesh.instanceMatrix.needsUpdate = true;

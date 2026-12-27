@@ -2768,7 +2768,7 @@ function buildBarriers(data, g, native) {
 // ほかのマップと同じ絵(tree-art.js)の低木とササを 1 株ずつ、低い所は草の株を、自車の近くだけ描く
 const LINESIDE_SUN = new THREE.Vector3(-.47, .70, .53).normalize();   // real-looks.js の summer と同じ向き
 async function plantLineside(data, g, native, railCheck = null) {
-  const [{ loadArt, hash }, { treeGrove }, { grassTufts }] = await Promise.all([import('./tree-art.js?v=5'), import('./tree-grove.js?v=3'), import('./grass-tufts.js?v=2')]), art = await loadArt('picture/akagi/trees.webp?v=11');
+  const [{ loadArt, hash }, { treeGrove }, { grassTufts }] = await Promise.all([import('./tree-art.js?v=5'), import('./tree-grove.js?v=4'), import('./grass-tufts.js?v=2')]), art = await loadArt('picture/akagi/trees.webp?v=11');
   const shrubs = [], blades = [], ground = (x, z) => native?.at(x, z)?.y ?? 0, half = (x, z) => hash(x, z, 9) < .5 ? .5 : 0, rail = (x, z, r) => !!railCheck?.(x, z, r);
   for (const b of data.bushes || []) {
     const tall = b.h >= 2;
@@ -3186,7 +3186,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         import('./tokyo-markings.js?v=20261228-1'),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-rail-walls.json?v=1'))
           .then(r => r.ok ? r.json() : null).catch(() => null),
-        Promise.all([import('./tokyo-street.js?v=3'),
+        Promise.all([import('./tokyo-street.js?v=4'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=9')).then(r => r.ok ? r.json() : null).catch(() => null)
@@ -3282,7 +3282,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('plantGroves', () => plantThicket(groves, city, planting, 'grove'));
       T('leafyHedges', () => leafyHedges(city, seeded));
     } else if (tidy) {   // TOKYO: 街路樹・公園の木・植え込み・柵
-      city.add(polyFill(data.woods, 0.03, 0x5d6b3c)); const { buildGreen, buildBeds } = await import('./tokyo-green.js?v=3'); T('buildBeds', () => buildBeds(tidy, city));
+      city.add(polyFill(data.woods, 0.03, 0x5d6b3c)); const { buildGreen, buildBeds } = await import('./tokyo-green.js?v=4'); T('buildBeds', () => buildBeds(tidy, city));
       buildGreen(tidy, city, new THREE.Vector3(-.50, .62, .60).normalize()).then((n) => { document.body.dataset.osmTrees = String(n); }).catch((e) => console.warn('[osm-city] 街路樹', e));
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
@@ -3305,7 +3305,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
     if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
-    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=6'); T('range', () => { range = rangeTokyo(city, data); }); }
+    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=8'); T('range', () => { range = rangeTokyo(city, data); }); }
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);

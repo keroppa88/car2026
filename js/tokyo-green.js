@@ -1,7 +1,7 @@
 // TOKYO の木・植え込み・歩道の柵。場所は tools/tokyo_tidy/green.py、絵は tools/trees/tokyo.py
 import * as T from '../lib/three.module.js';
 import { loadArt, hash } from './tree-art.js?v=5';
-import { treeGrove } from './tree-grove.js?v=3';
+import { treeGrove } from './tree-grove.js?v=4';
 // 樹種 → 絵のます(green.py の番号順): ケヤキ、サクラ、カエデ・プラタナス、シナノキ、イチョウ、松、ハナミズキ、クスノキ、低木
 const CELLS = [[0, 1, 2], [3, 4], [5, 6], [7, 5], [8, 9, 10], [11], [12, 3], [15, 7], [13, 13, 14]];
 const box = (o, x, y, z, a, w, h, d, top) => {   // w: 横、d: a の向き
@@ -15,7 +15,8 @@ export async function buildGreen(tidy, city, sun) {
     const [x, z, k, h] = [t[i], t[i + 1], t[i + 2], t[i + 3]], c = CELLS[k], r = hash(x, z, 3), kind = c[Math.floor(hash(x, z, 1) * c.length)] + (r < .5 ? .5 : 0);
     if (k === 8) low.push({ x, y: .12, z, h, kind, w: 1.15 }); else { big.push({ x, y: .1, z, h, kind, w: (k === 4 ? .95 : 1) * (.9 + hash(x, z, 5) * .2) }); }
   }
-  const out = [treeGrove({ art, trees: big, sun, name: 'tokyo-trees', reach: 360, night: 210, cap: 1500, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 95, night: 60, cap: 1300, tone: .80, whole: false })];
+  const sees = (...q) => globalThis.__sight?.sees(...q) ?? true;   // ビルに隠れた木は描かない
+  const out = [treeGrove({ sees, art, trees: big, sun, name: 'tokyo-trees', reach: 360, night: 210, cap: 1500, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 95, night: 60, cap: 1300, tone: .80, whole: false })];
   for (const o of out) city.add(o.mesh); city.userData.lineside = [...(city.userData.lineside || []), ...out];
   return big.length;
 }
