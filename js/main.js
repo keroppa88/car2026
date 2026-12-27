@@ -26,7 +26,7 @@ import { buildMoorMap } from './moor-map.js?v=20261227-lean1';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261227-1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261227-1';
-import { buildAkagiMap } from './akagi-map.js?v=real21';
+import { buildAkagiMap } from './akagi-map.js?v=real22';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';

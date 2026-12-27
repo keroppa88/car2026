@@ -437,6 +437,23 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     const area = meadowCol(x, z) ? MEADOW : inAny(bushes, x, z) ? BUSHY : null;
     for (let c = 0; c < 3; c++) colors[k * 3 + c] = area ? area[c] * (0.92 + 0.16 * mix) : forest[c] + (bush[c] - forest[c]) * mix * (akagi ? 0 : 0.2)   /* 赤城山は波のしま模様なし(利用者の指示) */;
   }
+  // 駐車場の中へ、外の高い地面の三角がかぶらないようにする(舗装の上に黒い森の地面が出て、影のように見えた。利用者の指示)。
+  // 舗装の面に 50cm おきの点を取り、地面がそこより上なら、三角の 3 つの角を必要なだけ少し下げる
+  if (akagi) for (const P of parkings) {
+    const top = P.y - 0.08, pts = [];
+    for (let x = P.x0; x <= P.x1; x += 0.5) for (let z = P.z0; z <= P.z1; z += 0.5) if (inPoly(P, x, z)) pts.push([x, z]);
+    P.pts.forEach(([x, z], i) => { const [u, v] = P.pts[(i + 1) % P.pts.length], m = Math.ceil(Math.hypot(u - x, v - z) / 0.5); for (let k = 0; k < m; k++) pts.push([x + (u - x) * k / m, z + (v - z) * k / m]); });
+    for (let pass = 0, hit = true; pass < 40 && hit; pass++) {
+      hit = false;
+      for (const [x, z] of pts) {
+        const fx = (x - minX) / G.cell, fz = (z - minZ) / G.cell, ix = Math.floor(fx), iz = Math.floor(fz); if (ix < 0 || iz < 0 || ix >= cols || iz >= lines) continue;
+        const tx = fx - ix, tz = fz - iz, a = iz * (cols + 1) + ix, b = a + cols + 1;
+        const w = tx + tz <= 1 ? [[a, 1 - tx - tz], [a + 1, tx], [b, tz]] : [[b + 1, tx + tz - 1], [b, 1 - tx], [a + 1, 1 - tz]];
+        const over = w.reduce((q, [k, t]) => q + verts[k * 3 + 1] * t, 0) - top; if (over < 0.002) continue;
+        const sum = w.reduce((q, [, t]) => q + t * t, 0); for (const [k, t] of w) verts[k * 3 + 1] -= over * t / sum; hit = true;
+      }
+    }
+  }
   // 三角形: 道から遠い所(コース外の山。利用者の指示)は 4×4 升目(24m)を 1 つの区画にまとめて粗く描く。
   //   区画のまん中の点から、ふちの点へ扇形に張る。となりが細かい所の辺だけ、ふちの点をすべて使う(すき間ができない)
   // 三角形: 道から遠い所(コース外の山。利用者の指示)は粗く描く。90m 以上: 4×4 升目(24m)を 1 区画、500m 以上: 8×8 升目(48m)を 1 区画。
