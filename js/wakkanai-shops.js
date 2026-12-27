@@ -1068,13 +1068,13 @@ function buildSubaru(height,box,face,group){
 // boxes, blue over orange. Its width
 // and heading follow the drawn quadrilateral.
 function buildTwinSign(height,box,face){
-  const site={x:-1808.2,z:1621.4,yaw:.2765},w=6.53,thick=.6,geo=[13.44,3.12],auto=[9.56,2.88];   // 板: 中心の高さ・縦。大きさ 0.8 倍・厚さ 1/2・柱の太さ 1/3(利用者の指示)
-  const foot=Math.min(...[-2.08,2.08].map(u=>height(...world(site,u,0))));
+  const site={x:-1808.2,z:1621.4,yaw:.2765},k=.8,w=8.16*k,thick=1.2*k/2,pole=1.1*k/3,geo=[13.05*k,3.9*k],auto=[8.2*k,3.6*k],post=2.6*k;   // 元の看板を高さも含めて全体 0.8 倍にしてから、板の厚さ 1/2、柱の太さ 1/3(利用者の指示)。geo・auto は板の中心の高さと縦
+  const foot=Math.min(...[-post,post].map(u=>height(...world(site,u,0))));
   function part(u,y,wide,high,deep,color,solid=false){
     const [px,pz]=world(site,u,0);
     box(px,foot+y,pz,wide,high,deep,color,solid,site.yaw);
   }
-  for(const u of [-2.08,2.08])part(u,7,.37,15,.37,0xeceeee,true);
+  for(const u of [-post,post])part(u,7*k,pole,15*k,pole,0xeceeee,true);
   part(0,geo[0],w,geo[1],thick,0x00a2e8);
   part(0,auto[0],w,auto[1],thick,0xff7f27);
   for(const f of [-1,1]){
