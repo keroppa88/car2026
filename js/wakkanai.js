@@ -18,7 +18,7 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=2';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=5';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=22';
+import { groves } from './wakkanai-groves.js?v=23';
 import { loadArt } from './tree-art.js?v=5';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
@@ -26,6 +26,7 @@ import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
 import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=6';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
+import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=2';
 import * as T from '../lib/three.module.js';
 
 // Origin 141.73E, 45.4N. East = +x, south = +z. Stored coordinates in decimetres.
@@ -318,6 +319,8 @@ export async function buildWakkanai(root, config, lights) {
     inside(house[0]/10,house[1]/10,depotPlot))house[2]=0;
   // 稚内空港: 四角い家で代用していた建物をなくし、wakkanai-airport.js で作る
   for(const house of houses)if(airportHouses.has(house[0]+','+house[1]))house[2]=0;
+  // 坂ノ下神社: 四角い家で代用していた社殿をなくし、wakkanai-shrine.js で作る
+  for(const house of houses)if(house[0]===-57725&&house[1]===26262)house[2]=0;
   // Drawn clearance on the eastern hills: one long building.
   const hillPlot=[[-942,1839.75],[-851.5,1817],[-735.5,1848.5],[-739.75,1934.5],[-886,2000.5],[-991,1979.25],[-1003.75,1882.25],[-968.25,1833.5]];
   for(const house of houses)if(house[0]>-10040&&house[0]<-7350&&house[1]>18170&&house[1]<20010&&
@@ -622,7 +625,8 @@ export async function buildWakkanai(root, config, lights) {
   const atDepot=oilDepot(root,heightAt);
   const manor=mansion(root,heightAt);
   const port=airport(root,heightAt);
-  const occupied=(x,z,r) => atDepot(x,z,r) || manor.blocked(x,z,r) || port.blocked(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
+  const atShrine=shrine(root,heightAt);
+  const occupied=(x,z,r) => atDepot(x,z,r) || manor.blocked(x,z,r) || port.blocked(x,z,r) || atShrine(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
     towerBase(x,z,r) || cemetery(x,z) || bridge.near(x,z) || blocked(x,z,r) || wet(x,z) || atStore(x,z,r) || atStation(x,z,r) ||
     atHospital(x,z,r) || railway.blocked(x,z,r) || inHarbour(x,z,r);
@@ -666,7 +670,7 @@ export async function buildWakkanai(root, config, lights) {
   for(let k=0;k<h.length;k++)if(cover.ground[k]&16&&h[k]>0){   // 川から 40 m ほどまで
     let by=false;for(let j=-2;j<=2&&!by;j++)for(let i=-2;i<=2;i++)if(pond.has(k+i+j*1201)){by=true;break}
     const x=(k%1201-600)*16,z=(Math.floor(k/1201)-400)*16;if(by&&inside(x,z))riverside.cells.push([x,z])}
-  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{parkArt,rowanArt,rowanArt2,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,wild,banks:riverside,hillside:taken.hillside,
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||nearCornerLot(x,z,3),{parkArt,rowanArt,rowanArt2,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,wild,sasa:[{plot:shrinePlot,clear:shrineClear}],banks:riverside,hillside:taken.hillside,
     town:(x,z)=>[-3,0,3].some(i=>[-3,0,3].some(j=>urban[Math.round(x/16+600)+i+1201*(Math.round(z/16+400)+j)]))});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
@@ -737,7 +741,7 @@ export async function buildWakkanai(root, config, lights) {
     bounds: () => [-9500, -6000, 8420, 5230],
     onTerrain: (fn) => fn([floor]),
     isBlocked: (x, z, r = 0) =>
-      vending.blocked(x,z,r) || atDepot(x,z,r) || manor.blocked(x,z,r) || port.blocked(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
+      vending.blocked(x,z,r) || atDepot(x,z,r) || manor.blocked(x,z,r) || port.blocked(x,z,r) || atShrine(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || atShed(x,z,r) || atFerry(x,z,r) || atHall(x,z,r) || towerBase(x,z,r) || walls.blocked(x,z,r) || atCar(x,z,r) || bridge.blocked(x,z,r) || !inside(x, z) ||
       (heightAt(x, z) < 0.35 || wet(x, z)) && !fordable(x, z) ||
       inHarbour(x, z, r) ||
       atStore(x, z, r) ||
@@ -2956,6 +2960,7 @@ function placeLookup(places){
   rect('稚内火葬場',-404.9375,3283.0625,12,18.7,-Math.atan2(205.8,307.7));
   rect('開基百年記念塔',tx,tz,12,12,bearing);
   rect(...mansionPlace);
+  rect(...shrinePlace);
   for(const p of airportPlaces)rect(...p);
   rect('稚内灯台',-6637.4,-5501.2,8,8);
   for(const [x,z] of windSites)rect('稚内市水道部風力発電所',x,z,1.3,1.3);

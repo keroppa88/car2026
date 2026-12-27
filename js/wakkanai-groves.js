@@ -55,7 +55,7 @@ const COMMON=[0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,rowanArt2,sun,streets,taken,hillside,town,wild,banks}){
+export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,rowanArt2,sun,streets,taken,hillside,town,wild,banks,sasa=[]}){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
@@ -105,6 +105,15 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,row
   };
   for(const t of park)if(!t.street&&(banks.has(t.x,t.z)||hillside(t.x,t.z,300)))for(let n=0;n<2;n++){const a=hash(t.x,t.z,55+n)*6.28,d=1.2+hash(t.x,t.z,57+n)*4;if(hash(t.x,t.z,59+n)<.62)grow(t.x+Math.cos(a)*d,t.z+Math.sin(a)*d,1)}
   for(const [cx,cz] of banks.cells)for(let n=0;n<8;n++){const x=cx+(hash(cx,cz,n)-.5)*16,z=cz+(hash(cz,cx,n+20)-.5)*16;if(lump(x,z,11,61)>.57)grow(x,z,.85)}
+  // ササやぶ(神社のまわり): 囲みの中いっぱいに。参道と建物のまわりはあける
+  for(const {plot,clear} of sasa){
+    const xs=plot.map(p=>p[0]),zs=plot.map(p=>p[1]);
+    for(let gx=Math.min(...xs);gx<Math.max(...xs);gx+=1.15)for(let gz=Math.min(...zs);gz<Math.max(...zs);gz+=1.15){
+      const x=gx+(hash(gx,gz,81)-.5)*1.1,z=gz+(hash(gx,gz,82)-.5)*1.1;
+      if(!inside(x,z,plot)||clear(x,z)||!wild(x,z)||blocked(x,z,.5)||hash(gx,gz,83)>.45+.5*lump(x,z,9,84))continue;
+      brush.push({x,z,y:height(x,z)-.1,h:.62+hash(gx,gz,85)*.55,kind:14+Math.floor(hash(gx,gz,86)*2)+flip(x,z),w:1.05+hash(gx,gz,87)*.35,deep:0});
+    }
+  }
   const under=treeGrove({art:parkArt,trees:brush,sun,name:'wakkanai-brush',reach:140,night:55,cap:1400,tone:.86,whole:false});
   // 木の根元: 歩道の中の四角い土と草
   const pad=grassTufts({spots:pads.map(t=>[t.x,t.y+.095,t.z,t.turn,1.25,1]),name:'wakkanai-tree-pads',reach:90,night:0,cap:260,geometry:padShape(),map:padMap()});
