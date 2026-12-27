@@ -157,6 +157,7 @@ export const MAP_CONFIGS = {
   },
   sea: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: '海岸線',
     file: 'map/searoad01.glb',
     preview: 'picture/sea.png',
@@ -366,6 +367,7 @@ export const MAP_CONFIGS = {
   },
   moor: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: '嵐が丘',
     realLook: 'moor',
     file: 'procedural:moor',
@@ -381,8 +383,6 @@ export const MAP_CONFIGS = {
     ignoreMapWallCollisions: true,
     // 草原では森林地帯と同じ砂煙を車の後ろに出す。
     sandMaterialAliases: ['GunmaGrass'],
-    dustNormalInterval: 0.06,
-    dustHeavyInterval: 0.012,
     dustScale: 1.12,
     dustColor: [164, 133, 86],
     loopMode: 'none',
@@ -476,12 +476,11 @@ export const MAP_CONFIGS = {
   // tools/akagi/make_akagi.py → map/akagi-course.json → js/akagi-map.js
   akagi: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: '赤城山',
     realLook: 'touge',   // 実写風の画面。設定は real-looks.js、部品は akagi-real.js
     file: 'procedural:akagi',
     preview: 'picture/akagi.png?v=20261117',
-    dustNormalInterval: 0.056,   // 草地の砂煙は榛名湖(0.028 / 0.012)の半分の量(利用者の指示)
-    dustHeavyInterval: 0.024,
     courseData: 'map/akagi-course.json?v=20261227-2',
     scale: 1,
     roadMaterial: 'GunmaRoad',
@@ -517,6 +516,7 @@ export const MAP_CONFIGS = {
   // 榛名山: 県道33号(渋川松井田線)の頂上側 〜 伊香保。赤城山と同じ作り(tools/haruna/make_haruna.py)
   haruna: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: '榛名山',
     file: 'procedural:haruna',
     preview: 'picture/haruna.png?v=20261126',
@@ -553,6 +553,7 @@ export const MAP_CONFIGS = {
   // 榛名湖: 湖を一周する道(県道33号と湖の東・北の道、約5.3km)。赤城山と同じ作りで、つなぎ目のない輪(tools/harunako/make_harunako.py)
   harunako: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: '榛名湖',
     realLook: 'spring',     // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
     file: 'procedural:haruna',
@@ -589,6 +590,7 @@ export const MAP_CONFIGS = {
   },
   route66: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: 'ルート66',
     file: 'map/route66/sa01.glb',
     preview: 'picture/root66.png',
@@ -616,8 +618,6 @@ export const MAP_CONFIGS = {
     // 乗って走れる面にだけ加え、壁判定からは外さない(建物の壁は壁のまま)。
     drivableMaterialAliases: [...ROUTE66_GROUND_MATERIALS, '[Color M00]', 'M00', '[Color M01]'],
     sandMaterialAliases: ['[Formica Beige]', 'Formica Beige'],
-    dustNormalInterval: 0.06,
-    dustHeavyInterval: 0.012,
     dustScale: 1.12,
     dustColor: [164, 133, 86],
     supportSurfaceMode: 'drivable',
@@ -873,6 +873,7 @@ export const MAP_CONFIGS = {
   },
   shonan: {
     ...commonMap,
+    dustNormalInterval: 0.04, dustHeavyInterval: 0.012,   // 砂煙の量(通常)。草地などの「少し」は main.js の groundDustAt
     label: '湘南',
     realLook: 'summer',     // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
     // 木・柵・街灯などの見た目の部品は当たり判定にしない(建物・水は osm-city の判定で止まる)

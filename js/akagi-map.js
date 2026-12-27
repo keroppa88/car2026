@@ -2498,6 +2498,8 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
   const softGroundAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt' || oldAsphAt(x, z)) return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
+  // 砂煙の出る所: 草地と、砂・土の所(舗装は出ない)
+  const dustAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || oldAsphAt(x, z)) return false; const r = roadAt(x, z); if (r && r.d <= R + SHOULDER + 0.3) return false; return !!gp || inAny(sands, x, z) || softGroundAt(x, z); };
   const start = data.start ?? 0, goal = data.goal ?? n - 1;
   // 姫百合駐車場側の発進位置: ゴール地点に最も近い駐車場の道路側の縁から、場内へ約3m入った位置。
   const parkingStart = (() => {
@@ -2683,7 +2685,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { dustAt, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }

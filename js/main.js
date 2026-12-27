@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261228-a27';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261228-a28';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -26,7 +26,7 @@ import { buildMoorMap } from './moor-map.js?v=20261227-lean1';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261227-1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261227-1';
-import { buildAkagiMap } from './akagi-map.js?v=real22';
+import { buildAkagiMap } from './akagi-map.js?v=real23';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
@@ -242,6 +242,20 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let car2PlayerTravelFromX;
   let car2PlayerTravelFromZ;
   let playerOnSand = false;
+  // 砂煙の量(利用者の指示): 砂は通常、赤城山・榛名山・榛名湖の砂と草地、海岸線と嵐が丘の草地は少し。舗装は 0
+  let playerDust = 0;
+  const DUST_LIGHT = 0.4;
+  function groundDustAt(surface) {
+    const name = String([].concat(surface.object.material ?? [])[0]?.name ?? '').toLowerCase(), { x, z } = player.pos;
+    if (AKAGI_COURSE) return name !== 'gunmaroad' && gunmaCourse?.dustAt?.(x, z) ? DUST_LIGHT : 0;
+    if (COURSE_KEY === 'moor') return name === 'gunmashoulder' ? 1 : playerOnSand ? DUST_LIGHT : 0;   // 舗装のふちの泥と砂利は通常
+    if (COURSE_KEY === 'sea') {   // 砂浜(道より 2m 以上低い)と、土手・野原の草地
+      if (roadMeshes.includes(surface.object)) return 0;
+      if (playerOnSand || (name.includes('wood_chips') && surface.point.y < -1.5)) return 1;
+      return /wood_chips|soil_04|f0\d/.test(name) ? DUST_LIGHT : 0;
+    }
+    return playerOnSand ? 1 : 0;
+  }
   let mapRayTop = 1000;
   let mapRayBottom = -1000;
   const mapDebugStats = { treesPlaced: 0, treeCandidatesExcluded: 0, treesExcludedByRoad: 0 };
@@ -2338,14 +2352,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     document.body.dataset.seaSandDustPuffs = '0';
   }
 
-  function emitSandDust(fx, fz, sx, sz, dt, heavy = false) {
+  // amount: 砂煙の量。1 = 通常、DUST_LIGHT = 少し(草地など。粒の数と大きさを減らす)
+  function emitSandDust(fx, fz, sx, sz, dt, heavy = false, amount = 1) {
     const rx = player.pos.x - fx * 1.5;
     const rz = player.pos.z - fz * 1.5;
     // 通常走行でも薄く出し、ドリフト時は高密度にする。森林地帯は設定値で
     // ウッドチップらしい土埃の量へ調整する。
-    const interval = heavy
+    const interval = (heavy
       ? (MAP_CONFIG.dustHeavyInterval ?? 0.012)
-      : (MAP_CONFIG.dustNormalInterval ?? 0.028);
+      : (MAP_CONFIG.dustNormalInterval ?? 0.028)) / amount;
     dustTimer += dt;
     while (dustTimer > interval) {
       dustTimer -= interval;
@@ -2357,7 +2372,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         player.pos.y + 0.22,
         rz + sz * side + (Math.random() - 0.5) * 0.55
       );
-      const dustScale = MAP_CONFIG.dustScale ?? 1;
+      const dustScale = (MAP_CONFIG.dustScale ?? 1) * (amount < 1 ? 0.8 : 1);
       s.scale.setScalar((0.8 + Math.random() * 0.45) * dustScale);
       const d = s.userData;
       d.life = 0;
@@ -10536,7 +10551,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // custom maps: collide with vertical structures, ride on the surface
     let slopePitch = 0;
     let mapSurfaceAligned = false;
-    playerOnSand = false;
+    playerOnSand = false; playerDust = 0;
     if (mapRoot) {
       let roadSurface = keepCar2OnRoad();
       const wrongLayerAfterWall = roadSurface
@@ -10557,7 +10572,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const cap = PLAYER_TOP_SPEED * 0.5, sp = player.vel.length();
           if (sp > cap) player.vel.multiplyScalar(Math.max(cap / sp, Math.exp(-2.5 * dt)));
         }
+        playerDust = groundDustAt(roadSurface);
         document.body.dataset.playerSurface = playerOnSand ? 'sand' : 'drivable';
+        document.body.dataset.playerDust = String(playerDust);
         mapFallVelocity = 0;
         mapMissingSurfaceTime = 0;
         // 中心面の法線でバンクを取得する。親グループが旋回角を持つため、
@@ -10821,8 +10838,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
     // D02砂浜は通常走行でも砂煙を出す。ドリフト中は発生間隔を短くして濃くする。
     const sandDustHeavy = player.drifting && Math.abs(vS) > 1.6;
-    if (playerOnSand && player.vel.length() > 1.0 && dustPool.length) {
-      emitSandDust(fx, fz, sx, sz, dt, sandDustHeavy);
+    if (playerDust > 0 && player.vel.length() > 1.0 && dustPool.length) {
+      emitSandDust(fx, fz, sx, sz, dt, sandDustHeavy, playerDust);
     } else if (player.drifting && Math.abs(vS) > 1.6) {
       emitTyreFx(fx, fz, sx, sz, dt);
     }
