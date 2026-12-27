@@ -558,7 +558,7 @@ export const MAP_CONFIGS = {
     realLook: 'spring',     // 実写風の画面(js/real-looks.js)。手順は docs/real-look.md
     file: 'procedural:haruna',
     preview: 'picture/harunako.png?v=1',
-    courseData: 'map/harunako-course.json?v=20261228-1',
+    courseData: 'map/harunako-course.json?v=20261228-2',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
@@ -879,9 +879,9 @@ export const MAP_CONFIGS = {
     // 木・柵・街灯などの見た目の部品は当たり判定にしない(建物・水は osm-city の判定で止まる)
     ignoreMapWallCollisions: true,
     file: null,
-    surfaceData: 'map/shonan-surfaces.json?v=20261227-2',
+    surfaceData: 'map/shonan-surfaces.json?v=20261228-1',
     preview: 'picture/shonan.png',
-    cityData: 'map/shonan-city.json?v=20261227-2',
+    cityData: 'map/shonan-city.json?v=20261228-1',
     scale: 1,
     assetRevision: '20261022-tokyoeki-3',
     spawnSearchRadius: 40,

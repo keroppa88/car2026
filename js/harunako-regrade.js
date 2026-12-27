@@ -1,7 +1,7 @@
 // 榛名湖: 決めた所だけ、地面を切り取って細かく作りなおす(利用者の指示)。
 //  quay  … 東の岸。直角に折れたコンクリートの護岸。前は水、後ろは護岸の高さからもとの地面へなめらかに
 //  lot   … 駐車場の広場を水平に。まわりは土手で元の地面へ
-//  roads … 斜面にそって横に傾いていた道を、横だけ水平に。山側は切り取って擁壁、谷側は盛り土の土手
+//  roads … 斜面にそって横に傾いていた道を、横だけ水平に。山側は切り取って擁壁、谷側は盛り土の土手。soil を付けた道は、壁を作らず両側とも土と草の斜面に
 // もとの地面の三角形を、作りなおす形できっちり切り抜いてからはめるので、すき間も重なりもできない。
 import * as T from '../lib/three.module.js';
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)},mix=(a,b,t)=>a+(b-a)*t;
@@ -85,7 +85,7 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
   const tone=[.09,.14,.042];let layer=0;
   // 急な土手がのっぺり見えないように、草の色へ濃淡を付ける
   const hash=(i,j)=>{const v=Math.sin(i*127.1+j*311.7)*43758.5453;return v-Math.floor(v)},shade=(x,z)=>.74+.52*(hash(Math.round(x*5),Math.round(z*5))*.45+(.5+.5*Math.sin(x*.55+Math.sin(z*.4)*1.7)*Math.sin(z*.47-x*.13))*.55);
-  function put(faces,{hard=false,colour=tone,name='akagi-roadside',material=ground.material}={}){
+  function put(faces,{hard=false,colour=tone,tint=null,name='akagi-roadside',material=ground.material}={}){
     const P=[],I=[],map=new Map(),id=p=>{const k=hard?P.length+'':p.map(v=>Math.round(v*200)).join();if(!map.has(k)){map.set(k,P.length/3);P.push(...p)}return map.get(k)};
     for(const q of faces){
       // 向きを上にそろえる
@@ -94,7 +94,7 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
     }
     if(!I.length)return null;
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));
-    g.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:P.length},(_,i)=>colour[i%3]*shade(P[i-i%3],P[i-i%3+2])),3));g.setIndex(I);
+    g.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:P.length},(_,i)=>{const n=i-i%3;return (tint?tint(P[n],P[n+1],P[n+2])[i%3]:colour[i%3])*shade(P[n],P[n+2])}),3));g.setIndex(I);
     const flat=g.toNonIndexed();if(hard)flat.computeVertexNormals();else{g.computeVertexNormals();flat.setAttribute('normal',g.toNonIndexed().attributes.normal)}
     const m=new T.Mesh(flat,material);m.name=name;scenery.add(m);return m;
   }
@@ -122,6 +122,18 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
   }
   const concrete=new T.MeshLambertMaterial({name:'HarunakoConcrete',vertexColors:true,side:T.DoubleSide}),walls=[];
   const lay=(faces,opt)=>{const m=put(faces,opt);if(m)parts.push(m);keepY(faces);seams.push(faces)};
+  // 土の斜面: 傾きは場所ごとに少しずつ変え、面は細かく割って、上は丸く・すそはゆるく。中ほどはところどころ土が見える
+  const wave=(x,z)=>.5+.25*Math.sin(x*.23+z*.31+1.3*Math.sin(z*.11))+.25*Math.sin(z*.53-x*.37+.7),slope=(x,z,s)=>.62+.34*wave(x+s*9,z);
+  const EARTH=[.15,.117,.066],earthy=new Map(),ek=(x,y,z)=>[x,y,z].map(v=>Math.round(v*200)).join();
+  const earthTint=(x,y,z)=>{const e=earthy.get(ek(x,y,z))||0;return tone.map((v,i)=>mix(v,EARTH[i],e))};
+  function soilBank(f,a,b){   // f: [道側 a, 道側 b, 上 b, 上 a]
+    const U=4,V=9,out=[],pt=(u,t)=>{
+      const p=f[0].map((v,k)=>mix(mix(v,f[1][k],u),mix(f[3][k],f[2][k],u),t)),rise=mix(a,b,u),big=Math.min(1,Math.max(0,(Math.abs(rise)-.3)/1.2)),n=wave(p[0]*2.1,p[2]*1.9),rough=hash(Math.round(p[0]*20),Math.round(p[2]*20));
+      if(t>0&&t<1)p[1]+=-Math.sin(t*2*Math.PI)*.055*rise+(n-.5)*.34*big*Math.sin(t*Math.PI)+(rough-.5)*.05*big;
+      earthy.set(ek(...p),big*smooth(t/.12)*smooth((1-t)/.3)*smooth((n*.8+rough*.18-.36)/.42));return p};
+    const G=Array.from({length:U+1},(_,i)=>Array.from({length:V+1},(_,j)=>pt(i/U,j/V)));
+    for(let i=0;i<U;i++)for(let j=0;j<V;j++)out.push([G[i][j],G[i+1][j],G[i+1][j+1],G[i][j+1]]);return out;
+  }
   const lines=(list,step)=>{const o=[...new Set(list)].sort((a,b)=>a-b),r=[];for(let i=0;i+1<o.length;i++){const n=Math.max(1,Math.ceil((o[i+1]-o[i])/step-1e-6));for(let k=0;k<n;k++)r.push(o[i]+(o[i+1]-o[i])*k/n)}r.push(o.at(-1));return r};
 
   // ---- 護岸 ----
@@ -176,13 +188,13 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
     const M=p.length,fixed=p[0].length>2;let y=p.map(q=>fixed?q[2]:base(q[0],q[1]));
     for(let n=0;n<(fixed?4:18);n++)y=y.map((v,i)=>i&&i+1<M?(y[i-1]+2*v+y[i+1])/4:v);
     const dir=p.map((q,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(M-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [(b[0]-a[0])/l,(b[1]-a[1])/l]});
-    const faces=[],bank=[],wallF=[],sections=[];
+    const faces=[],bank=[],wallF=[],soil=[],plan=[],sections=[];
     for(let i=0;i<M;i++){
       const [cx,cz]=p[i],[ux,uz]=dir[i],Y=y[i],w=Math.min(1,smooth(R.blend[0]?i/R.blend[0]:1),smooth(R.blend[1]?(M-1-i)/R.blend[1]:1)),both=[];
       for(const s of [-1,1]){
         const P=o=>[cx-uz*s*o,cz+ux*s*o],H=o=>base(...P(o)),free=o=>room(...P(o))>.12;
         let f=R.half;while(f>.5&&!free(f))f-=.25;
-        const cut=H(Math.min(f+.4,14))>Y+.05,k=cut?3.2:-.65;let m=f+.15;
+        const cut=H(Math.min(f+.4,14))>Y+.05,k=cut?(R.soil?slope(cx,cz,s):3.2):-.65;let m=f+.15;
         while(m<16&&free(m+.25)&&(cut?Y+k*(m-f)<H(m):Y+k*(m-f)>H(m)))m+=.25;
         if(m>f+.16&&free(m+.25)){let a=m-.25,b=m;for(let n=0;n<7;n++){const c=(a+b)/2;if(cut?Y+k*(c-f)<H(c):Y+k*(c-f)>H(c))a=c;else b=c}m=b}   // ぶつかる所をくわしく(ふちが波打たないように)
         const last=!free(m+.25)?m:m;let e=last;while(e<last+1.5&&free(e+.25))e+=.25;
@@ -197,16 +209,18 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
       for(const s of [0,1]){
         const a=A.both[s],b=B.both[s];
         faces.push([A.c,B.c,b.flat,a.flat]);
-        const f=[a.flat,b.flat,b.mid,a.mid];(a.cut&&b.cut&&Math.max(a.rise,b.rise)>.5?wallF:null)?.push(f);
-        if(!wallF.includes(f)){   // 土手は 3 段に割る
+        const f=[a.flat,b.flat,b.mid,a.mid];(!R.soil&&a.cut&&b.cut&&Math.max(a.rise,b.rise)>.5?wallF:null)?.push(f);
+        plan.push(faces.at(-1),f,[a.mid,b.mid,b.out,a.out]);
+        if(R.soil)soil.push(...soilBank(f,a.rise,b.rise));
+        else if(!wallF.includes(f)){   // 土手は 3 段に割る
           const g=(p,q,t)=>p.map((v,k)=>v+(q[k]-v)*t);for(let r=0;r<3;r++)bank.push([g(f[0],f[3],r/3),g(f[1],f[2],r/3),g(f[1],f[2],(r+1)/3),g(f[0],f[3],(r+1)/3)]);
         }
         bank.push([a.mid,b.mid,b.out,a.out]);
       }
     }
-    const all=[...faces,...bank,...wallF],flat2=q=>q.map(v=>[v[0],v[2]]);
-    cutOut(all.flatMap(q=>[[q[0],q[1],q[2]],[q[0],q[2],q[3]]]).map(flat2));
-    const m=put([...faces,...bank]);if(m)parts.push(m);keepY(all);seams.push(all);
+    const all=[...faces,...bank,...wallF,...soil],flat2=q=>q.map(v=>[v[0],v[2]]);
+    cutOut(plan.flatMap(q=>[[q[0],q[1],q[2]],[q[0],q[2],q[3]]]).map(flat2));
+    const m=put([...faces,...bank]);if(m)parts.push(m);const e=soil.length&&put(soil,{tint:earthTint});if(e)parts.push(e);keepY(all);seams.push(R.soil?plan:all);
     if(wallF.length){
       // 擁壁: 上のふちに 25cm の笠。明るさに少しむら
       const P=[],C=[];

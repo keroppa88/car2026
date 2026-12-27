@@ -2736,39 +2736,31 @@ function buildBarriers(data, g, native) {
   if (!o.p.length) return;
   const m = solidMesh(o, new THREE.MeshLambertMaterial({ color: 0xb4b5b2 })); m.name = 'concrete-barrier'; m.userData.noLift = true; g.add(m);
 }
-function buildBushes(data, g, native, railCheck = null) {
-  for (const tall of [true, false]) {
-    const H = tall ? 2 : 1, TILE = tall ? 8 : 4, layers = tall ? [0] : [-0.15, 0.15];   // 絵 1 枚 = 横 8m / 4m
-    const p = [], n = [], uv = [], idx = [];
-    for (const b of data.bushes || []) {
-      if ((b.h >= 2) !== tall) continue;
-      const R = seeded(Math.round(b.pts[0][0] * 13 + b.pts[0][1] * 7)), hh = H * (0.9 + R() * 0.2);
-      for (const off of layers) {
-        let u = R() * TILE, prev = null;
-        for (let i = 0; i + 1 < b.pts.length; i++) {
-          const [ax, az] = b.pts[i], [bx, bz] = b.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue;
-          const tx = (bx - ax) / L, tz = (bz - az) / L, m = Math.max(1, Math.ceil(L / 1)), ox = -tz * off, oz = tx * off;
-          for (let k = 0; k <= m; k++) {
-            const cx = ax + tx * L * k / m + ox, cz = az + tz * L * k / m + oz, y0 = (native?.at(cx, cz)?.y ?? 0) - 0.05;
-            const ok = !(railCheck && railCheck(cx, cz, 0.3));   // 線路の上には置かない
-            if (prev && prev.ok && ok && !(k === 0)) {
-              const v = p.length / 3; idx.push(v - 2, v - 1, v, v - 1, v + 1, v, v - 2, v, v - 1, v - 1, v, v + 1);   // 表裏とも表向き(裏で暗くならない)
-            }
-            if (k > 0 || !prev) { p.push(cx, y0, cz, cx, y0 + hh + 0.05, cz); n.push(0, 1, 0, 0, 1, 0); uv.push(u / TILE, 0, u / TILE, 1); prev = { ok }; }
-            if (k < m) u += L / m;
-          }
-        }
+// 線路ぎわの植え込み。もとは平たく塗った板(書き割り)で、実写風の画面に合わなかった(利用者の指示)。
+// ほかのマップと同じ絵(tree-art.js)の低木とササを 1 株ずつ、低い所は草の株を、自車の近くだけ描く
+const LINESIDE_SUN = new THREE.Vector3(-.47, .70, .53).normalize();   // real-looks.js の summer と同じ向き
+async function plantLineside(data, g, native, railCheck = null) {
+  const [{ loadArt, hash }, { treeGrove }, { grassTufts }] = await Promise.all([import('./tree-art.js?v=5'), import('./tree-grove.js?v=3'), import('./grass-tufts.js?v=2')]), art = await loadArt('picture/akagi/trees.webp?v=11');
+  const shrubs = [], blades = [], ground = (x, z) => native?.at(x, z)?.y ?? 0, half = (x, z) => hash(x, z, 9) < .5 ? .5 : 0, rail = (x, z, r) => !!railCheck?.(x, z, r);
+  for (const b of data.bushes || []) {
+    const tall = b.h >= 2;
+    for (let i = 0; i + 1 < b.pts.length; i++) {
+      const [ax, az] = b.pts[i], [bx, bz] = b.pts[i + 1], L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L; if (L < .1) continue;
+      const put = (d, off) => [ax + tx * d - tz * off, az + tz * d + tx * off];
+      if (tall) for (let d = .3; d < L; d += .62) for (const row of [-1, 1]) {
+        const q = hash(ax + d, az, 30 + row), [x, z] = put(d + (q - .5) * .5, row * (.22 + hash(ax + d, az, 40 + row) * .3)); if (rail(x, z, .35)) continue;
+        const c = hash(x, z, 1), near = rail(x, z, 1), wave = .5 + .5 * Math.sin(x * .31 + z * .17) * Math.sin(x * .083 - 1.3);   // 高さにゆるい波。線路のすぐそばは低いササだけ
+        const sasa = near || c > .74, h = sasa ? .75 + hash(x, z, 2) * .45 : 1.15 + wave * .55 + hash(x, z, 2) * .45;
+        shrubs.push({ x, y: ground(x, z) - .08, z, h, kind: (sasa ? 14 + (hash(x, z, 3) < .5) : hash(x, z, 3) < .82 ? 12 : 13) + half(x, z), deep: .35 });
       }
+      else for (let d = .1; d < L; d += .22) { const [x, z] = put(d, (hash(ax + d, az, 5) - .5) * .7); if (rail(x, z, .2)) continue; if (hash(x, z, 6) < .05) shrubs.push({ x, y: ground(x, z) - .06, z, h: .5 + hash(x, z, 2) * .3, kind: 14 + (hash(x, z, 3) < .5) + half(x, z), deep: .2 }); blades.push([x, ground(x, z) - .03, z, hash(x, z, 7) * 3.14, .4 + hash(x, z, 8) * .4, .3 + hash(x, z, 4) * .4]); }
     }
-    if (!idx.length) continue;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: bushTexture(tall), alphaTest: 0.5 }));
-    m.matrixAutoUpdate = false; m.name = tall ? 'rail-thicket' : 'rail-grass'; m.userData.noLift = true; g.add(m);
   }
+  const list = [];
+  if (shrubs.length) list.push(treeGrove({ art, trees: shrubs, sun: LINESIDE_SUN, name: 'lineside-shrubs', reach: 260, night: 110, cap: 1500, tone: .80, whole: false }));
+  if (blades.length) list.push(grassTufts({ spots: blades, name: 'lineside-grass', reach: 90, night: 40, cap: 1400 }));
+  for (const o of list) g.add(o.mesh); g.userData.lineside = list;
+  document.body.dataset.lineside = [shrubs.length, blades.length].join();
 }
 function buildTrees(data, g, big = 1, nativeSurfaces = false) {
   const T = data.trees || []; if (!T.length) return;
@@ -3203,7 +3195,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (!native) T('buildRoads', () => buildRoads(data, city));
     if (data.pwalk && !native) T('buildPWalk', () => { terrainMesh = buildPWalk(data, city); });   // TOKYO: 段差のある歩道(車が乗り上げられる支えの面を走る面に足す)
     if (native) T('buildHedges', () => buildHedges(data, city, native, enoden?.onRail));
-    if (native && data.bushes) T('buildBushes', () => buildBushes(data, city, native, enoden?.onRail));
+    if (native && data.bushes) plantLineside(data, city, native, enoden?.onRail).catch((e) => console.warn('[osm-city] lineside', e));
     if (native && data.railCrossings) T('buildRailCrossings', () => buildRailCrossings(data, city, native));
     if (native && data.boats) T('buildBoats', () => buildBoats(data, city, native));
     if (native && data.barriers) T('buildBarriers', () => buildBarriers(data, city, native));   // 横断歩道の位置がわかってから(植え込みを途切れさせる)
@@ -3272,7 +3264,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
     shadowCasters: (focus, radius) => range?.casters(focus, radius) || [],
-    update(dt, camera, mirror, all) { if (camera) range?.update(camera, mirror, all, night); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
+    update(dt, camera, mirror, all) { if (camera) range?.update(camera, mirror, all, night); if (camera && !mirror) for (const o of city.userData.lineside || []) o.update(camera.position, night); updateSignals?.(dt, camera); lampCtl?.update?.(dt, camera); updateWaterTime(performance.now() / 1000); if (panorama && camera) { panorama.visible = camera.position.y < 120;   // 高い所から見下ろす時(地図・遠くへ引いた時)は山並みを出さない
       panorama.position.set(camera.position.x, 0, camera.position.z); panorama.updateMatrixWorld(); } },
     setNight(on) { if (on === night) return; night = on; if (city.userData.coastDay) city.userData.coastDay.value = on ? 0 : 1; glow.forEach((m) => { m.emissiveIntensity = on ? 0.85 : 0; }); lampCtl?.setNight(on); panorama?.userData.setNight(on); foamMesh?.userData.setNight(on); setSeaNight(on); },   // 湘南: 街灯も夜だけ点ける
   };
