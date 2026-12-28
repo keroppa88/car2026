@@ -1,11 +1,15 @@
 import * as T from '../lib/three.module.js';
 
-// Two opposing approaches share a phase. Pedestrians crossing them walk
-// during the other phase and finish before the amber / all-red interval.
-export function signalState(seconds, phase, pedestrian) {
-  const t = (seconds + phase * 36) % 72;
-  if (pedestrian) return t < 36 || t >= 66 ? 2 : t < 62 || t % 1 < .5 ? 0 : 3;
-  return t < 31 ? 0 : t < 34 ? 1 : 2;
+// 1 周 70 秒。組 0 = 広い方の通り、組 1 = 交わる通り。
+//   組 0: 青 29 → 黄 3 → 赤+右折矢印 6 → 黄 2 → 全部赤 2 / 組 1: 青 17 → 黄 3 → 右折矢印 4 → 黄 2 → 全部赤 2
+// code: 1 の位 = 組、+2 = 右折矢印つき。返す値: 0 青 1 黄 2 赤 3 赤+右折の矢印
+export function signalState(seconds, code, pedestrian) {
+  const side = code & 1, t = (seconds + (side ? 28 : 0)) % 70, green = side ? 17 : 29, turn = side ? 4 : 6;
+  if (pedestrian) {   // 渡る道の車が赤 = もう一方の通りが青の間
+    const q = (seconds + (side ? 0 : 28)) % 70, len = side ? 29 : 17; return q < 1 || q > len - 1 ? 2 : q < len - 8 ? 0 : q % 1 < .5 ? 0 : 3;
+  }
+  if (t < green) return 0; if (t < green + 3) return 1; if (!(code & 2) || t >= green + turn + 5) return 2;
+  return t < green + 3 + turn ? 3 : 1;
 }
 
 function face(ped, state) {
@@ -15,7 +19,7 @@ function face(ped, state) {
   c.fillStyle = '#23292e'; c.fillRect(0,0,canvas.width,canvas.height);
   const colors = ['#00ffb2','#ffca15','#ff3526'];
   for (const i of ped ? [2,0] : [0,1,2]) {
-    const on = i === state;
+    const on = i === state || !ped && state === 3 && i === 2;
     c.save();
     c.translate(ped ? 48 : 48+i*96,ped && !i ? 144 : 48);
     c.fillStyle = '#101519';
@@ -42,6 +46,28 @@ function face(ped, state) {
   return map;
 }
 
+// 右折の矢印灯(赤の下に付く)
+function turnFace(on) {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 96; const c = canvas.getContext('2d');
+  c.fillStyle = '#23292e'; c.fillRect(0,0,96,96); c.fillStyle = '#101519'; c.beginPath(); c.arc(48,48,41,0,2*Math.PI); c.fill();
+  c.strokeStyle = on ? '#00ffb2' : '#262f33'; if (on) { c.shadowColor = '#00ffb2'; c.shadowBlur = 8; } c.lineWidth = 11; c.lineCap = c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(21,48); c.lineTo(74,48); c.moveTo(54,27); c.lineTo(75,48); c.lineTo(54,69); c.stroke();
+  const map = new T.CanvasTexture(canvas); map.colorSpace = T.SRGBColorSpace; return map;
+}
+// 路面の矢印(1 左折 2 直進 4 右折 の足し算)と、足した停止線。矢印は長さ 5m
+function roadPaint(plan) {
+  const p = [], quad = (f, a, b, c, d) => { for (const [u, v] of [a, b, c, a, c, d]) p.push(...f(u, v)); };
+  for (const [x, z, a, w] of plan.lines) { const s = Math.sin(a), c = Math.cos(a), f = (u, v) => [x + s * v + c * u, .086, z + c * v - s * u]; quad(f, [-w / 2, -.22], [w / 2, -.22], [w / 2, .22], [-w / 2, .22]); }
+  for (const [x, z, a, k] of plan.paint) {
+    const s = Math.sin(a), c = Math.cos(a), f = (u, v) => [x + s * v + c * u, .086, z + c * v - s * u], b = .085, ahead = k & 2;   // u: 左が +
+    quad(f, [-b, 0], [b, 0], [b, ahead ? 3.3 : 2.7], [-b, ahead ? 3.3 : 2.7]); if (ahead) quad(f, [-.36, 3.2], [.36, 3.2], [0, 5], [0, 5]);
+    for (const [bit, m] of [[1, 1], [4, -1]]) if (k & bit) { const y = ahead ? 1.5 : 2.5; quad(f, [0, y], [0, y + .42], [m * .62, y + 1.0], [m * .62, y + .58]); quad(f, [m * .55, y + .12], [m * .55, y + 1.5], [m * 1.12, y + 1.0], [m * 1.12, y + 1.0]); }
+  }
+  for (let i = 0; i < p.length; i += 9) { const A = (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]); if (A < 0) for (let j = 0; j < 3; j++) [p[i + 3 + j], p[i + 6 + j]] = [p[i + 6 + j], p[i + 3 + j]]; }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); const n = new Float32Array(p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new T.BufferAttribute(n, 3));
+  const m = new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xe9e9e6, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 })); m.name = 'tokyoeki-markings'; m.matrixAutoUpdate = false; return m;
+}
+
 function lightPool() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
@@ -52,7 +78,8 @@ function lightPool() {
   return new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending});
 }
 
-export function buildStreet(data, group) {
+export function buildStreet(data, group, plan = null) {
+  const arrows = new Set(plan?.arrow); if (plan) group.add(roadPaint(plan));
   const steel = new T.MeshLambertMaterial({color:0x80898e});
   const shell = new T.MeshLambertMaterial({color:0x394048});
   const bulb = new T.MeshLambertMaterial({color:0xeeeeea,emissive:0xffe5b4,emissiveIntensity:0});
@@ -80,12 +107,14 @@ export function buildStreet(data, group) {
   }
   for (const ped of [false,true]) {
     const maps = [0,1,2,3].map(state=>face(ped,state));
-    const fronts = [0,1].map(phase=>{
+    const fronts = (ped ? [0,1] : [0,1,2,3]).map(phase=>{
       const material = new T.MeshBasicMaterial({map:maps[2],toneMapped:false});
       signals.push({phase,ped,material,maps});
       return batch(panel,material);
     });
-    for (const [x,z,a,phase,reach] of ped ? data.ped : data.car) {
+    const turns = ped ? null : [2,3].map(phase=>{ const material = new T.MeshBasicMaterial({map:null,toneMapped:false}), m = [turnFace(false),turnFace(true)]; material.map = m[0]; signals.push({phase,turn:m,material}); return batch(panel,material); });
+    for (const [i,[x,z,a,road,reach]] of (ped ? data.ped : data.car).entries()) {
+      const phase = !ped && arrows.has(i) ? road+2 : road;
       const h = ped ? 2.55 : 5.45, w = ped ? .37 : 1.42, height = ped ? .74 : .48;
       const u = Math.sin(a), v = Math.cos(a);
       const X = ped ? x+.2*u : x-v*reach, Z = ped ? z+.2*v : z+u*reach;
@@ -98,6 +127,7 @@ export function buildStreet(data, group) {
       housing(X,h,Z,yaw,w+.045,height+.04,.2);
       housing(X+dx*.12,h+height/2+.015,Z+dz*.12,yaw,w+.055,.045,.36);
       fronts[phase](X+dx*.104,h,Z+dz*.104,yaw,w,height,1);
+      if (!ped && phase > 1) { const s = .47, q = X+dz*s, r = Z-dx*s, y = h-.5; housing(q,y,r,yaw,.5,.5,.2); housing(q+dx*.12,y+.24,r+dz*.12,yaw,.5,.04,.32); turns[phase-2](q+dx*.104,y,r+dz*.104,yaw,.47,.47,1); }
     }
   }
   // Keep distant fixtures off the GPU. Refill instance buffers only after
@@ -118,7 +148,7 @@ export function buildStreet(data, group) {
     },
     update(dt,camera) {
       seconds += dt;
-      for (const s of signals) s.material.map = s.maps[signalState(seconds,s.phase,s.ped)];
+      for (const s of signals) s.material.map = s.turn ? s.turn[+(signalState(seconds,s.phase,false) === 3)] : s.maps[signalState(seconds,s.phase,s.ped)];
       if (!camera) return;
       const {x,z} = camera.position;
       if ((x-prevX)**2+(z-prevZ)**2 < 8**2) return;

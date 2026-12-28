@@ -959,7 +959,7 @@ export const MENU_GROUPS = [
   ] },
 ];
 // コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)
-export const REAL_COURSES = new Set(['akagi', 'harunako', 'fuji', 'osaka', 'wakkanai', 'moor', 'route66', 'shonan']);
+export const REAL_COURSES = new Set(['akagi', 'harunako', 'fuji', 'osaka', 'wakkanai', 'moor', 'route66', 'shonan', 'nihonbashi']);
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている
 //  sky: 'default' = そのマップの初期の空のまま。sky: 'music' = musiclist.txt でその曲に紐づけた空(Music⇒Sky)。top / horizon = 空と地平線の色、clouds = 雲(1 / 2)、rain = 雨、night = 夜(星も出す)
 export const DEMO_MAPS = [

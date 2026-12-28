@@ -88,17 +88,101 @@ def stops(q):
         same = np.sin(sig[:, 2]) * hx + np.cos(sig[:, 2]) * hz
         ok = (f > -4) & (f < 65) & (e < 22) & (same > .8)
         if not ok.any(): blind += 1; continue
-        j = np.where(ok)[0][np.argmin((f + e)[ok])]; o.append([round(max(0, s - .6), 1), int(sig[j, 3])]); held += 1
+        j = np.where(ok)[0][np.argmin((f + e)[ok])]; o.append([round(max(0, s - .6), 1), int(j)]); held += 1
     return sorted(o)
 
-out = []
+# 直進・左折・右折: 停止線の先、45m くらいまでに出られる道を調べ、車線ごとの役割を決める(1 左折 2 直進 4 右折 の足し算)
+BIG = {'trunk', 'primary', 'secondary', 'tertiary'}
+wrap = lambda a: (a + math.pi) % (2 * math.pi) - math.pi
+def exits(k, rest):   # rest: 停止線から区間の終わりまで
+    h0 = head(segs[k]['lanes'][0], 1); best = {}
+    def go(j, path, dist):
+        for n in nxt[j]:
+            if n not in idx or n in path: continue
+            g = segs[n]; q = g['lanes'][0]; m = q[min(len(q) - 1, 4)] - q[0]; a = wrap(math.atan2(m[0], m[1]) - h0); D = dist + g['len']; P2 = path + [n]
+            if abs(a) > 2.3: continue
+            if abs(a) > .75:
+                if g['len'] >= 13:
+                    w = 1 if a > 0 else 4
+                    if w not in best or dist < best[w][0]: best[w] = (dist, P2)
+                elif D < 60: go(n, P2, D)
+            else:
+                if D > 45 or g['len'] > 34:
+                    if 2 not in best or abs(a) < best[2][2]: best[2] = (dist, P2, abs(a))
+                if D < 58 and g['len'] <= 34: go(n, P2, D)
+    go(k, [], rest); return {w: v[1] for w, v in best.items()}
+def roles(n, ways):   # 左の車線から順に
+    A = sum(ways); L, S, Rt = 1 & A, 2 & A, 4 & A
+    if n == 1: return [A]
+    if not S: return [(L or Rt) if i < n / 2 else (Rt or L) for i in range(n)]
+    if n == 2: return [L | S, S | Rt]
+    return [L | S] + [S] * (n - 2) + ([Rt] if Rt else [S])   # 3 車線以上: 一番右は右折専用
+out = []; arrow = set(); paint = []; kinds = collections.Counter()
+XW = STRtree([Point(q[0], q[1]).buffer(q[3] / 2 + 1.5) for q in t['crosswalks']])
+into = collections.defaultdict(list)
 for k in keep:
-    g = segs[k]; L = []
+    for j in nxt[k]:
+        if j in idx: into[j].append(k)
+held = blind = 0; raw = {}
+for k in keep: raw[k] = [stops(q) for q in segs[k]['lanes']]
+# 信号があるのに停止線のない所: 信号の手前(横断歩道があればその手前)に停止線を足す
+_L, _o = [], []
+for k in keep:
+    for i, q in enumerate(segs[k]['lanes']): _L.append(LineString(q)); _o.append((k, i))
+_T = STRtree(_L); XP = [Point(q[0], q[1]) for q in t['crosswalks']]; XL = [LineString([(x - math.cos(a) * w / 2, z + math.sin(a) * w / 2), (x + math.cos(a) * w / 2, z - math.sin(a) * w / 2)]) for x, z, a, w, D in t['crosswalks']]; XT = STRtree(XL)
+taken = {e[1] for v in raw.values() for st in v for e in st}; extra = []; odd = collections.Counter()
+for j, (x, z, a, ph) in enumerate(sig):
+    if j in taken: continue
+    best = None
+    for m in _T.query(Point(x, z).buffer(9), predicate='intersects'):
+        l = _L[m]; u = l.project(Point(x, z)); A, B = l.interpolate(max(0, u - 1)), l.interpolate(min(l.length, u + 1)); h = math.atan2(B.x - A.x, B.y - A.y); D = l.distance(Point(x, z))
+        if math.cos(h - a) > .85 and l.length - u < 45 and (best is None or D < best[0]): best = (D, m, u)
+    if best is None: odd['車線なし'] += 1; continue
+    k, _ = _o[best[1]]; g = segs[k]; at = []
     for q in g['lanes']:
-        l = LineString(q).simplify(.08); L.append([[round(v, 2) for c in l.coords for v in c], [v for e in stops(q) for v in e]])
-    N = [[idx[j], round(turn(g, segs[j]), 2)] for j in nxt[k] if j in idx]
-    out.append([g['v'], L, N])
-print('停止線', held, '信号なし', blind, '車線', sum(len(g[1]) for g in out))
+        l = LineString(q); u = l.project(Point(x, z)) - .4
+        for c in XT.query(l, predicate='intersects'):
+            X = l.intersection(XL[c]).centroid
+            if X.is_empty: continue
+            v = l.project(X) - t['crosswalks'][c][4] / 2 - 2
+            if u - 9 < v < u: u = v
+        at.append(u)
+    u = min(at)
+    if any(abs(e[0] - u) < 32 for st in raw[k] for e in st): odd['もうある'] += 1; continue
+    up = [p for p in into[k] if any(e for e in raw[p]) and segs[p]['len'] - max([e[-1][0] for e in raw[p] if e]) + u < 34]
+    if u < 12 or up: odd['交差点の中'] += 1; continue
+    c = [LineString(q).interpolate(v) for q, v in zip(g['lanes'], at)]
+    for st, v in zip(raw[k], at): st.append([round(max(0, v - .6), 1), j]); st.sort()
+    p, q = c[0], c[-1]; h = math.atan2(*(np.array(LineString(g['lanes'][0]).interpolate(at[0] + 1).coords[0]) - np.array(LineString(g['lanes'][0]).interpolate(max(0, at[0] - 1)).coords[0]))); w = p.distance(q) + 2.7
+    extra.append([round((p.x + q.x) / 2, 2), round((p.y + q.y) / 2, 2), round(h, 3), round(w, 2)]); odd['足した'] += 1
+print('停止線の追加', dict(odd))
+for k in keep:
+    g = segs[k]; n = len(g['lanes']); st = raw[k]; way = exits(k, g['len'] - max(e[-1][0] for e in st if e)) if any(st) else {}; role = roles(n, way) if way else [0] * n; L = []
+    big = d['roads'][g['road']]['kind'].replace('_link', '') in BIG
+    for i, q in enumerate(g['lanes']):
+        if st[i] and 4 in way and big: arrow.update(e[1] for e in st[i][-1:])
+        L.append([q, st[i], role[i]])
+        if way and st[i] and big and n >= 2 and (role[i] != 2 or 4 in way):   # 路面の矢印: 停止線の 5m 手前と、長い道なら 38m 手前
+            full, S0 = q, st[i][-1][0]
+            for _ in range(2):   # 区間が短い時は、手前の区間までさかのぼる
+                if S0 > 50: break
+                j = segs.index(g) if len(full) == len(q) else pj
+                pre = [p for p in into[j] if len(segs[p]['lanes']) == n and abs(turn(segs[p], segs[j])) < .2]
+                if len(pre) != 1: break
+                pj = pre[0]; u = segs[pj]['lanes'][i]; full = np.concatenate([u, full]); S0 += LineString(u).length + math.dist(u[-1], q[0]) * (len(full) == len(u) + len(q))
+            l = LineString(full)
+            for back in (10.2, 43):
+                at = S0 - back
+                if at < 1: continue
+                A, B = l.interpolate(at), l.interpolate(at + 5); a = math.atan2(B.x - A.x, B.y - A.y); m = LineString([A, B]).buffer(1)
+                if A.distance(B) < 4.8 or len(XW.query(m, predicate='intersects')) or not FULL.contains(m): continue
+                paint.append([round(A.x, 2), round(A.y, 2), round(a, 3), role[i]]); kinds[role[i]] += 1
+    out.append([k, L, way])
+code = lambda j: int(sig[j, 3]) + (2 if j in arrow else 0)   # 信号の番号: 1 の位 = 組、+2 = 右折矢印つき
+out = [[segs[k]['v'], [[[round(v, 2) for c in LineString(q).simplify(.08).coords for v in c], [v for e in st for v in (e[0], code(e[1]))], r] for q, st, r in L],
+        [[idx[j], round(turn(segs[k], segs[j]), 2)] for j in nxt[k] if j in idx], [[w, [idx[j] for j in p]] for w, p in way.items()]] for k, L, way in out]
+print('停止線', held, '信号なし', blind, '右折矢印の信号', len(arrow), '/', len(sig), '路面の矢印', len(paint), dict(kinds))
+json.dump({'arrow': sorted(arrow), 'paint': paint, 'lines': extra}, open('map/nihonbashi-signals.json', 'w'), separators=(',', ':'))
 
 # ---- 駐車の車 ----
 used = {segs[k]['road'] for k in keep}; CAR = (1.95, 4.75); near = []

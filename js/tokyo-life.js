@@ -5,7 +5,7 @@ import { buildMobCarGeos, placeParkedMobCars, parkedGlass } from './osaka-mob.js
 import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 import { PEOPLE } from './wakkanai-people.js?v=20261228-tk2';
 import { sprites, poses } from './harunako-visitors.js?v=20261228-tk2';
-import { loadNet, createTraffic } from './tokyo-traffic.js?v=4';
+import { loadNet, createTraffic } from './tokyo-traffic.js?v=5';
 
 // 板の人(いつも視点の方を向き、見る角度で正面・後ろ・横の絵にかわる。稚内・榛名湖と同じ)
 function cards(list, picture, night, tone) {
@@ -24,7 +24,7 @@ function cards(list, picture, night, tone) {
 }
 
 export async function tokyoLife(scene, city, { mobile = false } = {}) {
-  const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=1', 'nihonbashi-people.json?v=1'].map((f) => fetch('map/' + f).then((r) => r.json())));
+  const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=2', 'nihonbashi-people.json?v=1'].map((f) => fetch('map/' + f).then((r) => r.json())));
   // ---- 人 ----
   const wak = [], har = [], keys = Object.keys(poses), dark = [[], []];
   who.forEach(([x, z, a, id, ground], i) => {

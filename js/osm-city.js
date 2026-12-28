@@ -3182,17 +3182,18 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const T = (name, fn) => { const a = performance.now(); fn(); times[name] = Math.round(performance.now() - a); };
   const ready = Promise.all([fetch(url).then((r) => r.json()), lmFetch, brFetch, trFetch]).then(async ([data, lm, br, tr]) => {
     if (url.split('?')[0].endsWith('/nihonbashi-city.json') && data.pwalk && data.crosswalks) {
-      const [{ prepareTokyo, drawTokyoSpan }, walls, street, tidy] = await Promise.all([
+      const [{ prepareTokyo, drawTokyoSpan }, walls, street, tidy, plan] = await Promise.all([
         import('./tokyo-markings.js?v=20261228-1'),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-rail-walls.json?v=1'))
           .then(r => r.ok ? r.json() : null).catch(() => null),
-        Promise.all([import('./tokyo-street.js?v=4'),
+        Promise.all([import('./tokyo-street.js?v=6'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
-        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=9')).then(r => r.ok ? r.json() : null).catch(() => null)
+        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=9')).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-signals.json?v=1')).then(r => r.ok ? r.json() : null).catch(() => null)   // 右折矢印・路面の矢印・足した停止線
       ]);
       if (tidy && street) T('tidy', () => applyTidy(data, tidy, street));
-      if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city); });
+      if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city, plan); });
       if (walls && walls.tracks === data.rails.length) {
         data.railBlocks = tidy ? tidy.railBlocks : walls.blocks;
         data._railSolid = new Set(walls.solid.map(i => data.rails[i]));
