@@ -139,7 +139,7 @@ ${L.lite ? `          #define AT(q, z) ((ray0 + rayX * (q).x + rayY * (q).y) / (
           vec3 x = base * light * mix(1., 1.18, leaf);
           ${L.sea === 'own' ? '' : 'x = mix(x, air * .72, water * .30);   // 海は空の色を映す'}
           // ---- 夏の空気 ----
-          float haze = 1. - exp(-dist / ${f(L.haze[0])});
+          float haze = 1. - exp(-dist * min(1., 18. * zed.x) / ${f(L.haze[0])});
           x = mix(x, air, haze * ${f(L.haze[1])});
           x = 1. - exp(-x * 1.28);   // 明るい所はなだらかに白く飛ぶ
           ${L.far || L.sea === 'own' ? `

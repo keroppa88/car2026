@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261228-tk41';
-import { realFilm } from './real-film.js?v=20261228-metro6';
+import { decorateOsmCity } from './osm-city.js?v=20261228-tk42';
+import { realFilm } from './real-film.js?v=20261228-metro7';
 import { LOOKS } from './real-looks.js?v=20';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
@@ -12810,6 +12810,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       updateVisitors?.(camera.position, weatherDuskLevel() > 0);
       if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, pedestrian?.active ? pedestrian.position : player.pos, mirrorView && !topView && !pedestrian?.active);
       else tokyoEkiCity?.update(dt, camera, mirrorView && !pedestrian?.active, topView);
+      if (COURSE_KEY === 'nihonbashi') {   // 引いたぶんだけ手前を切って、遠くの道と水面の前後を見分ける
+        const near = bonnetView === 0 && !pedestrian?.active && !topView && cam.dist > 40 ? cam.dist * .03 : .5; if (Math.abs(camera.near - near) > .01) { camera.near = near; camera.updateProjectionMatrix(); }
+      }
       tokyoLife?.update(pauseMode || musicMode ? 0 : dt, player, camera, neoLampsOn);
       if (NEO_COURSE) {
         // 街並み: CPU車は見える範囲(約400m)の半分、カメラから200m以内だけ描く(真上表示は全部)。

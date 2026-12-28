@@ -37,10 +37,11 @@ export function openTokyo(city, dir, index, grid, material) {
     count() { let n = 0; for (const c of cells.values()) if (c.ready) n++; api.stat.loaded = n; document.body.dataset.tokyoCells = n + '/' + cells.size; },
     // 毎コマ: 近い地区を頼み、できた物を少しずつ置く
     update({ x, y, z }) {
-      const t0 = performance.now(); while (jobs.length && performance.now() - t0 < BUDGET) jobs.shift()();
+      const t0 = performance.now(); while (jobs.length && performance.now() - t0 < (y > 60 ? 12 : BUDGET)) jobs.shift()();
       const high = Math.min(5000, Math.max(0, y - 25) * 12), now = performance.now(); if (Math.hypot(x - px, z - pz) < 15 && Math.abs(high - pr) < 60 && now < late) { api.stat.ms = Math.max(api.stat.ms * .99, now - t0); return; } px = x; pz = z; pr = high;
       const near = []; for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) { const d = far(i, j, x, z), c = cells.get(i + '_' + j); if (!c && d < NEAR + high) near.push([d, i, j]); else if (c?.ready && d > FARTHER + high) { c.gone = true; cells.delete(c.name); jobs.push(() => drop(c)); } }
-      late = now + (near.length ? 120 : 1500); if (cells.size - api.stat.loaded < 3) near.sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(([, i, j]) => open(i, j)); api.count(); api.stat.ms = Math.max(api.stat.ms * .99, performance.now() - t0);
+      late = now + (near.length ? (y > 60 ? 40 : 120) : 1500);   // 引いて見ている時は、まとめて急いで読む
+      const wide = y > 60; if (cells.size - api.stat.loaded < (wide ? 8 : 3)) near.sort((a, b) => a[0] - b[0]).slice(0, wide ? 6 : 2).forEach(([, i, j]) => open(i, j)); api.count(); api.stat.ms = Math.max(api.stat.ms * .99, performance.now() - t0);
     },
     get busy() { return jobs.length > 0 || [...cells.values()].some((c) => !c.ready); },
   };

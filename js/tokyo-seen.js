@@ -43,11 +43,11 @@ export function seeTokyo(items, data, under = [], ready = null) {
   // 掘割・トンネル(ひとまとまりで描く物): 通っている升のどれも見えない時は出さない
   let pit = new Set(), show = []; function dig(list) { under = list; pit = new Set(); for (const o of under) { const A = o.geometry.attributes.position?.array || [], I = o.geometry.index?.array, n = I ? I.length : A.length / 3; for (let i = 0; i < n; i += 3) { const [a, b, c] = I ? [I[i], I[i + 1], I[i + 2]] : [i, i + 1, i + 2]; pit.add(cell((A[a * 3] + A[b * 3] + A[c * 3]) / 3, (A[a * 3 + 2] + A[b * 3 + 2] + A[c * 3 + 2]) / 3)); } } pit.delete(-1); show = under.map((o) => o.visible); } dig(under);
   const need = new Float32Array(w * h).fill(9), done = new Float32Array(w * h).fill(-9), hit = []; let mark = 0;
-  const RAYS = 1080, LOOK = 6, MAKE = 4, sin = new Float32Array(RAYS), cos = new Float32Array(RAYS); for (let i = 0; i < RAYS; i++) { sin[i] = Math.sin((i + .37) / RAYS * Math.PI * 2); cos[i] = Math.cos((i + .37) / RAYS * Math.PI * 2); }
+  const ABOVE = 200, RAYS = 1080, LOOK = 6, MAKE = 4, sin = new Float32Array(RAYS), cos = new Float32Array(RAYS); for (let i = 0; i < RAYS; i++) { sin[i] = Math.sin((i + .37) / RAYS * Math.PI * 2); cos[i] = Math.cos((i + .37) / RAYS * Math.PI * 2); }
   function look(x, y, z, reach, from = 0, step = 1) {   // 視線。need[升] = その升で見える一番低い角度(高さ/距離)
     const home = tall[Math.floor((z - Z0) / R) * W + Math.floor((x - X0) / R)] > y;   // カメラがビルの中に入った時は、そのビルを出るまでさえぎらない
     for (let r = from; r < RAYS; r += step) {
-      const dx = sin[r], dz = cos[r]; let up = -9, last = -1, inn = home;
+      const dx = sin[r], dz = cos[r]; let up = -1e6, last = -1, inn = home;
       for (let d = 1; d < reach; d += d < 500 ? 2.4 : 4.5) {
         const X = x + dx * d - X0, Z = z + dz * d - Z0; if (X < 0 || Z < 0) break; const i = (X / R) | 0, j = (Z / R) | 0; if (i >= W || j >= H) break;
         const k = ((Z / C) | 0) * w + ((X / C) | 0); if (k !== last) { last = k; if (need[k] === 9) hit.push(k); if (up < need[k]) need[k] = up; if (up > (262 - y) / d) break; }
@@ -61,13 +61,15 @@ export function seeTokyo(items, data, under = [], ready = null) {
   function start(x, y, z, fx, fz) { job = { k: 0, x, y, z, fx, fz }; e.x = x; e.y = y; e.z = z; for (const k of hit) need[k] = 9; hit.length = 0; }
   function work(k) {
     const { x, y, z, fx, fz } = job;
-    if (k < LOOK) { look(x, y, z, 3400, k, LOOK); if (fx || fz) look(x + fx, y, z + fz, 1200, k, LOOK); return; }   // いまの所と、少し先の所の両方で見える物
+    if (y > ABOVE) { if (k < LOOK) { if (!k) for (let c = 0; c < need.length; c++) { need[c] = -1e6; hit.push(c); } return; } }   // 街より高い所(引いて見ている時)は、さえぎる物なし: 全部の升
+    else if (k < LOOK) { look(x, y, z, 3400, k, LOOK); if (fx || fz) look(x + fx, y, z + fz, 1200, k, LOOK); return; }   // いまの所と、少し先の所の両方で見える物
     if (k === LOOK) { mark++; for (const t of tiles) { t.n = 0; t.sum = 0; } }
     const part = k - LOOK, stop = Math.floor(hit.length * Math.min(1, (part + 1) / MAKE));
     if (part < MAKE) for (let q = Math.floor(hit.length * part / MAKE); q < stop; q++) {
-      const c = hit[q], list = at[c]; if (!list) continue; const cx = X0 + ((c % w) + .5) * C - x, cz = Z0 + (((c / w) | 0) + .5) * C - z, d = Math.hypot(cx, cz), least = need[c] - .012;
+      const c = hit[q], list = at[c]; if (!list) continue; const cx = X0 + ((c % w) + .5) * C - x, cz = Z0 + (((c / w) | 0) + .5) * C - z, d = Math.hypot(cx, cz), least = need[c] - .012, high = Math.max(0, y - 25), over = Math.hypot(d, high);
       for (const G of list) {
-        if (G.mark === mark || d > G.t.it.ahead + 40) continue; const near = Math.max(6, d - C * .8), far = d + C * .8; if (d > 34 && (G.hi + .3 - y) / (G.hi > y ? near : far) < least) continue; G.mark = mark;
+        if (G.mark === mark || (G.t.it.ahead < 640 ? over > G.t.it.ahead + 40 : d > G.t.it.ahead + 40 + high * 14)) continue;   // 細かい物は空からの遠さで省く
+        const near = Math.max(6, d - C * .8), far = d + C * .8; if (d > 34 && (G.hi + .3 - y) / (G.hi > y ? near : far) < least) continue; G.mark = mark;
         const t = G.t, F = t.face, A = t.next, ix = t.ix; let n = t.n;
         if (!F) { for (let i = G.a * 3; i < G.b * 3; i++) A[n++] = ix[i]; t.sum = (t.sum * 31 + G.a * 7 + G.b) | 0; }
         else for (let f = G.a; f < G.b; f++) {
