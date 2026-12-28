@@ -3,7 +3,7 @@ import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tok
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
-import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=1';
+import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=2';
 import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=8';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
 
@@ -966,11 +966,22 @@ function buildHighways(data, g, onRoad) {
       }
     }
   }
+  // TOKYO: 2 本の帯がまっすぐつながる所は、横向きと幅をそろえる(桁に縦のすき間ができないように)
+  const joint = new Map(); if (data.pillars) {
+    const at = new Map(), dir = (a, b) => { const x = b[0] - a[0], z = b[2] - a[2], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+    for (const hw of data.highways) { const p = hw.p, n = p.length; if (n > 1) for (const [i, d] of [[0, dir(p[0], p[1])], [n - 1, dir(p[n - 2], p[n - 1])]]) { const k = p[i][0].toFixed(1) + ',' + p[i][2].toFixed(1); if (!at.has(k)) at.set(k, []); at.get(k).push({ hw, i, d }); } }
+    for (const l of at.values()) {
+      if (l.length !== 2 || l[0].hw === l[1].hw) continue; const [a, b] = l, flip = (a.i === 0) === (b.i === 0) ? -1 : 1, c = a.d[0] * b.d[0] * flip + a.d[1] * b.d[1] * flip; if (c < .8 || Math.abs(a.hw.p[a.i][1] - b.hw.p[b.i][1]) > .3) continue;
+      const x = a.d[0] + b.d[0] * flip, z = a.d[1] + b.d[1] * flip, m = Math.hypot(x, z), N = [-z / m, x / m]; for (const [q, s] of [[a, 1], [b, flip]]) { if (!joint.has(q.hw)) joint.set(q.hw, {}); joint.get(q.hw)[q.i] = [N[0] * s, N[1] * s]; }
+      if (a.hw.wl && b.hw.wl) for (const [k, o] of [['wl', flip > 0 ? 'wl' : 'wr'], ['wr', flip > 0 ? 'wr' : 'wl']]) { const v = (a.hw[k][a.i] + b.hw[o][b.i]) / 2; a.hw[k][a.i] = v; b.hw[o][b.i] = v; }
+    }
+  }
   for (const hw of data.highways) {
     const p = hw.p, n = p.length;
     let w = hw.ln * LANE + 2.0, hw2 = w / 2;   // hw.wl / hw.wr(左右の幅)か hw.ws があれば点ごとの幅
     // 点ごとの横向き(つなぎ目で角を合わせる)
     const N = p.map((q, i) => {
+      const J = joint.get(hw)?.[i]; if (J) return J;
       const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
       let dx = b[0] - a[0], dz = b[2] - a[2]; const l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l];
     });
