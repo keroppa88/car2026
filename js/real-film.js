@@ -19,7 +19,7 @@ const NEAR_AREA = 70, NEAR_SHADOW = 1024;   // 車の影: 毎回描く
 export function realFilm({ renderer, scene, camera, look, night, dusk, movers, casters, body, lights, sky, overlays = () => [], stars = () => [], clouds = () => null, groundAt = () => 0, roadHeight = () => 0, waterLevel = () => null, tintedLights = false }) {
   const L = LOOKS[look]; if (!L) throw Error('realLook: ' + look);
   if (!renderer.capabilities.isWebGL2) return null;
-  const world = new T.WebGLRenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType), samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+  const world = new T.WebGLRenderTarget(1, 1, { depthTexture: look === 'metro' ? new T.DepthTexture(1, 1, T.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, T.DepthStencilFormat) : new T.DepthTexture(1, 1, T.UnsignedIntType), stencilBuffer: look === 'metro', samples: Math.min(4, renderer.capabilities.maxSamples), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
   // three r152: 画面と同じ書き方(sRGB)で RGBA8 に描かせる(空の独自シェーダーもそのまま通る)
   world.isXRRenderTarget = true; world.texture.colorSpace = renderer.outputColorSpace; world.texture.internalFormat = 'RGBA8';
   const depthMap = (n) => { const d = new T.DepthTexture(n, n, T.UnsignedIntType); d.minFilter = d.magFilter = T.NearestFilter; return new T.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); };

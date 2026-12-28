@@ -12,6 +12,7 @@ export function applyTidy(data, tidy, street) {
   data.buildings.forEach((b, i) => { b.front = tidy.fronts?.[i]; });
   street[1].markings = { crosswalks: tidy.crosswalks, stoplines: tidy.stoplines, manual: 1e9 };   // 位置も長さも確かめ済み
   for (const k of ['lamps', 'car', 'ped']) if (tidy[k]) street[1][k] = tidy[k];
+  if (tidy.lines) data.lines = tidy.lines;
   if (tidy.trees) { data.trees = []; data.strips = []; data.streetTrees = tidy.trees; }
   if (tidy.medians) { data.medians = tidy.medians; data.medianH = tidy.medianH; }
 }

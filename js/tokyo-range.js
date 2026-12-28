@@ -3,17 +3,17 @@ import * as T from '../lib/three.module.js';
 import { split } from './shonan-range.js?v=6';
 import { seeTokyo } from './tokyo-seen.js?v=8';
 // [前, 後ろ, 区画の大きさ, 影を落とすか](m)
-export const RULES = { 'tokyo-bldg': [900, 60, 0, true], 'tokyo-tower': [3600, 60, 0, true], 'tokyo-honganji': [900, 60, 0, true], 'plateau-landmarks': [4200, 60, 640, true], 'plateau-detail': [420, 40, 320, false], 'tokyo-yaesu': [800, 60, 0, true], 'tokyo-ginza': [1100, 60, 0, true], 'tokyo-nihonbashi': [380, 60, 0, true], 'tokyo-palace': [900, 80, 400, true], 'tokyo-fence': [230, 20, 160, true], 'tokyo-beds': [700, 30, 320, false], 'tokyo-pillars': [1100, 40, 0, true], 'pwalk-top': [750, 40, 320, false], 'pwalk-curb': [320, 20, 240, false],
+export const RULES = { 'tokyo-bldg': [900, 60, 0, true], 'tokyo-tower': [3600, 60, 0, true], 'tokyo-honganji': [900, 60, 0, true], 'plateau-landmarks': [4200, 60, 640, true], 'plateau-detail': [420, 40, 320, false], 'tokyo-chuo': [2600, 60, 0, true], 'tokyo-yaesu': [800, 60, 0, true], 'tokyo-ginza': [1100, 60, 0, true], 'tokyo-nihonbashi': [380, 60, 0, true], 'tokyo-palace': [900, 80, 400, true], 'tokyo-fence': [230, 20, 160, true], 'tokyo-beds': [700, 30, 320, false], 'tokyo-pillars': [1100, 40, 0, true], 'pwalk-top': [750, 40, 320, false], 'pwalk-curb': [320, 20, 240, false],
   'tokyoeki-markings': [1400, 50, 400, false], shutoko: [2200, 60, 400, true], 'shutoko-road': [1500, 60, 400, false], 'shutoko-line': [900, 40, 400, false], rail: [800, 50, 400, true], 'rail-track': [360, 40, 240, false], lines: [520, 30, 320, false], other: [1300, 50, 400, true] };
 const KEEP = /ground|^shutoko-(trench|tunnel|cover)|^pwalk-support|^tokyo-(trees|shrubs|street)|palace-water|water|mountains/;
 export function kind(o) {
-  if (KEEP.test(o.name) || o.isInstancedMesh || o.userData.ground || o.material?.colorWrite === false || o.material?.visible === false || o.material?.transparent || o.renderOrder < -1.75) return null;
+  if (KEEP.test(o.name) || o.isInstancedMesh || o.userData.ground || o.material?.colorWrite === false || o.material?.visible === false || o.material?.transparent || o.renderOrder < -1.75 || o.userData.under) return null;
   if (o.name === 'tokyoeki-markings' && /^(e9e9e6|d9b23a)$/.test(o.material.color.getHexString())) return 'lines'; if (RULES[o.name]) return o.name; if (/^rail-(steel|ballast)/.test(o.name)) return 'rail-track'; if (/^rail-/.test(o.name)) return 'rail'; return 'other';
 }
 // ready: 先に作った「さえぎる物」の表。その時は、描く物は地区ごとに add / drop で出し入れする(tokyo-chunks.js)
 export function rangeTokyo(city, data, ready = null) {
   const items = [], box = new T.Box3(), size = new T.Vector3(), c = new T.Vector3(); city.updateMatrixWorld(true);
-  const item = (o, name, box) => { box.getCenter(c); box.getSize(size); const [ahead, behind, , cast] = RULES[name], tall = /bldg|tower|landmarks/.test(name); return { o, name, see: true, none: false, x: c.x, z: c.z, r: Math.hypot(size.x, size.z) / 2, ahead, behind, cast: cast && size.y > .5, tall, dim: tall ? .6 : .55 }; };
+  const item = (o, name, box) => { box.getCenter(c); box.getSize(size); const [ahead, behind, , cast] = RULES[name], tall = /bldg|tower|landmarks|chuo/.test(name); return { o, name, see: true, none: false, x: c.x, z: c.z, r: Math.hypot(size.x, size.z) / 2, ahead, behind, cast: cast && size.y > .5, tall, dim: tall ? .6 : .55 }; };
   const add = (o, name) => { box.setFromObject(o); if (!box.isEmpty()) items.push(item(o, name, box)); };
   for (const o of [...city.children]) {
     if (!o.isMesh || o.userData.chunk) continue; const name = kind(o); if (!name) continue;

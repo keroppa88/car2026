@@ -148,7 +148,7 @@ export function buildTokyoBuildings(data, g, mat, roofMat) {
     ring(pts, b.front); for (const r of b.holes || []) ring(r, null);
     // 屋上: 面だけ(機械室などの小さい物は置かない)
     const q = roof(pts[0][0], pts[0][1], up), v2 = ([x, z]) => new T.Vector2(x, z), V = [...pts, ...(b.holes || []).flat()]; let tris = []; try { tris = T.ShapeUtils.triangulateShape(pts.map(v2), (b.holes || []).map((r) => r.map(v2))); } catch { /* 形のこわれた物は屋根なし */ }
-    const rr = R(), tone = rr < .06 ? 0x5f7a5a : rr < .5 ? 0x8b8d8c : rr < .8 ? 0x77797a : 0x9d9a92; box.set(tone).multiplyScalar(.82 + R() * .3); const put = (y, up) => { for (const t of tris) { const [A, B, D] = t.map((k) => V[k]), cw = (B[0] - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (B[1] - A[1]) > 0; for (const P of cw === up ? [A, D, B] : [A, B, D]) { q.p.push(P[0], y, P[1]); q.c.push(box.r, box.g, box.b); } } };
+    const rr = R(), tone = rr < .5 ? 0x8b8d8e : rr < .8 ? 0x77797b : 0x9a9b9c; box.set(tone).multiplyScalar(.82 + R() * .3); const put = (y, up) => { for (const t of tris) { const [A, B, D] = t.map((k) => V[k]), cw = (B[0] - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (B[1] - A[1]) > 0; for (const P of cw === up ? [A, D, B] : [A, B, D]) { q.p.push(P[0], y, P[1]); q.c.push(box.r, box.g, box.b); } } };
     put(h - .35, true); if (y0) put(y0, false);
   });
   for (const m of [...low.meshes(mat, 'tokyo-bldg'), ...high.meshes(mat, 'tokyo-tower')]) g.add(m);

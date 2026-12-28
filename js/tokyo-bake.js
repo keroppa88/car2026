@@ -1,6 +1,6 @@
 // TOKYO: 組み立て終わった街を、48 の地区(と、どこからでも要る物 base)に分けて書き出す。?bake=1 の時だけ使う(tools/tokyo_tidy/bake.py)
 import { pack, toFile, GX, GZ, NX, NZ } from './tokyo-group.js?v=1';
-import { kind, RULES } from './tokyo-range.js?v=15';
+import { kind, RULES } from './tokyo-range.js?v=17';
 import { seeTokyo } from './tokyo-seen.js?v=8';
 const LIVE = new Set(['street', 'palace', 'nihonbashi', 'yaesu', 'boj', 'ginza']), FAR = new Set(['tokyo-tower', 'plateau-landmarks', 'shutoko']);   // LIVE: ゲームの中で作る物。FAR: 遠くからも見える物(base へ)
 export function bakeTokyo(city, data, wallMats) {

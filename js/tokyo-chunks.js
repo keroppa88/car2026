@@ -1,4 +1,5 @@
 // TOKYO: 48 の地区のうち、いる所のまわりだけを読み込んで出す。離れた地区は片づける。ファイルは tools/tokyo_tidy/bake.py で作る
+import { deep } from './tokyo-holes.js?v=1';
 import * as T from '../lib/three.module.js';
 import { GX, GZ, NX, NZ, cellRect } from './tokyo-group.js?v=1';
 const NEAR = 900, FARTHER = 1250, BUDGET = 3.5;   // 読み込む近さ m、片づける遠さ m、1 コマに使う時間 ms
@@ -20,7 +21,7 @@ export function openTokyo(city, dir, index, grid, material) {
     if (m.down) { const { W, keys, refs } = m.down, map = new Map(); for (let i = 0; i + 1 < keys.length; i += 2) map.set(keys[i], [keys[i + 1], i + 3 < keys.length ? keys[i + 3] : keys[keys.length - 1]]); const d = { W, map, refs }; downs.add(d); cell?.downs.push(d); return; }
     const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(m.attrs)) g.setAttribute(k, new T.BufferAttribute(a, k === 'normal' || k === 'color' ? 4 : k === 'position' ? 3 : a.length / (m.attrs.position.length / 3), k === 'normal' || k === 'color')); if (m.index) g.setIndex(new T.BufferAttribute(m.index, 1));
     box.min.fromArray(m.box, 0); box.max.fromArray(m.box, 3); g.boundingBox = box.clone(); g.boundingSphere = box.getBoundingSphere(new T.Sphere());
-    const o = new T.Mesh(g, mats[m.m]); o.name = m.n; o.renderOrder = m.r; o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; o.userData = { noLift: true, chunk: true }; city.add(o); o.updateMatrixWorld(true);
+    const o = new T.Mesh(g, mats[m.m]); o.name = m.n; o.renderOrder = m.r; o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; o.userData = { noLift: true, chunk: true }; deep(o); city.add(o); o.updateMatrixWorld(true);
     if (m.k) { o.visible = false; const it = range.add(o, m.k, box, m.group); if (cell) cell.items.push(it); } else if (cell) cell.plain.push(o);
   }
   function drop(cell) { range.drop(cell.items); for (const { o } of cell.items) { city.remove(o); o.geometry.dispose(); } for (const o of cell.plain) { city.remove(o); o.geometry.dispose(); } for (const d of cell.downs) downs.delete(d); cell.items = []; cell.plain = []; cell.downs = []; }
