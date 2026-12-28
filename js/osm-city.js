@@ -3,7 +3,7 @@ import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tok
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
-import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=2';
+import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
 import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=8';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
 
@@ -3336,7 +3336,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
     if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
-    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=11'); T('range', () => { range = rangeTokyo(city, data); }); }
+    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=12'); T('range', () => { range = rangeTokyo(city, data); }); }
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
