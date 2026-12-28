@@ -446,7 +446,7 @@ export const MAP_CONFIGS = {
     realLook: 'city',       // 実写風の画面・夜専用(js/real-looks.js)。手順は docs/real-look.md
     file: 'procedural:osaka',
     preview: 'picture/osaka.png?v=20261206',
-    courseData: 'map/osaka-course.json?v=20261209-86',
+    courseData: 'map/osaka-course.json?v=20261229-87',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
@@ -853,15 +853,12 @@ export const MAP_CONFIGS = {
     loopMode: 'none',
     spawnSurfaceMode: 'mapSurface',
     spawnReference: 'fixed',
+    demoStart: { key: 'station', x: -4165.25, z: -1923, heading: -1.107149 },   // デモは今までどおり駅から(開始位置の一覧には出さない)
     starts: [
-      { key: 'station', label: 'JR稚内駅', x: -4165.25, z: -1923, heading: -1.107149 },
-      { key: 'saijo', label: 'スーパー西條', x: -2909.125, z: 305.25, heading: -0.223477 },
       { key: 'yamaoka', label: 'ラーメン山岡家', x: -1846.75, z: 1652.5, heading: 1.9948 },
       { key: 'crematorium', label: '火葬場', x: -458, z: 3244.25, heading: -0.5964 },
       { key: 'cape', label: 'ノシャップ岬', x: -6712.875, z: -5393.375, heading: 2.884269 },
-      { key: 'uronnai', label: 'ウロンナイ沢', x: -7259.375, z: -989.5, heading: -1.50194 },
       { key: 'onuma', label: '大沼野鳥観察館', x: 2900.75, z: 1043, heading: -1.570796 },
-      { key: 'koetoi', label: '声問岬', x: 1321.25, z: -1394.25, heading: 2.66 },
     ],
     spawnReferenceX: -4165.25,
     spawnReferenceZ: -1923,

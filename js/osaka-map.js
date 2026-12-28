@@ -120,6 +120,8 @@ export function buildOsakaMap(data, opt = {}) {
   const noRailAt = (x, z) => (data.noRail || []).some((P) => { if (P.length >= 3 && inPF(x, z, P)) return true;
     for (let k = 0; k + 1 < P.length; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 2) return true; } return false; });
   const noWallAt = (x, z) => (data.noWall || []).some((P) => inPF(x, z, P));   // 利用者が塗った、壁を作らない所(壁の重なり)
+  // data.keepWall: 利用者が線を引いた、壁を途切れさせない所。となりの道と高さがちがうのに重なっていて、壁が省かれていた所(分岐の側の壁を続けて作る)
+  const keepWallAt = (x, z) => (data.keepWall || []).some((L) => { for (let k = 0; k + 1 < L.length; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1) return true; } return false; });
   // data.noLine: 利用者が赤線を置いた所の白線は引かない(線から 1.2m 以内)
   const noLineAt = (x, z) => (data.noLine || []).some((L) => { for (let k = 0; k + 1 < L.length; k++) { const [ax, az] = L[k], [bx, bz] = L[k + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1.2) return true; } return false; });
   const onOther = (x, y, z, self) => { if (inFill(x, z)) return true; for (const h of bandsAt(x, z).values()) if (h.bi !== self && h.d < h.half - 0.05 && Math.abs(h.y - y) < 2.5) return true; return false; };
@@ -182,7 +184,8 @@ export function buildOsakaMap(data, opt = {}) {
     const h = (i) => bd.half(i);
     // 区切りをまとめる点: 両側の高欄の有無と、桁の有無が変わる所では区切る
     const fl = [], fr = [];
-    const wfree = (i, off) => free(i, off) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y + bankOf(bi, i) * off + liftOf(bi, i), P[i].z + Nn[i].z * off, bi) && !noWallAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 壁を作れる所
+    const keep = (x, z) => isSpur(bi) && keepWallAt(x, z);
+    const wfree = (i, off) => (keep(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off) || free(i, off)) && !nearPrevWall(P[i].x + Nn[i].x * off, P[i].y + bankOf(bi, i) * off + liftOf(bi, i), P[i].z + Nn[i].z * off, bi) && !noWallAt(P[i].x + Nn[i].x * off, P[i].z + Nn[i].z * off);   // 壁を作れる所
     for (let i = 0; i < m; i++) { fl.push(wfree(i, -(h(i) + 0.2))); fr.push(wfree(i, h(i) + 0.2)); }
     const K = keepIdx((i) => [P[i].x, P[i].y, P[i].z], cnt, m, h, (i) => (fl[i] ? 1 : 0) + (fr[i] ? 2 : 0) + (P[i].y > 2 ? 4 : 0) + (below(P[i].y) ? 8 : 0) + (covered(P[i].y) ? 16 : 0));
     const segs = []; for (let k = 0; k < K.length - 1; k++) segs.push([K[k] % m, K[k + 1] % m]);
@@ -201,7 +204,7 @@ export function buildOsakaMap(data, opt = {}) {
       const ptT = (i, j, t, off, y) => { const nxv = Nn[i].x + (Nn[j].x - Nn[i].x) * t, nzv = Nn[i].z + (Nn[j].z - Nn[i].z) * t, nl = Math.hypot(nxv, nzv) || 1;
         return [P[i].x + (P[j].x - P[i].x) * t + nxv / nl * off, P[i].y + (P[j].y - P[i].y) * t + y + (bankOf(bi, i) + (bankOf(bi, j) - bankOf(bi, i)) * t) * off + liftOf(bi, i) + (liftOf(bi, j) - liftOf(bi, i)) * t, P[i].z + (P[j].z - P[i].z) * t + nzv / nl * off]; };
       const hT = (i, j, t) => h(i) + (h(j) - h(i)) * t;
-      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return !onOther(q[0], q[1], q[2], bi) && !nearPrevWall(q[0], q[1], q[2], bi) && !noWallAt(q[0], q[2]); };
+      const freeT = (i, j, t) => { const q = ptT(i, j, t, s * (hT(i, j, t) + 0.2), 0); return (keep(q[0], q[2]) || !onOther(q[0], q[1], q[2], bi)) && !nearPrevWall(q[0], q[1], q[2], bi) && !noWallAt(q[0], q[2]); };
       let swAcc = 0;
       for (const [i, j] of segs) {   // まとめた区切りごと
         const fi = s < 0 ? fl[i] : fr[i], fj = s < 0 ? fl[j] : fr[j];
@@ -318,8 +321,10 @@ export function buildOsakaMap(data, opt = {}) {
   for (const bd of coneEnds) {
     const m = bd.P.length, i = m - 1, p = bd.P[i], q = bd.P[m - 2], t = bd.N[i], h = bd.half(i);
     const fx = p.x - q.x, fz = p.z - q.z, fl = Math.hypot(fx, fz) || 1, bx = p.x - fx / fl * 2, bz = p.z - fz / fl * 2;   // 切り口の 2m 手前
-    for (let o = -h + 0.6; o <= h - 0.5; o += 1.1) cones.push([bx + t.x * o, p.y, bz + t.z * o]);
-    box(blockers, bx, p.y + 0.6, bz, h * 2 + 0.8, 1.4, 0.3, t.x, t.z);
+    // 上に別の道の路面が重なっている所は、その路面の上に置く(埋まって先だけ見えていた)
+    const topY = (x, z) => { let y = p.y; for (const b of bandsAt(x, z).values()) if (b.d < b.half && b.y > y && b.y < p.y + 1.5) y = b.y; return y; };
+    for (let o = -h + 0.6; o <= h - 0.5; o += 1.1) cones.push([bx + t.x * o, topY(bx + t.x * o, bz + t.z * o), bz + t.z * o]);
+    box(blockers, bx, topY(bx, bz) + 0.6, bz, h * 2 + 0.8, 1.4, 0.3, t.x, t.z);
   }
   // ---- 線路(data.rails): 上から見て茶色。並んだ線路は 1 つのかたまり(帯を広めにして重ね、ほかの線路の帯の中に入る横の壁は作らない)。
   // 高架(路面が 1.2m より上)は桁の横と下、4m より上は約 30m おきに橋脚 ----
