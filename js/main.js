@@ -25,6 +25,7 @@ import { buildGunmaTrafficPaths, sampleGunmaTrafficPath } from './gunma-traffic.
 import { buildMoorMap } from './moor-map.js?v=20261227-lean1';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261227-1';
+import { createTailTrail } from './tail-trail.js?v=1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
 import { buildAkagiMap } from './akagi-map.js?v=real26';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
@@ -332,7 +333,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // B: 音声切替 0=エンジン音 1=車内音(mp3ループ) 2=無音
   // 車内音は 80km/h 未満= drive_on_freeway1.mp3 / 以上= drive_on_freeway2.mp3。
   // どのモードでもドリフト音(タイヤスクリーチ)は鳴らし続ける。
-  let soundMode = 0;
+  let soundMode = OSAKA_COURSE ? 1 : 0;   // 阪神高速は、はじめから車内音(B を 1 回押した状態。利用者の指示)
   let interiorCurrent = 0;           // 再生中の車内音 (0=なし 1=低速 2=高速)
   // ループの継ぎ目を切らないため、車内音は Web Audio 側(AUDIO)で回す。
   // Audio要素の loop だと MP3 先頭の無音(約23ms)が毎周入って途切れる。
@@ -363,6 +364,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     else AUDIO.preloadInterior([INTERIOR_LOW_URL, INTERIOR_HIGH_URL]);
     document.body.dataset.soundMode = String(soundMode);
   }
+  if (soundMode) applySoundMode();
   // 車内音の低速/高速切替。80km/h 前後でばたつかないよう±2km/hの余裕を持つ。
   function updateInteriorSound(speedKmh) {
     if (soundMode !== 1) return;
@@ -2540,6 +2542,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   const aiCars = []; // { group, tilt, pos, heading, v, base, wps, idx, radius }
   let tokyoLife = null;   // TOKYO: 走る車・駐車の車・人(js/tokyo-life.js)
+  let rivalTrail = null;   // 大阪のライバル車(vox)のテールランプの残像(js/tail-trail.js)
   let osakaMob = null;   // 大阪のモブの車(簡易な車をたくさん。js/osaka-mob.js)
 
   // デモ自動運転のルートと、切り替え式デモカメラの状態
@@ -8784,6 +8787,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     restoreMusicEffects();
     if (musicHls) { musicHls.destroy(); musicHls = null; }
     if (musicAudio) { musicAudio.pause(); musicAudio = null; }
+    clearTimeout(ytWatchTimer);
     if (ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo();
   }
 
@@ -8919,6 +8923,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       else musicAudio.pause();
     } else if (ytPlayer && ytPlayer.getPlayerState) {
       const state = ytPlayer.getPlayerState();
+      clearTimeout(ytWatchTimer);   // K で止めた・動かした時は、頼み直しをやめる
       if (state === 1 || state === 3) ytPlayer.pauseVideo();   // 再生/バッファ中は停止
       else ytPlayer.playVideo();
     }
@@ -8973,6 +8978,24 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   let ytPendingId = null;
   let ytCurrentId = null;            // 直近に再生を要求した動画ID
+  let ytStarted = false, ytWatchTimer = 0;   // 頼んだ曲が本当に鳴り始めたか
+  // 題名は出ているのに鳴らないことがあるので、鳴り始めるまで 2.5 秒おきに見て、鳴っていなければ頼み直す(4 回まで)
+  function watchYouTube(id, start, tries = 0) {
+    clearTimeout(ytWatchTimer);
+    ytWatchTimer = setTimeout(() => {
+      if (ytStarted || ytCurrentId !== id || musicAudio || document.body.dataset.youtubePlayer === 'autoplay-blocked') return;
+      if (youtubeId(musicItems[musicSel]?.url || '') !== id) return;   // ほかの曲を選んだ・止めた
+      let state = -1; try { state = ytPlayer.getPlayerState(); } catch (_) { /* 準備中 */ }
+      if (state === 3 && tries < 2) { watchYouTube(id, start, tries + 1); return; }   // 読み込んでいる途中は、もう少し待つ
+      if (tries >= 4) {   // 操作がないと鳴らせないブラウザ: 次にアクセルを踏んだ時に、もう一度コースの曲を頼む
+        if (musicItems[musicSel]?.label === nowPlayingText && GUNMA_THEME_LABEL && document.body.dataset.gunmaThemeStarted === 'true') { gunmaThemeDone = false; gunmaThemeRetryAt = performance.now() + 1000; }
+        return;
+      }
+      document.body.dataset.youtubeRetry = String(tries + 1);
+      ytPlayer.setVolume(Math.round(musicOutputVolume() * 100)); ytPlayer.loadVideoById(start ? { videoId: id, startSeconds: start } : id);
+      watchYouTube(id, start, tries + 1);
+    }, 2500);
+  }
   function ensureYouTubeHolder() {
     if (!ytHolder) {
       // 音声再生のみ: プレイヤーは縮小せずフルサイズのまま画面外に置く。
@@ -9017,7 +9040,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
               iframe.referrerPolicy = 'strict-origin-when-cross-origin';
             }
             document.body.dataset.youtubePlayer = 'ready';
-            if (ytPendingId) {
+            if (ytPendingId && musicAutoQuiet) gunmaThemeRetryAt = 0;   // コースの曲: 仮置きせず、すぐ頼み直す(仮置きした曲への再生の頼みは、無視されることがある)
+            else if (ytPendingId) {
               ev.target.cueVideoById(ytPendingId);
               musicToast('♪ プレイヤー準備完了：もう一度決定すると再生');
             }
@@ -9026,6 +9050,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           onStateChange: (ev) => {
             document.body.dataset.youtubeState = String(ev.data);
             if (ev.data === 1) {
+              ytStarted = true;
               document.body.dataset.youtubePlayer = 'playing';
               musicSkipAttempts = 0;
               musicAutoQuiet = false;
@@ -9110,6 +9135,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       ytPlayer.loadVideoById(id);
     }
     ytPendingId = null;
+    ytStarted = false; watchYouTube(id, start);
     document.body.dataset.youtubePlayer = 'play-requested';
     return true;
   }
@@ -11053,6 +11079,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
       }
     }
+    // 大阪: ライバル車のテールランプの残像(首都高速と同じ。近い車は短く)
+    if (OSAKA_COURSE && ai.osLat != null && vehicleLightsShouldBeVisible()) {
+      const d = Math.hypot(ai.pos.x - player.pos.x, ai.pos.z - player.pos.z);
+      if (d < 320) { rivalTrail ||= createTailTrail(scene); rivalTrail.emit({ pos: ai.pos, heading: ai.group.rotation.y, tilt: ai.tilt, trail: ai }, 0.75 * (0.5 + 0.5 * clamp((d - 30) / 90, 0, 1))); }
+    }
   }
 
   // ---- ライバル車の遠くの姿(赤城山・榛名山): vox の車は 1 台 2 万枚ほどあるので、150m より遠い時は、モブ車の形(1 千枚ほど)を
@@ -12807,6 +12838,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
       updateFx(dt);
       updateTailTrails(dt);
+      rivalTrail?.update(dt);
       updateTurnSignals(dt);
       if(pedestrian?.active){
         if(selfHiddenInView){player.group.traverse(o=>{if(!o.isLight)o.layers.set(0)});selfHiddenInView=false}
