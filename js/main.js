@@ -6914,9 +6914,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData, MAP_CONFIG.spawnReferenceX !== undefined ? [MAP_CONFIG.spawnReferenceX, MAP_CONFIG.spawnReferenceZ] : null) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if (COURSE_KEY === 'nihonbashi') tokyoEkiCity.ready?.then(async () => {
-        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=14')).tokyoLife(scene, city, { mobile: IS_MOBILE });
+        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=15')).tokyoLife(scene, city, { mobile: IS_MOBILE });
         city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
         const { quickDown } = await import('./down-ray.js?v=2'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
+        const [{ walkingMode }, { tokyoWalk }] = await Promise.all([import('./wakkanai-android.js?v=11'), import('./tokyo-walk.js?v=1')]); pedestrian = walkingMode(scene, tokyoWalk(city, tokyoLife, window.__quickDown), player, AUDIO, { maxZoom: 4000 }); syncHelp();   // H: 車を降りて歩く
       }).catch((e) => console.warn('[tokyo-life]', e));
       if(WAKKANAI_COURSE){
         const {redLoop}=await import('./wakkanai-loop.js?v=3');
@@ -12798,6 +12799,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         if(selfHiddenInView){player.group.traverse(o=>{if(!o.isLight)o.layers.set(0)});selfHiddenInView=false}
         if(pauseMode||musicMode)pedestrian.clear();
         pedestrian.update(pauseMode||musicMode?0:dt,camera,pauseMode||musicMode?0:walkClock);
+        if (COURSE_KEY === 'nihonbashi') { sun.position.copy(pedestrian.position).addScaledVector(SUN_DIR, 120); sun.target.position.copy(pedestrian.position); }   // 影は歩いている所のまわりに
       }else updateCamera(dt);
       applyDesertShake(dt);
       updateWeatherEffects(dt);
@@ -12811,9 +12813,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (WAKKANAI_COURSE) tokyoEkiCity?.update(dt, camera, pedestrian?.active ? pedestrian.position : player.pos, mirrorView && !topView && !pedestrian?.active);
       else tokyoEkiCity?.update(dt, camera, mirrorView && !pedestrian?.active, topView);
       if (COURSE_KEY === 'nihonbashi') {   // 引いたぶんだけ手前を切って、遠くの道と水面の前後を見分ける
-        const near = bonnetView === 0 && !pedestrian?.active && !topView && cam.dist > 40 ? cam.dist * .03 : .5; if (Math.abs(camera.near - near) > .01) { camera.near = near; camera.updateProjectionMatrix(); }
+        const back = topView ? 0 : pedestrian?.active ? camera.position.distanceTo(pedestrian.position) : bonnetView === 0 ? cam.dist : 0, near = back > 40 ? back * .03 : .5; if (Math.abs(camera.near - near) > .01) { camera.near = near; camera.updateProjectionMatrix(); }
       }
-      tokyoLife?.update(pauseMode || musicMode ? 0 : dt, player, camera, neoLampsOn);
+      tokyoLife?.update(pauseMode || musicMode ? 0 : dt, player, camera, neoLampsOn, pedestrian?.active ? pedestrian.position : null);
       if (NEO_COURSE) {
         // 街並み: CPU車は見える範囲(約400m)の半分、カメラから200m以内だけ描く(真上表示は全部)。
         // 80mより遠い車は車体を隠し、同じ大きさ・平均の色の箱で代わりに描く(灯火はそのまま)。

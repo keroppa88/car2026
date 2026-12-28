@@ -108,7 +108,7 @@ export function createTraffic(net, { count = 28, signal = () => 0, random = Math
     c.v = Math.max(0, c.v + clamp(want - c.v, -7.5 * dt, 2.3 * dt)); if (want < .05 && c.v < .25) c.v = 0; c.brake = want < c.v - .4 || c.v < .3;
     // 長く動けない車は、見えない所なら出し直し、そうでなければ少しの間すり抜ける
     if (c.v < .3 && !red && c.by && !c.by.player) c.jam = (c.jam || 0) + dt; else if (c.v > 2) c.jam = 0;
-    if (c.jam > 9 && !c.by?.red) { stat.stuck++; c.jam = 0; if (Math.hypot(c.x - me.x, c.z - me.z) > 60) { c.placed = false; return; } c.ghost = 3; } c.ghost = Math.max(0, (c.ghost || 0) - dt); c.red = red || !!c.by?.red;
+    if (c.jam > 9 && !c.by?.red) { stat.stuck++; c.jam = 0; if (Math.hypot(c.x - pl.x, c.z - pl.z) > 60) { c.placed = false; return; } c.ghost = 3; } c.ghost = Math.max(0, (c.ghost || 0) - dt); c.red = red || !!c.by?.red;
     // 進む: 少し先を見てハンドルを切る
     ahead(c, look, q); const a = wrap(Math.atan2(q.x - c.x, q.z - c.z) - c.heading), dist = Math.max(3, Math.hypot(q.x - c.x, q.z - c.z)), k = clamp(2 * Math.sin(clamp(a, -1.4, 1.4)) / dist, -.21, .21);
     c.heading = wrap(c.heading + k * c.v * dt); const fx = Math.sin(c.heading), fz = Math.cos(c.heading); c.x += fx * c.v * dt; c.z += fz * c.v * dt;
@@ -117,17 +117,18 @@ export function createTraffic(net, { count = 28, signal = () => 0, random = Math
     ahead(c, 0, q); c.off = Math.hypot(q.x - c.x, q.z - c.z); if (c.off > 9) { c.placed = false; stat.dead++; }
   }
   const lines = new Map(); for (const g of net) for (const l of g.lanes) for (const [s, code] of l.stops) { const o = on(l, s, {}); o.code = code; const k = key(o.x, o.z); if (!lines.has(k)) lines.set(k, []); lines.get(k).push(o); }
-  const me = { x: 0, z: 0, heading: 0, v: 0, halfL: 2.3, halfW: .95, player: true, id: -1 };
+  const me = { x: 0, z: 0, heading: 0, v: 0, halfL: 2.3, halfW: .95, player: true, id: -1 }, walker = { x: 0, z: 0, heading: 0, v: 0, halfL: .5, halfW: .5, player: true, id: -2 };
   return {
     cars, stat,
-    update(dt, player) {
-      dt = Math.min(dt, .1); me.x = player.pos.x; me.z = player.pos.z; me.heading = player.heading; me.v = Math.hypot(player.vel.x, player.vel.z);
-      for (const c of cars) if (c.placed) { const dx = c.x - me.x, dz = c.z - me.z, d = Math.hypot(dx, dz); if (d > 350 || (d > 210 && dx * Math.sin(me.heading) + dz * Math.cos(me.heading) < -.5 * d && me.v > 3)) c.placed = false; }
-      if (!started) { for (const c of cars) if (!c.placed) spawn(c, me, true); started = true; }
-      else if ((clock -= dt) <= 0) { clock = .12; const c = cars.find((o) => !o.placed); if (c && spawn(c, me, false)) stat.spawned++; }
+    // foot: 車を降りて歩いている人(位置)。その時は、人のまわりに車を出し、車は人の前で止まる
+    update(dt, player, foot = null) {
+      dt = Math.min(dt, .1); const hub = foot ? walker : me; if (foot) { walker.x = foot.x; walker.z = foot.z; } me.x = player.pos.x; me.z = player.pos.z; me.heading = player.heading; me.v = Math.hypot(player.vel.x, player.vel.z);
+      for (const c of cars) if (c.placed) { const dx = c.x - hub.x, dz = c.z - hub.z, d = Math.hypot(dx, dz); if (d > 350 || (d > 210 && dx * Math.sin(hub.heading) + dz * Math.cos(hub.heading) < -.5 * d && hub.v > 3)) c.placed = false; }
+      if (!started) { for (const c of cars) if (!c.placed) spawn(c, hub, true); started = true; }
+      else if ((clock -= dt) <= 0) { clock = .12; const c = cars.find((o) => !o.placed); if (c && spawn(c, hub, false)) stat.spawned++; }
       const live = cars.filter((c) => c.placed);
-      for (const c of live) for (const o of live) if (o.id > c.id && c.placed && o.placed && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < 5 && (c.x - me.x) ** 2 + (c.z - me.z) ** 2 > 45 * 45) o.placed = false;   // 重なった車は片方を消す
-      for (const c of live) { if (!c.placed) continue; near.length = 0; near.push(me, ...live.filter((o) => o.placed), ...parked(c.x, c.z, 32)); step(c, dt, near, me); }
+      for (const c of live) for (const o of live) if (o.id > c.id && c.placed && o.placed && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < 5 && (c.x - hub.x) ** 2 + (c.z - hub.z) ** 2 > 45 * 45) o.placed = false;   // 重なった車は片方を消す
+      for (const c of live) { if (!c.placed) continue; near.length = 0; if (foot) near.push(walker); near.push(me, ...live.filter((o) => o.placed), ...parked(c.x, c.z, 32)); step(c, dt, near, hub); }
     },
     reset() { started = false; for (const c of cars) c.placed = false; },
     // 自動運転の自車が、前の車に追いついた時の速さの上限(m/s)
