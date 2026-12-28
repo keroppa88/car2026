@@ -36,21 +36,29 @@ export const cornerWalks = [
     kerb: rounded([[-4088.05, -1656.74], [-4090.14, -1648.5, 9], [-4097.89, -1645]]),
     back: rounded([[-4100.04, -1646.71], [-4092.75, -1650.01, 4], [-4090.83, -1657.57]]),
   },
+  // 途切れていた歩道(塗ってもらった形を目安に、両はしは大通りの歩道までつなぐ。2026-12-29): 駐車場の西側と、その向かい。capped: はしの面もふさぐ
+  { capped: true, kerb: [[-4147.65, -2295.2], [-4147.75, -2290.75], [-4151, -2073.25], [-4151.05, -2069.8]], back: [[-4148.3, -2070.5], [-4148.25, -2073], [-4143.5, -2289.75], [-4143.75, -2294.25]] },
+  { capped: true, kerb: [[-4156.3, -2103.25], [-4156.3, -2125.5]], back: [[-4158.5, -2125.5], [-4158.75, -2103.5]] },
 ].map((w) => ({ ...w, poly: [...w.kerb, ...w.back] }));
+// 草地にする所(塗ってもらった形のまま。2026-12-29)
+export const cornerLawns = [[[-4143.5, -2289.75], [-4143.75, -2294.25], [-4120.25, -2287.75], [-4124.25, -2283.75]]];
 
 // Carriageway under the rounded street corners.
 export const cornerPaving = [
   [[-4193.9, -1844.4], [-4193.9, -1841.2], [-4190.6, -1841.2], [-4190.6, -1844.4]],
   [[-4194.3, -1837.2], [-4194.3, -1833.9], [-4191, -1833.9], [-4191, -1837.2]],
   [[-4170.3, -1836.8], [-4170.3, -1833.9], [-4167.8, -1833.9], [-4167.8, -1836.8]],
+  [[-4153, -2070.5], [-4151, -2070.5], [-4147.7, -2294.6], [-4149.8, -2294.6]],
+  [[-4156.4, -2125.5], [-4155, -2125.5], [-4155, -2103.2], [-4156.4, -2103.2]],
   [[-4094.6, -1646.5], [-4089.1, -1652.6], [-4088.4, -1652.4], [-4088, -1649.2], [-4089.3, -1647.9], [-4094.2, -1646]],
 ];
 
 // Automatic kerbs stop here; the shapes above carry on past the cut.
 export const cornerTrim = (x, z) => x > -4195.5 && x < -4160 && z > -1845.6 && z < -1833 ||
-  x > -4096.2 && x < -4088 && z > -1654.9 && z < -1645;
+  x > -4096.2 && x < -4088 && z > -1654.9 && z < -1645 ||
+  x > -4152.8 && x < -4143 && z > -2293 && z < -2073;
 export const nearCorner = (x, z) => x > -4195 && x < -4160 && z > -1849 && z < -1829 ||
-  x > -4101 && x < -4087 && z > -1658 && z < -1644;
+  x > -4101 && x < -4087 && z > -1658 && z < -1644 || x > -4160 && x < -4143 && z > -2296 && z < -2069;
 
 // The 7 m street and the 6 m quay road met end to end at a right angle. Round
 // the bend between the drawn lines; the quay road narrows along the arc.
@@ -73,4 +81,13 @@ export function bendOffset(flat, i, w, walk, v) {
   if (flat[0] !== bend.x || flat[1] !== bend.z || i > bend.steps) return v;
   const t = 1 - Math.max(0, i - 1) / bend.steps, half = w + (3.5 - w) * t, d = Math.abs(v);
   return Math.sign(v) * (d <= w ? d / w * half : half + (d - w) / walk * (walk + (2.45 - walk) * t));
+}
+// この歩道の上か、ふちから r m 以内(草を生やさない)
+export function onCornerWalk(x, z, r = 0) {
+  if (!nearCorner(x, z)) return false;
+  return cornerWalks.some(({ poly }) => {
+    let hit = false, d = Infinity;
+    poly.forEach(([a, b], i) => { const [c, e] = poly[(i + 1) % poly.length], u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(a + t * u - x, b + t * v - z)); if ((b > z) !== (e > z) && x < a + u * (z - b) / v) hit = !hit; });
+    return hit || d < r;
+  });
 }

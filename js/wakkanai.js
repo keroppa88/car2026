@@ -1,7 +1,7 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
-import {curbs} from './wakkanai-curbs.js?v=15';
-import { cornerWalks, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=3';
+import {curbs} from './wakkanai-curbs.js?v=17';
+import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=6';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=33';
@@ -688,7 +688,7 @@ export async function buildWakkanai(root, config, lights) {
     if(yardMaterial.site(x,z)||x>-4215&&x<-4130&&z>-2002&&z<-1840)return false;
     return !lots.some(([a,b,c,d,p])=>x>=a&&x<=b&&z>=c&&z<=d&&inside(x,z,p));
   };
-  const updateVerge=roadVerge(root,streets,streetHeight,grassy,(x,z)=>!unavailable(x,z,.15));
+  const updateVerge=roadVerge(root,streets,streetHeight,(x,z)=>!onCornerWalk(x,z,.8)&&grassy(x,z),(x,z)=>!unavailable(x,z,.15));
   const updatePeople=people(root,streets.all.filter(r=>!isHillLane(r)),streets.clear,streetHeight,
     (x,z,r)=>atCar(x,z,r)||unavailable(x,z,r),{urban,paved,businesses:roadsideLandmarks});
   const credit = document.createElement('div');
@@ -1447,7 +1447,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   for(const [poly,out] of [[laneCorner,asphalt],[shrineGround,gravel]])
     for(const tri of T.ShapeUtils.triangulateShape(poly.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>poly[i]),out);
   for(const tri of T.ShapeUtils.triangulateShape(ramenLot.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>ramenLot[i]),asphalt);
-  for(const {kerb,back,poly} of cornerWalks){
+  for(const {kerb,back,poly,capped} of cornerWalks){
     const outline=poly.map(([x,z])=>new T.Vector2(x,z));
     for(const tri of T.ShapeUtils.triangulateShape(outline,[]))drape(tri.map(i=>poly[i]),cornerTops);
     const top=.03+WALK_RISE,point=([x,z],y)=>[x,height(x,z)+y,z];
@@ -1479,6 +1479,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
       const a=mix(back,i,s),b=mix(back,i,t),y=.025+WALK_RISE;
       quad(cornerFaces,point(a,-.06),point(b,-.06),point(b,y),point(a,y));
     });
+    if(capped)for(const [a,b] of [[kerb[0],back.at(-1)],[kerb.at(-1),back[0]]])quad(cornerFaces,point(a,-.06),point(b,-.06),point(b,.025+WALK_RISE),point(a,.025+WALK_RISE));
   }
   cemeterySurface(mesh,drape,paths);
   // Triangulate concave parking outlines before clipping them to the terrain.
@@ -1524,6 +1525,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   drape([[-4190.7,-1911],[-4190,-1911],[-4190,-1896.4],[-4190.7,-1896.4]],yards,0,true);
   const lots=parking.slice();
   drape(mansionLawn,terminalLawns,0,true);
+  for(const lawn of cornerLawns)drape(lawn,terminalLawns,0,true);
   for(const [color,poly] of [...airportPaving,...airportSlab]){   // 空港の舗装。エプロンのコンクリートと歩道はアスファルトの上に重ねる
     currentLot={base:new T.Color(color),x:poly[0][0],z:poly[0][1]};
     lots.push(poly); drape(poly,yards,0,true);
