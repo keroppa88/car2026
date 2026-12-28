@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=20';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=21';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -103,7 +103,7 @@ ${L.lite ? `          #define AT(q, z) ((ray0 + rayX * (q).x + rayY * (q).y) / (
           float near1 = 1. - smoothstep(10., 38., dist), near2 = 1. - smoothstep(4., 14., dist);
           float big = 0., mid = 0., fine = 0., dot1 = 0.;
           if (up > 0.) { big = noise(W.xz * .11) - .5; mid = noise(W.xz * .85) - .5; if (near1 > 0.) fine = noise(W.xz * 6.5) - .5; if (near2 > 0.) dot1 = noise(W.xz * 27.) - .5; }
-          float road = up * (1. - green) * (1. - water) * (1. - smoothstep(.12, .3, sat))${L.slope ? ' * (1. - slope)' : ''};
+          float road = up * (1. - green) * (1. - water) * (1. - smoothstep(.12, .3, sat))${L.slope && L.slope !== 'all' ? ' * (1. - slope)' : ''};   // slope: 'all' は、地面ぜんぶ(舗装も)が日当たりを入れてくるマップ
           float turf = up * green;
           base *= 1. + road * (big * .30 + mid * .22 + fine * .22 * near1 + dot1 * .5 * near2);
           base *= max(.35, 1. + turf * (big * .5 + mid * .7 + (fine * .9 * near1 + dot1 * .8 * near2) * ${f(L.turf.grit ?? 1)}));   // grit: 草地の細かい粒(材質に草の絵がある時は 0。走るとちらつく)

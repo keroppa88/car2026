@@ -202,7 +202,7 @@ const water=`
 
 // real: 実写風の画面(real-film.js)を使う時。影・かすみ・地面のむらは画面処理が付けるので、焼き付けた分は出さない
 export function lightLake(course,sun,fog,real=false){
-  const uniforms={lakeDay:{value:1},lakeGrain:{value:grainMap()},lakeShade:{value:shadowMap(course,sun)},lakeReal:{value:real?1:0}};
+  const uniforms={lakeDay:{value:1},lakeGrain:{value:grainMap()},lakeShade:{value:shadowMap(course,sun)},lakeReal:{value:real?1:0},lakeSun:{value:sun.clone().normalize()}};
   let hills=null;
   const seen=new Set();
   // 路肩の帯: x = 道の側 0 → 草地の側 1、yz = 外向き
@@ -233,7 +233,7 @@ export function lightLake(course,sun,fog,real=false){
     m.onBeforeCompile=(sh,renderer)=>{
       before.call(m,sh,renderer);
       Object.assign(sh.uniforms,uniforms);if(kind==='verge')for(const k of ['gpTex','gpMTex','gpBox'])sh.uniforms[k]=course.paintU[k];
-      sh.fragmentShader='uniform float lakeDay,lakeReal; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
+      sh.fragmentShader='uniform vec3 lakeSun; uniform float lakeDay,lakeReal; uniform sampler2D lakeGrain,lakeShade;\n'+sh.fragmentShader;
       if(kind==='water'){
         sh.uniforms.lakeHills={value:hills.tex};sh.fragmentShader='uniform sampler2D lakeHills;\n'+sh.fragmentShader;
         // Replace the stock six-wave calculation with the ripple samples below.
@@ -265,6 +265,7 @@ export function lightLake(course,sun,fog,real=false){
           float veil=.11*smoothstep(44.,310.,lkD)+.31*smoothstep(180.,1450.,lkD);
           veil*=1.-lakeReal*lakeDay;
           gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(.043,.063,.087),vec3(.56,.65,.72),lakeDay),veil);
+          ${kind==='slope'?'gl_FragColor.a=.05+.8*max(0.,dot(normalize((vec4(normal,0.)*viewMatrix).xyz),lakeSun));':''}   // なめらかな日当たりを画面処理(real-film.js)へ渡す
         `);
     };
     m.needsUpdate=true;

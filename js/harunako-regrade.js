@@ -259,6 +259,8 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
     cutOut(F.map(q=>q.map(v=>[v[0],v[2]])));lay(F);
     for(let i=0;i<I;i++)for(let j=0;j<N;j+=2)if(on[i][j])decks.push([G[i][j][0],G[i][j][2],.2]);
   }
+  // ---- 林の中の小さな穴(空が見えていた所) ---- [x, z, 半径]。まわりの地面の高さで、少し下に草の地面を敷く
+  {const F=[];for(const [x,z,r] of spec.holes||[]){const n=Math.ceil(r*2/.6),h=(a,b)=>[a,Math.min(base(a,b),base(a+.5,b),base(a-.5,b),base(a,b+.5),base(a,b-.5))-.05,b];for(let i=0;i<n;i++)for(let j=0;j<n;j++){const a=x-r+i*.6,b=z-r+j*.6;F.push([h(a,b),h(a+.6,b),h(a+.6,b+.6),h(a,b+.6)])}}if(F.length)put(F)}
   skirt(seams);
   return {at,walls,onDeck:(x,z)=>decks.some(([a,b,r])=>Math.hypot(x-a,z-b)<r+.8),triangles:tris.length};
 }

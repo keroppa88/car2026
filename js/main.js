@@ -9,14 +9,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
 import { decorateOsmCity } from './osm-city.js?v=20261228-tk48';
-import { realFilm } from './real-film.js?v=20261228-metro8';
-import { LOOKS } from './real-looks.js?v=20';
+import { realFilm } from './real-film.js?v=20261228-metro9';
+import { LOOKS } from './real-looks.js?v=21';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261228-a41';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261229-a42';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -26,7 +26,7 @@ import { buildMoorMap } from './moor-map.js?v=20261227-lean1';
 import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261227-1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
-import { buildAkagiMap } from './akagi-map.js?v=real25';
+import { buildAkagiMap } from './akagi-map.js?v=real26';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
@@ -6485,7 +6485,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     try {
       if (TOUGE_COURSE) {
         if (OSAKA_COURSE) scene.fog = new THREE.Fog(0x000000, 650, 1250);   // 大阪: 夜の霞(1.25km 先は見えない。色は空に合わせて applyWeatherSky が決める)
-        const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=grade7') : null;
+        const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=grade8') : null;
         gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { real: !!realLook })
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
@@ -7571,7 +7571,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
           if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=6'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
-          const { lightLake } = await import('./harunako-light.js?v=10');
+          const { lightLake } = await import('./harunako-light.js?v=11');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }
         document.body.dataset.mapFog = 'akagi-roadside-mist';

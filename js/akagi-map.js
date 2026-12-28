@@ -823,7 +823,9 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
         const P = [[verts[a], verts[a + 2]], [verts[b], verts[b + 2]], [verts[c], verts[c + 2]]];
         const pts = [...P, [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2], [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], [(P[2][0] + P[0][0]) / 2, (P[2][1] + P[0][1]) / 2], [(P[0][0] + P[1][0] + P[2][0]) / 3, (P[0][1] + P[1][1] + P[2][1]) / 3]];
         const big = Math.max(Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]), Math.hypot(P[1][0] - P[2][0], P[1][1] - P[2][1]), Math.hypot(P[2][0] - P[0][0], P[2][1] - P[0][1])) > 9;   // 粗い大きな三角形は、点がまばらで判定をまちがえるので消さない
-        if (!big && pts.every(([x, z]) => hidden(x, z))) { cut++; continue; }
+        // 7 つの点だけでは、細かい地面のすき間を見のがして空が見える穴になる。最後に三角形の中を細かく(1/10 おき)確かめる
+        const full = () => { for (let i = 0; i <= 10; i++) for (let j = 0; i + j <= 10; j++) { const u = i / 10, w = j / 10, v = 1 - u - w; if (!hidden(P[0][0] * u + P[1][0] * v + P[2][0] * w, P[0][1] * u + P[1][1] * v + P[2][1] * w)) return false; } return true; };
+        if (!big && pts.every(([x, z]) => hidden(x, z)) && full()) { cut++; continue; }
         keepI.push(gi[t], gi[t + 1], gi[t + 2]); }
       groundGeo.setIndex(keepI);
       if (roadBand) { const bp = roadBand.geometry.getAttribute('position').array, bc = roadBand.geometry.getAttribute('color').array, nv = [], nc = [];
@@ -2591,6 +2593,9 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
         sh.vertexShader = 'varying vec3 gpW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ngpW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         // 地面は裏から見ても上向きの面として明るさを決める(遠くから低く見たとき、道わきの地面の裏が黒い線に見えて道が浮いて見えないように)
         if (data.roadBlend) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n{ vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); if (dot(normal, upV) < 0.0) normal = -normal; }');
+        // 舗装と土の道: 下の粗い地面のカクカクした面が明るさに出ないように、面の向きを上へ寄せる(榛名湖)
+        if (GP.mark) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `{ vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw; vec4 pv = texture2D(gpTex, uv); float hard = max(pv.r, texture2D(gpMTex, uv).g), soft = max(pv.g, pv.b);
+          normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), max(.93 * smoothstep(.35, .65, hard), .93 * smoothstep(.35, .65, soft)))); }\n#include <normal_fragment_maps>`);
         sh.fragmentShader = 'uniform sampler2D gpTex;\nuniform vec4 gpBox;\nuniform vec3 gpA, gpD, gpT, gpS;\nvarying vec3 gpW;\n' + (GP.mark ? 'uniform sampler2D gpMTex;\nuniform vec3 gpM, gpO;\n' : '') + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 uv = (gpW.xz - gpBox.xy) / gpBox.zw;
             if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) { vec4 p = texture2D(gpTex, uv);
