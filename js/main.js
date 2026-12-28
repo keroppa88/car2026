@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261229-tk49';
+import { decorateOsmCity } from './osm-city.js?v=20261229-tk50';
 import { realFilm } from './real-film.js?v=20261228-metro9';
 import { LOOKS } from './real-looks.js?v=21';
 import { autoCasters, groundLast } from './real-range.js?v=4';
@@ -7986,7 +7986,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         document.body.classList.remove('demo');
       }
 
-      document.getElementById('loading').remove();
+      window.__loading.done('main');
       window.__voxDrive = {
         player, aiCars, start: () => startGame(), inDemo: () => demoActive,
         autoRoute: () => car2AutoRoute,   // 確かめ用: 自動運転の道すじ
@@ -8133,7 +8133,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     player.pos.set(ds.x, courseHeightAt(ds.x, ds.z), ds.z);
     player.heading = Math.atan2(dn.x - ds.x, dn.z - ds.z);
     enterDemo(randomDemoRoute);
-    document.getElementById('loading').remove();
+    window.__loading.done('main');
     window.__voxDrive = { player, aiCars, start: () => startGame(), inDemo: () => demoActive, mission };
     document.body.dataset.aiCarCount = String(aiCars.length);
     document.body.dataset.aiSpeedAverageKmh = aiCars.length
@@ -12883,14 +12883,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   init().catch((err) => {
-    const el = document.getElementById('loading');
-    if (el) {
-      const localHint = location.protocol === 'file:'
-        ? '<br>ダウンロード版は <code>PLAY_VOX_DRIVE.bat</code> から起動してください。'
-        : '';
-      el.innerHTML = '<div class="err">読み込みに失敗しました。' + localHint
-        + '<br><small>' + err.message + '</small></div>';
-    }
+    const localHint = location.protocol === 'file:'
+      ? '<br>ダウンロード版は <code>PLAY_VOX_DRIVE.bat</code> から起動してください。'
+      : '';
+    window.__loading.fail('読み込みに失敗しました。' + localHint + '<br><small>' + err.message + '</small>');
     console.error(err);
   });
 })();

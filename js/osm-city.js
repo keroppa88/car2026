@@ -3231,13 +3231,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const city = new THREE.Group(); city.name = 'osm-city';
   (surfaceUrl ? root : root.parent || root).add(city);
   let blocked = () => false, night = false, cityBounds = null, tokyoData = null, lampCtl = null, foamMesh = null, enoden = null;
-  // 読み込み中の表示
-  const loading = document.createElement('div');
-  loading.id = 'osm-loading';
-  loading.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(12,16,20,0.78);color:#fff;font:600 28px system-ui,sans-serif;letter-spacing:0.2em;pointer-events:none;';
-  loading.innerHTML = '<div style="text-align:center">読み込み中<div id="osm-loading-step" style="margin-top:12px;font:400 14px system-ui,sans-serif;letter-spacing:0.05em;opacity:0.75">地図データを取得中…</div></div>';
-  document.body.appendChild(loading);
-  const step = (s) => { const el = document.getElementById('osm-loading-step'); if (el) el.textContent = s; };
+  window.__loading?.hold('city');   // 読み込み画面(index.html)は、街ができるまで消さない
   const t0 = performance.now(), times = {};
   const isTokyo = url.split('?')[0].endsWith('/nihonbashi-city.json'), baking = isTokyo && /[?&]bake=1/.test(location.search);   // baking: 地区ファイルを作る時(tools/tokyo_tidy/bake.py)
   let chunks = null;   // TOKYO: 近い地区だけを出し入れする係(tokyo-chunks.js)
@@ -3263,7 +3257,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     await part.start(live, ...(startAt || [398, -685])); chunks = part; range = live; live.sight.dig(city.children.filter((o) => /^shutoko-(trench|tunnel|cover)/.test(o.name))); times.chunks = Math.round(performance.now() - t1); window.__chunks = part;
     terrainMesh = [part.support]; if (onTerrain) onTerrain(terrainMesh);
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }
-    document.body.dataset.osmBuildings = String(data.buildings.length); document.body.dataset.osmRoads = String(data.roads.length); times.total = Math.round(performance.now() - t0); document.body.dataset.osmLoadMs = JSON.stringify(times); console.info('[osm-city] load ms', times); loading.remove();
+    document.body.dataset.osmBuildings = String(data.buildings.length); document.body.dataset.osmRoads = String(data.roads.length); times.total = Math.round(performance.now() - t0); document.body.dataset.osmLoadMs = JSON.stringify(times); console.info('[osm-city] load ms', times); window.__loading?.done('city');
   }
   const gunzip = (name, v) => fetch(`map/tk/${name}.gz?v=${v}`).then((r) => { if (!r.ok) throw new Error(name); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))); });
   const whole = () => Promise.all([fetch(url).then((r) => r.json()), landmarkUrl ? fetch(landmarkUrl).then((r) => r.json()).catch(() => null) : null, bridgeUrl ? fetch(bridgeUrl).then((r) => r.json()).catch(() => null) : null, terrainUrl ? fetch(terrainUrl).then((r) => r.json()).catch(() => null) : null]);
@@ -3293,7 +3287,6 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     TERRAIN = tr ? makeTerrain(tr) : null;
     times.fetch = Math.round(performance.now() - t0);
-    step('街を組み立て中…');
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));   // 文字を先に描かせる
     if (index) {   // TOKYO: 先に組み立てておいた街を、近い地区だけ読む
       try { await openBaked(data, lm, green, index); return; } catch (e) { console.warn('[osm-city] 地区ファイル', e); throw e; }
@@ -3401,14 +3394,14 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
     if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
-    if (baking) { const { bakeTokyo } = await import('./tokyo-bake.js?v=3'); window.__bake = Object.assign(bakeTokyo(city, data, wallMats), { road: blocked.road }); loading.remove(); return; }
+    if (baking) { const { bakeTokyo } = await import('./tokyo-bake.js?v=3'); window.__bake = Object.assign(bakeTokyo(city, data, wallMats), { road: blocked.road }); window.__loading?.done('city'); return; }
     if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=18'); T('range', () => { range = rangeTokyo(city, data); }); }
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
     console.info('[osm-city] load ms', times);
-    loading.remove();
-  }).catch((e) => { console.warn('[osm-city]', e); step('読み込みに失敗しました'); if (surfaceUrl) throw e; });
+    window.__loading?.done('city');
+  }).catch((e) => { console.warn('[osm-city]', e); window.__loading?.fail('読み込みに失敗しました。<br><small>' + e.message + '</small>'); if (surfaceUrl) throw e; });
   return {
     ready,
     isBlocked: (x, z, R) => blocked(x, z, R) || !!(enoden && enoden.blocked(x, z, R)),

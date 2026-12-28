@@ -13,8 +13,9 @@
   #loading {
     position: fixed; inset: 0; z-index: 10;
     display: flex; align-items: center; justify-content: center;
-    background: #16202a; color: #cfe6f5; font-size: 18px; letter-spacing: 2px;
+    background: #16202a; color: #cfe6f5; font-size: 22px; letter-spacing: 3px; text-align: center; line-height: 1.7;
   }
+  #loading .pct { font-size: 30px; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
   #loading .err { text-align: center; line-height: 2; }
   #loading code { color: #ffd479; }
 
@@ -640,7 +641,31 @@
   <img src="picture/introduction.png" alt="イニシャルT ゲーム説明">
 </div>
 
-<div id="loading">LOADING&hellip;</div>
+<div id="loading"><div>LOADING・・・<div class="pct">0%</div></div></div>
+<script>
+// 読み込み画面。% は、届いたファイルの数と、前に同じマップを開いた時にかかった時間から出す(戻らない。終わるまで 99 まで)。
+// 使い方: __loading.hold('city') で終わりを待たせ、__loading.done('city') で終わり。全部終わったら消える
+window.__loading = (() => {
+  const el = document.getElementById('loading'), pct = el.querySelector('.pct'), course = new URLSearchParams(location.search).get('course') || 'title', KEY = 'car2026.load.' + course;
+  const FIRST = {akagi:[74,14100], harunako:[84,26100], haruna:[68,13100], tokyo:[78,3600], fuji:[73,4300], indy:[78,3000], wakkanai:[137,24000], osaka:[66,7200], route66:[65,3900], shonan:[85,30200], sea:[83,3000], moor:[65,3000], route66Original:[86,3000], forest:[60,3000], gunma:[65,13400], neoOriginal:[67,3000], nihonbashi:[92,9500]}[course] || [90, 9000];   // はじめて開く時の目安 [ファイルの数, ミリ秒]
+  let [files, ms] = FIRST, shown = 0, n = 0; try { const v = JSON.parse(localStorage.getItem(KEY)); if (v?.[0] > 0 && v[1] > 0) [files, ms] = v; } catch { /* 覚えられないブラウザ */ }
+  performance.setResourceTimingBufferSize?.(3000); const wait = new Set(['main']);
+  const draw = () => {
+    n = performance.getEntriesByType('resource').length;
+    const p = Math.min(99, Math.floor((Math.min(1, n / files) * .6 + Math.min(1, performance.now() / ms) * .4) * 100)); if (p > shown) { shown = p; pct.textContent = p + '%'; }
+  };
+  const timer = course === 'title' ? 0 : setInterval(draw, 100); draw(); let bad = false;
+  return {
+    hold(k) { wait.add(k); },
+    done(k) {
+      wait.delete(k); if (bad) return; if (wait.size) { draw(); return; }
+      clearInterval(timer); el.remove(); n = performance.getEntriesByType('resource').length; const t = Math.round(performance.now()); window.__loadTook = [n, t];
+      try { localStorage.setItem(KEY, JSON.stringify([n, t])); } catch { /* 覚えられないブラウザ */ }
+    },
+    fail(html) { bad = true; clearInterval(timer); el.innerHTML = '<div class="err">' + html + '</div>'; },
+  };
+})();
+</script>
 
 <div id="demo">
   <div class="word">Demo</div>
@@ -864,7 +889,7 @@
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261229-b90');
+    import('./js/main.js?v=20261229-b91');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
