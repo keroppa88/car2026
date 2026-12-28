@@ -6914,7 +6914,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if (COURSE_KEY === 'nihonbashi') tokyoEkiCity.ready?.then(async () => {
-        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=10')).tokyoLife(scene, city, { mobile: IS_MOBILE });
+        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=11')).tokyoLife(scene, city, { mobile: IS_MOBILE });
         city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
         const { quickDown } = await import('./down-ray.js?v=1'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
       }).catch((e) => console.warn('[tokyo-life]', e));
