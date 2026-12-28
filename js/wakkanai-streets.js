@@ -1,4 +1,5 @@
 import {poleStart,onCornerLot} from './wakkanai-cemetery-corner.js?v=1';
+import {thinPoles} from './wakkanai-pole-thin.js?v=1';
 import {vending} from './wakkanai-vending.js?v=6';
 import * as T from '../lib/three.module.js';
 
@@ -374,16 +375,23 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     if(!bins.has(k))bins.set(k,[[],[]]);
     bin=bins.get(k);
   }
-  function link(a,b,cross=false){
-    if(a.links.has(b))return false;
+  const edges=[];
+  function fits(a,b){
     const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
     if(dist>59||dist<6)return false;
     for(let i=1;i<dist/3;i++){
       const t=i*3/dist,x=a.x+dx*t,z=a.z+dz*t;
       if(blocked(x,z,.35)||height(x,z)>a.y+(b.y-a.y)*t+1.1)return false;
     }
-    a.links.add(b);b.links.add(a);
-    if(gone(a)||gone(b))return true;
+    return true;
+  }
+  function link(a,b,cross=false){
+    if(a.links.has(b)||!fits(a,b))return false;
+    a.links.add(b);b.links.add(a);edges.push({a,b,cross});
+    return true;
+  }
+  function string({a,b,cross}){
+    const dist=Math.hypot(b.x-a.x,b.z-a.z);
     const k=Math.floor((a.x+b.x)/320)*4096+Math.floor((a.z+b.z)/320);
     if(!cables.has(k))cables.set(k,[]);
     const data=cables.get(k);
@@ -403,7 +411,6 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
         px=qx;py=qy;pz=qz;
       }
     }
-    return true;
   }
   // Follow each polyline continuously, including unmarked residential lanes.
   // The second run on wide arterials is staggered by half a span.
@@ -432,7 +439,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
           const y=height(x,z);
           if(y<.55||Math.abs(y-height(cx,cz))>1.2)continue;
           const [px,pz]=settle(x,z);
-          const p={x:px,z:pz,y:px===x?y:height(px,pz),nx,nz,links:new Set(),order};
+          const p={x:px,z:pz,y:px===x?y:height(px,pz),nx,nz,links:new Set(),order,row,w:r.w};
           // 角の駐車場へ移した 1 本は数えない。変圧器と枝線の割り当てが町全体でずれるため。
           if(!onCornerLot(x,z)||z> -1816||z< -1822)order++;
           poles.push(p);
@@ -489,9 +496,11 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   }
   run(vending.line,42);   // 声問の浜の自動販売機へ。電柱から機械への引き込み線は wakkanai-vending.js
   run([[1887,747.75],[1775,647.25],[1734.25,624.5],[1677,630.5]],58);   // 丘の上の集落へは 1 本の線だけ
+  // 集まりすぎた電柱を抜いてから、電線を張る
+  thinPoles(poles,edges,streets.houses??[],gone,fits,p=>onCornerLot(p.x,p.z)||shifted.some(([x,z,u,v])=>Math.hypot(p.x-x-u,p.z-z-v)<3)).forEach(string);
   for(const p of poles){
     const i=p.order;
-    if(!p.links.size)continue;
+    if(!p.links.size||p.cut)continue;
     const {x,z,y,nx,nz}=p;
     if(!p.keep&&inBare(x,z))continue;
     recordPole(x,z);

@@ -4,7 +4,7 @@ import {curbs} from './wakkanai-curbs.js?v=17';
 import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=6';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=35';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=36';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=20261227-red2';
 import { minato } from './wakkanai-minato.js?v=level3';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
@@ -645,6 +645,7 @@ export async function buildWakkanai(root, config, lights) {
   const night={on:false};
   const vending=vendingMachine(root,heightAt);
   const updateTufts=grassTufts(root,heightAt,vendingGrass(),glowAt);
+  streets.houses=houses;
   const updateStreets = roadside(root, streets.marked, streets.clear, bankHeight, occupied, recordPole, streets);
   for(const {mesh:land} of terrainTiles)streets.lit(land.material);   // 街灯の光は、道のまわりの地面にも
   const walls=plotWalls(root,yardMaterial.tiles,bankHeight,streets,occupied);
