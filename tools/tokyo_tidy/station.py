@@ -33,8 +33,29 @@ for g in G:
     for z in np.arange(-830, -360, 10):
         for q in getattr(g.intersection(box(-420, z, -200, z + 10)), 'geoms', [g.intersection(box(-420, z, -200, z + 10))]):
             if q.geom_type == 'Polygon' and q.area > .05: tri += [[round(v, 2) for x, z_ in list(t.exterior.coords)[:3] for v in (x, high(x, z_), z_)] for t in shapely.constrained_delaunay_triangles(q).geoms]
-C['railFill'] += tri; ring = lambda r: [[round(x, 2), round(z, 2), round(level(x, z), 2)] for x, z in list(r.coords)[:-1]]
-blocks = [{'o': ring(g.exterior), 'h': [ring(h) for h in g.interiors]} for g in F]; T['railBlocks'] += blocks; T['stationBlocks'] = len(blocks); C['station'] = {'b': len(BLD), 'f': len(tri)}
+# 線路ぜんたい: 同じ高さで並んだ線路の間のすき間(幅 16m まで)を、低い方の線路の高さでふさぐ
+seg = [((y + z) / 2, LineString([a[:2], b[:2]]).buffer(2.3)) for r in C['rails'] if r['kind'] != 'agt' for a, b, y, z in zip(r['pts'], r['pts'][1:], r['hs'], r['hs'][1:]) if max(y, z) >= .5] + [(sum(t[1::3]) / 3, Polygon([(t[0], t[2]), (t[3], t[5]), (t[6], t[8])]).buffer(0)) for t in C['railFill'] + tri]
+pin = np.array([(*p[:2], y) for r in C['rails'] if r['kind'] != 'agt' for p, y in zip(r['pts'], r['hs']) if y > 1]); play = Polygon(C['area']).buffer(80); solid = STRtree([Polygon(b['p']).buffer(.3) for b in C['buildings'] if len(b['p']) > 2 and not b.get('own')] + [Polygon(r).buffer(.3) for l in load('nihonbashi-landmarks.json')['landmarks'] for r in l['fp'] if len(r) > 2]); street = unary_union([Polygon(q['o'], q.get('h') or []).buffer(0) for q in T['carriage'] if len(q['o']) > 2]).buffer(1.2).union(unary_union([Polygon(q['o'], q.get('h') or []).buffer(0) for q in T['pwalk'] if len(q['o']) > 2]).buffer(.3)); done = Polygon(); GF = []; wet = unary_union([Polygon(w['o'], w.get('h') or []).buffer(0) for w in C['water'] if len(w['o']) > 2] + [LineString(r['pts']).buffer(r['w'] / 2) for r in C['rivers']])
+for lo, hi in ((1, 6.5), (4, 9.8), (8, 12), (11, 16), (15, 25)):
+    U = unary_union([g for y, g in seg if lo <= y < hi]).buffer(.05).buffer(-.05)
+    if U.is_empty: continue
+    for g in polys(U.buffer(8, join_style='mitre').buffer(-8, join_style='mitre').difference(U).difference(done)):
+        if g.area < 4 or not play.intersects(g) or g.buffer(-.25).is_empty or g.exterior.intersection(U.buffer(.1)).length / g.exterior.length < .8: continue
+        g = g.difference(unary_union([solid.geometries[k] for k in solid.query(g)])).buffer(.1, join_style='mitre')
+        if g.is_empty: continue
+        g = g.simplify(.12)
+        k = shapely.distance(shapely.points(pin[:, :2]), g) < 9; q = pin[k]; q = q[(q[:, 2] >= lo - .6) & (q[:, 2] < hi + .6)]
+        if len(q) < 2: continue
+        q = q[q[:, 2] < np.percentile(q[:, 2], 12) + 1.1]; lev = lambda x, z, q=q: float(np.average(q[:, 2], weights=1 / (np.hypot(q[:, 0] - x, q[:, 1] - z) + .5) ** 3)) - .02; done = done.union(g); GF.append(g.area)
+        b0 = g.bounds
+        for z in np.arange(math.floor(b0[1] / 24) * 24, b0[3], 24):
+            for t0 in polys(g.intersection(box(b0[0] - 1, z, b0[2] + 1, z + 24))):
+                if t0.area > .05: tri += [[round(v, 2) for x, z_ in list(t.exterior.coords)[:3] for v in (x, lev(x, z_), z_)] for t in shapely.constrained_delaunay_triangles(t0).geoms]
+        for h in polys(g.difference(street).difference(wet.buffer(.5))):
+            if h.area > 2: F.append((h, lev))
+print('線路の間のすき間', len(GF), 'か所', round(sum(GF)), '平方m')
+C['railFill'] += tri; ring = lambda r, f: [[round(x, 2), round(z, 2), round(f(x, z), 2)] for x, z in list(r.coords)[:-1]]; nF = [g for g in F if not isinstance(g, tuple)]; F = [(g, level) for g in nF] + [g for g in F if isinstance(g, tuple)]
+blocks = [{'o': ring(g.exterior, f), 'h': [ring(h, f) for h in g.interiors]} for g, f in F]; T['railBlocks'] += blocks; T['stationBlocks'] = len(blocks); C['station'] = {'b': len(BLD), 'f': len(tri)}
 # 足した所にある木・人よけ
-gone = unary_union([Polygon(p).buffer(1.5) for _, p in BLD] + [HOLE]); A = np.array(T['trees'], float).reshape(-1, 4); keep = ~shapely.contains_xy(gone, A[:, 0], A[:, 1]); T['trees'] = [v for i in np.flatnonzero(keep) for v in T['trees'][i * 4:i * 4 + 4]]; print('なくした木', int((~keep).sum()), '板', len(F), '枚', round(sum(g.area for g in F)), '平方m 三角', len(tri), '灯り', sum(1 for q in T['lamps'] if gone.contains(Point(q[:2]))))
+gone = unary_union([Polygon(p).buffer(1.5) for _, p in BLD] + [HOLE]); A = np.array(T['trees'], float).reshape(-1, 4); keep = ~shapely.contains_xy(gone, A[:, 0], A[:, 1]); T['trees'] = [v for i in np.flatnonzero(keep) for v in T['trees'][i * 4:i * 4 + 4]]; print('なくした木', int((~keep).sum()), '板', len(F), '枚', round(sum(g.area for g, _ in F)), '平方m 三角', len(tri), '灯り', sum(1 for q in T['lamps'] if gone.contains(Point(q[:2]))))
 for name, d in (('city', C), ('tidy', T)): (ROOT / f'map/nihonbashi-{name}.json').write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')))

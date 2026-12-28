@@ -13,7 +13,8 @@ export function seeTokyo(items, data, under = [], ready = null) {
   const W = Math.ceil((X1 - X0) / R), H = Math.ceil((Z1 - Z0) / R), tall = ready || new Uint8Array(W * H); let top = 0;
   if (!ready) { const row = [];
     for (const b of data.buildings) {
-      const h = b.h ?? 0; if (b.y0 || h < 5) continue; const rings = [b.p, ...(b.holes || [])]; let a = 1e9, c = -1e9; for (const [, z] of b.p) { a = Math.min(a, z); c = Math.max(c, z); }
+      const h = b.h ?? 0; if (b.y0 && !b.on || h < 5) continue;   // on: 低い棟の屋上に立つ棟
+      const rings = [b.p, ...(b.holes || [])]; let a = 1e9, c = -1e9; for (const [, z] of b.p) { a = Math.min(a, z); c = Math.max(c, z); }
       const inside = (z) => { const xs = []; for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const [x0, z0] = r[k], [x1, z1] = r[i]; if ((z0 > z) !== (z1 > z)) xs.push(x0 + (x1 - x0) * (z - z0) / (z1 - z0)); } return xs.sort((p, q) => p - q); };
       const v = Math.min(255, Math.floor(h - .5)); top = Math.max(top, v);
       for (let j = Math.max(0, Math.ceil((a - Z0) / R)); j < Math.min(H, Math.floor((c - Z0) / R)); j++) {
