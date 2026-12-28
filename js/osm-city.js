@@ -3,6 +3,7 @@ import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tok
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
+import { planBoj, buildBoj } from './tokyo-boj.js?v=1';
 import { drawTokyoMap } from './tokyo-map.js?v=1';
 import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=6';
 import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
@@ -3294,7 +3295,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (tidy) T('buildBuildings', () => buildTokyoBuildings(data, city, townMat, roofMat));
     else T('buildBuildings', () => buildBuildings(data, city, wallMats, roofMat, { shopMat, smallColors: surfaceUrl ? SHONAN_SMALL_COLORS : TOKYO_SMALL_COLORS, groundAt: native ? (x, z) => Math.min(0, native.at(x, z)?.y ?? 0) : null }));
     if (lm) {
-      const ginza = townMat ? planGinza(lm) : null; T('buildLandmarks', () => buildLandmarks(lm, city, wallMats, roofMat, townMat)); if (ginza) T('ginza', () => buildGinza(ginza, city));
+      const ginza = townMat ? planGinza(lm) : null, boj = townMat && planBoj(lm); T('buildLandmarks', () => buildLandmarks(lm, city, wallMats, roofMat, townMat)); if (boj) T('boj', () => buildBoj(city)); if (ginza) T('ginza', () => buildGinza(ginza, city));
       // 当たり判定は足元の形で
       for (const L of lm.landmarks) for (const r of L.fp) data.buildings.push({ p: r, holes: [] });
       document.body.dataset.osmLandmarks = String(lm.landmarks.length);
