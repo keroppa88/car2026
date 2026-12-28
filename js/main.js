@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261228-a40';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261228-a41';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -6485,7 +6485,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     try {
       if (TOUGE_COURSE) {
         if (OSAKA_COURSE) scene.fog = new THREE.Fog(0x000000, 650, 1250);   // 大阪: 夜の霞(1.25km 先は見えない。色は空に合わせて applyWeatherSky が決める)
-        const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=grade6') : null;
+        const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=grade7') : null;
         gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { real: !!realLook })
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
@@ -7570,7 +7570,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
-          if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=5'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
+          if (realLook) { const { lakeTrees } = await import('./harunako-trees.js?v=6'); lakeForest = await lakeTrees(gunmaCourse, SUN_DIR, gunmaCourse.source); }
           const { lightLake } = await import('./harunako-light.js?v=10');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }

@@ -4,10 +4,10 @@ import * as THREE from '../lib/three.module.js';
 import { loadArt, assignSpecies, unlike, tally, hash, lump, artMesh } from './tree-art.js?v=4';
 
 const REACH = { day: 90, night: 50 };   // ササを描く距離 m
-const bareMap = (url) => new THREE.ImageLoader().loadAsync(url).then((im) => { const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0); const p = c.getImageData(0, 0, im.width, im.height).data, x0 = -1225.28, z0 = -2159.91, S = 1.6; return (x, z) => { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); return i >= 0 && j >= 0 && i < im.width && j < im.height && p[(j * im.width + i) * 4] > 90; }; });
+const bareMap = (url) => new THREE.ImageLoader().loadAsync(url).then((im) => { const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0); const p = c.getImageData(0, 0, im.width, im.height).data, x0 = -1225.28, z0 = -2159.91, S = .8; return (x, z) => { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); return i >= 0 && j >= 0 && i < im.width && j < im.height && p[(j * im.width + i) * 4] > 90; }; });
 
 export async function lakeTrees(course, sun, data) {
-  const [art, bare] = await Promise.all([loadArt('picture/harunako/trees.webp?v=2'), bareMap('map/harunako-bare.png?v=1')]);
+  const [art, bare] = await Promise.all([loadArt('picture/harunako/trees.webp?v=2'), bareMap('map/harunako-bare.png?v=2')]);
   const { scenery, route, tangents, roadHalf, lakes } = course, H = course.groundHeightAt, step = THREE.MathUtils.smoothstep;
   for (const o of scenery.children.filter((q) => q.name === 'akagi-trees')) { scenery.remove(o); o.dispose?.(); }
 

@@ -237,6 +237,28 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
       if(H.length){const hg=new T.BufferGeometry();hg.setAttribute('position',new T.Float32BufferAttribute(H,3));hg.computeVertexNormals();const h=new T.Mesh(hg,new T.MeshBasicMaterial({visible:false,side:T.DoubleSide}));h.name='harunako-retaining-hit';scenery.add(h);h.updateMatrixWorld(true);walls.push(h)}
     }
   }
+  // ---- つなぎ目をならす ---- 決めた範囲を細かいますに割り、舗装の所(flat)は、まわりの高さ(pin)からなめらかに張る。外は、舗装のふちから元の斜面へ土手でつなぐ
+  //  x,z: 範囲。road: 手前のふちを湖畔の道のふちに合わせる。foot: 舗装のふちの z、その先(bank の x から東だけ)は土手。k: 土手の傾き [西のはし, 東のはし, 変わり終わる x]
+  for(const Q of spec.patch||[]){
+    const pts=Q.flat,inside=(x,z)=>{let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [a,b]=pts[i],[u,v]=pts[j];if((b>z)!==(v>z)&&x<(u-a)*(z-b)/(v-b)+a)c=!c}return c};
+    const dist=(x,z)=>Math.min(...pts.map((a,i)=>{const b=pts[(i+1)%pts.length],u=b[0]-a[0],v=b[1]-a[1],t=Math.min(1,Math.max(0,((x-a[0])*u+(z-a[1])*v)/(u*u+v*v)));return Math.hypot(x-a[0]-u*t,z-a[1]-v*t)}));
+    const [x0,x1]=Q.x,[z0,z1]=Q.z,X=lines([x0,x1,...(Q.bank?[Q.bank]:[])],.5),foot=Q.foot??z1,J=Math.round((foot-z0)/.5),J2=Math.round((z1-foot)/.5);
+    const edge=x=>{if(!Q.road)return z0;let a=z0,b=foot;for(let n=0;n<30;n++){const c=(a+b)/2;if(room(x,c)>.01)b=c;else a=c}return b};
+    const G=X.map(x=>{const e=edge(x);return Array.from({length:J+J2+1},(_,j)=>[x,0,j<=J?mix(e,foot,j/J):mix(foot,z1,(j-J)/J2)])}),I=X.length,N=J+J2+1;
+    const old=G.map(c=>c.map(p=>base(p[0],p[2]))),on=G.map(c=>c.map((p,j)=>inside(p[0],p[2])||dist(p[0],p[2])<.02||Q.road&&j===0)),pin=G.map((c,i)=>c.map((p,j)=>on[i][j]&&(j===0||i===0||!Q.road&&j===N-1)));
+    if(Q.road)G.forEach((c,i)=>{old[i][0]=base(c[0][0],c[0][2]-.25)}),old[0][J]=old[0][J-1]=old[0][J-2];   // 道のふちの高さ
+    const Y=old.map(c=>[...c]);{let t=0,n=0;pin.forEach((c,i)=>c.forEach((v,j)=>{if(v){t+=old[i][j];n++}}));on.forEach((c,i)=>c.forEach((v,j)=>{if(v&&!pin[i][j])Y[i][j]=t/n}))}
+    for(let n=0;n<900;n++)for(let i=0;i<I;i++)for(let j=0;j<N;j++){if(!on[i][j]||pin[i][j])continue;let t=0,w=0;for(const [a,b] of [[i-1,j],[i+1,j],[i,j-1],[i,j+1]])if(on[a]?.[b]){const l=1/(Math.hypot(G[a][b][0]-G[i][j][0],G[a][b][2]-G[i][j][2])+.05);t+=Y[a][b]*l;w+=l}if(w)Y[i][j]=t/w}
+    const edgeY=(x,z)=>{let t=0,w=0;for(let i=0;i<I;i++)for(let j=0;j<N;j++)if(on[i][j]){const d=(G[i][j][0]-x)**2+(G[i][j][2]-z)**2+.01,l=1/(d*d*d);t+=Y[i][j]*l;w+=l}return t/w};
+    G.forEach((c,i)=>c.forEach((p,j)=>{
+      if(on[i][j]){p[1]=Y[i][j];return}
+      const [x,,z]=p,e=dist(x,z),f=edgeY(x,z),k=Q.k?mix(Q.k[0],Q.k[1],smooth((x-(Q.bank??x0))/(Q.k[2]-(Q.bank??x0)))):.72,y=Math.min(Math.max(old[i][j],f-k*e),f+k*e);
+      const rim=Math.min(x1-x,j<=J&&Q.road?9:z1-z,Q.road?9:Math.min(x-x0,z-z0));p[1]=mix(old[i][j],y,Math.min(1,rim/1));
+    }));
+    const F=[];for(let i=0;i+1<I;i++)for(let j=0;j+1<N;j++){if(j>=J&&Q.bank&&X[i]<Q.bank-.01)continue;F.push([G[i][j],G[i+1][j],G[i+1][j+1],G[i][j+1]])}
+    cutOut(F.map(q=>q.map(v=>[v[0],v[2]])));lay(F);
+    for(let i=0;i<I;i++)for(let j=0;j<N;j+=2)if(on[i][j])decks.push([G[i][j][0],G[i][j][2],.2]);
+  }
   skirt(seams);
   return {at,walls,onDeck:(x,z)=>decks.some(([a,b,r])=>Math.hypot(x-a,z-b)<r+.8),triangles:tris.length};
 }
