@@ -17,10 +17,19 @@ for L in D['landmarks']:
     for k in range(1, num):
         m = lab == k; up = np.percentile((top - base)[m], 90)
         if up < TALL: gone[m] = 1
-    wide = cv2.dilate(base, np.ones((5, 5), np.uint8)); near = cv2.dilate(gone, np.ones((5, 5), np.uint8)); C = A.mean(1); ci, cj = ((C[:, 2] - z0) / G).astype(int), ((C[:, 0] - x0) / G).astype(int)
-    drop = (A[:, :, 1].min(1) > wide[ci, cj] - .15) & (near[ci, cj] > 0) & ((ny < .3) | (y > wide[ci, cj] + .15)) & (wide[ci, cj] > 6)
+    wide = cv2.dilate(base, np.ones((5, 5), np.uint8)); C = A.mean(1); ci, cj = ((C[:, 2] - z0) / G).astype(int), ((C[:, 0] - x0) / G).astype(int)
+    V = A.reshape(-1, 3); vi, vj = ((V[:, 2] - z0) / G).astype(int).reshape(-1, 3), ((V[:, 0] - x0) / G).astype(int).reshape(-1, 3); hi = A[:, :, 1].max(1)
+    for _ in range(6):   # 下の階から続く壁が残る物(建物のふちに立つ塔屋など)は、壁 1 枚だけ立ち残るので、丸ごと残す
+        near = cv2.dilate(gone, np.ones((5, 5), np.uint8)); drop = (A[:, :, 1].min(1) > wide[ci, cj] - .15) & (near[ci, cj] > 0) & ((ny < .3) | (y > wide[ci, cj] + .15)) & (wide[ci, cj] > 6)
+        L2 = cv2.dilate((lab * gone).astype(np.float32), np.ones((5, 5), np.uint8)); keep = set()
+        for q in np.nonzero(~drop & (hi > wide[ci, cj] + .9))[0]:
+            for a, b in [(ci[q], cj[q])] + [(vi[q, t], vj[q, t]) for t in range(3)]:
+                if L2[a, b] and hi[q] > base[a, b] + .9: keep.add(int(L2[a, b]))
+        if not keep: break
+        gone[np.isin(lab, list(keep))] = 0
     # 壁のへりの低い立ち上がりも同じ決まりで消える。消した跡は、屋上の高さの長方形でふさぐ
-    fill = []; todo = gone.copy(); level = np.round(base, 1)
+    fill = []; todo = gone & cv2.erode((base > 6).astype(np.uint8), np.ones((3, 3), np.uint8));   # 壁から外へはみ出さない(はみ出すと、壁に黒いギザギザが見える)
+    lower = cv2.erode(base, np.ones((3, 3), np.uint8)); todo &= (lower > base - 1.2).astype(np.uint8); level = np.round(base, 1)
     ys, xs = np.nonzero(todo)
     for i, j in zip(ys, xs):
         if not todo[i, j]: continue
@@ -28,7 +37,7 @@ for L in D['landmarks']:
         while a < W and todo[i, a] and level[i, a] == v: a += 1
         b = i + 1
         while b < H and todo[b, j:a].all() and (level[b, j:a] == v).all(): b += 1
-        todo[i:b, j:a] = 0; X, Z, X1, Z1 = x0 + (j - .5) * G, z0 + (i - .5) * G, x0 + (a + .5) * G, z0 + (b + .5) * G; X, Z, X1, Z1 = [round(q, 2) for q in (X, Z, X1, Z1)]; v = round(float(v) - .04, 2)
+        todo[i:b, j:a] = 0; X, Z, X1, Z1 = x0 + j * G, z0 + i * G, x0 + a * G, z0 + b * G; X, Z, X1, Z1 = [round(q, 2) for q in (X, Z, X1, Z1)]; v = round(float(v) - .04, 2)
         fill += [X, v, Z, X1, v, Z1, X1, v, Z, X, v, Z, X, v, Z1, X1, v, Z1]
     dw, dr = drop[:len(w)], drop[len(w):]; tw, tr = [np.array(L[k]).reshape(-1, 9) for k in ('walls', 'roofs')]
     L['walls'] = tw[~dw].ravel().tolist(); L['roofs'] = tr[~dr].ravel().tolist() + fill; m = (len(L['walls']) + len(L['roofs'])) // 9; total[1] += m; total[2] += len(fill) // 9

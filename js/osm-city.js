@@ -3,6 +3,7 @@ import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tok
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
+import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=4';
 import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
 import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=8';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
@@ -2947,6 +2948,7 @@ function buildLandmarks(lm, g, wallMats, roofMat, tokyoMat = null) {
   const RP = [], RC = [];
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3();
   lm.landmarks.forEach((L, i) => {
+    if (L.own) return;   // 自分で描く建物(tokyo-ginza.js)
     const R = seeded(i * 977 + 5);
     let top = 0; for (let k = 1; k < L.walls.length; k += 3) top = Math.max(top, L.walls[k]);
     const style = L.style ?? (top > 80 ? [0, 2, 2, 4][Math.floor(R() * 4)] : [1, 3, 4, 0][Math.floor(R() * 4)]);
@@ -3222,7 +3224,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-palace.json?v=2')).then(r => r.ok ? r.json() : null).catch(() => null)   // 右折矢印・路面の矢印・足した停止線
       ]);
       if (tidy) { data._clear = plan?.clear; data._palace = palace; data._yaesu = planYaesu(data); }
-      if (tidy && street) T('tidy', () => { applyTidy(data, tidy, street); data.zebras = []; planNihonbashi(data); data._nihonbashi = true; });   // ゼブラゾーンは使わない(右折レーンや分離帯につながらず、道の真ん中に浮いて見えた)
+      if (tidy && street) T('tidy', () => { applyTidy(data, tidy, street); data.zebras = []; planNihonbashi(data); clearGinza(data); data._nihonbashi = true; });   // ゼブラゾーンは使わない(右折レーンや分離帯につながらず、道の真ん中に浮いて見えた)
       if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city, plan); });
       if (walls && walls.tracks === data.rails.length) {
         data.railBlocks = tidy ? tidy.railBlocks : walls.blocks;
@@ -3291,7 +3293,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     if (tidy) T('buildBuildings', () => buildTokyoBuildings(data, city, townMat, roofMat));
     else T('buildBuildings', () => buildBuildings(data, city, wallMats, roofMat, { shopMat, smallColors: surfaceUrl ? SHONAN_SMALL_COLORS : TOKYO_SMALL_COLORS, groundAt: native ? (x, z) => Math.min(0, native.at(x, z)?.y ?? 0) : null }));
     if (lm) {
-      T('buildLandmarks', () => buildLandmarks(lm, city, wallMats, roofMat, townMat));
+      const ginza = townMat ? planGinza(lm) : null; T('buildLandmarks', () => buildLandmarks(lm, city, wallMats, roofMat, townMat)); if (ginza) T('ginza', () => buildGinza(ginza, city));
       // 当たり判定は足元の形で
       for (const L of lm.landmarks) for (const r of L.fp) data.buildings.push({ p: r, holes: [] });
       document.body.dataset.osmLandmarks = String(lm.landmarks.length);
@@ -3336,7 +3338,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
     if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
-    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=12'); T('range', () => { range = rangeTokyo(city, data); }); }
+    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=13'); T('range', () => { range = rangeTokyo(city, data); }); }
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
