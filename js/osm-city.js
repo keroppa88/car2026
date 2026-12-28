@@ -7,7 +7,7 @@ import { planBoj, buildBoj } from './tokyo-boj.js?v=1';
 import { drawTokyoMap } from './tokyo-map.js?v=1';
 import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=6';
 import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
-import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=12';
+import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=13';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
 
 // 日本橋ステージ: OpenStreetMap のデータ(map/nihonbashi-city.json、tools/osm_to_city.py で作る)から街を組み立てる。
@@ -3189,7 +3189,7 @@ export function snapshotCitySurfaceLayers(data) {
   return layers;
 }
 
-const TOKYO_CHUNKS = 'dad337a8';   // 地区ファイルの版(tools/tokyo_tidy/bake.py が書き換える)
+const TOKYO_CHUNKS = '4a455967';   // 地区ファイルの版(tools/tokyo_tidy/bake.py が書き換える)
 export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, surfaceUrl = null, startAt = null) {
   let panorama = null, updateSignals = null, range = null;
   let terrainMesh = null, onTerrain = null;
@@ -3246,7 +3246,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         Promise.all([import('./tokyo-street.js?v=7'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
-        small || fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=16')).then(r => r.ok ? r.json() : null).catch(() => null),
+        small || fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=17')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-signals.json?v=6')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-palace.json?v=2')).then(r => r.ok ? r.json() : null).catch(() => null)   // 右折矢印・路面の矢印・足した停止線
       ]);
