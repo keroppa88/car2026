@@ -5,7 +5,7 @@ const OWN = ['和光本館', '銀座クリスタルビル', '読売会館'], GOT
 // 国の 3D 都市モデルの形は使わず、外形と当たりだけ使う
 export function planGinza(lm) { const o = {}; for (const L of lm?.landmarks || []) if (OWN.includes(L.label)) { L.own = true; o[L.label] = L.fp[0].slice(0, -1); } return OWN.every((k) => o[k]) ? o : null; }
 // 時計塔のビルの前の、のっぺりした小さい箱(地下鉄の入り口)は置かない
-export function clearGinza(d) { for (const b of d.buildings) if ((b.h ?? 9) < 5 && Math.hypot(b.p[0][0] + 449, b.p[0][1] - 484) < 24) { b.own = true; b.p = [[-450, 478], [-449, 478], [-449, 479]]; }   // 当たりも、時計塔のビルの中へ }
+export function clearGinza(d) { for (const b of d.buildings) if ((b.h ?? 9) < 5 && Math.hypot(b.p[0][0] + 449, b.p[0][1] - 484) < 24) { b.own = true; b.p = [[-450, 478], [-449, 478], [-449, 479]]; } }   // 当たりも、時計塔のビルの中へ
 const area = (p) => p.reduce((a, [x, z], i) => { const [X, Z] = p[(i + 1) % p.length]; return a + x * Z - X * z; }, 0) / 2;
 // 角の点を通る、なめらかな曲線
 const smooth = (P, n = 4) => { const o = []; for (let i = 0; i + 1 < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n; o.push([0, 1].map((q) => .5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t ** 3))); } } o.push(P[P.length - 1]); return o; };

@@ -3,7 +3,7 @@ import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tok
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
-import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=4';
+import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=5';
 import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
 import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=8';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
