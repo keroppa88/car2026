@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261229-a44';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261229-a45';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -49,7 +49,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const MAP_CONFIG = MAP_CONFIGS[COURSE_KEY] || MAP_CONFIGS.tokyo;
   // スタート地点を選べるコース(湘南): URL の start=... の地点から始める
   if (MAP_CONFIG.starts) {
-    const s = MAP_CONFIG.starts.find((v) => v.key === pageQuery.get('start')) || MAP_CONFIG.demoStart || MAP_CONFIG.starts[0];
+    const s = MAP_CONFIG.starts.find((v) => v.key === pageQuery.get('start')) || MAP_CONFIG.starts[0];
     if (Number.isFinite(s.x) && Number.isFinite(s.z) && Number.isFinite(s.heading)) {
       MAP_CONFIG.spawnReferenceX = s.x; MAP_CONFIG.spawnReferenceZ = s.z; MAP_CONFIG.spawnHeading = s.heading;
     }

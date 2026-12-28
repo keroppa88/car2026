@@ -853,12 +853,11 @@ export const MAP_CONFIGS = {
     loopMode: 'none',
     spawnSurfaceMode: 'mapSurface',
     spawnReference: 'fixed',
-    demoStart: { key: 'station', x: -4165.25, z: -1923, heading: -1.107149 },   // デモは今までどおり駅から(開始位置の一覧には出さない)
     starts: [
-      { key: 'yamaoka', label: 'ラーメン山岡家', x: -1846.75, z: 1652.5, heading: 1.9948 },
-      { key: 'crematorium', label: '火葬場', x: -458, z: 3244.25, heading: -0.5964 },
-      { key: 'cape', label: 'ノシャップ岬', x: -6712.875, z: -5393.375, heading: 2.884269 },
-      { key: 'onuma', label: '大沼野鳥観察館', x: 2900.75, z: 1043, heading: -1.570796 },
+      { key: 'station', label: 'JR稚内駅', x: -4165.25, z: -1923, heading: -1.107149 },
+      { key: 'saijo', label: 'スーパー西條', x: -2909.125, z: 305.25, heading: -0.223477 },
+      { key: 'uronnai', label: 'ウロンナイ沢', x: -7259.375, z: -989.5, heading: -1.50194 },
+      { key: 'koetoi', label: '声問岬', x: 1304.90, z: -1435.19, heading: -1.3868 },   // 自販機の正面 4m。自販機を 0 時として 9 時の方を向く(自販機は車の右)
     ],
     spawnReferenceX: -4165.25,
     spawnReferenceZ: -1923,
