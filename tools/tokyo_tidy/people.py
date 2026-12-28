@@ -84,6 +84,7 @@ ground = [(Polygon([Q(26, -44), Q(92, -44), Q(92, 42), Q(26, 42)]), 14)]
 for g in d['parks']:   # 大きい公園(日比谷公園・浜離宮・皇居前など)に、散歩や見物の人をまばらに
     q = shape(g['o'], g.get('h'))
     if q.area > 6000: ground.append((q.buffer(-3), min(46, int(q.area / 1500))))
+ground.append((Polygon([(-1300, -470), (-1332, -500), (-1374, -500), (-1382, -468), (-1368, -460), (-1306, -434)]), 14))   # 二重橋の前
 wet = unary_union([shape(w['o'], w.get('h')) for w in d['water']]).buffer(2)
 for g, n in ground:
     g = g.difference(road.intersection(g.envelope)).difference(wet)

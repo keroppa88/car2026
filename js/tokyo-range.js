@@ -3,9 +3,9 @@ import * as T from '../lib/three.module.js';
 import { split } from './shonan-range.js?v=6';
 import { seeTokyo } from './tokyo-seen.js?v=6';
 // [前, 後ろ, 区画の大きさ, 影を落とすか](m)
-const RULES = { 'tokyo-bldg': [900, 60, 0, true], 'tokyo-tower': [3600, 60, 0, true], 'tokyo-honganji': [900, 60, 0, true], 'plateau-landmarks': [4200, 60, 640, true], 'plateau-detail': [420, 40, 320, false], 'tokyo-fence': [230, 20, 160, true], 'tokyo-beds': [700, 30, 320, false], 'tokyo-pillars': [1100, 40, 0, true], 'pwalk-top': [750, 40, 320, false], 'pwalk-curb': [320, 20, 240, false],
+const RULES = { 'tokyo-bldg': [900, 60, 0, true], 'tokyo-tower': [3600, 60, 0, true], 'tokyo-honganji': [900, 60, 0, true], 'plateau-landmarks': [4200, 60, 640, true], 'plateau-detail': [420, 40, 320, false], 'tokyo-yaesu': [800, 60, 0, true], 'tokyo-palace': [900, 80, 400, true], 'tokyo-fence': [230, 20, 160, true], 'tokyo-beds': [700, 30, 320, false], 'tokyo-pillars': [1100, 40, 0, true], 'pwalk-top': [750, 40, 320, false], 'pwalk-curb': [320, 20, 240, false],
   'tokyoeki-markings': [1400, 50, 400, false], shutoko: [2200, 60, 400, true], 'shutoko-road': [1500, 60, 400, false], 'shutoko-line': [900, 40, 400, false], rail: [800, 50, 400, true], 'rail-track': [360, 40, 240, false], lines: [520, 30, 320, false], other: [1300, 50, 400, true] };
-const KEEP = /ground|^shutoko-(trench|tunnel|cover)|^pwalk-support|^tokyo-(trees|shrubs|street)|water|mountains/;
+const KEEP = /ground|^shutoko-(trench|tunnel|cover)|^pwalk-support|^tokyo-(trees|shrubs|street)|palace-water|water|mountains/;
 function kind(o) {
   if (KEEP.test(o.name) || o.isInstancedMesh || o.userData.ground || o.material?.colorWrite === false || o.material?.visible === false || o.material?.transparent || o.renderOrder < -1.75) return null;
   if (o.name === 'tokyoeki-markings' && /^(e9e9e6|d9b23a)$/.test(o.material.color.getHexString())) return 'lines'; if (RULES[o.name]) return o.name; if (/^rail-(steel|ballast)/.test(o.name)) return 'rail-track'; if (/^rail-/.test(o.name)) return 'rail'; return 'other';

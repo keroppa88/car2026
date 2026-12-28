@@ -134,6 +134,7 @@ export function buildTokyoBuildings(data, g, mat, roofMat) {
   const low = new Walls(), high = new Walls(), roofs = new Map(), box = new T.Color();   // 高いビル(40m 以上)は遠くからも見せ、低い建物は近くだけ描く
   const roof = (x, z, up) => { const k = up + ',' + Math.floor(x / TILE) + ',' + Math.floor(z / TILE); let o = roofs.get(k); if (!o) roofs.set(k, o = { p: [], c: [], up }); return o; };
   data.buildings.forEach((b, i) => {
+    if (b.own) return;   // 別に作り込んだ建物(tokyo-yaesu.js)
     const R = rng((b.n ?? i) * 131 + 17), pts = b.p; let a = 0; for (let k = 0; k < pts.length; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % pts.length]; a += x0 * z1 - x1 * z0; }
     const area = Math.abs(a) / 2, h = Math.max(4, b.h ?? (area < 400 ? 4 + R() * 5 : Math.min(70, 10 + Math.sqrt(area) * .9 * (.6 + R() * .8)))), sgn = a > 0 ? 1 : -1, lk = b.look, seed = 1 + (i * 37) % 997;
     let { style, wall } = chooseLook(h, area, R);
