@@ -75,8 +75,30 @@ G.remove_nodes_from(bad); keep = sorted(k for c in nx.strongly_connected_compone
 print('区間', len(segs), '車道外', len(bad), '使う', len(keep), '延長km', round(sum(segs[k]['len'] for k in keep) / 1000, 1))
 
 # 停止線と信号: 車線が停止線を横切る所。信号は、その先で自分の方を向いている一番近い物
+# もとの停止線が横断歩道に触れていたら手前へずらし、ほかの停止線に重なっていたらやめる
+def _bar(x, z, a, w, d): return LineString([(x - math.cos(a) * w / 2, z + math.sin(a) * w / 2), (x + math.cos(a) * w / 2, z - math.sin(a) * w / 2)]).buffer(d / 2, cap_style='flat')
+_C = [_bar(*q) for q in t['crosswalks']]; _CT = STRtree(_C); _ok, _S = [], []; _n = 0
+for x, z, a, w in t['stoplines']:
+    for back in range(0, 9):
+        q = [round(x - math.sin(a) * back * .5, 2), round(z - math.cos(a) * back * .5, 2), a, w]
+        if not len(_CT.query(_bar(*q, .7), predicate='intersects')): break
+    if any(math.hypot(q[0] - o[0], q[1] - o[1]) < 14 and _bar(*q, .7).intersects(b) for o, b in zip(_ok, _S)): _n += 1; continue
+    _n += back > 0; _ok.append(q); _S.append(_bar(*q, .7))
+if _n: t['stoplines'] = _ok; json.dump(t, open('map/nihonbashi-tidy.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+print('もとの停止線を直した', _n)
 SL = [LineString([(x - math.cos(a) * w / 2, z + math.sin(a) * w / 2), (x + math.cos(a) * w / 2, z - math.sin(a) * w / 2)]) for x, z, a, w in t['stoplines']]
-tree = STRtree(SL); sig = np.array([q[:4] for q in t['car']]); held = 0; blind = 0
+tree = STRtree(SL); sig = np.array([q[:4] for q in t['car']])
+# 信号は、大通り(幹線・主要道・準主要道)が通る交差点だけ。ほかの信号は立てない
+_at = collections.defaultdict(set)
+for _i, _r in enumerate(d['roads']):
+    if _i not in drop:
+        for _q in _r['pts']: _at[tuple(_q)].add(_i)
+_K = [(q, any(d['roads'][i]['kind'].replace('_link', '') in ('trunk', 'primary', 'secondary') for i in I)) for q, I in _at.items() if len(I) > 1]; _KT = STRtree([Point(q) for q, _ in _K])
+def main_road(x, z):
+    n = sorted((Point(_K[j][0]).distance(Point(x, z)), _K[j][1]) for j in _KT.query(Point(x, z).buffer(32), predicate='intersects')); return bool(n) and any(b for D, b in n if D < n[0][0] + 9)
+off = {'car': [j for j, q in enumerate(t['car']) if not main_road(q[0], q[1])], 'ped': [j for j, q in enumerate(t['ped']) if not main_road(q[0], q[1])]}
+print('立てない信号 車', len(off['car']), '/', len(t['car']), '歩行者', len(off['ped']), '/', len(t['ped'])); sig[off['car'], :2] = 1e7
+held = 0; blind = 0
 def stops(q):
     global held, blind
     l = LineString(q); o = []
@@ -132,7 +154,7 @@ for k in keep:
 _T = STRtree(_L); XP = [Point(q[0], q[1]) for q in t['crosswalks']]; XL = [LineString([(x - math.cos(a) * w / 2, z + math.sin(a) * w / 2), (x + math.cos(a) * w / 2, z - math.sin(a) * w / 2)]) for x, z, a, w, D in t['crosswalks']]; XT = STRtree(XL)
 taken = {e[1] for v in raw.values() for st in v for e in st}; extra = []; odd = collections.Counter()
 for j, (x, z, a, ph) in enumerate(sig):
-    if j in taken: continue
+    if j in taken or x > 1e6: continue
     best = None
     for m in _T.query(Point(x, z).buffer(9), predicate='intersects'):
         l = _L[m]; u = l.project(Point(x, z)); A, B = l.interpolate(max(0, u - 1)), l.interpolate(min(l.length, u + 1)); h = math.atan2(B.x - A.x, B.y - A.y); D = l.distance(Point(x, z))
@@ -145,7 +167,7 @@ for j, (x, z, a, ph) in enumerate(sig):
             X = l.intersection(XL[c]).centroid
             if X.is_empty: continue
             v = l.project(X) - t['crosswalks'][c][4] / 2 - 2
-            if u - 9 < v < u: u = v
+            if u - 17 < v < u: u = v
         at.append(u)
     u = min(at)
     if any(abs(e[0] - u) < 32 for st in raw[k] for e in st): odd['もうある'] += 1; continue
@@ -182,7 +204,33 @@ code = lambda j: int(sig[j, 3]) + (2 if j in arrow else 0)   # 信号の番号: 
 out = [[segs[k]['v'], [[[round(v, 2) for c in LineString(q).simplify(.08).coords for v in c], [v for e in st for v in (e[0], code(e[1]))], r] for q, st, r in L],
         [[idx[j], round(turn(segs[k], segs[j]), 2)] for j in nxt[k] if j in idx], [[w, [idx[j] for j in p]] for w, p in way.items()]] for k, L, way in out]
 print('停止線', held, '信号なし', blind, '右折矢印の信号', len(arrow), '/', len(sig), '路面の矢印', len(paint), dict(kinds))
-json.dump({'arrow': sorted(arrow), 'paint': paint, 'lines': extra}, open('map/nihonbashi-signals.json', 'w'), separators=(',', ':'))
+# 停止線どうし・停止線と矢印が重なる物は描かない
+def bar(q, e=.25): x, z, a, w = q[:4]; return LineString([(x - math.cos(a) * w / 2, z + math.sin(a) * w / 2), (x + math.cos(a) * w / 2, z - math.sin(a) * w / 2)]).buffer(e, cap_style='flat')
+_b = [bar(q, .3) for q in t['stoplines']]; lines = []
+for q in extra:
+    if not any(bar(q, .3).intersects(o) for o in _b): lines.append(q); _b.append(bar(q, .3))
+_B = STRtree(_b); n0 = len(paint); paint = [q for q in paint if not len(_B.query(LineString([(q[0], q[1]), (q[0] + math.sin(q[2]) * 5, q[1] + math.cos(q[2]) * 5)]).buffer(1.3), predicate='intersects'))]
+print('重なりをよけて減らした 停止線', len(extra) - len(lines), '矢印', n0 - len(paint)); extra = lines
+# 停止線の先(交差点まで)は、車線の線を引かない: [x, z, 向き, 横の半分, 長さ]
+clear = []; near_line = []
+for x, z, a, w in t['stoplines'] + extra:
+    E, c = 12., None; P0 = Point(x, z)
+    for m in _T.query(P0.buffer(w / 2 + 1), predicate='intersects'):
+        l = _L[m]; u = l.project(P0); A, B = l.interpolate(max(0, u - 1)), l.interpolate(min(l.length, u + 1))
+        if math.cos(math.atan2(B.x - A.x, B.y - A.y) - a) > .9: E = max(E, min(46., l.length - u + 1.5))
+    clear.append([round(x, 2), round(z, 2), round(a, 3), round(w / 2 + .7, 2), round(E, 1)])
+# しまの導流帯が、停止線の先・横断歩道へ入る分を切る: 最初の点 → 切った形(なくす時は 0)
+from shapely.geometry import Polygon as _P
+_stop = [(x, z, a, w, E, _bar(x, z, a, w, 1.2)) for (x, z, a, w), (_, _, _, _, E) in zip([q[:4] for q in t['stoplines'] + extra], clear)]; _ST = STRtree([q[5] for q in _stop]); _XT = STRtree(XF := [_bar(q[0], q[1], q[2], q[3] + 1, q[4] + 1.6) for q in t['crosswalks']]); zones = {}
+for q in json.load(open('map/nihonbashi-city.json'))['zebras']:
+    p0 = p = _P(q['o']).buffer(0)
+    for i in _XT.query(p0, predicate='intersects'): p = p.difference(XF[i])
+    for i in _ST.query(p0, predicate='intersects'):
+        x, z, a, w, E, b = _stop[i]; m = min(E, 14) / 2 - .5; p = p.difference(_bar(x + math.sin(a) * m, z + math.cos(a) * m, a, w + 14, m * 2 + 1.4))   # 段にならないよう、はばいっぱいに切る
+    if p.area > p0.area - .05: continue
+    p = max(getattr(p, 'geoms', [p]), key=lambda g: g.area).simplify(.05) if not p.is_empty else p; zones[','.join(str(v) for v in q['o'][0])] = [[round(v, 2) for v in c] for c in p.exterior.coords[:-1]] if p.area > 6 else 0
+print('導流帯を切った', len(zones), 'なくした', sum(v == 0 for v in zones.values()))
+json.dump({'off': off, 'zones': zones, 'clear': clear, 'arrow': sorted(arrow), 'paint': paint, 'lines': extra}, open('map/nihonbashi-signals.json', 'w'), separators=(',', ':'))
 
 # ---- 駐車の車 ----
 used = {segs[k]['road'] for k in keep}; CAR = (1.95, 4.75); near = []

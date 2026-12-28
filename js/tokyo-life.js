@@ -20,11 +20,11 @@ function cards(list, picture, night, tone) {
   const g = new T.PlaneGeometry(1, 1).translate(0, .5, 0), mesh = new T.InstancedMesh(g, mat, n), M = new T.Matrix4(), at = (k, s) => { const a = new T.InstancedBufferAttribute(new Float32Array(n * s), s); g.setAttribute(k, a); return a; };
   const views = [at('rF', 4), at('rB', 4), at('rS', 4)], asp = at('asp', 3), hd = at('hd', 2);
   list.forEach(({ x, y, z, a, tall, uv, ratio }, i) => { for (const k of [0, 1, 2]) { views[k].setXYZW(i, ...uv[k]); asp.array[i * 3 + k] = ratio[k]; } hd.setXY(i, a, tall); mesh.setMatrixAt(i, M.makeTranslation(x, y, z)); });
-  mesh.name = 'tokyo-people'; return { mesh, near: nearbyInstances([mesh], 170, 0, night) };
+  mesh.name = 'tokyo-people'; return { mesh, near: nearbyInstances([mesh], 90, 0, night) };
 }
 
 export async function tokyoLife(scene, city, { mobile = false } = {}) {
-  const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=2', 'nihonbashi-people.json?v=2'].map((f) => fetch('map/' + f).then((r) => r.json())));
+  const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=4', 'nihonbashi-people.json?v=2'].map((f) => fetch('map/' + f).then((r) => r.json())));
   // ---- 人 ----
   const wak = [], har = [], keys = Object.keys(poses), dark = [[], []];
   who.forEach(([x, z, a, id, ground], i) => {
@@ -36,7 +36,7 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
   // ---- 駐車の車(近くだけ描く) ----
   const lot = [], cells = new Map(), key = (x, z) => Math.floor(x / 40) * 8192 + Math.floor(z / 40);
   for (const [x, z, heading] of net.park) { const p = { x, y: .04, z, heading, v: 0, halfL: 2.3, halfW: .95, still: true, placed: true, id: 9999 }, k = key(x, z); lot.push(p); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); }
-  const made = []; placeParkedMobCars(T, scene, lot, { smoked: .5, made }); const nearLot = nearbyInstances(made, 230);
+  const made = []; placeParkedMobCars(T, scene, lot, { smoked: .5, made }); const nearLot = nearbyInstances(made, 120);
   const parked = (x, z, r) => { const o = []; for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++) for (let j = Math.floor((z - r) / 40); j <= Math.floor((z + r) / 40); j++) for (const p of cells.get(i * 8192 + j) || []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) o.push(p); return o; };
   // ---- 走る車 ----
   const count = mobile ? 18 : 30, traffic = createTraffic(loadNet(net.segs), { count, parked, signal: (p) => city.signal?.(p) ?? 0 });

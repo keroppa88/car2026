@@ -146,20 +146,10 @@ export function buildTokyoBuildings(data, g, mat, roofMat) {
       const [x0, z0] = r[k], [x1, z1] = r[(k + 1) % r.length], L = Math.hypot(x1 - x0, z1 - z0); if (L < .05) continue; const nx = (z1 - z0) / L * sgn, nz = -(x1 - x0) / L * sgn, f = fl ? +(fl[k] ?? 1) : 1;
       for (const [ya, yb, hex] of bands) W.quad(o, x0, z0, x1, z1, ya, yb, nx, nz, hex ?? wall, L, h, style * 4 + (style === GLASS || style === RIBS ? Math.max(1, f) : f), seed); } };
     ring(pts, b.front); for (const r of b.holes || []) ring(r, null);
-    // 屋上: 面と、機械室の箱
+    // 屋上: 面だけ(機械室などの小さい物は置かない)
     const q = roof(pts[0][0], pts[0][1], up), v2 = ([x, z]) => new T.Vector2(x, z), V = [...pts, ...(b.holes || []).flat()]; let tris = []; try { tris = T.ShapeUtils.triangulateShape(pts.map(v2), (b.holes || []).map((r) => r.map(v2))); } catch { /* 形のこわれた物は屋根なし */ }
     const rr = R(), tone = rr < .06 ? 0x5f7a5a : rr < .5 ? 0x8b8d8c : rr < .8 ? 0x77797a : 0x9d9a92; box.set(tone).multiplyScalar(.82 + R() * .3); const put = (y, up) => { for (const t of tris) { const [A, B, D] = t.map((k) => V[k]), cw = (B[0] - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (B[1] - A[1]) > 0; for (const P of cw === up ? [A, D, B] : [A, B, D]) { q.p.push(P[0], y, P[1]); q.c.push(box.r, box.g, box.b); } } };
     put(h - .35, true); if (y0) put(y0, false);
-    if (h > 14 && area > 90 && !lk) {
-      let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x / pts.length; cz += z / pts.length; } const inn = (x, z) => { let c = false; for (let k = 0, j = pts.length - 1; k < pts.length; j = k++) if ((pts[k][1] > z) !== (pts[j][1] > z) && x < (pts[j][0] - pts[k][0]) * (z - pts[k][1]) / (pts[j][1] - pts[k][1]) + pts[k][0]) c = !c; return c; };
-      let best = 0, ux = 1, uz = 0; pts.forEach(([x, z], k) => { const [X, Z] = pts[(k + 1) % pts.length], l = Math.hypot(X - x, Z - z); if (l > best) { best = l; ux = (X - x) / l; uz = (Z - z) / l; } });
-      for (let k = 0; k < (area > 900 ? 3 : 1); k++) {
-        const s = Math.sqrt(area), w = Math.min(14, s * (.22 + R() * .16)), d = Math.min(10, s * (.16 + R() * .12)), px = cx + ux * (R() - .5) * s * .45 * k + uz * (R() - .5) * s * .3, pz = cz + uz * (R() - .5) * s * .45 * k - ux * (R() - .5) * s * .3, C = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([m, n]) => [px + ux * m / 2 - uz * n / 2, pz + uz * m / 2 + ux * n / 2]);
-        if (!C.every(([x, z]) => inn(x, z))) continue; const hh = h + 2.2 + R() * 2.6; const c2 = style === GLASS ? 0x8d9396 : wall;
-        C.forEach(([x0, z0], j) => { const [x1, z1] = C[(j + 1) % 4], L = Math.hypot(x1 - x0, z1 - z0); W.quad(o, x0, z0, x1, z1, h - .4, hh, (z1 - z0) / L, -(x1 - x0) / L, c2, L, hh, PLAIN * 4, seed); });
-        for (const t of [0, 2, 1, 0, 3, 2]) { q.p.push(C[t][0], hh, C[t][1]); q.c.push(.42, .42, .41); }
-      }
-    }
   });
   for (const m of [...low.meshes(mat, 'tokyo-bldg'), ...high.meshes(mat, 'tokyo-tower')]) g.add(m);
   for (const o of roofs.values()) { const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(o.p, 3)); b.setAttribute('color', new T.Float32BufferAttribute(o.c, 3)); b.computeVertexNormals(); const m = new T.Mesh(b, roofMat); m.name = o.up ? 'tokyo-tower' : 'tokyo-bldg'; m.matrixAutoUpdate = false; m.userData.noLift = true; g.add(m); }

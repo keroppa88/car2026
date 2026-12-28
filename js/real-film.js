@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=18';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=19';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -80,11 +80,14 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
         if (depth < 1. && day > 0.) {
           vec3 p = place(st); float dist = length(p);
           // 面の向き: 段差をまたがない側のとなりを使う
-          vec3 a = place(st + dx) - p, b = p - place(st - dx), c = place(st + dy) - p, d = p - place(st - dy);
+${L.lite ? `          #define AT(q, z) ((ray0 + rayX * (q).x + rayY * (q).y) / (zed.x - zed.y * z))
+          float za = texture2D(depthTex, st + dx).x, zb = texture2D(depthTex, st - dx).x, zc = texture2D(depthTex, st + dy).x, zd = texture2D(depthTex, st - dy).x;   // 軽い方: 近い側のとなりを使う
+          vec3 X = abs(za - depth) < abs(zb - depth) ? AT(st + dx, za) - p : p - AT(st - dx, zb), Y = abs(zc - depth) < abs(zd - depth) ? AT(st + dy, zc) - p : p - AT(st - dy, zd);
+` : `          vec3 a = place(st + dx) - p, b = p - place(st - dx), c = place(st + dy) - p, d = p - place(st - dy);
           // 平らな面なら、奥行きの値は画面上でまっすぐ並ぶ。2 つ先から伸ばして合う側を使う(継ぎ目で光の向きが飛ばないように)
           #define SIDE(v) abs(2. * texture2D(depthTex, st + v).x - texture2D(depthTex, st + 2. * (v)).x - depth)
           vec3 X = SIDE(dx) < SIDE(-dx) ? a : b, Y = SIDE(dy) < SIDE(-dy) ? c : d;
-          vec3 N = normalize(cross(X, Y)); if (dot(N, p) > 0.) N = -N;
+`}          vec3 N = normalize(cross(X, Y)); if (dot(N, p) > 0.) N = -N;
           if (N.y < -.15 && p.y < 0.${L.domes ? ' && !(dist < 500. && raw.b - raw.r > .05)' : ''}) N = vec3(0., 1., 0.);   // 目より下の面が下を向くことはない(重ねた路面の、奥行きのずれによる誤り)
           vec3 W = p + camPos;
           vec3 base = pow(raw, vec3(2.2)) * gain;
@@ -119,13 +122,13 @@ export function realFilm({ renderer, scene, camera, look, night, dusk, movers, c
           // ---- すみの暗がり ----
           float turnA = hash(gl_FragCoord.xy) * 6.283; mat2 turn = mat2(cos(turnA), sin(turnA), -sin(turnA), cos(turnA));
           float reach = clamp(focal * 1.1 / dist, 2., 46.), shut = 0.;
-          if (dist < 90. && leaf < .5) for (int i = 0; i < 4; i++) { vec3 v = place(st + turn * DISC[i] * reach * px) - p; float m = length(v); shut += max(0., dot(N, v) / (m + .02) - .2 - .03 / (m + .05)) / (1. + m * m * .8); }
+          if (dist < ${L.lite ? '45.' : '90.'} && leaf < .5) for (int i = 0; i < 4; i++) { vec3 v = place(st + turn * DISC[i] * reach * px) - p; float m = length(v); shut += max(0., dot(N, v) / (m + .02) - .2 - .03 / (m + .05)) / (1. + m * m * .8); }
           float ao = 1. - clamp(shut / 4. * 2.4, 0., .78);
           // ---- 日なたと日陰 ----
           float face = max(dot(N, sun), 0.); ${L.slope ? 'if (slope > .5) face = max(0., (told - .05) / .8);' : ''}
           vec3 q = p + N * (.05 + dist * .0012);
-          float s = face <= 0. && leaf < .01 ? 0. : lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(${L.shadowSoft.map(f)}, leaf) / ${SHADOW}., turn, dist < 45. ? 5 : 2);
-          if (dist < 45. && s > 0.) s = min(s, lit(carMap, carMat, q, .10, .18, 1.0 / ${NEAR_SHADOW}., turn, 4));
+          float s = face <= 0. && leaf < .01 ? 0. : lit(sunMap, sunMat, q, mix(.12, .5, leaf), mix(.25, 3.4, leaf), mix(${L.shadowSoft.map(f)}, leaf) / ${SHADOW}., turn, dist < 45. ? ${L.lite ? 3 : 5} : 2);
+          if (dist < 45. && s > 0.) s = min(s, lit(carMap, carMat, q, .10, .18, 1.0 / ${NEAR_SHADOW}., turn, ${L.lite ? 2 : 4}));
           float beam = mix(face, .40 + .38 * dot(normalize(N + vec3(0., .6, 0.)), sun), leaf) * s;
           vec3 sunlight = ${v(L.sunlight)} * tintSun * ${f(L.sunPower)} * beam;
           vec3 skylight = ${v(L.skylight)} * tintSky * mix(${f(L.skyLow)}, 1., ${L.slope ? 'mix(N.y, .7, slope)' : 'N.y'} * .5 + .5) * ${f(L.skyPower)} * ao;

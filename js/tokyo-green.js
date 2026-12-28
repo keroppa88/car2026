@@ -10,15 +10,15 @@ const box = (o, x, y, z, a, w, h, d, top) => {   // w: 横、d: a の向き
   if (top) for (const k of [0, 2, 1, 0, 3, 2]) { o.p.push(c[k][0], y + h, c[k][1]); o.n.push(0, 1, 0); }
 };
 export async function buildGreen(tidy, city, sun) {
-  const art = await loadArt('picture/tokyo/trees.webp?v=1'), big = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
+  const art = await loadArt('picture/tokyo/trees.webp?v=1'), big = [], park = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
   for (let i = 0; i < t.length; i += 4) {
     const [x, z, k, h] = [t[i], t[i + 1], t[i + 2], t[i + 3]], c = CELLS[k], r = hash(x, z, 3), kind = c[Math.floor(hash(x, z, 1) * c.length)] + (r < .5 ? .5 : 0);
-    if (k === 8) low.push({ x, y: .12, z, h, kind, w: 1.15 }); else { big.push({ x, y: .1, z, h, kind, w: (k === 4 ? .95 : 1) * (.9 + hash(x, z, 5) * .2) }); }
+    if (k === 8) low.push({ x, y: .12, z, h, kind, w: 1.15 }); else { (x < -1050 && z > -1500 && z < 350 ? park : big).push({ x, y: .1, z, h, kind, w: (k === 4 ? .95 : 1) * (.9 + hash(x, z, 5) * .2) }); }
   }
   const sees = (...q) => globalThis.__sight?.sees(...q) ?? true;   // ビルに隠れた木は描かない
-  const out = [treeGrove({ sees, art, trees: big, sun, name: 'tokyo-trees', reach: 360, night: 210, cap: 1500, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 95, night: 60, cap: 1300, tone: .80, whole: false })];
+  const out = [treeGrove({ sees, art, trees: big, sun, name: 'tokyo-trees', reach: 200, night: 130, cap: 900, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 60, night: 40, cap: 800, tone: .80, whole: false }), treeGrove({ sees, art, trees: park, sun, name: 'tokyo-trees', reach: 340, night: 200, cap: 900, tone: .92 })];
   for (const o of out) city.add(o.mesh); city.userData.lineside = [...(city.userData.lineside || []), ...out];
-  return big.length;
+  return big.length + park.length;
 }
 // 植え込みの土と草の面、歩道の柵(どちらも絵を待たずに作れる)
 export function buildBeds(tidy, city) {

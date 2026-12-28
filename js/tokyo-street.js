@@ -79,7 +79,7 @@ function lightPool() {
 }
 
 export function buildStreet(data, group, plan = null) {
-  const arrows = new Set(plan?.arrow); if (plan) group.add(roadPaint(plan));
+  const arrows = new Set(plan?.arrow), off = { car: new Set(plan?.off?.car), ped: new Set(plan?.off?.ped) }; if (plan) group.add(roadPaint(plan));
   const steel = new T.MeshLambertMaterial({color:0x80898e});
   const shell = new T.MeshLambertMaterial({color:0x394048});
   const bulb = new T.MeshLambertMaterial({color:0xeeeeea,emissive:0xffe5b4,emissiveIntensity:0});
@@ -114,6 +114,7 @@ export function buildStreet(data, group, plan = null) {
     });
     const turns = ped ? null : [2,3].map(phase=>{ const material = new T.MeshBasicMaterial({map:null,toneMapped:false}), m = [turnFace(false),turnFace(true)]; material.map = m[0]; signals.push({phase,turn:m,material}); return batch(panel,material); });
     for (const [i,[x,z,a,road,reach]] of (ped ? data.ped : data.car).entries()) {
+      if (off[ped ? 'ped' : 'car'].has(i)) continue;   // 信号は大通りの交差点だけ
       const phase = !ped && arrows.has(i) ? road+2 : road;
       const h = ped ? 2.55 : 5.45, w = ped ? .37 : 1.42, height = ped ? .74 : .48;
       const u = Math.sin(a), v = Math.cos(a);

@@ -1,5 +1,5 @@
 // 皇居: 正門石橋(手前の石の橋)・二重橋(奥の鉄の橋)・伏見櫓・正門・広場。利用者の写真と航空写真から。
-// 石橋のまわりの水面には、橋と櫓が映る(上下をひっくり返した形を水の下に置き、水面を少し透かす)。
+// 石橋のまわりの水面には、橋と櫓が映る(ぼかして焼き付けた絵)。
 import * as T from '../lib/three.module.js';
 const WATER_Y = -3, NOISE = `float pn(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float pv(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(pn(i), pn(i + vec2(1., 0.)), f.x), mix(pn(i + vec2(0., 1.)), pn(i + 1.), f.x), f.y); }\n`;
@@ -86,8 +86,8 @@ function terrace(s, ring, h, batter, hex = 0x77736a) {   // 石垣の台と、�
   for (const [a, b, c] of T.ShapeUtils.triangulateShape(up.map(([x, z]) => new T.Vector2(x, z)), [])) s.tri([a, b, c].map((i) => [up[i][0], h, up[i][1]]), 0x5b6a33, 5);
 }
 
-export function buildPalace(plan, city, water) {
-  const mat = stone('TokyoPalace'), late = stone('TokyoPalaceWater'), wet = stone('TokyoPalaceWater', 0x7c8478), low = [], high = [], flat = []; globes.length = 0; const lights = [];
+export function buildPalace(plan, city) {
+  const mat = stone('TokyoPalace'), late = stone('TokyoPalaceWater'), low = [], high = [], flat = []; globes.length = 0; const lights = [];
   const place = (f, M, list) => { const s = sculpt(), k = globes.length; f(s); for (let i = k; i < globes.length; i++) { const v = new T.Vector3(...globes[i]).applyMatrix4(M); lights.push([v.x, v.y, v.z, globes[i][3]]); } list.push(s.make(M)); };
   const A = [-1377.5, -459], B = [-1392.4, -421.6];   // 石橋の両はし(堀のデータに残っていた橋台の位置)
   place(stoneBridge, frame((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, B[0] - A[0], B[1] - A[1]), low); place(ironBridge, frame(-1484.8, -466.8, -4, -23.5), low);
@@ -105,28 +105,10 @@ export function buildPalace(plan, city, water) {
   const join = (list) => { const o = new T.BufferGeometry(); for (const k of Object.keys(list[0].attributes)) { const z = list[0].attributes[k].itemSize, a = new Float32Array(list.reduce((t, g) => t + g.attributes[k].array.length, 0)); let i = 0; for (const g of list) { a.set(g.attributes[k].array, i); i += g.attributes[k].array.length; } o.setAttribute(k, new T.BufferAttribute(a, z)); } return o; };
   const put = (g, m, name, order = 0) => { const o = new T.Mesh(g, m); o.name = name; o.matrixAutoUpdate = false; o.renderOrder = order; o.userData.noLift = true; city.add(o); return o; };
   const lowG = join(low), highG = join(high); put(highG, mat, 'tokyo-palace'); const own = [put(lowG, late, 'tokyo-palace-water', -1.79)]; put(join(flat), mat, 'tokyo-palace');
-  // 映り込み: 上下を返した形
-  const flip = (g) => { const o = g.clone(), a = o.attributes.position.array; for (let i = 1; i < a.length; i += 3) a[i] = 2 * WATER_Y - a[i]; return o; };
-  own.push(put(flip(lowG), wet, 'tokyo-palace-water', -1.79), put(flip(highG), wet, 'tokyo-palace-water', -1.79));
-  // 映る空と木立
-  const [x0, z0, x1, z1] = plan.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sky = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { dim: { value: 0 } }, vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: NOISE + 'varying vec3 v; uniform float dim; void main() { float a = atan(v.x, v.z), h = -v.y - 3., west = smoothstep(.1, .5, -sin(a)), tree = (14. + 34. * west) * (.72 + .5 * pv(vec2(a * 26., 1.)) + .22 * pv(vec2(a * 90., 4.))); vec3 s = mix(vec3(.40, .47, .50), vec3(.17, .26, .33), smoothstep(0., 130., h)); vec3 t = vec3(.075, .105, .05) * (.7 + .7 * pv(vec2(a * 60., h * .3))); vec3 c = mix(t, s, smoothstep(tree - 1.5, tree + 1.5, h)); gl_FragColor = vec4(mix(c, vec3(.004, .006, .010), dim), 1.); }' });
-  { const o = put(new T.CylinderGeometry(260, 260, 420, 96, 1, true).translate(0, -213, 0), sky, 'tokyo-palace-water', -1.795); o.matrix.makeTranslation(cx, 0, cz); own.push(o); const f = put(new T.CircleGeometry(262, 32).rotateX(Math.PI / 2).translate(0, -300, 0), sky, 'tokyo-palace-water', -1.795); f.matrix.copy(o.matrix); own.push(f); }
-  // 水面: もとの水の色をうすく重ねる。まわりの水とのつぎ目は、だんだん濃くする
-  const P = []; for (let i = 0; i < plan.pool.length; i += 2) P.push(plan.pool[i], WATER_Y, plan.pool[i + 1]);
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(P.map((_, i) => +(i % 3 === 1)), 3));
-  const wm = new T.MeshLambertMaterial({ color: 0x3d6b66, side: T.DoubleSide }); water(wm, 1); const base = wm.onBeforeCompile;
-  wm.onBeforeCompile = (sh) => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n{ vec2 b = min(waterAt.xz - vec2(${x0.toFixed(1)}, ${z0.toFixed(1)}), vec2(${x1.toFixed(1)}, ${z1.toFixed(1)}) - waterAt.xz); float r = (wv(waterAt.xz * vec2(.5, .8) + flow * .25) - .5) * .10; gl_FragColor.a = mix(1., .44 + r, smoothstep(0., 22., min(b.x + 12., b.y))); }`); };
-  wm.customProgramCacheKey = () => 'tokyo-palace-pool'; Object.assign(wm, { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor }); own.push(put(g, wm, 'tokyo-palace-water', -1.78));
+  const [x0, z0, x1, z1] = plan.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;   // 水面の映り込みは焼き付けた絵(tokyo-tidy.js の cityWater)
   // 丸い灯
-  const bulb = new T.MeshLambertMaterial({ color: 0xe9ebe6, emissive: 0xffe2b0, emissiveIntensity: 0 }), balls = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), bulb, lights.length * 2), M = new T.Matrix4();
-  lights.forEach(([x, y, z, r], i) => { balls.setMatrixAt(i * 2, M.makeScale(r, r, r).setPosition(x, y, z)); balls.setMatrixAt(i * 2 + 1, M.makeScale(r, r, r).setPosition(x, 2 * WATER_Y - y, z)); }); balls.name = 'tokyo-palace-water'; balls.renderOrder = -1.785; balls.frustumCulled = false; balls.userData.noLift = true; city.add(balls); own.push(balls);
-  let was = null; const near = { update(p, night) { const on = Math.hypot(p.x - cx, p.z - cz) < 620; for (const o of own) o.visible = on; if (night !== was) { was = night; bulb.emissiveIntensity = night ? 1.5 : 0; sky.uniforms.dim.value = night ? 1 : 0; } } };
+  const bulb = new T.MeshLambertMaterial({ color: 0xe9ebe6, emissive: 0xffe2b0, emissiveIntensity: 0 }), balls = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), bulb, lights.length), M = new T.Matrix4();
+  lights.forEach(([x, y, z, r], i) => { balls.setMatrixAt(i, M.makeScale(r, r, r).setPosition(x, y, z)); }); balls.name = 'tokyo-palace-water'; balls.renderOrder = -1.785; balls.frustumCulled = false; balls.userData.noLift = true; city.add(balls); own.push(balls);
+  let was = null; const near = { update(p, night) { const on = Math.hypot(p.x - cx, p.z - cz) < 620; for (const o of own) o.visible = on; if (night !== was) { was = night; bulb.emissiveIntensity = night ? 1.5 : 0; } } };
   city.userData.lineside = [...(city.userData.lineside || []), near]; near.update({ x: cx, z: cz }, false);
-}
-// まわりの水面から、映り込みを描く所をくりぬく(pad: 下に敷いた水は、斜めに見える分だけ広く)
-export function holeInWater(m, box, pad = 0) {
-  const b = m.onBeforeCompile, k = m.customProgramCacheKey?.() ?? '';
-  m.onBeforeCompile = (sh, r) => { b?.(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (waterAt.x > ${(box[0] - pad).toFixed(1)} && waterAt.x < ${(box[2] + pad).toFixed(1)} && waterAt.z > ${(box[1] - pad).toFixed(1)} && waterAt.z < ${(box[3] + pad).toFixed(1)}) discard;`); };
-  m.customProgramCacheKey = () => k + '-hole' + pad;
 }

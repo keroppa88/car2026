@@ -87,17 +87,20 @@ export function bareGround(m) {
 
 const NOISE = `float wn(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float wv(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wn(i), wn(i + vec2(1., 0.)), f.x), mix(wn(i + vec2(0., 1.)), wn(i + 1.), f.x), f.y); }\n`;
-// 川・堀の水面: 真上からは深い色、遠くは空の色。さざ波でゆらぐ。夜は暗く
+// 川・堀の水面: 真上からは深い色、遠くは空の色。岸の影と橋の影は、ぼかして焼き付けた絵(tools/tokyo_tidy/waterlook.py)。さざ波でゆらぐ。夜は暗く
+let bank = null;
 export function cityWater(m, still = 0) {
+  if (!bank) { bank = new THREE.TextureLoader().load('picture/tokyo/water.webp?v=3'); bank.flipY = false; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter; }
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.bank = { value: bank };
     sh.uniforms.flow = { get value() { return performance.now() / 1000 % 4000; } };
     sh.vertexShader = 'varying vec3 waterAt;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nwaterAt = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    sh.fragmentShader = 'varying vec3 waterAt; uniform float flow;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'varying vec3 waterAt; uniform float flow; uniform sampler2D bank;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 p = waterAt.xz; float d = length(vViewPosition), near = 1. - smoothstep(60., 260., d), t = flow; vec3 eye = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
         float a = wv(p * vec2(.55, .9) + vec2(t * .35, t * .12)) + .5 * wv(p * vec2(1.7, 1.2) - vec2(t * .5, -t * .3)), streak = wv(p * vec2(.018, .05) + t * .01), fres = pow(1. - clamp(dot(eye, up), 0., 1.), 3.2);
-        float shine = clamp(fres * 1.05 + (a - .75) * mix(.07, .17, near) * ${still ? '.45' : '1.'} + (streak - .5) * .16, 0., 1.); diffuseColor.rgb = mix(${still ? 'vec3(.050, .072, .052)' : 'vec3(.040, .078, .086)'}, vec3(.30, .39, .47), shine); }`);
+        float shine = clamp(fres * 1.05 + (a - .75) * mix(.07, .17, near) * ${still ? '.45' : '1.'} + (streak - .5) * .16, 0., 1.); diffuseColor.rgb = mix(${still ? 'vec3(.030, .062, .064)' : 'vec3(.040, .078, .086)'}, texture2D(bank, (p + vec2(a - .75, .75 - a) * 1.2 * near - vec2(-2154.64, -2994.92)) / vec2(4308., 5988.)).rgb * .5 + (wn(gl_FragCoord.xy * .37) - .5) * .012, shine); diffuseColor.r = min(diffuseColor.r, max(diffuseColor.b * .55, diffuseColor.b - .12)); }`);   // 青みを残す: 映像処理が、青い所を水と見なす
   };
-  m.customProgramCacheKey = () => 'tokyo-water' + still;
+  m.customProgramCacheKey = () => 'tokyo-water4' + still;
 }
 // 石垣(堀)・護岸(川)の壁。moat: 大小の石を積んだ壁
 export function bankWall(m, moat) {
