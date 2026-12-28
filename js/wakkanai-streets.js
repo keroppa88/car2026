@@ -346,7 +346,15 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     [-4149.57,-1986.3],[-4168.37,-1964.59],[-4181.24,-1935.4],[-4146.78,-1944.85],[-4164.52,-1920.23],
     [-4190.02,-1911.19],[-4196.05,-1924.07],[-4199.76,-1952.83],[-4201.53,-1984.83],
   ];
-  const gone=p=>p.x>-4203&&p.x<-4145&&p.z>-1988&&p.z<-1910&&removed.some(([x,z])=>(p.x-x)**2+(p.z-z)**2<.25);
+  // 丘の上の集落(指定された形)。電柱が多すぎたので、道沿いのぶんはなくす
+  const bare=[[1621.5,514.5],[1753.75,562.75],[1834.75,656.75],[1753.25,767.75],[1607.5,713.5],[1571.25,608.5],[1595.5,543]];
+  const inBare=(x,z)=>{
+    if(x<1571||x>1835||z<514||z>768)return false;
+    let hit=false;
+    bare.forEach(([a,b],i)=>{const [c,d]=bare[(i+1)%bare.length];if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))hit=!hit});
+    return hit;
+  };
+  const gone=p=>!p.keep&&inBare(p.x,p.z)||p.x>-4203&&p.x<-4145&&p.z>-1988&&p.z<-1910&&removed.some(([x,z])=>(p.x-x)**2+(p.z-z)**2<.25);
   // 警察署の出入口をふさいでいた電柱と街灯は、道に沿って塀の前へずらす。[元の位置, ずらす量 X・Z m]
   // 並べる計算には元の位置を使うので、ほかの電柱と街灯は動かない。
   const shifted=[[-3690.8,-28.7,5.93,4.66],[-3695.7,-29.4,-5.04,-3.26]];
@@ -461,30 +469,31 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
     }
     if(target)link(p,target,branch||Math.abs((target.x-p.x)*p.nx+(target.z-p.z)*p.nz)>best*.65);
   }
-  // 声問の浜の自動販売機へ電気を送る線。指定された線の角ごとに電柱を立て、
-  // 42 m を超える間には途中にも足す。線の始まりは、いちばん近い今の電柱につなぐ。
-  {
-    const line=vending.line,[sx,sz]=line[0];
+  // 指定された線の角ごとに電柱を立て、span m を超える間には途中にも足す。線の始まりは、いちばん近い今の電柱につなぐ。
+  function run(line,span){
+    const [sx,sz]=line[0];
     const near=poles.filter(p=>p.links.size&&!gone(p)).reduce((a,b)=>
       Math.hypot(a.x-sx,a.z-sz)<Math.hypot(b.x-sx,b.z-sz)?a:b);
     const spots=[];
     if(Math.hypot(near.x-sx,near.z-sz)>7)spots.push(line[0]);   // すぐそばに電柱があれば、それを始まりにする
     for(let i=1;i<line.length;i++){
-      const [a,b]=line[i-1],[u,v]=line[i],n=Math.ceil(Math.hypot(u-a,v-b)/42);
+      const [a,b]=line[i-1],[u,v]=line[i],n=Math.ceil(Math.hypot(u-a,v-b)/span);
       for(let k=1;k<=n;k++)spots.push([a+(u-a)*k/n,b+(v-b)*k/n]);
     }
     let last=near;
     spots.forEach(([x,z],i)=>{
       const [u,v]=spots[i+1]??[x,z],dx=u-last.x,dz=v-last.z,run=Math.hypot(dx,dz);
-      const p={x,z,y:height(x,z),nx:-dz/run,nz:dx/run,links:new Set(),order:i===spots.length-1?4:1};
+      const p={x,z,y:height(x,z),nx:-dz/run,nz:dx/run,links:new Set(),order:i===spots.length-1?4:1,keep:true};
       poles.push(p);link(last,p,true);last=p;
     });
-    // 電柱から自動販売機への引き込み線は wakkanai-vending.js
   }
+  run(vending.line,42);   // 声問の浜の自動販売機へ。電柱から機械への引き込み線は wakkanai-vending.js
+  run([[1887,747.75],[1775,647.25],[1734.25,624.5],[1677,630.5]],58);   // 丘の上の集落へは 1 本の線だけ
   for(const p of poles){
     const i=p.order;
     if(!p.links.size)continue;
     const {x,z,y,nx,nz}=p;
+    if(!p.keep&&inBare(x,z))continue;
     recordPole(x,z);
     if(gone(p))continue;
     const cell=Math.floor(x/256)*4096+Math.floor(z/256);

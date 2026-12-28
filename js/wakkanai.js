@@ -4,7 +4,7 @@ import {curbs} from './wakkanai-curbs.js?v=17';
 import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=6';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
-import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=34';
+import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=35';
 import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=20261227-red2';
 import { minato } from './wakkanai-minato.js?v=level3';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
@@ -49,6 +49,7 @@ async function unpack(url) {
   if (!res.ok) throw Error(url + ' ' + res.status);
   return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
 }
+const hillAisle=[[1678.25,78.5],[1671.25,77.5],[1667.75,62],[1668,10],[1677.25,11.5],[1677.75,70]];   // 丘の駐車場の真ん中(舗装だけ。車は置かない)
 const boundary = [
   [-9500, -6000],
   [6680, -6000],
@@ -239,6 +240,11 @@ export async function buildWakkanai(root, config, lights) {
   // 大河原侯爵邸: もとの場所の駐車場をなくし、移った先の駐車場と小さい家 2 軒を置く
   moveMansionHouses(houses);
   {const i=cover.parking.findIndex(p=>p[0][0]===-4658.1&&p[0][1]===-1367.8);if(i>=0)cover.parking[i]=mansionParking;}
+  // 丘の駐車場(1673,45): 中まで入っていた道は入口で終わりにして、赤い線の中は駐車場の舗装 1 枚にする
+  {
+    const road=roads.find(r=>r[0]===40&&r[3]===16910&&r[4]===1190&&r.at(-1)===165),lot=cover.parking.find(p=>p[0][0]===1686.4&&p[0][1]===77.8);
+    if(road&&lot){road.length=5;road.push(16766.5,782);lot.splice(1,0,[1678.12,76.48],[1678.25,78.5],[1671.25,77.5],[1670.75,75.3]);}
+  }
   bendQuayRoad(roads);
   bendCemeteryRoad(roads);
   // Pull this corner building back from the pavement. The centre is chosen so
@@ -653,7 +659,7 @@ export async function buildWakkanai(root, config, lights) {
     }
     return false;
   }
-  const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22),cover.parking,inside,paved);
+  const {blocked:atCar,update:updateParking}=parkedCars(root,bankHeight,(x,z)=>streets.clear(x,z,true)&&!unavailable(x,z,.22)&&!(x>1665&&x<1681&&z>7&&z<81&&inside(x,z,hillAisle)),cover.parking,inside,paved);
   // 木: 公園や川べりの林と、街路樹。taken: 街路樹を植えない所(建物・電柱・店の前・止めた車)
   const fronts=[...places,...namedBuildings];
   const taken=(x,z)=>{
