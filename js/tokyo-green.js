@@ -35,4 +35,15 @@ export function buildBeds(tidy, city) {
     }
   }
   mesh(o.p, o.n, new T.MeshLambertMaterial({ color: 0xa9aca9 }), 'tokyo-fence');
+  // 橋の手すり(種類 0: 低い石の台と鉄の手すり)と、川沿いの柵(1): tools/tokyo_tidy/river.py
+  const e = { p: [], n: [] }, w = { p: [], n: [] };
+  for (const [kind, l] of tidy.rails || []) {
+    const H = kind ? 1.1 : 1.25, B = kind ? .14 : .52; let rest = 0;
+    for (let i = 1; i < l.length; i++) {
+      const [x, z] = l[i - 1], [X, Z] = l[i], L = Math.hypot(X - x, Z - z), a = Math.atan2(X - x, Z - z); if (L < .05) continue;
+      for (let d = 0; d < L; d += 40) { const f = Math.min(L, d + 40), m = (d + f) / 2 / L, cx = x + (X - x) * m, cz = z + (Z - z) * m, n = f - d + .04; if (!kind) box(w, cx, .05, cz, a, .42, .47, n, true); box(e, cx, H, cz, a, .09, .07, n, true); for (const y of kind ? [.38, .62, .86] : [.74, .99]) box(e, cx, y, cz, a, .035, .035, n); }
+      let d = rest; for (; d < L; d += 2) box(e, x + (X - x) * d / L, B, z + (Z - z) * d / L, a, .07, H - B, .07); rest = d - L;
+    }
+  }
+  if (e.p.length) mesh(e.p, e.n, new T.MeshLambertMaterial({ color: 0x8f9a98 }), 'tokyo-fence'); if (w.p.length) mesh(w.p, w.n, new T.MeshLambertMaterial({ color: 0xb3ada1 }), 'tokyo-fence');
 }

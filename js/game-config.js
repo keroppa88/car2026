@@ -807,7 +807,7 @@ export const MAP_CONFIGS = {
     label: 'TOKYO',
     file: 'map/map_tokyoeki.glb',
     preview: 'picture/nihonbashi.png',
-    cityData: 'map/nihonbashi-city.json?v=20261219-cw9',
+    cityData: 'map/nihonbashi-city.json?v=20261228-h1',
     demoRouteData: 'map/nihonbashi-demo-route.json?v=20261118-1',   // デモで周回する道すじ
     autoDriveMode: 'cityLoop',   // 道すじを周回(カーブの手前で減速)
     realLook: 'metro',      // 実写風の画面(js/real-looks.js)

@@ -3,9 +3,10 @@ import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tok
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
+import { drawTokyoMap } from './tokyo-map.js?v=1';
 import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=6';
 import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
-import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=8';
+import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=9';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
 
 // 日本橋ステージ: OpenStreetMap のデータ(map/nihonbashi-city.json、tools/osm_to_city.py で作る)から街を組み立てる。
@@ -544,7 +545,7 @@ function buildRoads(data, g, surfaceSink = null) {
     if (r.bridge && r.pair) {
       // 上下線が並んだ橋: 外側の欄干から真ん中までを1枚の床に。真ん中にグレーの壁
       const s = r.pair.side, outer = half + 3.2, inner = r.pair.gap / 2 + 0.3;
-      ribbon(offset(p, s * (inner - outer) / 2), inner + outer, 0.05, deck);
+      ribbon(offset(p, s * (inner - outer) / 2), inner + outer, 0.05, data.pillars ? asphalt : deck);
       ribbon(offset(p, s * (inner - outer) / 2), inner + outer - 0.6, 0.055, asphalt);
       const e = offset(p, -s * outer);
       if (!r.flat) parapetLine(e, rid, null);
@@ -556,7 +557,7 @@ function buildRoads(data, g, surfaceSink = null) {
         }
       }
     } else if (r.bridge) {
-      ribbon(p, w + 6, 0.05, deck);   // 橋の床(上下線のすき間と歩道)
+      ribbon(p, w + 6, 0.05, data.pillars ? asphalt : deck);   // 橋の床(上下線のすき間と歩道)。TOKYO は端まで車道の色
       if (!r.flat) for (const sd of [-1, 1]) {      // 両側に石の欄干(厚めの低い壁)
         const e = offset(p, sd * (half + 3.2));
         const far = offset(p, sd * (half + 6));   // 欄干の外側: ここが別の車道(上下線が並んだ橋)なら欄干は作らない
@@ -3197,7 +3198,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const city = new THREE.Group(); city.name = 'osm-city';
   (surfaceUrl ? root : root.parent || root).add(city);
-  let blocked = () => false, night = false, cityBounds = null, lampCtl = null, foamMesh = null, enoden = null;
+  let blocked = () => false, night = false, cityBounds = null, tokyoData = null, lampCtl = null, foamMesh = null, enoden = null;
   const lmFetch = landmarkUrl ? fetch(landmarkUrl).then((r) => r.json()).catch(() => null) : Promise.resolve(null);
   const brFetch = bridgeUrl ? fetch(bridgeUrl).then((r) => r.json()).catch(() => null) : Promise.resolve(null);
   const trFetch = terrainUrl ? fetch(terrainUrl).then((r) => r.json()).catch(() => null) : Promise.resolve(null);
@@ -3219,7 +3220,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         Promise.all([import('./tokyo-street.js?v=7'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
-        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=13')).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=14')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-signals.json?v=6')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-palace.json?v=2')).then(r => r.ok ? r.json() : null).catch(() => null)   // 右折矢印・路面の矢印・足した停止線
       ]);
@@ -3315,7 +3316,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       T('plantGroves', () => plantThicket(groves, city, planting, 'grove'));
       T('leafyHedges', () => leafyHedges(city, seeded));
     } else if (tidy) {   // TOKYO: 街路樹・公園の木・植え込み・柵
-      city.add(polyFill(data.woods, 0.03, 0x5d6b3c)); const { buildGreen, buildBeds } = await import('./tokyo-green.js?v=5'); T('buildBeds', () => buildBeds(tidy, city));
+      city.add(polyFill(data.woods, 0.03, 0x5d6b3c)); const { buildGreen, buildBeds } = await import('./tokyo-green.js?v=6'); T('buildBeds', () => buildBeds(tidy, city));
       buildGreen(tidy, city, new THREE.Vector3(-.50, .62, .60).normalize()).then((n) => { document.body.dataset.osmTrees = String(n); }).catch((e) => console.warn('[osm-city] 街路樹', e));
     } else T('buildWoods', () => buildWoods(data, city, blocked.onRoad, blocked, enoden?.onRail));
     if (native) {   // 湘南: 車道かどうかは中心線から(歩道を車道と見なさない)
@@ -3333,6 +3334,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       for (const [x, z] of data.area) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
       cityBounds = [a - 80, b - 80, c + 80, d + 80];
     } else cityBounds = data.bounds;
+    if (tidy) tokyoData = data;
     if (TERRAIN) {
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
@@ -3354,6 +3356,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     signal: (phase) => lampCtl?.state?.(phase),   // TOKYO: いまの信号(0 青 1 黄 2 赤)
     surfaceKind: (x, z) => (blocked.onRoad && blocked.onRoad(x, z) ? 1 : blocked.isSand && blocked.isSand(x, z) ? 2 : 0),
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
+    drawOverview: (f, W, H) => tokyoData ? drawTokyoMap(tokyoData, f, W, H) : null,   // TOKYO の地図(Q)
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
     shadowCasters: (focus, radius) => range?.casters(focus, radius) || [],

@@ -120,8 +120,8 @@ export const LOOKS = {
   metro: {
     lite: true,   // 映像処理の読み取り回数を減らす(見た目はほぼ同じ。TOKYO は描く物が多いので)
     sun: [-.50, .62, .60],
-    levels: [[600, 4], [600, 0], [540, 0], [450, 0], [380, 0]],
-    nightLines: 600,
+    levels: [[540, 4], [540, 0], [486, 0], [405, 0], [342, 0]],   // ほかのマップより 1 割低い(TOKYO は描く物が多い)。自車には効かない
+    nightLines: 540,
     sunlight: [1.10, .96, .78], sunPower: 2.30,
     skylight: [.50, .60, .78], skyPower: .92, skyLow: .62,
     bounce: [.92, .86, .76], bouncePower: .26,

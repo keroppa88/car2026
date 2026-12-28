@@ -4,7 +4,7 @@
 // 夜: 光の計算はせず、描いた絵をそのまま引き伸ばす(軽い)。星・電線・雪・自車だけは画面へ直接、くっきり描く。
 // 材質には手を入れない。
 import * as T from '../lib/three.module.js';
-import { LOOKS, BRIGHTNESS } from './real-looks.js?v=19';
+import { LOOKS, BRIGHTNESS } from './real-looks.js?v=20';
 
 const f = (n) => Number.isInteger(n) ? n + '.' : String(n), v = (a) => 'vec3(' + a.map(f) + ')', step = ([a, b], x) => `smoothstep(${f(a)}, ${f(b)}, ${x})`;   // 数字 → GLSL
 
@@ -93,6 +93,7 @@ ${L.lite ? `          #define AT(q, z) ((ray0 + rayX * (q).x + rayY * (q).y) / (
           vec3 base = pow(raw, vec3(2.2)) * gain;
           float hi = max(raw.r, max(raw.g, raw.b)), lo = min(raw.r, min(raw.g, raw.b)), sat = (hi - lo) / max(hi, .02);
           float green = smoothstep(.02, .10, raw.g - max(raw.r * .96, raw.b)), up = smoothstep(.80, .97, N.y), wall = 1. - smoothstep(.15, .5, abs(N.y));
+          ${L.lite ? 'if (abs(texture2D(frame, st).a - .5) < .06) green = 0.;   // 車体の印' : ''}
           float water = smoothstep(.02, .07, raw.b - raw.r) * smoothstep(-.02, .03, raw.g - raw.r) * up;
           if (up > .5 && green < .3 && abs(W.y - lakeY) < .1 + dist * .0006) { water = 1.; green = 0.; }
           ${L.slope ? `// 斜面: 材質が、なめらかにならした日当たりを不透明度に入れてくる(.05〜.85)。面ごとの向きで明るさや模様が変わらない(大きなタイル張りに見えない)

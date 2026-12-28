@@ -2,6 +2,8 @@
 import * as THREE from '../lib/three.module.js';
 
 export function applyTidy(data, tidy, street) {
+  if (tidy.fill) tidy.pwalk = tidy.pwalk.concat(tidy.fill);   // 橋の車道と歩道のすき間をふさぐ歩道
+  for (const r of data.roads) if (r.bridge) r.flat = true;   // 橋の手すりは、歩道の外側に付ける(tidy.rails)
   Object.assign(data, { carriage: tidy.carriage, pwalk: tidy.pwalk, walkTop: tidy.walkTop, railBlocks: tidy.railBlocks, pillars: tidy });
   for (const [i, [pts, junctions]] of Object.entries(tidy.roadPts || {})) Object.assign(data.roads[i], { pts, junctions });   // 中心線の細かい折れをならした道
   const gone = new Set(tidy.drop);

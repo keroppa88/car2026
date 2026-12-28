@@ -3,6 +3,7 @@
 import * as T from '../lib/three.module.js';
 import { buildMobCarGeos, placeParkedMobCars, parkedGlass } from './osaka-mob.js?v=20261228-tk2';
 import { nearbyInstances } from './wakkanai-nearby.js?v=3';
+import { buildTaxis, RANK } from './tokyo-taxi.js?v=1';
 import { PEOPLE } from './wakkanai-people.js?v=20261228-tk2';
 import { sprites, poses } from './harunako-visitors.js?v=20261228-tk2';
 import { loadNet, createTraffic } from './tokyo-traffic.js?v=5';
@@ -47,36 +48,29 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
   // ブレーキ灯: 止まる車・止まっている車の後ろを明るく
   mesh.lamp.instanceColor = new T.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3); mesh.body.instanceColor = new T.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
   // 足元のうすい影(曇りや日かげでも、車が浮いて見えないように)
-  const shade = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 64; const q = c.getContext('2d'); q.filter = 'blur(4px)'; q.fillStyle = '#000'; q.fillRect(6, 7, 20, 50); const o = new T.InstancedMesh(new T.PlaneGeometry(2.5, 5.4).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }), count); o.name = 'tokyo-cars-shade'; o.frustumCulled = false; scene.add(o); return o; })();
+  const shade = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 64; const q = c.getContext('2d'); q.filter = 'blur(4px)'; q.fillStyle = '#000'; q.fillRect(6, 7, 20, 50); const o = new T.InstancedMesh(new T.PlaneGeometry(2.5, 5.4).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }), count + RANK.length); o.name = 'tokyo-cars-shade'; o.frustumCulled = false; scene.add(o); return o; })();
   // 夜: 前の路面を照らす明かり
   const beam = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const q = c.getContext('2d'); for (const x of [23, 41]) { const g = q.createRadialGradient(x, 104, 2, x, 72, 58); g.addColorStop(0, 'rgba(255,240,214,.75)'); g.addColorStop(.5, 'rgba(255,236,205,.28)'); g.addColorStop(1, 'rgba(255,236,205,0)'); q.fillStyle = g; q.fillRect(0, 0, 64, 128); } const e = q.createLinearGradient(0, 0, 64, 0); e.addColorStop(0, '#000'); e.addColorStop(.3, 'rgba(0,0,0,0)'); e.addColorStop(.7, 'rgba(0,0,0,0)'); e.addColorStop(1, '#000'); q.fillStyle = e; q.fillRect(0, 0, 64, 128); const f = q.createLinearGradient(0, 0, 0, 128); f.addColorStop(0, '#000'); f.addColorStop(.3, 'rgba(0,0,0,0)'); f.addColorStop(.68, 'rgba(0,0,0,0)'); f.addColorStop(1, '#000'); q.fillStyle = f; q.fillRect(0, 0, 64, 128);
     const o = new T.InstancedMesh(new T.PlaneGeometry(5.4, 13).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, .06, 8.3), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }), count); o.name = 'tokyo-cars-beam'; o.frustumCulled = false; o.visible = false; scene.add(o); return o; })();
-  // タクシー: 5 台に 1 台。黒い車体に、屋根の黄色いあんどんと緑のナンバーを足す
-  const taxi = (k) => k % 5 === 1, cab = (() => {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const q = c.getContext('2d'); q.textAlign = 'center'; q.textBaseline = 'middle';
-    q.fillStyle = '#ffc814'; q.fillRect(0, 0, 256, 64); q.fillStyle = '#1a1408'; q.font = '900 46px "Arial Black",Arial,sans-serif'; q.fillText('TAXI', 128, 35, 210);
-    q.fillStyle = '#0c5a34'; q.fillRect(0, 64, 256, 64); q.fillStyle = '#e8efe6'; q.font = '700 15px Arial,sans-serif'; q.fillText('500', 128, 76); q.font = '700 40px Arial,sans-serif'; q.fillText('12-34', 128, 106, 200);
-    const P = [], V = [], face = (a, b, d, e, [u0, v0, u1, v1]) => { for (const [p, u, w] of [[a, u0, v0], [b, u1, v0], [d, u1, v1], [a, u0, v0], [d, u1, v1], [e, u0, v1]]) { P.push(...p); V.push(u, w); } };
-    const y0 = 1.44, y1 = 1.64, w0 = .34, w1 = .27, zf = .06, zb = -.20, zF = .01, zB = -.15, sign = [0, .5, 1, 1], plain = [.01, .9, .03, .96], plate = [0, 0, 1, .5];
-    face([-w0, y0, zf], [w0, y0, zf], [w1, y1, zF], [-w1, y1, zF], sign); face([w0, y0, zb], [-w0, y0, zb], [-w1, y1, zB], [w1, y1, zB], sign); face([-w1, y1, zF], [w1, y1, zF], [w1, y1, zB], [-w1, y1, zB], plain); face([w0, y0, zf], [w0, y0, zb], [w1, y1, zB], [w1, y1, zF], plain); face([-w0, y0, zb], [-w0, y0, zf], [-w1, y1, zF], [-w1, y1, zB], plain);
-    face([-.2, .34, 2.358], [.2, .34, 2.358], [.2, .47, 2.358], [-.2, .47, 2.358], plate); face([.2, .67, -2.214], [-.2, .67, -2.214], [-.2, .81, -2.214], [.2, .81, -2.214], plate);
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
-    const o = new T.InstancedMesh(g, new T.MeshBasicMaterial({ map, side: T.DoubleSide }), Math.ceil((count - 1) / 5)); o.name = 'tokyo-cars-taxi'; o.frustumCulled = false; scene.add(o); return o;
-  })();
+  // タクシー: 番号で決める(黒 5 台に 1 台、緑 10 台に 1 台)。ふつうの車の形は使わず、専用の形(tokyo-taxi.js)で描く
+  const kindOf = (k) => k % 5 === 1 ? 0 : k % 10 === 3 ? 1 : -1, slot = [], num = [0, 0]; for (let k = 0; k < count; k++) { const t = kindOf(k); slot.push(t < 0 ? -1 : num[t]++); }
+  const rank = RANK.map(([x, z, h, t]) => ({ x, y: .04, z, heading: h, v: 0, halfL: 2.3, halfW: .9, still: true, placed: true, id: 9998, t, k: num[t]++ })); for (const p of rank) { p.heading = Math.PI - p.heading; const k = key(p.x, p.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); }
+  const taxis = buildTaxis(scene, num);
   const m4 = new T.Matrix4(), col = new T.Color(), one = new T.Vector3(1, 1, 1), v = new T.Vector3(), q4 = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
   const all = [...Object.values(mesh), shade, beam], zero = new T.Matrix4().makeScale(0, 0, 0);
   let night = null;
   const life = {
-    cars: traffic.cars, stat: traffic.stat, parked, cap: traffic.cap, off: false, shadowBodies: [mesh.body, mesh.dark], casters: made.slice(0, 2),
+    cars: traffic.cars, stat: traffic.stat, parked, cap: traffic.cap, off: false, shadowBodies: [mesh.body, mesh.dark, ...taxis.map((t) => t.body)], casters: made.slice(0, 2),
     update(dt, player, camera, dim) {
-      if (dim !== night) { night = dim; mats.headR.color.setHex(dim ? 0xffffff : 0xb8b8b8); mats.headS.color.setHex(dim ? 0xffffff : 0xb8b8b8); shade.visible = !dim; beam.visible = dim; cab.material.color.setScalar(dim ? 1 : .8); mats.glass.userData.day.value = dim ? 0 : 1; }
+      if (dim !== night) { night = dim; mats.headR.color.setHex(dim ? 0xffffff : 0xb8b8b8); mats.headS.color.setHex(dim ? 0xffffff : 0xb8b8b8); shade.visible = !dim; beam.visible = dim; for (const o of taxis) { o.glow.material.color.setScalar(dim ? 1 : .8); } mats.glass.userData.day.value = dim ? 0 : 1; }
       for (const c of crowd) c.near(camera.position, night); nearLot(camera.position, night);
       if (!this.off && dt > 0) traffic.update(dt, player);
       let n = 0;
-      for (const c of traffic.cars) { const k = c.id, on = c.placed && !this.off; if (!on) { for (const o of all) o.setMatrixAt(k, zero); if (taxi(k)) cab.setMatrixAt((k - 1) / 5, zero); continue; }
-        n++; m4.compose(v.set(c.x, .045, c.z), q4.setFromAxisAngle(up, c.heading), one); for (const o of all) o.setMatrixAt(k, m4); if (taxi(k)) cab.setMatrixAt((k - 1) / 5, m4); (k % 2 ? mesh.headR : mesh.headS).setMatrixAt(k, zero);
-        mesh.body.setColorAt(k, col.setHex(taxi(k) ? 0x141416 : PAINT[c.paint % PAINT.length])); mesh.lamp.setColorAt(k, col.setScalar(c.brake ? 1.75 : night ? .95 : .7)); }
-      for (const o of all) o.instanceMatrix.needsUpdate = true; cab.instanceMatrix.needsUpdate = true; mesh.body.instanceColor.needsUpdate = mesh.lamp.instanceColor.needsUpdate = true;
+      for (const c of traffic.cars) { const k = c.id, on = c.placed && !this.off; if (!on) { for (const o of all) o.setMatrixAt(k, zero); if (slot[k] >= 0) for (const o of Object.values(taxis[kindOf(k)])) o.setMatrixAt(slot[k], zero); continue; }
+        n++; m4.compose(v.set(c.x, .045, c.z), q4.setFromAxisAngle(up, c.heading), one); for (const o of all) o.setMatrixAt(k, m4); const t = kindOf(k); if (t >= 0) { for (const o of Object.values(mesh)) o.setMatrixAt(k, zero); for (const o of Object.values(taxis[t])) o.setMatrixAt(slot[k], m4); taxis[t].tail.setColorAt(slot[k], col.setScalar(c.brake ? 1.4 : night ? .9 : .7)); continue; } (k % 2 ? mesh.headR : mesh.headS).setMatrixAt(k, zero);
+        mesh.body.setColorAt(k, col.setHex(PAINT[c.paint % PAINT.length])); mesh.lamp.setColorAt(k, col.setScalar(c.brake ? 1.75 : night ? .95 : .7)); }
+      for (const o of all) o.instanceMatrix.needsUpdate = true; for (const p of rank) { const on = !this.off && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 220, M = on ? m4.compose(v.set(p.x, .045, p.z), q4.setFromAxisAngle(up, p.heading), one) : zero; for (const o of Object.values(taxis[p.t])) o.setMatrixAt(p.k, M); shade.setMatrixAt(count + rank.indexOf(p), M); taxis[p.t].tail.setColorAt(p.k, col.setScalar(night ? .5 : .7)); }
+      for (const t of taxis) { for (const o of Object.values(t)) o.instanceMatrix.needsUpdate = true; t.tail.instanceColor.needsUpdate = true; } mesh.body.instanceColor.needsUpdate = mesh.lamp.instanceColor.needsUpdate = true;
       document.body.dataset.tokyoCars = String(n);
     },
     // 自車とぶつかる物: まわりの走る車と駐車の車
