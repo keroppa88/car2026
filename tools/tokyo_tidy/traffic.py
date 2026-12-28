@@ -219,18 +219,7 @@ for x, z, a, w in t['stoplines'] + extra:
         l = _L[m]; u = l.project(P0); A, B = l.interpolate(max(0, u - 1)), l.interpolate(min(l.length, u + 1))
         if math.cos(math.atan2(B.x - A.x, B.y - A.y) - a) > .9: E = max(E, min(46., l.length - u + 1.5))
     clear.append([round(x, 2), round(z, 2), round(a, 3), round(w / 2 + .7, 2), round(E, 1)])
-# しまの導流帯が、停止線の先・横断歩道へ入る分を切る: 最初の点 → 切った形(なくす時は 0)
-from shapely.geometry import Polygon as _P
-_stop = [(x, z, a, w, E, _bar(x, z, a, w, 1.2)) for (x, z, a, w), (_, _, _, _, E) in zip([q[:4] for q in t['stoplines'] + extra], clear)]; _ST = STRtree([q[5] for q in _stop]); _XT = STRtree(XF := [_bar(q[0], q[1], q[2], q[3] + 1, q[4] + 1.6) for q in t['crosswalks']]); zones = {}
-for q in json.load(open('map/nihonbashi-city.json'))['zebras']:
-    p0 = p = _P(q['o']).buffer(0)
-    for i in _XT.query(p0, predicate='intersects'): p = p.difference(XF[i])
-    for i in _ST.query(p0, predicate='intersects'):
-        x, z, a, w, E, b = _stop[i]; m = min(E, 14) / 2 - .5; p = p.difference(_bar(x + math.sin(a) * m, z + math.cos(a) * m, a, w + 14, m * 2 + 1.4))   # 段にならないよう、はばいっぱいに切る
-    if p.area > p0.area - .05: continue
-    p = max(getattr(p, 'geoms', [p]), key=lambda g: g.area).simplify(.05) if not p.is_empty else p; zones[','.join(str(v) for v in q['o'][0])] = [[round(v, 2) for v in c] for c in p.exterior.coords[:-1]] if p.area > 6 else 0
-print('導流帯を切った', len(zones), 'なくした', sum(v == 0 for v in zones.values()))
-json.dump({'off': off, 'zones': zones, 'clear': clear, 'arrow': sorted(arrow), 'paint': paint, 'lines': extra}, open('map/nihonbashi-signals.json', 'w'), separators=(',', ':'))
+json.dump({'off': off, 'clear': clear, 'arrow': sorted(arrow), 'paint': paint, 'lines': extra}, open('map/nihonbashi-signals.json', 'w'), separators=(',', ':'))
 
 # ---- 駐車の車 ----
 used = {segs[k]['road'] for k in keep}; CAR = (1.95, 4.75); near = []

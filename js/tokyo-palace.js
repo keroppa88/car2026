@@ -4,7 +4,7 @@ import * as T from '../lib/three.module.js';
 const WATER_Y = -3, NOISE = `float pn(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float pv(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(pn(i), pn(i + vec2(1., 0.)), f.x), mix(pn(i + vec2(0., 1.)), pn(i + 1.), f.x), f.y); }\n`;
 // kind: 1 切石(橋) 2 野面の石垣 3 瓦 4 しっくい 5 玉砂利・草 0 そのまま
-function stone(name, color = 0xffffff) {
+export function stone(name, color = 0xffffff) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, name, color });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute float kind; varying float vKind; varying vec3 pAt; varying vec3 pN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; pAt = position; pN = normal;');
@@ -18,7 +18,7 @@ function stone(name, color = 0xffffff) {
   };
   m.customProgramCacheKey = () => 'tokyo-palace'; return m;
 }
-function sculpt() {   // 色と質を頂点に持たせて 1 つにまとめる
+export function sculpt() {   // 色と質を頂点に持たせて 1 つにまとめる
   const p = [], n = [], c = [], k = [], C = new T.Color();
   const add = (geo, hex, kind = 0) => { const q = geo.index ? geo.toNonIndexed() : geo; if (!q.attributes.normal) q.computeVertexNormals(); C.set(hex); p.push(...q.attributes.position.array); n.push(...q.attributes.normal.array); for (let i = 0; i < q.attributes.position.count; i++) { c.push(C.r, C.g, C.b); k.push(kind); } };
   const box = (x, y, z, w, h, d, hex, kind) => add(new T.BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex, kind);
@@ -27,7 +27,7 @@ function sculpt() {   // 色と質を頂点に持たせて 1 つにまとめる
   const make = (M) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('kind', new T.Float32BufferAttribute(k, 1)); if (M) g.applyMatrix4(M); return g; };
   return { add, box, tri, quad, make };
 }
-const frame = (x, z, ax, az, y = 0) => { const l = Math.hypot(ax, az), u = [ax / l, az / l]; return new T.Matrix4().makeBasis(new T.Vector3(u[0], 0, u[1]), new T.Vector3(0, 1, 0), new T.Vector3(-u[1], 0, u[0])).setPosition(x, y, z); };   // ローカル x = 長い向き
+export const frame = (x, z, ax, az, y = 0) => { const l = Math.hypot(ax, az), u = [ax / l, az / l]; return new T.Matrix4().makeBasis(new T.Vector3(u[0], 0, u[1]), new T.Vector3(0, 1, 0), new T.Vector3(-u[1], 0, u[0])).setPosition(x, y, z); };   // ローカル x = 長い向き
 const TILE = 0x5f6d69, RIDGE = 0x46524f, PLASTER = 0xece9e0, DARK = 0x3a3733, WOOD = 0x4c3f33;
 // 反りのある屋根。lower = 軒の大きさ, upper = 上の大きさ
 function skirt(s, w, d, y, W, D, Y, lift = .55) {

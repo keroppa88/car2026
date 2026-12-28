@@ -2,7 +2,8 @@ import * as THREE from '../lib/three.module.js';
 import { facadeMaterial, buildTokyoBuildings, landmarkWalls, Walls } from './tokyo-facade.js?v=15';
 import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } from './tokyo-honganji.js?v=2';
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
-import { buildPalace } from './tokyo-palace.js?v=4';
+import { buildPalace } from './tokyo-palace.js?v=5';
+import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=1';
 import { applyTidy, carriageFaces, carriageMask, buildPillars, paving, bareGround, cityWater, bankWall } from './tokyo-tidy.js?v=8';
 import { loadNativeSurfaces, loadFoam, loadWalls, loadLamps, buildEnoden, updateWaterTime, setSeaNight } from './native-surfaces.js?v=katase1';
 
@@ -930,10 +931,20 @@ function pierFits(x, z, width, depth, forbidden) {
   return true;
 }
 
+// 高架の桁: 薄い緑の鋼板。縦の継ぎ目と、下の方の汚れ
+function girderSkin() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xa6c1b8, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 gAt, gN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ngAt = position; gN = normal;');
+    sh.fragmentShader = 'varying vec3 gAt, gN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float u = dot(gAt.xz, normalize(vec2(gN.z, -gN.x) + 1e-5)) / 2.6, w = fwidth(u), e = abs(fract(u) - .5); diffuseColor.rgb *= 1. - .30 * smoothstep(.5 - .02 - w, .5 - w * .4, e) * (1. - smoothstep(.08, .3, w)); diffuseColor.rgb *= .96 + .06 * sin(floor(u) * 12.9); }`);
+  };
+  m.customProgramCacheKey = () => 'tokyo-girder'; return m;
+}
 function buildHighways(data, g, onRoad) {
   const piers = { p: [], n: [] };
   const U0 = { p: [], n: [] };   // 高架の裏(下から見る面)。夜に明るく浮かないよう暗い色で
-  const S0 = { p: [], n: [] }, R0 = { p: [], n: [] }, W0 = { p: [], n: [] };
+  const S0 = { p: [], n: [] }, R0 = { p: [], n: [] }, W0 = { p: [], n: [] }, G0 = { p: [], n: [] };   // G0: 桁の横の面(TOKYO は薄い緑)
   // 掘割(地面より下): 別の入れ物にして先に描き、そのあと地面の高さに見えない板(奥行きだけ)を置く = 地面に穴(川と同じやり方)
   const TS = { p: [], n: [] }, TR = { p: [], n: [] }, TW = { p: [], n: [] }, TD = { p: [], n: [] }, TD2 = { p: [], n: [] }, MASK = [];   // TD2: 地面より上の口の中
   const ends = new Map(), EK = (q) => Math.round(q[0] * 2) + ',' + Math.round(q[2] * 2);
@@ -1013,7 +1024,8 @@ function buildHighways(data, g, onRoad) {
         const pair = (P, Q) => (op0 ? cut(P, Q, true) : op1 ? cut(P, Q, false) : [P, Q]);
         // 外側の面(桁 + 壁高欄)
         const [A, B] = pair(at(i, o, b0), at(i + 1, o, b1)), [D, C] = pair(at(i, o, u0), at(i + 1, o, u1));
-        sd > 0 ? quad(S, A, B, C, D) : quad(S, B, A, D, C);
+        if (dig || !data.pillars) sd > 0 ? quad(S, A, B, C, D) : quad(S, B, A, D, C);
+        else { const mid = (P, Q, y) => [P[0], Math.max(P[1], Math.min(Q[1], y)), P[2]], E1 = mid(A, D, t0 + .05), F1 = mid(B, C, t1 + .05); if (sd > 0) { quad(G0, A, B, F1, E1); quad(S, E1, F1, C, D); } else { quad(G0, B, A, E1, F1); quad(S, F1, E1, D, C); } }
         // 壁高欄の内側と上面
         const [E, F] = pair(at(i, oi, t0), at(i + 1, oi, t1)), [H, G] = pair(at(i, oi, u0), at(i + 1, oi, u1));
         sd > 0 ? quad(S, F, E, H, G) : quad(S, E, F, G, H);
@@ -1082,7 +1094,7 @@ function buildHighways(data, g, onRoad) {
   const white = new THREE.MeshBasicMaterial({ color: 0xd8d8d0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -10 });
   // トンネルの中: 地面のもとの面(奥へずらして描く)より、さらに奥へずらす。斜め上から見ても地面の下の箱が透けないように
   const dark = new THREE.MeshBasicMaterial({ color: 0x111214, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8 });
-  for (const [o, m, nm, ro] of [[piers, mat, 'shutoko-piers', -1.7], [S0, mat, 'shutoko', 0], [U0, new THREE.MeshLambertMaterial({ color: 0x4c4e50, side: THREE.DoubleSide }), 'shutoko', 0], [R0, road, 'shutoko-road', 0], [W0, white, 'shutoko-line', 0],
+  for (const [o, m, nm, ro] of [[piers, mat, 'shutoko-piers', -1.7], [S0, mat, 'shutoko', 0], [G0, girderSkin(), 'shutoko', 0], [U0, new THREE.MeshLambertMaterial({ color: data.pillars ? 0x74817b : 0x4c4e50, side: THREE.DoubleSide }), 'shutoko', 0], [R0, road, 'shutoko-road', 0], [W0, white, 'shutoko-line', 0],
     [TD2, new THREE.MeshBasicMaterial({ color: 0x111214, side: THREE.DoubleSide }), 'shutoko-cover', 0],
     [TS, mat, 'shutoko-trench', -1.8], [TR, road, 'shutoko-trench-road', -1.8], [TW, white, 'shutoko-trench-line', -1.8], [TD, dark, 'shutoko-tunnel', -1.8]]) {
     if (!o.p.length) continue; const ms = solidMesh(o, m); ms.name = nm; ms.renderOrder = ro; ms.userData.noLift = true; g.add(ms);
@@ -3195,17 +3207,17 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=13')).then(r => r.ok ? r.json() : null).catch(() => null),
-        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-signals.json?v=5')).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-signals.json?v=6')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-palace.json?v=2')).then(r => r.ok ? r.json() : null).catch(() => null)   // 右折矢印・路面の矢印・足した停止線
       ]);
       if (tidy) { data._clear = plan?.clear; data._palace = palace; data._yaesu = planYaesu(data); }
-      if (tidy && street) T('tidy', () => applyTidy(data, tidy, street));
+      if (tidy && street) T('tidy', () => { applyTidy(data, tidy, street); data.zebras = []; planNihonbashi(data); data._nihonbashi = true; });   // ゼブラゾーンは使わない(右折レーンや分離帯につながらず、道の真ん中に浮いて見えた)
       if (street) T('street', () => { lampCtl = street[0].buildStreet(street[1], city, plan); });
       if (walls && walls.tracks === data.rails.length) {
         data.railBlocks = tidy ? tidy.railBlocks : walls.blocks;
         data._railSolid = new Set(walls.solid.map(i => data.rails[i]));
       }
-      T('tokyoMarkings', () => { data._tokyo = { ...prepareTokyo(data, makeCarriageTest(data), street?.[1].markings), drawTokyoSpan }; if (plan?.zones) data.zebras = data.zebras.map((q) => { const o = plan.zones[q.o[0].join(',')]; return o === undefined ? q : { ...q, o: o || [] }; }); });
+      T('tokyoMarkings', () => { data._tokyo = { ...prepareTokyo(data, makeCarriageTest(data), street?.[1].markings), drawTokyoSpan }; });
     }
     TERRAIN = tr ? makeTerrain(tr) : null;
     times.fetch = Math.round(performance.now() - t0);
@@ -3233,7 +3245,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       city.add(polyFill(data.pillars ? data.parks.filter((p) => !inCourt(...p.o[0])) : data.parks, 0.02, data.pillars ? 0x55632f : GRASS));
       gm.renderOrder = -1.4;   // 空(-2)のあと、水の穴(-1.8 / -1.6)のあと
       T('buildLots', () => buildLots(data, city));
-      T('buildWater', () => buildWater(data, city)); if (data._palace) T('palace', () => buildPalace(data._palace, city)); if (data._yaesu) T('yaesu', () => buildYaesu(data._yaesu, city));   // 皇居の二重橋・伏見櫓
+      T('buildWater', () => buildWater(data, city)); if (data._palace) T('palace', () => buildPalace(data._palace, city)); if (data._nihonbashi) T('nihonbashi', () => buildNihonbashi(city)); if (data._yaesu) T('yaesu', () => buildYaesu(data._yaesu, city));   // 皇居の二重橋・伏見櫓
       if (data.beaches && data.beaches.length) { const m = polyFill(data.beaches, 0.026, SAND); if (data.pillars) bareGround(m.material); city.add(m); }   // 砂浜
       if (data.rocks && data.rocks.length) city.add(polyFill(data.rocks, 0.027, 0x9a9b98));   // 岩場(黒っぽいグレー)
       if (data.piers && data.piers.length) city.add(polyFill(data.piers, 0.028, data.woods && data.woods.length ? 0x9a9b98 : WALK));   // TOKYO は地面と同じグレー   // 堤防・突堤(グレー)
@@ -3313,7 +3325,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     }
     if (terrainMesh && onTerrain) onTerrain(terrainMesh);
     if (native) { const { rangeCity } = await import('./shonan-range.js?v=6'); T('range', () => { range = rangeCity(city); }); }   // 見える範囲だけ描く
-    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=10'); T('range', () => { range = rangeTokyo(city, data); }); }
+    if (tidy) { const { rangeTokyo } = await import('./tokyo-range.js?v=11'); T('range', () => { range = rangeTokyo(city, data); }); }
     if (data.water.some((w) => w.sea)) { panorama = makeMountainPanorama(); city.add(panorama); panorama.userData.setNight(night); }   // 湘南: 遠くの山並み
     times.total = Math.round(performance.now() - t0);
     document.body.dataset.osmLoadMs = JSON.stringify(times);
