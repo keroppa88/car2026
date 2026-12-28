@@ -4,7 +4,7 @@ import { kind, RULES } from './tokyo-range.js?v=14';
 import { seeTokyo } from './tokyo-seen.js?v=7';
 const LIVE = new Set(['street', 'palace', 'nihonbashi', 'yaesu', 'boj', 'ginza']), FAR = new Set(['tokyo-tower', 'plateau-landmarks', 'shutoko']);   // LIVE: ゲームの中で作る物。FAR: 遠くからも見える物(base へ)
 export function bakeTokyo(city, data, wallMats) {
-  city.updateMatrixWorld(true); const mats = [], keys = new Map(), store = new Map(), skipped = [];
+  city.updateMatrixWorld(true); const mats = [...(window.__bakeMats || [])], keys = new Map(mats.map((d, i) => [JSON.stringify(d), i])), store = new Map(), skipped = [];
   const material = (o) => {
     const m = o.material, key = m.customProgramCacheKey(), special = /^tokyo-/.test(key) ? key : /^rail-deck-(top|brick)$/.test(o.name) ? o.name : wallMats.includes(m) ? 'wall' + wallMats.indexOf(m) : null; if ((m.map || m.emissiveMap) && !special) throw new Error('絵のある材質 ' + o.name);
     const d = { t: m.isMeshBasicMaterial ? 'B' : 'L', c: m.color.getHex(), s: m.side, ...(m.vertexColors && { v: 1 }), ...(m.polygonOffset && { p: [m.polygonOffsetFactor, m.polygonOffsetUnits] }), ...(!m.colorWrite && { w: 0 }), ...(m.transparent && { a: m.opacity }), ...(special && { k: special }) }, j = JSON.stringify(d);

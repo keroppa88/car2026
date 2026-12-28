@@ -11,7 +11,9 @@ def save(name, raw):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=7000'])
     pg = b.new_page(viewport={'width': 320, 'height': 180}); e = []; pg.on('console', lambda m: m.type in ('error', 'warning') and 'osm-city' in m.text and e.append(m.text[:600])); pg.on('pageerror', lambda x: e.append(str(x)[:600]))
-    pg.add_init_script("sessionStorage.setItem('car2026.inAppNav',String(Date.now()))"); pg.goto('http://127.0.0.1:8871/?car=toyota86&course=nihonbashi&bake=1', wait_until='commit')
+    try: seed = json.load(open(f'{OUT}/index.json'))['mats']   # 材質の番号は前と同じにする(変えていない地区のファイルが変わらないように)
+    except Exception: seed = []
+    pg.add_init_script('window.__bakeMats=' + json.dumps(seed)); pg.add_init_script("sessionStorage.setItem('car2026.inAppNav',String(Date.now()))"); pg.goto('http://127.0.0.1:8871/?car=toyota86&course=nihonbashi&bake=1', wait_until='commit')
     try: pg.wait_for_function('window.__bake', timeout=110000)
     except Exception: print('だめ', e); sys.exit(1)
     mats, tris, names = pg.evaluate("[__bake.mats,__bake.tris,Object.keys(__bake.files)]")
