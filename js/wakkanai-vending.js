@@ -8,7 +8,7 @@ export const glowAt=[...local(0,D/2+1),4.6];   // 夜、正面の草に光が届
 const line=[[1271.75,-1324.25],[1265,-1365.25],[1273.25,-1427.25],[1302,-1440.5]];
 const [PX,PZ]=line[line.length-1];
 const PU=(PX-X)*Math.cos(YAW)-(PZ-Z)*Math.sin(YAW),PV=(PX-X)*Math.sin(YAW)+(PZ-Z)*Math.cos(YAW);
-export const vending={line,top:local(-W/2+.12,-D/2+.12)};
+export const vending={line};
 
 // 正面の絵。lit は夜の光り方: 商品の後ろの白い面が明るく、手前の商品は暗めに残る
 function front(){
@@ -83,7 +83,7 @@ export function vendingGrass(){
       const a=x+(rnd()-.5)*.5,b=z+(rnd()-.5)*.5;
       if(!inside(a,b,ring)||rnd()<.2)continue;
       const c=Math.cos(YAW),s=Math.sin(YAW),u=(a-X)*c-(b-Z)*s,v=(a-X)*s+(b-Z)*c;
-      if(u>-W/2-.12&&u<W/2+.6&&Math.abs(v)<D/2+.12)continue;   // 機械の下
+      if(u>-W/2-.12&&u<W/2+.12&&Math.abs(v)<D/2+.12)continue;   // 機械の下
       spots.push([a,b,.5+rnd()*.25]);
     }
   }
@@ -97,19 +97,18 @@ export function vendingMachine(root,height){
     const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color}));
     m.position.set(px,py,pz);group.add(m);return m;
   };
-  box(1.5,.4,1.1,0x9b9a93,.12,-.18,.04);       // コンクリートの土台。地面から 2 cm だけ出る薄い板
+  box(W+.16,.4,1.1,0x9b9a93,0,-.18,.04);       // コンクリートの土台。地面から 2 cm だけ出る薄い板
   const foot=.02;
   box(W,H,D,0xc51f2a,0,foot+H/2,0);
-  box(W+.02,.05,D+.02,0xe9ebeb,0,foot+H,0);
-  box(.03,H*.86,.05,0xf2f3f3,-W/2-.01,foot+H/2,D/2-.09);
-  box(.03,H*.86,.05,0xf2f3f3,W/2+.01,foot+H/2,D/2-.09);
-  box(.34,.66,.4,0x4a6f9c,W/2+.34,foot+.3,.1);  // 空き缶入れ
-  box(.36,.1,.42,0xdfe3e4,W/2+.34,foot+.66,.1);
   // 電柱に付いた電力計と開閉器の箱、そこから地面へ下りる管
   box(.28,.36,.17,0xd8d6c8,PU+.02,2.02,PV+.2);
   box(.17,.17,.04,0x3b4247,PU+.02,2.06,PV+.3);
   box(.3,.42,.18,0xb9b39c,PU,1.5,PV+.2);
   box(.05,1.3,.05,0x55595c,PU-.08,.66,PV+.14);
+  // 電柱からの引き込み線。太い線で、機械の裏側の右下(裏から見て右)へ入る
+  const EU=-W/2+.14,EV=-D/2,cable=new T.CatmullRomCurve3([[PU+.1,2.55,PV+.06],[PU+.55,1.5,PV+.3],[EU-.22,.62,EV-.42],[EU,.3,EV-.16],[EU,.27,EV+.02]].map(p=>new T.Vector3(...p)),false,'centripetal');
+  group.add(new T.Mesh(new T.TubeGeometry(cable,28,.024,7),new T.MeshLambertMaterial({color:0x1d2023})));
+  box(.13,.13,.05,0x2b2f32,EU,.27,EV-.02);
 
   const [map,lit]=front();
   const face=new T.MeshLambertMaterial({map,emissive:0xffffff,emissiveMap:lit,emissiveIntensity:0});
@@ -138,7 +137,7 @@ export function vendingMachine(root,height){
     blocked:(x,z,r=0)=>{
       if(Math.abs(x-X)>3+r||Math.abs(z-Z)>3+r)return false;
       const c=Math.cos(YAW),s=Math.sin(YAW),u=(x-X)*c-(z-Z)*s,v=(x-X)*s+(z-Z)*c;
-      return u>-W/2-r&&u<W/2+.52+r&&Math.abs(v)<D/2+r||Math.hypot(x-PX,z-PZ)<.2+r;
+      return u>-W/2-r&&u<W/2+r&&Math.abs(v)<D/2+r||Math.hypot(x-PX,z-PZ)<.2+r;
     },
     update(camera,night){
       group.visible=camera.position.distanceToSquared(group.position)<700**2;

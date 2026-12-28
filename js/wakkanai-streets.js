@@ -1,5 +1,5 @@
 import {poleStart,onCornerLot} from './wakkanai-cemetery-corner.js?v=1';
-import {vending} from './wakkanai-vending.js?v=5';
+import {vending} from './wakkanai-vending.js?v=6';
 import * as T from '../lib/three.module.js';
 
 import { homeWalls, shedWalls, greyRoofs, flatRoofs, roofColours } from './wakkanai-palette.js?v=5';
@@ -479,14 +479,7 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
       const p={x,z,y:height(x,z),nx:-dz/run,nz:dx/run,links:new Set(),order:i===spots.length-1?4:1};
       poles.push(p);link(last,p,true);last=p;
     });
-    // 電柱から自動販売機への引き込み線
-    const [u,v]=vending.top,k=Math.floor((last.x+u)/320)*4096+Math.floor((last.z+v)/320);
-    if(!cables.has(k))cables.set(k,[]);
-    const high=last.y+2.5,low=height(u,v)+1.9;
-    for(let j=0;j<6;j++){
-      const at=t=>[last.x+(u-last.x)*t,high+(low-high)*t-.3*t*(1-t),last.z+(v-last.z)*t];
-      cables.get(k).push(...at(j/6),...at((j+1)/6));
-    }
+    // 電柱から自動販売機への引き込み線は wakkanai-vending.js
   }
   for(const p of poles){
     const i=p.order;
