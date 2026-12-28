@@ -38,7 +38,7 @@ const KNEE = .13;   // 根元から枝分かれまで(絵の高さに対する�
 export function artMesh(art, sun, size, name) {
   const shape = { value: 1 }, m = new THREE.MeshLambertMaterial({ map: art.map, alphaTest: .5, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { sun: { value: sun }, shape, box: { value: art.box.map((b) => new THREE.Vector4(...b)) } });
+    Object.assign(sh.uniforms, { texels: { value: art.texels || 2048 }, sun: { value: sun }, shape, box: { value: art.box.map((b) => new THREE.Vector4(...b)) } });
     sh.vertexShader = 'attribute vec3 look; uniform vec4 box[16]; uniform vec3 sun; varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart;\n' + sh.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n' + CELL_GLSL)
       .replace('#include <project_vertex>', `
@@ -47,8 +47,8 @@ export function artMesh(art, sun, size, name) {
         vec4 mvPosition = viewMatrix * vec4(foot.xyz + right * leafAt.x * wide + vec3(0., leafAt.y * size + (uv.y > .01 ? instanceMatrix[1].w : 0.) + dot(right.xz, instanceMatrix[2].xy) * leafAt.x * wide, 0.), 1.);
         gl_Position = projectionMatrix * mvPosition; vTone = look.y; vDeep = look.z; vPart = vec2(leafAt.x * 2., leafAt.y);
         vec3 back = normalize(vec3(viewMatrix[0][2], 0., viewMatrix[2][2]) + vec3(0., 0., 1e-5)); vSun = vec3(dot(right, sun), sun.y, dot(back, sun));`);
-    sh.fragmentShader = 'varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart; uniform float shape;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        { vec2 a = dFdx(vMapUv) * 2048., b = dFdy(vMapUv) * 2048.; diffuseColor.a *= 1. + .20 * max(0., .5 * log2(max(dot(a, a), dot(b, b)))); }
+    sh.fragmentShader = 'varying float vTone, vDeep; varying vec3 vSun; varying vec2 vPart; uniform float shape, texels;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 a = dFdx(vMapUv) * texels, b = dFdy(vMapUv) * texels; diffuseColor.a *= 1. + .20 * max(0., .5 * log2(max(dot(a, a), dot(b, b)))); }
         if (diffuseColor.a < .5) discard;
         vec2 q = vec2(vPart.x * 1.05, (vPart.y - .58) * 2.3); float rr = min(dot(q, q), 1.); vec3 round = vec3(q * inversesqrt(max(dot(q, q), 1.)), sqrt(1. - rr));
         diffuseColor.rgb *= vTone * mix(1., mix(.50, 1.10, smoothstep(-.55, 1., dot(round, vSun))), shape) * mix(1., mix(.16, 1., smoothstep(.34, .90, vPart.y)), vDeep);`)

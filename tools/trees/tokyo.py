@@ -25,5 +25,5 @@ S = [cell(H, 8), cell(H, 9), cell(H, 2), cell(H, 4), cell(A, 0), slim(cell(H, 7)
      tint(cone(cell(H, 5), .62), **GOLD), tint(cone(cell(A, 10), .56), **GOLD), tint(cone(cell(H, 3), .60), **GOLD), tint(cell(H, 11), **PINE), cell(A, 3), cell(A, 12), cell(A, 13), cell(A, 7)]
 out = np.zeros((N * 4, N * 4, 4), np.float32)
 for k, c in enumerate(S): out[(k // 4) * N:(k // 4 + 1) * N, (k % 4) * N:(k % 4 + 1) * N] = c
-cv2.imwrite('picture/tokyo/trees.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 88])
+cv2.imwrite('picture/tokyo/trees.webp', np.clip(out, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 88])   # このあと 1448 × 1448 に縮めて使う(画素数を半分に)
 k = out[:, :, 3:] / 255; cv2.imwrite('/tmp/tk/trees.png', cv2.resize((out[:, :, :3] * k + np.array([235, 215, 190]) * (1 - k)).astype(np.uint8), (1000, 1000), interpolation=cv2.INTER_AREA))

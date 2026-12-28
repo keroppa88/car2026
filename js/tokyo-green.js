@@ -1,7 +1,7 @@
 // TOKYO の木・植え込み・歩道の柵。場所は tools/tokyo_tidy/green.py、絵は tools/trees/tokyo.py
 import * as T from '../lib/three.module.js';
-import { loadArt, hash } from './tree-art.js?v=5';
-import { treeGrove } from './tree-grove.js?v=4';
+import { loadArt, hash } from './tree-art.js?v=6';
+import { treeGrove } from './tree-grove.js?v=6';
 // 樹種 → 絵のます(green.py の番号順): ケヤキ、サクラ、カエデ・プラタナス、シナノキ、イチョウ、松、ハナミズキ、クスノキ、低木
 const CELLS = [[0, 1, 2], [3, 4], [5, 6], [7, 5], [8, 9, 10], [11], [12, 3], [15, 7], [13, 13, 14]];
 const box = (o, x, y, z, a, w, h, d, top) => {   // w: 横、d: a の向き
@@ -10,13 +10,14 @@ const box = (o, x, y, z, a, w, h, d, top) => {   // w: 横、d: a の向き
   if (top) for (const k of [0, 2, 1, 0, 3, 2]) { o.p.push(c[k][0], y + h, c[k][1]); o.n.push(0, 1, 0); }
 };
 export async function buildGreen(tidy, city, sun) {
-  const art = await loadArt('picture/tokyo/trees.webp?v=1'), big = [], park = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
+  const art = await loadArt('picture/tokyo/trees.webp?v=2'), big = [], park = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
+  art.texels = art.map.image.width;   // 絵の画素数は前の半分(1448 × 1448)
   for (let i = 0; i < t.length; i += 4) {
     const [x, z, k, h] = [t[i], t[i + 1], t[i + 2], t[i + 3]], c = CELLS[k], r = hash(x, z, 3), kind = c[Math.floor(hash(x, z, 1) * c.length)] + (r < .5 ? .5 : 0);
     if (k === 8) low.push({ x, y: .12, z, h, kind, w: 1.15 }); else { (x < -1050 && z > -1500 && z < 350 ? park : big).push({ x, y: .1, z, h, kind, w: (k === 4 ? .95 : 1) * (.9 + hash(x, z, 5) * .2) }); }
   }
-  const sees = (...q) => globalThis.__sight?.sees(...q) ?? true;   // ビルに隠れた木は描かない
-  const out = [treeGrove({ sees, art, trees: big, sun, name: 'tokyo-trees', reach: 200, night: 130, cap: 900, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 60, night: 40, cap: 800, tone: .80, whole: false }), treeGrove({ sees, art, trees: park, sun, name: 'tokyo-trees', reach: 340, night: 200, cap: 900, tone: .92 })];
+  const sees = (...q) => globalThis.__sight?.sees(...q) ?? true;   // ビルに隠れた木は描かない(260m より近い木は、陰から急に出ないように隠れていても描く)
+  const out = [treeGrove({ sees, art, trees: big, sun, name: 'tokyo-trees', reach: 800, night: 500, fade: 160, sure: 260, cap: 1600, tone: .92 }), treeGrove({ art, trees: low, sun, name: 'tokyo-shrubs', reach: 170, night: 100, fade: 40, cap: 2200, tone: .80, whole: false }), treeGrove({ sees, art, trees: park, sun, name: 'tokyo-trees', reach: 800, night: 500, fade: 160, sure: 260, cap: 1600, tone: .92 })];
   for (const o of out) city.add(o.mesh); city.userData.lineside = [...(city.userData.lineside || []), ...out];
   return big.length + park.length;
 }
