@@ -10,8 +10,8 @@ const box = (o, x, y, z, a, w, h, d, top) => {   // w: 横、d: a の向き
   if (top) for (const k of [0, 2, 1, 0, 3, 2]) { o.p.push(c[k][0], y + h, c[k][1]); o.n.push(0, 1, 0); }
 };
 export async function buildGreen(tidy, city, sun) {
-  const art = await loadArt('picture/tokyo/trees.webp?v=2'), big = [], park = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
-  art.texels = art.map.image.width;   // 絵の画素数は前の半分(1448 × 1448)
+  const art = await loadArt('picture/tokyo/trees.webp?v=3'), big = [], park = [], low = [], pits = { p: [], n: [] }, t = tidy.trees;
+  art.texels = art.map.image.width;   // 絵の画素数は1160 × 1160
   for (let i = 0; i < t.length; i += 4) {
     const [x, z, k, h] = [t[i], t[i + 1], t[i + 2], t[i + 3]], c = CELLS[k], r = hash(x, z, 3), kind = c[Math.floor(hash(x, z, 1) * c.length)] + (r < .5 ? .5 : 0);
     if (k === 8) low.push({ x, y: .12, z, h, kind, w: 1.15 }); else { (x < -1050 && z > -1500 && z < 350 ? park : big).push({ x, y: .1, z, h, kind, w: (k === 4 ? .95 : 1) * (.9 + hash(x, z, 5) * .2) }); }

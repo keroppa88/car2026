@@ -92,7 +92,7 @@ const NOISE = `float wn(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))
 // 川・堀の水面: 真上からは深い色、遠くは空の色。岸の影と橋の影は、ぼかして焼き付けた絵(tools/tokyo_tidy/waterlook.py)。さざ波でゆらぐ。夜は暗く
 let bank = null;
 export function cityWater(m, still = 0) {
-  if (!bank) { bank = new THREE.TextureLoader().load('picture/tokyo/water.webp?v=6'); bank.flipY = false; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter; }
+  if (!bank) { bank = new THREE.TextureLoader().load('picture/tokyo/water.webp?v=7'); bank.flipY = false; bank.generateMipmaps = false; bank.minFilter = THREE.LinearFilter; }
   m.onBeforeCompile = (sh) => {
     sh.uniforms.bank = { value: bank };
     sh.uniforms.flow = { get value() { return performance.now() / 1000 % 4000; } };
