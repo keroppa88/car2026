@@ -7,9 +7,9 @@ export function applyTidy(data, tidy, street) {
   Object.assign(data, { carriage: tidy.carriage, pwalk: tidy.pwalk, walkTop: tidy.walkTop, railBlocks: tidy.railBlocks, pillars: tidy });
   for (const [i, [pts, junctions]] of Object.entries(tidy.roadPts || {})) Object.assign(data.roads[i], { pts, junctions });   // 中心線の細かい折れをならした道
   const gone = new Set(tidy.drop);
-  data.roads.forEach((r, i) => { r.ed = tidy.edges[i]; r.quiet = tidy.quiet[i]; });
+  data.roads.forEach((r, i) => { r.ed = tidy.edges?.[i]; r.quiet = tidy.quiet?.[i]; });
   data.roads = data.roads.filter((r, i) => !gone.has(i));
-  data.buildings.forEach((b, i) => { b.front = tidy.fronts[i]; });
+  data.buildings.forEach((b, i) => { b.front = tidy.fronts?.[i]; });
   street[1].markings = { crosswalks: tidy.crosswalks, stoplines: tidy.stoplines, manual: 1e9 };   // 位置も長さも確かめ済み
   for (const k of ['lamps', 'car', 'ped']) if (tidy[k]) street[1][k] = tidy[k];
   if (tidy.trees) { data.trees = []; data.strips = []; data.streetTrees = tidy.trees; }

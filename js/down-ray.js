@@ -2,6 +2,7 @@
 import * as T from '../lib/three.module.js';
 const CELL = 24;
 export function quickDown(mesh) {
+  if (mesh.userData.quick) return true;   // もう速い物(tokyo-chunks.js の支えの面)
   const g = mesh.geometry, P = g.attributes.position, ix = g.index, slow = mesh.raycast.bind(mesh); if (!P || mesh.isInstancedMesh || mesh.isSkinnedMesh || Array.isArray(mesh.material)) return false;
   mesh.updateWorldMatrix(true, false); const M = mesh.matrixWorld.clone(), n = (ix ? ix.count : P.count) / 3, W = new Float32Array(n * 9), v = new T.Vector3(), grid = new Map(), wide = [];
   for (let i = 0; i < n * 3; i++) v.fromBufferAttribute(P, ix ? ix.getX(i) : i).applyMatrix4(M).toArray(W, i * 3);

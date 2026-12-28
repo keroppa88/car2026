@@ -40,7 +40,7 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
   const made = []; placeParkedMobCars(T, scene, lot, { smoked: .5, made }); const nearLot = nearbyInstances(made, 120);
   const parked = (x, z, r) => { const o = []; for (let i = Math.floor((x - r) / 40); i <= Math.floor((x + r) / 40); i++) for (let j = Math.floor((z - r) / 40); j <= Math.floor((z + r) / 40); j++) for (const p of cells.get(i * 8192 + j) || []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) o.push(p); return o; };
   // ---- 走る車 ----
-  const count = mobile ? 18 : 30, traffic = createTraffic(loadNet(net.segs), { count, parked, signal: (p) => city.signal?.(p) ?? 0 });
+  const count = mobile ? 18 : 25, traffic = createTraffic(loadNet(net.segs), { count, parked, signal: (p) => city.signal?.(p) ?? 0 });
   const G = buildMobCarGeos(T, { detail: true, glass: true }), PAINT = [0xe8e8e8, 0xe8e8e8, 0x1c1c1e, 0x1c1c1e, 0xa7abb0, 0xa7abb0, 0x20242c, 0x7d1d1d, 0x1f3a6b, 0x16213a, 0x2f4a3a, 0xc9b88f, 0x5a5d62, 0x0f1830];   // 白・黒・銀が多め
   const L = (o) => new T.MeshLambertMaterial({ side: T.DoubleSide, ...o }), B = (o) => new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, ...o });
   const mats = { body: L({}), dark: L({ vertexColors: true }), lamp: B({ color: 0x9a9a9a }), headR: B({ color: 0xb8b8b8 }), headS: B({ color: 0xb8b8b8 }), glass: parkedGlass(T, 0, true) };

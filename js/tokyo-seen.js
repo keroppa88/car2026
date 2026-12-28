@@ -3,14 +3,15 @@
 // 2) 残った中でも、ビルの裏側の壁・見上げている時の屋上は描かない
 // 形は変えず、描く三角形の番号の表(index)だけを作り直す。影は、隠れたビルの影も落ちるように、もとの形のまま描く。
 import * as T from '../lib/three.module.js';
-const R = 3, C = 18, BIG = 26;   // さえぎる物の升 m / 並べておく升 m / 大きい三角形とみなす大きさ m
-const FACING = /^(tokyo-(bldg|tower)|plateau-(landmarks|detail))$/;
+import { group, CELL as C, FACING } from './tokyo-group.js?v=1';
+const R = 3;   // さえぎる物の升 m
 
-export function seeTokyo(items, data, under = []) {
+export const gridOf = (b) => [b[0] - 60, b[1] - 60, Math.ceil((b[2] - b[0] + 120) / C), Math.ceil((b[3] - b[1] + 120) / C)];
+export function seeTokyo(items, data, under = [], ready = null) {
   const [X0, Z0, X1, Z1] = [data.bounds[0] - 60, data.bounds[1] - 60, data.bounds[2] + 60, data.bounds[3] + 60];
   // さえぎる物: 地面まで壁のあるビルの、中に完全に入っている升だけ(少し小さめに見る)
-  const W = Math.ceil((X1 - X0) / R), H = Math.ceil((Z1 - Z0) / R), tall = new Uint8Array(W * H); let top = 0;
-  { const row = [];
+  const W = Math.ceil((X1 - X0) / R), H = Math.ceil((Z1 - Z0) / R), tall = ready || new Uint8Array(W * H); let top = 0;
+  if (!ready) { const row = [];
     for (const b of data.buildings) {
       const h = b.h ?? 0; if (b.y0 || h < 5) continue; const rings = [b.p, ...(b.holes || [])]; let a = 1e9, c = -1e9; for (const [, z] of b.p) { a = Math.min(a, z); c = Math.max(c, z); }
       const inside = (z) => { const xs = []; for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const [x0, z0] = r[k], [x1, z1] = r[i]; if ((z0 > z) !== (z1 > z)) xs.push(x0 + (x1 - x0) * (z - z0) / (z1 - z0)); } return xs.sort((p, q) => p - q); };
@@ -23,34 +24,24 @@ export function seeTokyo(items, data, under = []) {
       }
     } }
   // 描く物を、小さいまとまり(区画の中の 18m 角ごと。大きい三角形は 1 枚ずつ)に分け、通っている升に登録する
-  const w = Math.ceil((X1 - X0) / C), h = Math.ceil((Z1 - Z0) / C), at = Array.from({ length: w * h }), tiles = [], groups = [];
+  const w = Math.ceil((X1 - X0) / C), h = Math.ceil((Z1 - Z0) / C), at = Array.from({ length: w * h }), tiles = []; let on = null, dirty = false;
   const cell = (x, z) => { const i = Math.floor((x - X0) / C), j = Math.floor((z - Z0) / C); return i < 0 || j < 0 || i >= w || j >= h ? -1 : j * w + i; };
-  for (const it of items) {
-    const o = it.o, g = o.geometry; if (!it.see || !g.attributes.position || Array.isArray(o.material) || g.groups.length) continue;
-    const ix = g.index?.array, P = g.attributes.position.array, N = g.attributes.normal, n = (ix ? ix.length : P.length / 3) / 3; if (n < 2) continue;
-    const seen = new T.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) seen.setAttribute(k, a);
-    const A = new T.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(n * 3) : new Uint16Array(n * 3), 1); A.setUsage(T.DynamicDrawUsage); seen.setIndex(A); if (!g.boundingSphere) g.computeBoundingSphere(); seen.boundingSphere = g.boundingSphere; seen.setDrawRange(0, 0);
-    const face = FACING.test(it.name) && N && N.count === P.length / 3, t = { it, o, next: new A.array.constructor(n * 3), full: g, seen, ix, list: [], n: 0, was: -1, face: face ? new Float32Array(n * 4) : null }; tiles.push(t);
-    const q = new Map(), ns = N ? (N.normalized ? 1 / 127 : 1) : 1;
-    for (let f = 0; f < n; f++) {
-      const a = (ix ? ix[f * 3] : f * 3), b = (ix ? ix[f * 3 + 1] : f * 3 + 1), c = (ix ? ix[f * 3 + 2] : f * 3 + 2), ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2], cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2];
-      const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz), big = Math.max(x1 - x0, z1 - z0) > BIG, hi = Math.max(ay, by, cy), lo = Math.min(ay, by, cy);
-      const key = big ? -1 - f : cell((x0 + x1) / 2, (z0 + z1) / 2); let G = q.get(key); if (!G) { q.set(key, G = { t, tris: [], hi, lo, mark: 0, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, cells: big ? new Set() : null }); groups.push(G); } G.tris.push(f); G.hi = Math.max(G.hi, hi); G.lo = Math.min(G.lo, lo);
-      if (!big) { if (x0 < G.x0) G.x0 = x0; if (x1 > G.x1) G.x1 = x1; if (z0 < G.z0) G.z0 = z0; if (z1 > G.z1) G.z1 = z1; }
-      else if (hi - lo > .6 * (hi - lo + Math.hypot(x1 - x0, z1 - z0)) * .2 && Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) < .5 * Math.hypot(x1 - x0, z1 - z0)) {   // 立っている壁: 線にそって
-        const L = Math.hypot(x1 - x0, z1 - z0), e = [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]; for (const [u, v, U, V] of e) for (let s = 0, m = Math.ceil(L / 6); s <= m; s++) G.cells.add(cell(u + (U - u) * s / m, v + (V - v) * s / m));
-      } else for (let z = z0; z < z1 + C; z += C) for (let x = x0; x < x1 + C; x += C) {   // 寝ている面: 重なる升ぜんぶ
-        const X = Math.min(x, x1), Z = Math.min(z, z1); let out = false; const s = Math.sign((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) || 1; for (const [u, v, U, V] of [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]]) { const l = Math.hypot(U - u, V - v) || 1; if (((U - u) * (Z - v) - (X - u) * (V - v)) * s / l < -C * 1.5) out = true; } if (!out) G.cells.add(cell(X, Z)); }
-      if (face) { let nx = N.array[a * N.itemSize] * ns, ny = N.array[a * N.itemSize + 1] * ns, nz = N.array[a * N.itemSize + 2] * ns; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; t.face.set([nx, ny, nz, nx * ax + ny * ay + nz * az], f * 4); }
-    }
+  // 1 つの塊を加える。made: 裏でまとめておいた表(tokyo-group.js の group)
+  function add(it, made = null) {
+    const o = it.o, g = o.geometry; if (!it.see || !g.attributes.position || Array.isArray(o.material) || g.groups.length) return;
+    const P = g.attributes.position.array, N = g.attributes.normal; if ((made ? made.order.length : g.index ? g.index.count : P.length / 3) < 6) return;
+    const q = made || group(P, g.index?.array, N?.array, N?.itemSize, N?.normalized ? 1 / 127 : 1, FACING.test(it.name) && N && N.count === P.length / 3, X0, Z0, w, h), n = q.order.length;
+    const full = new T.BufferGeometry(), seen = new T.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { full.setAttribute(k, a); seen.setAttribute(k, a); } full.setIndex(new T.BufferAttribute(q.order, 1)); if (!g.boundingSphere) g.computeBoundingSphere(); full.boundingSphere = seen.boundingSphere = g.boundingSphere;
+    const A = new T.BufferAttribute(new q.order.constructor(n), 1); A.setUsage(T.DynamicDrawUsage); seen.setIndex(A); seen.setDrawRange(0, 0);
+    const t = { it, o, full, seen, ix: q.order, face: q.face, next: new q.order.constructor(n), n: 0, was: -1, last: -1, sum: 0, dead: false, cells: q.cells }; tiles.push(t);
+    for (let k = 0; k < q.hi.length; k++) { const G = { t, a: q.head[k * 3], b: q.head[k * 3 + 1], hi: q.hi[k], mark: 0 }, end = k + 1 < q.hi.length ? q.head[k * 3 + 5] : q.cells.length; for (let c = q.head[k * 3 + 2]; c < end; c++) (at[q.cells[c]] ||= []).push(G); }
+    const m = new T.Mesh(full, o.material); m.name = o.name; m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(o.matrixWorld); m.renderOrder = o.renderOrder; it.whole = m;   // 影用: もとの形のまま
+    it.tile = t; if (on !== null) o.geometry = on ? seen : full; dirty = true;
   }
-  for (const G of groups) {
-    if (G.cells) for (const k of G.cells) { if (k >= 0) (at[k] ||= []).push(G); }
-    else for (let j = Math.max(0, Math.floor((G.z0 - Z0) / C)); j <= Math.min(h - 1, Math.floor((G.z1 - Z0) / C)); j++) for (let i = Math.max(0, Math.floor((G.x0 - X0) / C)); i <= Math.min(w - 1, Math.floor((G.x1 - X0) / C)); i++) (at[j * w + i] ||= []).push(G);
-    G.cells = null; G.tris = Int32Array.from(G.tris);
-  }
+  function drop(list) { const cells = new Set(); for (const it of list) { const t = it.tile; if (!t) continue; t.dead = true; for (const c of t.cells) cells.add(c); t.full.dispose(); t.seen.dispose(); } for (const c of cells) if (at[c]) { at[c] = at[c].filter((G) => !G.t.dead); if (!at[c].length) at[c] = undefined; } for (let i = tiles.length - 1; i >= 0; i--) if (tiles[i].dead) tiles.splice(i, 1); }
+  for (const it of items) add(it);
   // 掘割・トンネル(ひとまとまりで描く物): 通っている升のどれも見えない時は出さない
-  const pit = new Set(); for (const o of under) { const A = o.geometry.attributes.position?.array || []; for (let i = 0; i < A.length; i += 9) pit.add(cell((A[i] + A[i + 3] + A[i + 6]) / 3, (A[i + 2] + A[i + 5] + A[i + 8]) / 3)); } pit.delete(-1); const show = under.map((o) => o.visible);
+  let pit = new Set(), show = []; function dig(list) { under = list; pit = new Set(); for (const o of under) { const A = o.geometry.attributes.position?.array || [], I = o.geometry.index?.array, n = I ? I.length : A.length / 3; for (let i = 0; i < n; i += 3) { const [a, b, c] = I ? [I[i], I[i + 1], I[i + 2]] : [i, i + 1, i + 2]; pit.add(cell((A[a * 3] + A[b * 3] + A[c * 3]) / 3, (A[a * 3 + 2] + A[b * 3 + 2] + A[c * 3 + 2]) / 3)); } } pit.delete(-1); show = under.map((o) => o.visible); } dig(under);
   const need = new Float32Array(w * h).fill(9), done = new Float32Array(w * h).fill(-9), hit = []; let mark = 0;
   const RAYS = 1080, LOOK = 6, MAKE = 4, sin = new Float32Array(RAYS), cos = new Float32Array(RAYS); for (let i = 0; i < RAYS; i++) { sin[i] = Math.sin((i + .37) / RAYS * Math.PI * 2); cos[i] = Math.cos((i + .37) / RAYS * Math.PI * 2); }
   function look(x, y, z, reach, from = 0, step = 1) {   // 視線。need[升] = その升で見える一番低い角度(高さ/距離)
@@ -64,8 +55,7 @@ export function seeTokyo(items, data, under = []) {
       }
     }
   }
-  const e = { x: 1e9, y: 0, z: 1e9 }, stat = { ms: 0, tris: 0, full: tiles.reduce((s, t) => s + (t.ix ? t.ix.length : t.full.attributes.position.count) / 3, 0) }; let on = null;
-  for (const t of tiles) { const m = new T.Mesh(t.full, t.o.material); m.name = t.o.name; m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.matrixWorld.copy(t.o.matrixWorld); m.renderOrder = t.o.renderOrder; t.it.whole = m; }   // 影用: もとの形のまま
+  const e = { x: 1e9, y: 0, z: 1e9 }, stat = { ms: 0, tris: 0};
   function use(k) { if (on === k) return; on = k; for (const t of tiles) { t.o.geometry = k ? t.seen : t.full; t.it.none = false; } if (!k) under.forEach((o, i) => { o.visible = show[i]; }); }
   let job = null;
   function start(x, y, z, fx, fz) { job = { k: 0, x, y, z, fx, fz }; e.x = x; e.y = y; e.z = z; for (const k of hit) need[k] = 9; hit.length = 0; }
@@ -78,10 +68,11 @@ export function seeTokyo(items, data, under = []) {
       const c = hit[q], list = at[c]; if (!list) continue; const cx = X0 + ((c % w) + .5) * C - x, cz = Z0 + (((c / w) | 0) + .5) * C - z, d = Math.hypot(cx, cz), least = need[c] - .012;
       for (const G of list) {
         if (G.mark === mark || d > G.t.it.ahead + 40) continue; const near = Math.max(6, d - C * .8), far = d + C * .8; if (d > 34 && (G.hi + .3 - y) / (G.hi > y ? near : far) < least) continue; G.mark = mark;
-        const t = G.t, F = t.face, A = t.next, ix = t.ix, L = G.tris; let n = t.n;
-        for (let i = 0; i < L.length; i++) { const f = L[i];
-          if (F && F[f * 4] * x + F[f * 4 + 1] * y + F[f * 4 + 2] * z - F[f * 4 + 3] < -22) continue;   // 裏側(次に調べるまでに動く分だけ、ゆるめに)
-          if (ix) { A[n] = ix[f * 3]; A[n + 1] = ix[f * 3 + 1]; A[n + 2] = ix[f * 3 + 2]; } else { A[n] = f * 3; A[n + 1] = f * 3 + 1; A[n + 2] = f * 3 + 2; } n += 3; t.sum = (t.sum * 31 + f + 1) | 0;
+        const t = G.t, F = t.face, A = t.next, ix = t.ix; let n = t.n;
+        if (!F) { for (let i = G.a * 3; i < G.b * 3; i++) A[n++] = ix[i]; t.sum = (t.sum * 31 + G.a * 7 + G.b) | 0; }
+        else for (let f = G.a; f < G.b; f++) {
+          if (F[f * 4] * x + F[f * 4 + 1] * y + F[f * 4 + 2] * z - F[f * 4 + 3] < -22) continue;   // 裏側(次に調べるまでに動く分だけ、ゆるめに)
+          A[n] = ix[f * 3]; A[n + 1] = ix[f * 3 + 1]; A[n + 2] = ix[f * 3 + 2]; n += 3; t.sum = (t.sum * 31 + f + 1) | 0;
         }
         t.n = n;
       }
@@ -92,16 +83,16 @@ export function seeTokyo(items, data, under = []) {
     under.forEach((o, i) => { o.visible = show[i] && open; });
   }
   return {
-    stat, tiles,
+    stat, tiles, add, drop, dig, tall,
     // 点(x, z)の高さ top までの物が、見えるかどうか(wide: 横の広がり)
     sees(x, z, top, wide = 0) { if (!on) return true; const d = Math.hypot(x - e.x, z - e.z); for (let i = wide ? -1 : 1; i < 2; i += 2) for (let j = wide ? -1 : 1; j < 2; j += 2) { const c = cell(x + i * wide, z + j * wide); if (c < 0 || done[c] < 9 && (top + 1 - e.y) / Math.max(1, d - 14) >= done[c] - .03) return true; } return false; },
     all() { use(false); },
     // 調べる仕事は 11 コマに分ける(6 コマで視線、5 コマで表の作り直し)。はじめと、大きく飛んだ時は 1 回で
     update({ x, y, z }) {
       use(true); const t0 = performance.now(), move = Math.hypot(x - e.x, z - e.z), jump = move > 45 || y > e.y * 1.5 + 2 || y < e.y * .5 - 1;
-      if (jump) { job = null; start(x, y, z, 0, 0); for (let k = 0; k <= LOOK + MAKE; k++) work(k); job = null; }
+      if (jump) { dirty = false; job = null; start(x, y, z, 0, 0); for (let k = 0; k <= LOOK + MAKE; k++) work(k); job = null; }
       else if (job) { work(job.k++); if (job.k > LOOK + MAKE) job = null; }
-      else if (move > 4 || Math.abs(y - e.y) > .5 + e.y * .05) { const v = Math.min(18, move * 2.2) / (move || 1); start(x, y, z, (x - e.x) * v, (z - e.z) * v); work(job.k++); }
+      else if (dirty || move > 4 || Math.abs(y - e.y) > .5 + e.y * .05) { dirty = false; const v = Math.min(18, move * 2.2) / (move || 1); start(x, y, z, (x - e.x) * v, (z - e.z) * v); work(job.k++); }
       const ms = performance.now() - t0; if (ms > .02) stat.ms = Math.max(stat.ms * .98, jump ? 0 : ms);
     },
   };

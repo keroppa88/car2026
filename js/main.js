@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261228-tk39';
+import { decorateOsmCity } from './osm-city.js?v=20261228-tk40';
 import { realFilm } from './real-film.js?v=20261228-metro6';
 import { LOOKS } from './real-looks.js?v=20';
 import { autoCasters, groundLast } from './real-range.js?v=4';
@@ -6911,12 +6911,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         ? await (await import('./wakkanai.js?v=20261228-fence2')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
-        : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData) : decorateTokyoEki(wrap);
+        : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData, MAP_CONFIG.spawnReferenceX !== undefined ? [MAP_CONFIG.spawnReferenceX, MAP_CONFIG.spawnReferenceZ] : null) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if (COURSE_KEY === 'nihonbashi') tokyoEkiCity.ready?.then(async () => {
-        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=12')).tokyoLife(scene, city, { mobile: IS_MOBILE });
+        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=13')).tokyoLife(scene, city, { mobile: IS_MOBILE });
         city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
-        const { quickDown } = await import('./down-ray.js?v=1'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
+        const { quickDown } = await import('./down-ray.js?v=2'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
       }).catch((e) => console.warn('[tokyo-life]', e));
       if(WAKKANAI_COURSE){
         const {redLoop}=await import('./wakkanai-loop.js?v=3');
