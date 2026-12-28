@@ -128,7 +128,7 @@ export function createTraffic(net, { count = 28, signal = () => 0, random = Math
       else if ((clock -= dt) <= 0) { clock = .12; const c = cars.find((o) => !o.placed); if (c && spawn(c, hub, false)) stat.spawned++; }
       const live = cars.filter((c) => c.placed);
       for (const c of live) for (const o of live) if (o.id > c.id && c.placed && o.placed && (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < 5 && (c.x - hub.x) ** 2 + (c.z - hub.z) ** 2 > 45 * 45) o.placed = false;   // 重なった車は片方を消す
-      for (const c of live) { if (!c.placed) continue; near.length = 0; if (foot) near.push(walker); near.push(me, ...live.filter((o) => o.placed), ...parked(c.x, c.z, 32)); step(c, dt, near, hub); }
+      for (const c of live) { if (!c.placed) continue; near.length = 0; if (foot) near.push(walker); near.push( ...live.filter((o) => o.placed), ...parked(c.x, c.z, 32)); step(c, dt, near, hub); }
     },
     reset() { started = false; for (const c of cars) c.placed = false; },
     // 自動運転の自車が、前の車に追いついた時の速さの上限(m/s)

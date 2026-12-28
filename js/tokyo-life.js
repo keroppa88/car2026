@@ -6,7 +6,7 @@ import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 import { buildTaxis, RANK } from './tokyo-taxi.js?v=2';
 import { PEOPLE } from './wakkanai-people.js?v=20261228-tk2';
 import { sprites, poses } from './harunako-visitors.js?v=20261228-tk2';
-import { loadNet, createTraffic } from './tokyo-traffic.js?v=6';
+import { loadNet, createTraffic } from './tokyo-traffic.js?v=7';
 
 // 板の人(いつも視点の方を向き、見る角度で正面・後ろ・横の絵にかわる。稚内・榛名湖と同じ)
 function cards(list, picture, night, tone) {
@@ -73,7 +73,8 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
       for (const t of taxis) { for (const o of Object.values(t)) o.instanceMatrix.needsUpdate = true; t.tail.instanceColor.needsUpdate = true; } mesh.body.instanceColor.needsUpdate = mesh.lamp.instanceColor.needsUpdate = true;
       document.body.dataset.tokyoCars = String(n);
     },
-    // 自車とぶつかる物: まわりの走る車と駐車の車
+    still: (x, z) => parked(x, z, 8),   // 自車とぶつかる物: 駐車の車だけ
+    // 歩く人とぶつかる物: まわりの走る車と駐車の車
     solid(x, z) { const o = parked(x, z, 8); for (const c of traffic.cars) if (c.placed && Math.abs(c.x - x) < 8 && Math.abs(c.z - z) < 8) o.push(c); return o; },
   };
   globalThis.__life = life; return life;

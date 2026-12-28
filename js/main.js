@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20261228-tk43';
+import { decorateOsmCity } from './osm-city.js?v=20261228-tk44';
 import { realFilm } from './real-film.js?v=20261228-metro7';
 import { LOOKS } from './real-looks.js?v=20';
 import { autoCasters, groundLast } from './real-range.js?v=4';
@@ -326,6 +326,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   let autoDrive = false;             // Y: コース別の自動運転
   let autoIdx = -1;                  // 自動運転が追うウェイポイント
+  let cityStuck = 0, cityLoopRoute = null, routeToLoop = null;   // TOKYO: 周回の道すじ / そこまでの道のりを探す
   let car2AutoRoute = null;          // 道路中央のライン(自動運転用)
 
   // B: 音声切替 0=エンジン音 1=車内音(mp3ループ) 2=無音
@@ -534,6 +535,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       } else if (k.toLowerCase() === 'y' && car2AutoRoute?.length >= 2) {
         autoDrive = !autoDrive;
         autoIdx = -1;                // 次フレームで最寄り地点から追従を開始
+        if (cityLoopRoute && autoDrive) car2AutoRoute = routeToLoop(tokyoEkiCity.roads(), cityLoopRoute, player.pos.x, player.pos.z, player.heading) || cityLoopRoute;
         if (autoDrive && MAP_CONFIG.autoDriveMode === 'indyBankDrift') {
           snapPlayerToIndyAutoRoute();
         }
@@ -6914,7 +6916,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData, MAP_CONFIG.spawnReferenceX !== undefined ? [MAP_CONFIG.spawnReferenceX, MAP_CONFIG.spawnReferenceZ] : null) : decorateTokyoEki(wrap);
       window.__osmCity = tokyoEkiCity;
       if (COURSE_KEY === 'nihonbashi') tokyoEkiCity.ready?.then(async () => {
-        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=15')).tokyoLife(scene, city, { mobile: IS_MOBILE });
+        const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=16')).tokyoLife(scene, city, { mobile: IS_MOBILE });
         city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
         const { quickDown } = await import('./down-ray.js?v=2'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
         const [{ walkingMode }, { tokyoWalk }] = await Promise.all([import('./wakkanai-android.js?v=11'), import('./tokyo-walk.js?v=1')]); pedestrian = walkingMode(scene, tokyoWalk(city, tokyoLife, window.__quickDown), player, AUDIO, { maxZoom: 4000 }); syncHelp();   // H: 車を降りて歩く
@@ -7975,7 +7977,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       initFx();
 
       // 湘南・TOKYO は自動運転のルートを持たないので、デモのときだけ作る
-      if (DEMO_SEQUENCE_ACTIVE && OSM_COURSE && !(car2AutoRoute?.length >= 2)) car2AutoRoute = await buildOsmDemoRoute();
+      if ((DEMO_SEQUENCE_ACTIVE && OSM_COURSE || COURSE_KEY === 'nihonbashi') && !(car2AutoRoute?.length >= 2)) car2AutoRoute = await buildOsmDemoRoute();
+      if (COURSE_KEY === 'nihonbashi' && car2AutoRoute?.length >= 2) { cityLoopRoute = car2AutoRoute; ({ routeToLoop } = await import('./tokyo-route.js?v=1')); document.body.dataset.autoDriveAvailable = 'true'; }   // TOKYO: Y でいつでも周回
       if (DEMO_SEQUENCE_ACTIVE && car2AutoRoute?.length >= 2) {
         enterDemoSequence();
       } else {
@@ -10068,6 +10071,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       let [ni, nd] = autoIdx < 0 ? near(0, n - 1) : near(autoIdx - 5, autoIdx + 60);
       if (nd > 40) [ni, nd] = near(0, n - 1);
       autoIdx = ni;
+      if (wps.enter && ni > wps.enter + 2) { car2AutoRoute = cityLoopRoute; autoIdx = -1; }   // コースに入ったら、あとは周回だけ
       { // 点ではなく線分までの距離(車線からのずれ)
         let best = nd, bx = W(ni).x, bz = W(ni).z;
         for (const j of [ni - 1, ni]) { if (!loop && (j < 0 || j >= n - 1)) continue;
@@ -10078,8 +10082,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         nd = best;
         // TOKYO の周回: 角で曲がりきれず歩道や建物へ寄ったら、道すじへ少しずつ戻す(引っかかって止まらないように)
         if (loop && nd > 3.5) {
-          player.pos.x = THREE.MathUtils.lerp(player.pos.x, bx, 0.08);
-          player.pos.z = THREE.MathUtils.lerp(player.pos.z, bz, 0.08);
+          const pull = Math.min(0.08, 0.3 / nd);   // 遠い時は急に引き寄せない
+          player.pos.x = THREE.MathUtils.lerp(player.pos.x, bx, pull);
+          player.pos.z = THREE.MathUtils.lerp(player.pos.z, bz, pull);
         }
       }
       // 車線から外れているほど近くを見て早く戻る
@@ -10093,7 +10098,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         if (speed < 0.5) { autoDrive = false; document.body.dataset.autoDrive = 'false'; document.body.dataset.autoDriveArrived = '1'; }
         return { throttle: false, brake: true, handbrake: false, steer: 0 };
       }
-      const diff = angleTo(wp);
+      let diff = angleTo(wp);
+      if (loop) {   // TOKYO: 信号待ちでも前の車でもないのに 2 秒ほど進めない(壁に当たった・切り返せない)時は、道の上に戻して向きを直す
+        cityStuck = speed < 1.2 && (!tokyoLife || tokyoLife.cap(player) > 3) ? cityStuck + 1 : speed > 3 ? 0 : cityStuck;
+        if (cityStuck > 100) {
+          const a = W(ni), b = W(ni + 1), dx = b.x - a.x, dz = b.z - a.z, u = clamp(((player.pos.x - a.x) * dx + (player.pos.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1), ox = a.x + dx * u - player.pos.x, oz = a.z + dz * u - player.pos.z, d = Math.hypot(ox, oz), k = cityStuck > 280 ? 1 : Math.min(1, 0.1 / (d || 1));   // 壁の裏などで戻れない時は、道の上へ移す
+          player.pos.x += ox * k; player.pos.z += oz * k; player.heading += clamp(diff, -0.05, 0.05); diff = angleTo(wp);
+          if (d < 0.3 && Math.abs(diff) < 0.2) cityStuck = 0; else return { throttle: false, brake: true, handbrake: false, steer: 0 };
+        }
+      }
       let curve = 0;
       if (loop) {
         // 点の間隔がまちまちなので、道のりで 15〜60m 先の曲がり具合を見る
@@ -10539,7 +10552,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           );
         }
       }
-      if (tokyoLife) for (const m of tokyoLife.solid(player.pos.x, player.pos.z)) collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW);   // TOKYO: 走る車・駐車の車
+      if (tokyoLife) for (const m of tokyoLife.still(player.pos.x, player.pos.z)) collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW);   // TOKYO: 駐車の車だけ。走る車とは互いにすり抜ける(利用者の指示)
       if (osakaMob) for (const m of osakaMob.cars) {   // 大阪のモブの車
         if (m.placed && Math.abs(m.x - player.pos.x) < 8 && Math.abs(m.z - player.pos.z) < 8 && Math.abs(m.y - player.pos.y) < 3
           && collideCarRect(m.x, m.z, m.heading, m.halfL, m.halfW)) osakaMob.hit(m);
@@ -12725,7 +12738,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (xBtn && !gpPrev.x) switchBonnetView();
       if (lbBtn && !gpPrev.lb && CAR2_MODE) {
         autoDrive = !autoDrive;
-        autoIdx = -1;
+        autoIdx = -1; if (cityLoopRoute && autoDrive) car2AutoRoute = routeToLoop(tokyoEkiCity.roads(), cityLoopRoute, player.pos.x, player.pos.z, player.heading) || cityLoopRoute;
         document.body.dataset.autoDrive = String(autoDrive);
       }
       if (rbBtn && !gpPrev.rb) { nightMode = !nightMode; applyNight(); }

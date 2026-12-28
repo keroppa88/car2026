@@ -3387,6 +3387,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     signal: (phase) => lampCtl?.state?.(phase),   // TOKYO: いまの信号(0 青 1 黄 2 赤)
     surfaceKind: (x, z) => (blocked.onRoad && blocked.onRoad(x, z) ? 1 : blocked.isSand && blocked.isSand(x, z) ? 2 : 0),
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
+    roads: () => tokyoData?.roads,   // TOKYO の道(自動運転)
     drawOverview: (f, W, H) => tokyoData ? drawTokyoMap(tokyoData, f, W, H) : null,   // TOKYO の地図(Q)
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
