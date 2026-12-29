@@ -31,7 +31,7 @@ import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParkin
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
 import { baseFence, gatePaving } from './wakkanai-fence.js?v=2';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
-import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, fillQuay, drainPond } from './wakkanai-noshappu.js?v=2';
+import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, fillQuay, drainPond } from './wakkanai-noshappu.js?v=3';
 import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=4';
 import * as T from '../lib/three.module.js';
 

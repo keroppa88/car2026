@@ -242,26 +242,30 @@ export function noshappu(root,height){
     // 白いベンチ
     for(const [u,v,t] of [[-6779.6,-5398.4,.3],[-6758,-5412.6,-.24]]){const b=k.face(u,v,Math.sin(t+1.3),Math.cos(t+1.3),height(u,v));b.wall(0,-.1,0,2.2,.55,.6,0xd6d4cc);solids.push([u,v,b.yaw,1.1,.3])}
     k.finish();
-    // 銀色のイルカと、三日月の時計の輪
+    // 銀色のイルカと、三日月の輪
     const m=new T.Group();m.position.set(x,y0,z);m.rotation.y=Math.atan2(.97,.25);all.add(m);
     const silver=new T.MeshPhongMaterial({color:0xaeb4ba,specular:0xffffff,shininess:46}),steel=new T.MeshPhongMaterial({color:0xc7cbcf,specular:0xffffff,shininess:80});
     const path=new T.CatmullRomCurve3([[-1.75,1.75],[-1.15,1.5],[-.35,1.62],[.55,1.95],[1.2,2.65],[1.38,3.45],[1.1,4.15],[.55,4.6],[.02,4.72],[-.42,4.72]].map(([a,b])=>new T.Vector3(a,b,0)));
-    const R=[.07,.17,.36,.55,.66,.66,.56,.46,.2,.05],S=60,O=18,p=[],id=[];
+    const R=[.1,.18,.36,.55,.66,.66,.58,.48,.17,.08],S=60,O=18,p=[],id=[];
     for(let i=0;i<=S;i++){const t=i/S,c=path.getPoint(t),d=path.getTangent(t),nx=-d.y,ny=d.x,f=t*(R.length-1),j=Math.min(R.length-2,Math.floor(f)),s=f-j,g=s*s*(3-2*s),r=R[j]+(R[j+1]-R[j])*g;for(let o=0;o<O;o++){const a=o/O*Math.PI*2,u=Math.cos(a)*r,v=Math.sin(a)*r*.92;p.push(c.x+nx*u,c.y+ny*u,v)}}
     for(let i=0;i<S;i++)for(let o=0;o<O;o++){const a=i*O+o,b=i*O+(o+1)%O;id.push(a,b,a+O,b,b+O,a+O)}
     const body=new T.BufferGeometry();body.setAttribute('position',new T.Float32BufferAttribute(p,3));body.setIndex(id);body.computeVertexNormals();silver.side=T.DoubleSide;m.add(new T.Mesh(body,silver));
-    const fin=(pts,depth,x,y,z,rx,ry,rz)=>{const s=new T.Shape();s.moveTo(...pts[0]);s.quadraticCurveTo(...pts[1],...pts[2]);s.quadraticCurveTo(...pts[3],...pts[0]);const g=new T.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelSize:.03,bevelThickness:.03,bevelSegments:2,curveSegments:10}).translate(0,0,-depth/2),o=new T.Mesh(g,silver);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);m.add(o)};
-    fin([[0,.35],[.62,.3],[.95,-.42],[.35,-.25]],.07,1.72,3.35,0,0,0,-.35);                          // 背びれ
-    for(const s of [-1,1])fin([[-.2,.1],[-.2,-.65],[-.72,-1.05],[.12,-.85]],.06,.62,3.75,s*.5,s*-.5,0,.15);   // 胸びれ
-    for(const s of [-1,1])fin([[.12,0],[-.25,.55],[-.78,.72],[-.42,.12]],.06,-1.62,1.72,0,s*1.15,0,.25);      // 尾びれ
+    // ヒレ: 体の中心線の点 t から、付け根を体の中に埋めて生やす。dir = のびる向き(背, 頭の側, 横)、w = 幅、back = 先が尾の側へ流れる量
+    const fin=(t,root,dir,len,w,back)=>{
+      const c=path.getPoint(t),d=path.getTangent(t).normalize(),out=new T.Vector3(d.y,-d.x,0),side=new T.Vector3(0,0,1),mix=([a,b,e])=>new T.Vector3().addScaledVector(out,a).addScaledVector(d,b).addScaledVector(side,e);
+      const y=mix(dir).normalize(),z=new T.Vector3().crossVectors(d,y).normalize(),x=new T.Vector3().crossVectors(y,z),g=new T.SphereGeometry(1,20,16),q=g.attributes.position;
+      for(let i=0;i<q.count;i++){const v=(q.getY(i)+1)/2,k=1-.62*v**1.7;q.setXYZ(i,q.getX(i)*w*k-back*v*v,v*len,q.getZ(i)*w*.24*k)}g.computeVertexNormals();
+      const o=new T.Mesh(g,silver);o.matrixAutoUpdate=false;o.matrix.makeBasis(x,y,z).setPosition(c.add(mix(root)));m.add(o);
+    };
+    fin(.56,[.4,0,0],[1,-.35,0],1.0,.4,.38);                                      // 背びれ
+    for(const s of [-1,1])fin(.7,[-.16,0,s*.3],[-.35,-.72,s*.75],1.05,.25,.2);            // 胸びれ
+    for(const s of [-1,1])fin(.03,[0,.06,s*-.02],[.1,-.62,s*.85],1.0,.3,.24);             // 尾びれ
     for(const s of [-1,1]){const e=new T.Mesh(new T.SphereGeometry(.05,8,6),new T.MeshLambertMaterial({color:0x2b2d30}));e.position.set(.28,4.72,s*.36);m.add(e)}
+    {const e=new T.Mesh(new T.SphereGeometry(.082,14,10),silver);e.position.copy(path.getPoint(1));m.add(e)}
     // 三日月: 外の輪(中心 0.25, 3.35、半径 2.15)と、少しずれた内の輪を細い棒でつなぐ
     const arc=(cx,cy,r,a,b,t)=>{const c=new T.CatmullRomCurve3(Array.from({length:40},(_,i)=>{const w=a+(b-a)*i/39;return new T.Vector3(cx+r*Math.cos(w),cy+r*Math.sin(w),-.62)}));m.add(new T.Mesh(new T.TubeGeometry(c,60,t,7),steel));return c};
     const A=arc(.25,3.5,2.15,2.25,-2.5,.055),B=arc(.0,3.52,1.86,2.1,-2.32,.045);
     for(let i=1;i<26;i++){const a=A.getPoint(i/26),b=B.getPoint((i+(i%2?.5:-.5))/26),d=b.clone().sub(a),o=new T.Mesh(new T.CylinderGeometry(.018,.018,d.length(),5),steel);o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());m.add(o)}
-    const dial=canvas(256,256,g=>{g.fillStyle='#eceae4';g.beginPath();g.arc(128,128,126,0,7);g.fill();g.lineWidth=8;g.strokeStyle='#8f9396';g.stroke();for(let i=1;i<=12;i++){const a=i*Math.PI/6;text(g,['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ'][i-1],128+98*Math.sin(a),128-98*Math.cos(a),26,'#2a2c2e',{weight:700})}g.strokeStyle='#1c1d1f';g.lineCap='round';for(const [a,l,w] of [[-.16,56,9],[1.35,88,6]]){g.lineWidth=w;g.beginPath();g.moveTo(128,128);g.lineTo(128+l*Math.sin(a),128-l*Math.cos(a));g.stroke()}});
-    const clock=new T.Mesh(new T.CylinderGeometry(.53,.53,.16,28).rotateX(Math.PI/2),steel);clock.position.set(-1.12,5.0,-.62);m.add(clock);const dm=new T.MeshLambertMaterial({map:dial,emissiveMap:dial});lamps.push([dm,0xffffff,.7]);
-    for(const s of [0,1]){const o=new T.Mesh(new T.CircleGeometry(.49,28),dm);o.position.set(-1.12,5.0,-.62+(s?-.09:.09));o.rotation.y=s*Math.PI;m.add(o)}
     // 広場の丸い模様: 青みのある灰色のタイルに、うず巻きの薄い桃色の帯。公園の線の中だけ
     const RAD=15,floor=canvas(1024,1024,g=>{const c=512,q=512/RAD;g.fillStyle='#b9c1c8';g.fillRect(0,0,1024,1024);g.strokeStyle='rgba(120,130,140,.35)';g.lineWidth=1;for(let i=0;i<1024;i+=9){g.beginPath();g.moveTo(i,0);g.lineTo(i,1024);g.moveTo(0,i);g.lineTo(1024,i);g.stroke()}
       g.strokeStyle='#d3b09d';g.lineWidth=q*.95;for(let i=0;i<12;i++){g.beginPath();for(let j=0;j<=40;j++){const r=(5.4+j/40*11)*q,a=i*Math.PI/6+j/40*.95;g.lineTo(c+r*Math.cos(a),c+r*Math.sin(a))}g.stroke()}
