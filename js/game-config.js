@@ -481,7 +481,7 @@ export const MAP_CONFIGS = {
     realLook: 'touge',   // 実写風の画面。設定は real-looks.js、部品は akagi-real.js
     file: 'procedural:akagi',
     preview: 'picture/akagi.png?v=20261117',
-    courseData: 'map/akagi-course.json?v=20261227-2',
+    courseData: 'map/akagi-course.json?v=20261229-1',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
@@ -520,7 +520,7 @@ export const MAP_CONFIGS = {
     label: '榛名山',
     file: 'procedural:haruna',
     preview: 'picture/haruna.png?v=20261126',
-    courseData: 'map/haruna-course.json?v=20261226-1',
+    courseData: 'map/haruna-course.json?v=20261229-1',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],

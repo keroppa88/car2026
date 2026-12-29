@@ -374,7 +374,8 @@ function extendEnds(course) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); add('GunmaGuardrail', g, look.GunmaGuardrail, scenery);
       const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, 1.2, .12), look.GunmaGuardrail, N / 2), M = new THREE.Matrix4(); for (let k = 0; k < N / 2; k++) { const [x, z] = at(k * 2 + 1, (RAIL + .08) * s); posts.setMatrixAt(k, M.makeTranslation(x, y[k * 2 + 1] + .2, z)); } posts.computeBoundingSphere(); posts.name = 'GunmaGuardrail'; scenery.add(posts);
     }
-    add('GunmaCenterLine', ribbon([-.075, .075], flat(.02)), look.GunmaCenterLine);
+    const line = (course.source.whiteCenter || []).some((w) => w.to === e) ? 'GunmaEdgeLine' : 'GunmaCenterLine';   // 白い直線の先は、白のまま続ける
+    add(line, ribbon([-.075, .075], flat(.02)), look[line]);
     // 土手: ガードレールの外 60cm までは平ら(柱が浮いて見えないように)、その先はゆるく、まわりの地面へ下りる
     const VERGE = RAIL + .6, offs = [-34, -24, -16, -11, -VERGE - 1.5, -VERGE, -EDGE, EDGE, VERGE, VERGE + 1.5, 11, 16, 24, 34], grass = [.17, .26, .08], wood = [.02, .035, .015];
     add('akagi-roadside', ribbon(offs, (k, o, x, z) => { const d = Math.abs(o) - VERGE, h = course.groundHeightAt(x, z); if (d <= 0) return y[k] - .06; const down = Math.max(h - .15, y[k] - .06 - (d < 1.6 ? .25 * d : .375 + .5 * (d - 1.5))); return Math.abs(o) >= 34 ? Math.min(h, down) - .6 : down; }, (o) => (Math.abs(o) < 9 ? grass : wood)), soil, scenery);

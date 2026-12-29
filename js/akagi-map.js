@@ -687,6 +687,9 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
     // 待避所(アスファルト・砂の広がり)に面する所は、白線も路肩もふつうどおり(切らない)
     return false;
   };
+  // 中央線が白い直線(whiteCenter): edge = 直線の入口の点、to = 白いまま続く先の点。
+  // オレンジは edge から fade m で掠れて消え、そこから gap m あけて白線になる
+  const whites = data.whiteCenter || [], isWhite = (i) => whites.some((w) => i >= Math.min(w.edge, w.to) && i < Math.max(w.edge, w.to));
   for (const band of bands) {
     const v = new Float32Array(n * 2 * 3), ind = [];
     // 外側線と路肩は、脇道・待避所がつながる所では切る(その下の舗装がつながって見える)
@@ -695,6 +698,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const p = route[i], nn = tangents[i];
       for (let s = 0; s < 2; s++) { const across = s ? band.to : band.from, o = (i * 2 + s) * 3; v[o] = p.x + nn.x * across; v[o + 1] = p.y + band.y; v[o + 2] = p.z + nn.z * across; }
       if (i + 1 >= n && !closed) continue;
+      if (band.name === 'GunmaCenterLine' && isWhite(i)) continue;
       const j = (i + 1) % n;   // 一周の輪(closed): 最後の点は最初の点へつなぐ(スタートの所で道が切れない)
       const gap = bandSide && (edgeGap(i, bandSide) || edgeGap(j, bandSide));
       (gap ? gapInd : ind).push(i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1);
@@ -707,6 +711,27 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(v, 3)); g2.setIndex(gapInd); g2.computeVertexNormals();
       const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ name: 'GunmaRoad', color: 0x4a4c4e, side: THREE.DoubleSide })); m2.name = 'GunmaRoad'; group.add(m2);
     }
+  }
+  for (const w of whites) {
+    const step = Math.sign(w.to - w.edge), half = 0.075, ids = []; for (let i = w.edge; i !== w.to + step; i += step) ids.push(i);
+    const far = [0]; for (let k = 1; k < ids.length; k++) far.push(far[k - 1] + Math.hypot(route[ids[k]].x - route[ids[k - 1]].x, route[ids[k]].z - route[ids[k - 1]].z));
+    const at = (d, across) => {   // 入口から d m、中心から横へ across m の所
+      let k = 0; while (k + 2 < ids.length && far[k + 1] < d) k++;
+      const t = (d - far[k]) / (far[k + 1] - far[k]), a = route[ids[k]], b = route[ids[k + 1]], na = tangents[ids[k]], nb = tangents[ids[k + 1]];
+      return [a.x + (b.x - a.x) * t + (na.x + (nb.x - na.x) * t) * across, a.y + (b.y - a.y) * t + 0.02, a.z + (b.z - a.z) * t + (na.z + (nb.z - na.z) * t) * across];
+    };
+    const line = (name, quads) => {   // quads: [d0, d1, 横0, 横1]
+      const v = []; for (const [d0, d1, c0, c1] of quads) { const p = at(d0, c0), q = at(d1, c0), r = at(d0, c1), u = at(d1, c1); v.push(...(step > 0 ? [p, q, r, r, q, u] : [p, r, q, r, u, q]).flat()); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, group.children.find((o) => o.name === name).material); mesh.name = name; group.add(mesh);
+    };
+    if (w.fade) {   // 掠れ: 細かい粒に分け、先へ行くほど減らす
+      const chips = [], L = 0.04, C = half * 2 / 10; let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      for (let d = 0; d < w.fade - 1e-6; d += L) for (let c = 0; c < 10; c++) if (rnd() > Math.pow(d / w.fade, 0.8) * 1.05) chips.push([d, d + L, -half + c * C, -half + (c + 1) * C]);
+      line('GunmaCenterLine', chips);
+    }
+    const stops = [w.fade + w.gap, ...far.filter((d) => d > w.fade + w.gap)];
+    line('GunmaEdgeLine', stops.slice(1).map((d, k) => [stops[k], d, -half, half]));
   }
   // ---- 道の両わきの細かい地面(路肩の外から 30m)。山側の崖はグレー(吹き付けのコンクリート)、崖の下と谷側の斜面は草、奥は森の暗い影 ----
   {
