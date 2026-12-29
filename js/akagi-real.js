@@ -399,10 +399,10 @@ function extendEnds(course) {
 const CROWNS = [[.92, .06, .55, .27], [.80, .03, .62, .25], [.55, .03, .70, .22], [.95, .14, .55, .29], [.70, .05, .66, .30], [.85, .08, .58, .24]];   // [幅, 上, 下, 色あい]: osm-city.js の TREE_KINDS と同じ
 
 // 榛名山のコンクリートの範囲(利用者の指示): 急な崖は、下から「木が生えている手前」まで全部コンクリート、その上は草地と木。
-// 低い所(2.5m 未満)から木が生えている斜面・低い段・ゆるい斜面・短い物は、下から上まで草地。bankGrass(座標の線)で決めた所も草地。
+// 低い所(80cm 未満)から木が生えている斜面・低い段・ゆるい斜面・短い物は、下から上まで草地。bankGrass(座標の線)で決めた所も草地。
 // T(道の点 × 左右ごとの「コンクリートは道の端から何 m まで」)を書き換え、その場所がコンクリートの崖の所かを答える関数を返す
 function byTrees({ T, at, off, row, n, course }) {
-  const G = 8, LOW = 2.5, trees = new Map(); for (const [x, , z] of [...course.treePts, ...course.treeFill]) { const k = Math.floor(x / G) * 8192 + Math.floor(z / G); if (!trees.has(k)) trees.set(k, []); trees.get(k).push([x, z]); }
+  const G = 8, LOW = .8, trees = new Map(); for (const [x, , z] of [...course.treePts, ...course.treeFill]) { const k = Math.floor(x / G) * 8192 + Math.floor(z / G); if (!trees.has(k)) trees.set(k, []); trees.get(k).push([x, z]); }
   const reach = (x, z, [[ax, az], [bx, bz]]) => { const u = bx - ax, w = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * u + (z - az) * w) / (u * u + w * w))); return Math.hypot(ax + u * t - x, az + w * t - z); };
   const face = Array.from({ length: 2 * n }, (_, s) => {
     if (T[s] <= .6) return null; const g = s * row, X = (k) => at[(g + k) * 3], Y = (k) => at[(g + k) * 3 + 1], Z = (k) => at[(g + k) * 3 + 2], O = (k) => off(g + k); let k = 0, foot = 0;

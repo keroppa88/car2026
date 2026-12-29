@@ -886,7 +886,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
         if (!steepQ[col0 + k]) { k++; continue; }
         let k2 = k, lo = Infinity, hi = -Infinity;
         while (k2 < m - 1 && steepQ[col0 + k2]) { for (let j = 0; j < 6; j++) { const y = pos.getY((col0 + k2) * 6 + j); lo = Math.min(lo, y); hi = Math.max(hi, y); } k2++; }
-        if (hi - lo < 1) for (let kk = k; kk < k2; kk++) steepQ[col0 + kk] = 0;
+        if (hi - lo < (verge ? .8 : 1)) for (let kk = k; kk < k2; kk++) steepQ[col0 + kk] = 0;
         k = k2;
       }
     }
