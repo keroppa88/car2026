@@ -2,7 +2,7 @@
  * VOX DRIVE — drive a voxel Toyota 86 around a plane scattered with voxel trees,
  * while AI cars discovered from the vox folder cruise on loops.
  *
- *   A: brake  S: accel  Space: handbrake (drift)
+ *   A: brake  S: accel  Space or Z: handbrake (drift)
  *   Up/Down: shift  Left/Right: steer  Mouse drag: camera
  */
 import * as THREE from 'three';
@@ -10399,7 +10399,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       throttle = !!keys['s'] || gamepadState.throttle;   // S / RT = アクセル
       if (throttle && GUNMA_THEME_LABEL) startGunmaTheme();
       brake = !!keys['a'] || gamepadState.brake;         // A / LT = ブレーキ
-      handbrake = !!keys[' '] || gamepadState.handbrake; // Space / ガムパッドA = ドリフト
+      handbrake = !!(keys[' '] || keys['z']) || gamepadState.handbrake; // Space・Z / ガムパッドA = ドリフト
       input = clamp((keys['arrowleft'] ? 1 : 0) - (keys['arrowright'] ? 1 : 0) + gamepadState.steer, -1, 1);
     }
     if (window.__devTool?.on) { throttle = false; handbrake = false; brake = true; input = 0; }   // 開発モード中は車を止める(キーで動かない)

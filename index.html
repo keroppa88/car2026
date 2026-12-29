@@ -313,7 +313,7 @@
 
   #help { left: 16px; bottom: 16px; font-size: 12.5px; line-height: 1.9; opacity: 0.92; }
   #help b {
-    display: inline-block; min-width: 52px; text-align: center;
+    display: inline-block; min-width: 72px; text-align: center;
     background: rgba(255,255,255,0.15); border-radius: 4px;
     padding: 1px 6px; margin-right: 8px; font-family: monospace;
   }
@@ -700,7 +700,7 @@ window.__loading = (() => {
   <div><b>A</b>ブレーキ</div>
   <div><b>← / →</b>ハンドル</div>
   <div><b>↑ / ↓</b>シフトアップ / ダウン</div>
-  <div><b>SPACE</b>ドリフト(サイドブレーキ)</div>
+  <div><b>SPACE / Z</b>ドリフト(サイドブレーキ)</div>
   <div><b>Y</b>自動運転</div>
   <div id="help-winker"><b>W / E</b>方向指示器 左 / 右</div>
   <div><b>Q</b>地図（移動・拡大縮小可能）</div>
@@ -889,7 +889,7 @@ window.__loading = (() => {
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261230-e7');
+    import('./js/main.js?v=20261230-e8');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
