@@ -31,7 +31,7 @@ import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParkin
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
 import { baseFence, gatePaving } from './wakkanai-fence.js?v=2';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
-import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, fillQuay } from './wakkanai-noshappu.js?v=1';
+import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, fillQuay, drainPond } from './wakkanai-noshappu.js?v=2';
 import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=4';
 import * as T from '../lib/three.module.js';
 
@@ -218,6 +218,7 @@ export async function buildWakkanai(root, config, lights) {
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   fillQuay(quay);   // ノシャップ岬: 海になっていた岸壁のすみを埋める
   const h = Float32Array.from(raw, (x) => x / 10);
+  drainPond(water,h);
   water.cells.forEach((k, i) => { h[k] = water.levels[i] / 10; });
   const cut = new Uint8Array(h.length);
   for (const k of quay.cells) cut[k] = 1;

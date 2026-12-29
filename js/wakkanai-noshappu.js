@@ -11,9 +11,13 @@ export const AQUA=[[-6679,-5463.25],[-6659.75,-5449.5],[-6623.5,-5415.5],[-6589,
 export const LIGHT=[[-6651.25,-5503.25],[-6638,-5490.75],[-6615.5,-5513.5],[-6633,-5524.25]];
 export const PARK=[[-6792,-5393.5],[-6788.75,-5409.75],[-6727.75,-5425.25],[-6710.5,-5417.75],[-6719.25,-5379.25],[-6726.25,-5381]];
 export const VAULT=[[-6605.75,-5486],[-6586.25,-5483.25],[-6573,-5511.25],[-6593.25,-5515]];
-const PLOTS=[SHOP,DINER,AQUA,LIGHT,PARK,VAULT];
+// 水族館の入口の前庭: 塀(赤い線)と青い屋根から、水族館の敷地まで
+export const FORE=[[-6671.4,-5429.9],[-6640.6,-5405.6],[-6634.6,-5412.6],[-6623.9,-5415.9],[-6659.75,-5449.5],[-6661.2,-5442.6]];
+// 塀の西の駐車場(写真)
+export const SIDE=[[-6671.7,-5429.7],[-6690.9,-5444.4],[-6682.2,-5462.6],[-6679,-5463.25],[-6659.75,-5449.5],[-6661.2,-5442.6]];
+const PLOTS=[SHOP,DINER,AQUA,LIGHT,PARK,VAULT,FORE,SIDE];
 // 作り直すので外す、四角い代用の家
-export const noshappuHouses=new Set(['-66888,-53938','-66583,-53977','-67306,-53983','-66576,-54721','-66255,-54564','-66545,-54538','-66096,-54725','-66346,-55062','-65906,-55018']);
+export const noshappuHouses=new Set(['-66888,-53938','-66583,-53977','-67306,-53983','-66576,-54721','-66255,-54564','-66545,-54538','-66096,-54725','-66346,-55062','-65906,-55018','-66633,-54336']);
 export const noshappuPlaces=[['あきかわ屋',-6688.8,-5393.8,41.5,15.8,-1.51],['ノシャップ食堂',-6658.3,-5397.7,18.8,8.3,-2.48],['恵山泊漁港公園',-6752,-5402,60,24,0],
   ['ノシャップ寒流水族館',-6654,-5476,30,22,2.25],['稚内市青少年科学館',-6625.5,-5456.4,47.8,32.2,.69],['南極越冬隊資料展示コーナー',-6590.6,-5500.6,25,13,1.97],['稚内灯台',-6634,-5505,20,12,2.42]];
 const within=(x,z,p)=>{let hit=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))hit=!hit}return hit};
@@ -22,7 +26,7 @@ export const noshappuPlot=(x,z)=>x>-6795&&x<-6570&&z>-5527&&z<-5362&&PLOTS.some(
 
 // 舗装: [色, 形]。あとに書いたものが上
 const asphalt=0x6b6e72,lawn=0x7f9457,tile=0xc3bdb8,apron=0x8f9192;
-export const noshappuPaving=[[asphalt,SHOP],[0x86857f,DINER],[asphalt,AQUA],[0x7c7f80,LIGHT],[0x84857f,VAULT],[tile,PARK]];
+export const noshappuPaving=[[asphalt,SHOP],[0x86857f,DINER],[asphalt,AQUA],[asphalt,FORE],[asphalt,SIDE],[0x7c7f80,LIGHT],[0x84857f,VAULT],[tile,PARK]];
 // 芝: 公園の 3 か所と、科学館の前
 export const noshappuLawns=[
   [[-6755.5,-5414.6],[-6745,-5417.4],[-6746,-5411.8]],
@@ -39,6 +43,17 @@ export function fillQuay(quay){
   quay.land=[...quay.land,...tri];
 }
 
+// 塀の西の池(写真では駐車場)をなくす。h = 地面の高さ
+export function drainPond(water,h){
+  const box=(x,z)=>x>-6690&&x<-6620&&z>-5480&&z<-5420,node=k=>[(k%1201-600)*16,(Math.floor(k/1201)-400)*16],cells=[],levels=[];
+  Array.from(water.cells).forEach((k,i)=>{if(box(...node(k)))h[k]=1.8;else{cells.push(k);levels.push(water.levels[i])}});
+  water.cells=cells;water.levels=levels;water.banks=water.banks.filter(([k])=>{const [x,z]=node(k);return !box(x+8,z+8)});
+  for(const t of water.tiles){
+    const [x,z,xy,f]=t;if(x>-6600||x<-7800||z>-5400||z<-6600)continue;const keep=[];
+    for(let i=0;i<f.length;i+=3){let u=0,v=0;for(let j=0;j<3;j++){u+=xy[2*f[i+j]]/300;v+=xy[2*f[i+j]+1]/300}if(!box(x+u,z+v))keep.push(f[i],f[i+1],f[i+2])}
+    if(keep.length<f.length)t[3]=keep;
+  }
+}
 // 前からある駐車場のうち、新しい敷地と重なる 3 つは、重ならない所だけにする
 const RELOT={"-6743.7,-5361.8":[[[-6743.7,-5361.8],[-6717.5,-5355.4],[-6714.9,-5384.0],[-6717.97,-5384.8],[-6719.23,-5379.23],[-6726.4,-5380.88],[-6737.72,-5383.05]]],"-6630,-5520.4":[[[-6603.3,-5524.0],[-6614.2,-5526.7],[-6623.3,-5526.1],[-6628.61,-5521.58],[-6615.47,-5513.5],[-6620.09,-5508.83],[-6619.8,-5508.5],[-6623.19,-5505.7],[-6625.18,-5503.68],[-6626.8,-5499.1],[-6604.12,-5489.83],[-6593.26,-5515.02],[-6593.25,-5515.02],[-6591.6,-5519.2]]],"-6706.8,-5368.3":[[[-6706.8,-5368.3],[-6707.3,-5340.4],[-6701.9,-5325.8],[-6678.4,-5325.3],[-6676.4,-5367.1],[-6679.61,-5367.23],[-6679.73,-5364.98],[-6704.27,-5364.98],[-6704.14,-5368.2]]]};
 export const noshappuLots=lots=>lots.flatMap(l=>RELOT[l[0].join(',')]||[l]);
@@ -270,8 +285,8 @@ export function noshappu(root,height){
     D.geo(new T.CylinderGeometry(9.6,10.3,.35,56),0,7.35,0,ROOF);D.geo(new T.CylinderGeometry(4.6,4.6,1.1,40),0,8,0,0xd8d8cf);D.geo(new T.CylinderGeometry(4.75,4.75,.18,40),0,8.6,0,0x4d5963);
     // 南へつづく白い棟
     const B=k.face(-6656.6,-5471.2,-.9018,-.4322,y0);   // u は右 = 南
-    B.block(0,0,15,14.5);B.wall(0,-1,0,15,6,14.5,WHITE);B.wall(0,5,0,15.3,.35,14.8,ROOF);B.wall(0,4.1,0,15.06,.45,14.56,BLUE);
-    for(const u of [-4.5,0,4.5])B.window(u,1.9,7.26,2.6,1,3,1,0x9fb0b8);
+    B.block(0,0,15,14.5);B.wall(0,-1,0,15,7.2,14.5,0xd3dfe6);B.wall(0,6.2,0,15.3,.2,14.8,ROOF);B.wall(0,5.1,0,15.08,1,14.58,0x23344e);B.wall(0,4.55,0,15.06,.32,14.56,BLUE);B.wall(4,-.5,8.4,11,3.6,2.6,0xd9e3e8);B.wall(4,3.1,8.4,11.2,.14,2.8,ROOF);B.box(-2.5,4,7.5,1.1,.7,.5,0xc9b98a);
+    B.window(-5,1.6,7.26,2.2,1,2,1,0x9fb0b8);B.wall(1.2,-.1,9.72,1,2.1,.06,0x8fa0aa);
     // 科学館: 1 階は白、2 階は水色。屋上に天体観測のドーム
     const A=k.face(-6625.5,-5456.4,-.6365,.7713,y0),w=47.8,dd=32.2,f=dd/2;A.block(0,0,w,dd);   // u は右 = 東
     A.wall(0,-1,0,w,5.3,dd,WHITE);A.wall(0,4.3,0,w+.3,.3,dd+.3,PALE);A.wall(6,4.6,-1.5,w-12,4.1,dd-3,PALE);A.wall(6,8.7,-1.5,w-11.7,.25,dd-2.7,0xd3dfe3);A.wall(6,8.9,-1.5,w-13,.06,dd-4,DECK);
@@ -282,32 +297,61 @@ export function noshappu(root,height){
     A.geo(new T.CylinderGeometry(4.3,4.3,1.5,40),10,12,-4,0xe3e7e8);A.geo(new T.SphereGeometry(4.2,40,18,0,Math.PI*2,0,Math.PI/2),10,12.7,-4,0xf1f3f2);A.box(10,14.9,-.45,.9,3.9,.5,0xd2d8da,-.72);
     A.wall(-3,8.9,-8,5,1.6,4,0xc4ccd0);A.wall(1,8.9,2,.12,4.5,.12,0x5a6167);
     const right=A.turn(w/2,0,1,0),rear=A.turn(0,-f,0,-1);for(const u of [-10,-3.5,3.5,10])right.window(u,1.1,.01,3.2,1.7,3,1,0xb9c6cb);for(const u of [-18,-11,-4,3,10,17])rear.window(u,1.3,.01,2.6,1.3,2,1,0xb9c6cb);
-    // 入口: 青い屋根の切符売り場
-    const O=[-6695.66,-5444.65],way=(t,p)=>[O[0]+t*.4322+p*.9018,O[1]-t*.9018+p*.4322],g=way(28.4,8.6),K=k.face(g[0],g[1],-.9018,-.4322,y0);
-    K.block(-1.6,0,4.6,4.4);K.wall(-1.6,-.5,0,4.6,3.4,4.4,WHITE);K.wall(.7,2.9,0,10.4,.18,6.2,0xd6dde0);K.wall(.7,3.02,0,10.6,.42,6.4,0x1f66b0);K.wall(.7,3.4,0,10.2,.05,6,0x5b87b4);
-    for(const u of [2.2,5.4])for(const v of [-2.6,2.6])K.wall(u,-.2,v,.14,3.2,.14,0x2b6cb8);
-    K.window(-.3,1.1,2.21,1.5,1.1,2,1,0x9fb0b8,true);K.window(-3,1.1,2.21,1.1,1.1,1,1,0x9fb0b8,true);
-    const board=canvas(1024,150,(c,W,H)=>{c.fillStyle='#e9f1f5';c.fillRect(0,0,W,H);text(c,'ノシャップ寒流水族館',512,78,82,'#1f5fa6',{weight:900})});K.sign(board,.7,3.85,2.9,8.2,1.1,{glow:.6});K.box(.7,3.85,2.84,8.4,1.2,.08,0x2b6cb8);
+    // 入口と塀(利用者の線): 道ぞいに、左から 塀・青い屋根の切符売り場。e = 道ぞいの右、内側へは n
+    const O=[-6671.4,-5429.9],e=[.7857,.6186],n=[.6186,-.7857],way=(t,p)=>[O[0]+t*e[0]+p*n[0],O[1]+t*e[1]+p*n[1]],g=way(33.1,4.2),K=k.face(g[0],g[1],-n[0],-n[1],y0);
+    K.block(-3.4,-.2,5,5.4);K.wall(-3.4,-.5,-.2,5,3.4,5.4,WHITE);K.wall(0,2.9,0,12,.18,8.1,0xd6dde0);K.wall(0,3.02,0,12.2,.42,8.3,0x1f66b0);K.wall(0,3.4,0,11.8,.05,7.9,0x5b87b4);
+    for(const u of [.4,5.6])for(const v of [-3.6,3.6])K.wall(u,-.2,v,.14,3.2,.14,0x2b6cb8);
+    K.window(-2.1,1.1,2.51,1.6,1.1,2,1,0x9fb0b8,true);K.window(-4.7,1.1,2.51,1.2,1.1,1,1,0x9fb0b8,true);{const f=K.turn(-.9,-.2,1,0);f.window(0,1.1,.01,2.4,1.1,2,1,0x9fb0b8,true)}
+    K.wall(3,-.1,-3.6,4.6,1.15,.06,0x2b6cb8);
+    const board=canvas(1024,150,(c,W,H)=>{c.fillStyle='#e9f1f5';c.fillRect(0,0,W,H);text(c,'ノシャップ寒流水族館',512,78,82,'#1f5fa6',{weight:900})});K.sign(board,0,3.95,4.0,8.6,1.15,{glow:.6});K.box(0,3.95,3.94,8.8,1.25,.08,0x2b6cb8);
     // 青いくいと柵
-    for(let i=0;i<6;i++){const q=way(21.8-i*1.7,8.2+i*1.2);if(!within(q[0],q[1],AQUA))continue;const s=k.face(q[0],q[1],1,0,y0);s.geo(new T.CylinderGeometry(.06,.06,1.1,8),0,.45,0,0x2b6cb8)}
-    // 海の生き物の絵の塀と、赤れんがの花壇
-    const len=22,wall=way(33.6+len/2,6.7),M=k.face(wall[0],wall[1],-.9018,-.4322,y0);M.block(0,0,len,.3);M.wall(0,-.5,0,len,3.5,.24,0xe8e9e4);
-    const mural=canvas(2048,280,(c,W,H)=>{
-      c.fillStyle='#f0f0ea';c.fillRect(0,0,W,H);c.fillStyle='#4aa3dc';c.beginPath();c.moveTo(0,H);for(let x=0;x<=W;x+=16)c.lineTo(x,H-46-15*Math.sin(x/58)-9*Math.sin(x/23));c.lineTo(W,H);c.fill();
-      const fish=(x,y,s,a,b,flip=1)=>{c.save();c.translate(x,y);c.scale(s*flip,s);c.fillStyle=a;c.beginPath();c.ellipse(0,0,46,25,0,0,7);c.fill();c.beginPath();c.moveTo(38,0);c.lineTo(76,-24);c.lineTo(76,24);c.fill();c.fillStyle=b;for(const u of [-8,10,27]){c.beginPath();c.ellipse(u,0,4,21,0,0,7);c.fill()}c.fillStyle='#fff';c.beginPath();c.arc(-26,-6,8,0,7);c.fill();c.fillStyle='#222';c.beginPath();c.arc(-28,-6,4,0,7);c.fill();c.restore()};
-      fish(110,95,1.1,'#f0a63a','#d9702b');fish(270,170,.9,'#5bb56a','#2f7f4a',-1);fish(395,80,.8,'#e46a7a','#b8384e');fish(560,185,1,'#6a86d8','#3d55a6',-1);fish(1960,90,1,'#58b7c9','#2b7f95');
-      c.fillStyle='#4f5d6b';c.beginPath();c.ellipse(1830,196,78,30,-.12,0,7);c.fill();c.beginPath();c.arc(1755,176,25,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(1748,170,5,0,7);c.fill();   // アザラシ
-      const CO=['#d8453c','#e58a2a','#3f9a58','#2f6fc0','#8a4fb0','#d8453c'];[...'ノシャップ寒流水族館'].forEach((t,i)=>text(c,t,700+i*88,82,82,CO[i%6],{weight:900}));
-      text(c,'入口',1530,196,84,'#2a2f36',{weight:900});
-      const X=1660,Y=208;c.fillStyle='#d9402f';c.strokeStyle='#d9402f';c.lineWidth=11;c.lineCap='round';c.beginPath();c.ellipse(X,Y,42,28,0,0,7);c.fill();for(const s of [-1,1]){for(let i=0;i<3;i++){c.beginPath();c.moveTo(X+s*34,Y+i*9-4);c.lineTo(X+s*66,Y+i*20-10);c.stroke()}c.beginPath();c.moveTo(X+s*28,Y-18);c.lineTo(X+s*52,Y-46);c.stroke();c.beginPath();c.arc(X+s*56,Y-54,13,0,7);c.fill()}   // カニ
-      for(let i=0;i<34;i++){c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=2.5;c.beginPath();c.arc((i*173)%W,H-14-(i*37)%46,4+i%5,0,7);c.stroke()}
+    for(let i=0;i<6;i++){const q=way(39.8+(i%3)*1.5,1.6+Math.floor(i/3)*2.4);const s=k.face(q[0],q[1],1,0,y0);s.geo(new T.CylinderGeometry(.06,.06,1.1,8),0,.45,0,0x2b6cb8)}
+    // 塀(写真): 白い壁を、斜めの控え壁で 3 つに区切る。切り抜きの絵、下は青い波。赤いふちの花壇にピンクの花
+    const len=26.8,TOP=3.3,SHELL=0xdde5e4,wall=way(len/2+.1,1.45),M=k.face(wall[0],wall[1],-n[0],-n[1],y0);M.block(0,0,len,.3);M.wall(0,-.5,-.02,len,TOP+.5,.26,SHELL);
+    const cuts=[-len/2,-1.9,5.1,len/2-.05];
+    for(const u of [-1.9,5.1,len/2-.12])M.geo(new T.ExtrudeGeometry(new T.Shape([[0,-.3],[1,-.3],[.12,TOP],[0,TOP]].map(q=>new T.Vector2(...q))),{depth:.26,bevelEnabled:false}),u+.13,0,.1,SHELL,0,-Math.PI/2);
+    const mural=canvas(2680,330,(c,W,H)=>{
+      c.fillStyle='#dfe7e6';c.fillRect(0,0,W,H);for(let i=0;i<60;i++){c.fillStyle='rgba(120,130,128,.05)';c.fillRect((i*197)%W,(i*83)%H,60+i%50,3)}
+      const X=u=>(u+len/2)*100;
+      for(let p=0;p<3;p++){const a=X(cuts[p])+(p?16:0),b=X(cuts[p+1])-14;c.fillStyle='#2f8fe0';c.beginPath();c.moveTo(a,H);c.lineTo(a,H-58);for(let x=a;x<b;x+=22){const e=Math.min(b,x+22);c.quadraticCurveTo((x+e)/2,H-92,e,H-62)}c.lineTo(b,H);c.fill()}
+      const cut=(color,draw)=>{c.save();c.fillStyle=color;c.strokeStyle='rgba(35,45,60,.75)';c.lineWidth=4;c.lineJoin=c.lineCap='round';draw();c.restore()},eye=(x,y,r)=>{c.fillStyle='#fff';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='#1d2026';c.beginPath();c.arc(x-r*.2,y+r*.1,r*.55,0,7);c.fill()};
+      const fish=(x,y,s,a,b,flip=1)=>{c.save();c.translate(x,y);c.scale(s*flip,s);cut(a,()=>{c.beginPath();c.moveTo(-60,2);c.quadraticCurveTo(-20,-40,38,-8);c.lineTo(72,-32);c.lineTo(64,0);c.lineTo(74,30);c.lineTo(38,10);c.quadraticCurveTo(-18,40,-60,2);c.fill();c.stroke()});c.strokeStyle=b;c.lineWidth=7;for(const u of [-22,0,20]){c.beginPath();c.moveTo(u,-19);c.quadraticCurveTo(u+7,0,u,20);c.stroke()}eye(-40,-4,7);c.restore()};
+      const round=(x,y,r,a)=>{cut(a,()=>{c.beginPath();c.moveTo(x+r*.8,y);c.lineTo(x+r*1.5,y-r*.55);c.lineTo(x+r*1.4,y+r*.5);c.closePath();c.fill();c.stroke();c.beginPath();c.ellipse(x,y,r,r*.82,0,0,7);c.fill();c.stroke();c.beginPath();c.moveTo(x-r*.3,y-r*.8);c.lineTo(x,y-r*1.2);c.lineTo(x+r*.35,y-r*.72);c.fill();c.stroke()});eye(x-r*.38,y-r*.12,r*.27)};
+      const letters=(t,x,y,size,step,colors)=>[...t].forEach((q,i)=>text(c,q,x+i*step,y+((i*7)%3-1)*5,size,colors[i%colors.length],{weight:900,edge:'rgba(255,255,255,.85)'}));
+      // 左: 日の入りの板、魚、サメ、丸い魚たち、タコ
+      c.fillStyle='#3a3f46';c.fillRect(262,52,262,150);c.fillStyle='#f6f6f2';c.fillRect(270,60,246,134);text(c,'ノシャップ岬',393,84,30,'#22262c',{weight:800});text(c,'本日の日の入りは',393,122,27,'#22262c',{weight:800});c.fillStyle='#2a2d31';c.fillRect(300,142,118,42);text(c,'15:52',359,164,36,'#f0c24a',{weight:800});text(c,'です',462,166,26,'#22262c',{weight:800});
+      fish(170,236,1.25,'#f2a21f','#8a5312');
+      cut('#3f86c9',()=>{c.beginPath();c.moveTo(318,240);c.quadraticCurveTo(360,212,430,228);c.lineTo(470,208);c.lineTo(456,236);c.lineTo(474,258);c.lineTo(430,244);c.quadraticCurveTo(360,262,318,240);c.fill();c.stroke();c.beginPath();c.moveTo(376,222);c.lineTo(396,196);c.lineTo(404,224);c.fill();c.stroke()});eye(340,236,5);
+      round(660,84,30,'#f2c12b');round(770,112,32,'#e4632f');round(880,86,31,'#2f86cf');letters('クリオネ',690,166,28,44,['#d0506e','#3a6fc0','#3f9a58']);
+      cut('#cf2f3a',()=>{c.beginPath();c.ellipse(820,212,36,30,0,0,7);c.fill();c.stroke();c.strokeStyle='#cf2f3a';c.lineWidth=13;for(let i=0;i<6;i++){const d=(i-2.5);c.beginPath();c.moveTo(820+d*11,232);c.quadraticCurveTo(820+d*24,246+Math.abs(d)*3,820+d*30,226+((i%2)*34));c.stroke()}});eye(808,206,7);eye(832,206,7);
+      // 中: ノシャップ、アザラシ、ペンギン
+      letters('ノシャップ',1195,92,104,106,['#3b8fd6','#e9a11f','#58b04a','#e56a35','#e05a92']);
+      cut('#57b52f',()=>{c.beginPath();c.moveTo(1240,206);c.quadraticCurveTo(1280,186,1330,206);c.quadraticCurveTo(1374,216,1396,204);c.lineTo(1392,232);c.quadraticCurveTo(1330,250,1290,236);c.lineTo(1270,250);c.lineTo(1268,230);c.quadraticCurveTo(1240,226,1240,206);c.fill();c.stroke()});eye(1262,208,5);
+      cut('#20262e',()=>{c.beginPath();c.ellipse(1590,212,30,48,0,0,7);c.fill();c.beginPath();c.arc(1590,160,20,0,7);c.fill();c.beginPath();c.moveTo(1562,190);c.lineTo(1534,236);c.lineTo(1566,222);c.fill();c.beginPath();c.moveTo(1618,190);c.lineTo(1646,236);c.lineTo(1614,222);c.fill()});c.fillStyle='#f3f4f0';c.beginPath();c.ellipse(1590,220,18,36,0,0,7);c.fill();c.fillStyle='#e9a11f';c.beginPath();c.moveTo(1574,158);c.lineTo(1552,166);c.lineTo(1576,168);c.fill();eye(1584,155,4);
+      // 右: 寒流水族館 入口、カニ
+      letters('寒流水族館',1948,88,112,130,['#2c4f94','#e9a11f','#58b04a','#7cbf35','#a8b82e']);text(c,'入口',2020,206,92,'#22262c',{weight:900});c.fillStyle='#22262c';c.fillRect(2126,200,64,11);
+      cut('#df2f36',()=>{const x=2330,y=208;c.beginPath();c.ellipse(x,y,48,32,0,0,7);c.fill();c.stroke();c.strokeStyle='#df2f36';c.lineWidth=12;for(const s of [-1,1]){for(let i=0;i<3;i++){c.beginPath();c.moveTo(x+s*38,y+i*10-4);c.lineTo(x+s*76,y+i*22-12);c.stroke()}c.beginPath();c.moveTo(x+s*30,y-22);c.lineTo(x+s*56,y-48);c.stroke();c.beginPath();c.arc(x+s*60,y-56,15,0,7);c.fill()}});eye(2316,200,6);eye(2344,200,6);
     });
-    M.sign(mural,0,1.52,.14,len-.1,2.9);
-    M.wall(0,-.3,.75,len,.72,1.1,0x93423a);M.wall(0,.36,.75,len-.24,.1,.86,0x4c3b2c);
-    let s=11;const rnd=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<150;i++)M.geo(new T.SphereGeometry(.1+rnd()*.07,5,4),(rnd()-.5)*(len-.5),.5+rnd()*.08,.75+(rnd()-.5)*.7,[0xd66aa0,0xc4478a,0xe39ac0,0x5f8a48,0x6f9a50][i%5]);
+    M.sign(mural,0,TOP/2,.125,len,TOP);
+    M.wall(0,-.4,.72,len+.4,.72,1.26,0xa8332c);M.wall(0,.3,.68,len,.06,1.06,0x57452f);
+    // 花: 低くこんもりしたピンクの株
+    let s=11;const rnd=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<330;i++){const u=(rnd()-.5)*(len-.4);if([-1.9,5.1].some(q=>Math.abs(u-q)<.3))continue;M.geo(new T.SphereGeometry(.13+rnd()*.09,6,4),u,.4+rnd()*.06,.7+(rnd()-.5)*.85,[0xe05c9c,0xd1478a,0xea7fb2,0xd86aa4,0xb03c78,0x7f8f4c][i%6])}
+    // 塀の左のはし: 赤い線にそって奥へ折れる壁。奥へ行くほど低い。車いすの印
+    {const c=way(2.55,8.75),l=14.6,H=k.face(c[0],c[1],-e[0],-e[1],y0);H.block(0,0,l,4.9);
+      H.geo(new T.ExtrudeGeometry(new T.Shape([[-l/2,-.6],[l/2,-.6],[l/2,TOP],[-l/2,TOP-1]].map(q=>new T.Vector2(...q))),{depth:4.9,bevelEnabled:false}),0,0,-2.45,SHELL);
+      H.sign(canvas(128,128,g=>{g.fillStyle='#1f5fd0';g.fillRect(0,0,128,128);g.strokeStyle='#fff';g.lineWidth=9;g.lineCap='round';g.lineJoin='round';g.fillStyle='#fff';g.beginPath();g.arc(56,22,9,0,7);g.fill();g.beginPath();g.moveTo(56,38);g.lineTo(58,70);g.lineTo(84,70);g.lineTo(98,100);g.stroke();g.beginPath();g.moveTo(58,52);g.lineTo(80,52);g.stroke();g.beginPath();g.arc(62,82,27,-.3+Math.PI*.95,Math.PI*2.18,true);g.stroke()}),.4,1.45,2.47,.75,.75)}
+    // 駐車の白線と、路面の車いすの印。壁のわきから西へ
+    {
+      const flat=(a,p,w,d,mat)=>{const [u,v]=way(a,p),q=new T.PlaneGeometry(w,d,Math.ceil(w),Math.ceil(d)).rotateX(-Math.PI/2).rotateY(Math.atan2(-n[0],-n[1])),r=q.attributes.position;for(let i=0;i<r.count;i++){const x=r.getX(i)+u,z=r.getZ(i)+v;r.setXYZ(i,x,height(x,z)+.045,z)}const o=new T.Mesh(q,mat);o.name='駐車の線';all.add(o)};
+      const white=new T.MeshLambertMaterial({color:0xe4e4de,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),chair=new T.MeshLambertMaterial({transparent:true,alphaTest:.4,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,map:canvas(128,128,g=>{g.strokeStyle=g.fillStyle='#e8e8e2';g.lineWidth=9;g.lineCap=g.lineJoin='round';g.beginPath();g.arc(56,20,9,0,7);g.fill();g.beginPath();g.moveTo(56,36);g.lineTo(58,68);g.lineTo(86,68);g.lineTo(100,102);g.stroke();g.beginPath();g.arc(62,82,28,-.3+Math.PI*.95,Math.PI*2.18,true);g.stroke()})});
+      for(let i=0;i<6;i++)flat(-3.3,2.2+(i<3?i*3.3:6.6+(i-2)*2.6),5,.14,white);
+      for(const p of [3.85,7.15])flat(-3.2,p,2,2,chair);
+    }
+    // 入口の横の案内板 2 枚
+    {const q=way(27.6,1.2),A2=k.face(q[0],q[1],-n[0],-n[1],y0);A2.box(0,1.35,.2,1.7,1.9,.08,0x55606a);A2.sign(canvas(340,380,c=>{c.fillStyle='#e8f2f4';c.fillRect(0,0,340,380);c.fillStyle='#4f9a4a';c.fillRect(0,0,340,170);c.fillStyle='#e9c04a';c.beginPath();c.ellipse(170,96,96,40,0,0,7);c.fill();text(c,'営業のご案内',170,210,40,'#c23a52',{weight:900});for(let i=0;i<4;i++){c.fillStyle='#8a98a0';c.fillRect(34,248+i*30,272-(i%2)*70,10)}}),0,1.35,.25,1.6,1.8)}
     // 科学館の前の芝: 赤いふち、案内板、のぼり
     const lawnRing=noshappuLawns[3];lawnRing.forEach(([a,b],i)=>{const [c,e]=lawnRing[(i+1)%4],l=Math.hypot(c-a,e-b),r=k.face((a+c)/2,(b+e)/2,e-b,-(c-a),y0);r.wall(0,-.3,0,l+.2,.5,.2,0x9c5148)});
-    const at=[(lawnRing[0][0]*.72+lawnRing[1][0]*.28)*.5+(lawnRing[3][0]*.72+lawnRing[2][0]*.28)*.5,(lawnRing[0][1]*.72+lawnRing[1][1]*.28)*.5+(lawnRing[3][1]*.72+lawnRing[2][1]*.28)*.5],G=k.face(at[0],at[1],-.6865,.7271,y0);
+    const at=[(lawnRing[0][0]*.14+lawnRing[1][0]*.86)*.5+(lawnRing[3][0]*.14+lawnRing[2][0]*.86)*.5,(lawnRing[0][1]*.14+lawnRing[1][1]*.86)*.5+(lawnRing[3][1]*.14+lawnRing[2][1]*.86)*.5],G=k.face(at[0],at[1],-.6865,.7271,y0);
     for(const u of [-2.2,2.2])G.wall(u,-.3,0,.22,2,.22,0xa9a49a);G.wall(0,1.2,0,6,2.2,.14,0x2f6ea8);G.block(0,0,6,.3);
     G.sign(canvas(1024,376,(c,W,H)=>{c.fillStyle='#1d5f9e';c.fillRect(0,0,W,H);c.fillStyle='#0d2036';c.fillRect(24,92,310,260);c.fillStyle='#2b6f8a';c.fillRect(356,92,310,260);c.fillStyle='#86b9d8';c.fillRect(688,92,310,260);text(c,'稚内市青少年科学館',512,48,60,'#fff',{weight:900});for(let i=0;i<60;i++){c.fillStyle='rgba(255,255,255,.8)';c.fillRect(30+(i*71)%298,98+(i*47)%246,2,2)}c.fillStyle='#e7d9a4';c.beginPath();c.arc(180,220,44,0,7);c.fill();blobby(c,'#f0a63a',[[450,190,40,.5],[560,270,46,.5]]);c.fillStyle='#fff';c.beginPath();c.arc(842,260,72,Math.PI,0);c.fill();c.fillRect(770,258,144,50)}),0,2.3,.08,5.8,2.12,{glow:.3});
     const N=G.turn(-5.4,1.2,0,1);N.geo(new T.CylinderGeometry(.03,.03,3.3,6),-.38,1.5,0,0xd8d8d4);N.sign(canvas(160,560,(c,W,H)=>{c.fillStyle='#3c3f9a';c.fillRect(0,0,W,H);text(c,'水族館',80,110,118,'#f2c23c',{weight:900,vertical:true})}),0,1.75,0,.72,2.5,{double:true});
