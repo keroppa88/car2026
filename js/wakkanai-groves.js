@@ -42,6 +42,9 @@ const areas=[
 // 1 本ずつ場所の決まった木 [x, z, 高さ, 地面からの持ち上げ]。警察署の緑地と、標語の塔のわき。
 const single=[[-3694.25,-35.9,5.4,0],[-3679.6,-32.95,5,0],[-3683.4,-26.95,5.6,0],[-3706,-45.6,6.2,0]];
 
+// 木を大きくする所 [倍率, 形](塗ってもらった形のまま。2026-12-29): 声問の浜の空き地のまわり
+const larger=[[1.4,[[1247,-1331.25],[1247.5,-1322.5],[1255.25,-1322.5],[1275.5,-1336],[1308.25,-1340],[1316.5,-1345.75],[1325.75,-1356.5],[1357,-1355.25],[1372,-1358.25],[1380.75,-1375.5],[1340.25,-1381.5],[1305.5,-1374.25],[1265.5,-1350.75]]]];
+
 // 赤城山の絵のうち、低い所から枝分かれして茂る物: [ます, 割合](0・4 コナラ形, 6 クリ, 3・7・10 カエデ, 11 サワグルミ, 9 シラカンバ)
 const LOW=[[10,20],[7,18],[0,16],[6,15],[4,12],[3,8],[11,6],[9,5]],LOW_ALL=LOW.reduce((n,c)=>n+c[1],0);
 const lowKind=(x,z)=>{let r=hash(x,z,31)*LOW_ALL;for(const [c,w] of LOW)if((r-=w)<0)return c;return 10};
@@ -94,6 +97,7 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,row
   for(const t of rowans)dressRowan(t,spots);
   const low=rowans.concat(park.filter(t=>t.street)),pads=low.filter(t=>t.street);
   for(const t of park)if(t.street){t.h=t.tight?small(t.x,t.z):3.4+hash(t.x,t.z,3)*1.8;t.kind=lowKind(t.x,t.z)+flip(t.x,t.z);t.w=1.08+hash(t.x,t.z,18)*.2}
+  for(const [k,poly] of larger)for(const t of park.concat(rowans))if(inside(t.x,t.z,poly))t.h*=k;
   const woods=treeGrove({art:parkArt,trees:park,sun,name:'wakkanai-trees',reach:300,night:120});
   const arranged=rowans.filter(t=>t.kind>=16);for(const t of arranged)t.kind-=16;
   const avenue=treeGrove({art:rowanArt,trees:rowans.filter(t=>!arranged.includes(t)),sun,name:'wakkanai-rowans',reach:300,night:120,tone:.88});
