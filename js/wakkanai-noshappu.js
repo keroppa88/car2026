@@ -35,14 +35,6 @@ export const noshappuLawns=[
   [[-6659,-5449.9],[-6624,-5416.9],[-6628.4,-5422.6],[-6655,-5447.2]].map(([x,z],i)=>i>1?[x+2.4,z-2.9]:[x+.5,z-.6]),
 ];
 
-// 海になっていた岸壁のすみ(赤い線)を陸にする。岸壁の線の角を、防波堤の内側まで動かす
-export function fillQuay(quay){
-  const old=quay.edge[93],end=quay.edge[94];if(!old||Math.hypot(old[0]+6790.168,old[1]+5402.761)>.1||Math.hypot(end[0]+6781,end[1]+5368)>.1)return;
-  const corner=[-6791.88,-5370.2],tri=[...old,...end,...corner];
-  quay.edge=quay.edge.slice();quay.water=quay.water.slice();quay.edge[93]=corner;quay.water[93]=corner;
-  quay.land=[...quay.land,...tri];
-}
-
 // 塀の西の池(写真では駐車場)をなくす。h = 地面の高さ
 export function drainPond(water,h){
   const box=(x,z)=>x>-6690&&x<-6620&&z>-5480&&z<-5420,node=k=>[(k%1201-600)*16,(Math.floor(k/1201)-400)*16],cells=[],levels=[];

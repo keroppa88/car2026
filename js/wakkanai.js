@@ -26,12 +26,13 @@ import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
+import { fixHarbour, port as fishingPort } from './wakkanai-port.js?v=1';
 import { villa } from './wakkanai-villa.js?v=1';
 import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=7';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
 import { baseFence, gatePaving } from './wakkanai-fence.js?v=2';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
-import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, fillQuay, drainPond } from './wakkanai-noshappu.js?v=3';
+import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, drainPond } from './wakkanai-noshappu.js?v=4';
 import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=4';
 import * as T from '../lib/three.module.js';
 
@@ -216,7 +217,7 @@ export async function buildWakkanai(root, config, lights) {
     loadArt('picture/wakkanai/rowans-b.webp?v=3'),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
-  fillQuay(quay);   // ノシャップ岬: 海になっていた岸壁のすみを埋める
+  fixHarbour(quay);   // 恵山泊漁港: 岸壁と堤防を衛星写真の位置に(公園のすみの埋め立ても含む)
   const h = Float32Array.from(raw, (x) => x / 10);
   drainPond(water,h);
   water.cells.forEach((k, i) => { h[k] = water.levels[i] / 10; });
@@ -648,7 +649,7 @@ export async function buildWakkanai(root, config, lights) {
   const manor=mansion(root,heightAt);
   const port=airport(root,heightAt);
   const atShrine=shrine(root,heightAt);
-  const cape=noshappu(root,heightAt),fence=villa(root,heightAt);
+  const cape=noshappu(root,heightAt),fence=villa(root,heightAt),boats=fishingPort(root,heightAt);
   const atDomes=radarBase(root,heightAt),atFence=baseFence(root,heightAt,roads),atRadar=(x,z,r)=>atDomes(x,z,r)||atFence(x,z,r);
   const occupied=(x,z,r) => noshappuPlot(x,z) || cape.blocked(x,z,r) || fence.blocked(x,z,r) || atDepot(x,z,r) || manor.blocked(x,z,r) || port.blocked(x,z,r) || atShrine(x,z,r) || atRadar(x,z,r) || atKomadori(x,z,r) || atMinami(x,z,r) || windFarm.blocked(x,z,r) || atWorks(x,z,r) || ferrySite(x,z) || onPad(x,z) ||
     (x>-3072&&x<-2968&&z>303&&z<378&&inside(x,z,cleared)) ||
@@ -828,7 +829,7 @@ export async function buildWakkanai(root, config, lights) {
       updateVerge(camera.position,night.on);
       vending.update(camera,night.on);
       manor.update(night.on);
-      cape.update(night.on);fence.update(night.on);
+      cape.update(night.on);fence.update(night.on);boats.update();
       port.update(night.on);
       updateTufts(camera.position,night.on);
       cremate(dt,camera,playerPosition,night.on);
@@ -2542,7 +2543,7 @@ function buildQuay(mesh, data, height) {
   surface(lip, data.coping, null, 0.018);
   sides(data.points);
   for (const [edge] of data.ports ?? []) sides(edge);
-  sides(data.edge.slice(93));
+  sides(data.edge.slice(data.basin ?? 93));
   for (const [level, ring, deck] of data.structures) {
     sides(ring, level);
     surface(tops, deck, level);
