@@ -1,7 +1,7 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261223-station11';
-import {curbs} from './wakkanai-curbs.js?v=17';
-import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=6';
+import {curbs} from './wakkanai-curbs.js?v=18';
+import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=9';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=36';
