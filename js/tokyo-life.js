@@ -35,7 +35,7 @@ const guests = [
 ];
 
 export async function tokyoLife(scene, city, { mobile = false } = {}) {
-  const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=7', 'nihonbashi-people.json?v=6'].map((f) => fetch('map/' + f).then((r) => r.json())));
+  const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=7', 'nihonbashi-people.json?v=7'].map((f) => fetch('map/' + f).then((r) => r.json())));
   // ---- 人 ----
   const wak = [], har = [], keys = Object.keys(poses), dark = [[], []];
   who.forEach(([x, z, a, id, ground], i) => {
