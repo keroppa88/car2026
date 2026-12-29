@@ -6,7 +6,6 @@ import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 import { buildTaxis, RANK } from './tokyo-taxi.js?v=2';
 import { PEOPLE } from './wakkanai-people.js?v=20261228-tk2';
 import { sprites, poses } from './harunako-visitors.js?v=20261228-tk2';
-import { tokyoTalk } from './tokyo-talk.js?v=2';
 import { loadNet, createTraffic } from './tokyo-traffic.js?v=7';
 
 // 板の人(いつも視点の方を向き、見る角度で正面・後ろ・横の絵にかわる。稚内・榛名湖と同じ)
@@ -69,12 +68,12 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
   const taxis = buildTaxis(scene, num);
   const m4 = new T.Matrix4(), col = new T.Color(), one = new T.Vector3(1, 1, 1), v = new T.Vector3(), q4 = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
   const all = [...Object.values(mesh), shade, beam], zero = new T.Matrix4().makeScale(0, 0, 0);
-  let night = null; const talk = tokyoTalk(scene);
+  let night = null;
   const life = {
     cars: traffic.cars, stat: traffic.stat, parked, cap: traffic.cap, off: false, shadowBodies: [mesh.body, mesh.dark, ...taxis.map((t) => t.body)], casters: made.slice(0, 2),
     update(dt, player, camera, dim, foot = null) {
       if (dim !== night) { night = dim; guestGlow.value = dim ? .22 : 0; mats.headR.color.setHex(dim ? 0xffffff : 0xb8b8b8); mats.headS.color.setHex(dim ? 0xffffff : 0xb8b8b8); shade.visible = !dim; beam.visible = dim; for (const o of taxis) { o.glow.material.color.setScalar(dim ? 1 : .8); } mats.glass.userData.day.value = dim ? 0 : 1; }
-      talk(foot); for (const c of crowd) c.near(camera.position, night); nearLot(camera.position, night);
+      for (const c of crowd) c.near(camera.position, night); nearLot(camera.position, night);
       if (!this.off && dt > 0) traffic.update(dt, player, foot);
       let n = 0;
       for (const c of traffic.cars) { const k = c.id, on = c.placed && !this.off; if (!on) { for (const o of all) o.setMatrixAt(k, zero); if (slot[k] >= 0) for (const o of Object.values(taxis[kindOf(k)])) o.setMatrixAt(slot[k], zero); continue; }
