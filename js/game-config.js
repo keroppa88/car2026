@@ -910,6 +910,9 @@ export const MAP_CONFIGS = {
   },
 };
 
+// 榛名山(レトロ)は、実写風にする前の榛名山をそのまま残した版(メニューは Others。利用者の指示、2026-12-30)。haruna は実写風
+MAP_CONFIGS.harunaRetro = { ...MAP_CONFIGS.haruna, label: '榛名山(レトロ)' };
+MAP_CONFIGS.haruna = { ...MAP_CONFIGS.haruna, realLook: 'touge' };
 // ルート66(初代)は元の区間 GLB の版をそのまま残す(メニューは Others)。route66 は作り直したリアル版(js/route66-map.js)
 MAP_CONFIGS.route66Original = { ...MAP_CONFIGS.route66, label: 'ルート66(初代)' };
 MAP_CONFIGS.route66 = {
@@ -947,6 +950,7 @@ export const MENU_GROUPS = [
     ['moor', 'イギリス・ヨークシャー'],
   ] },
   { key: 'others', label: 'Others', desc: 'Early works etc.', courses: [
+    ['harunaRetro', 'あの漫画の舞台、初号作'],
     ['route66Original', 'アメリカの砂漠、初号作'],
     ['forest', '森のラリー＆ドリフト'],
     ['gunma', 'アップダウン＆ドリフトの試作品'],
@@ -955,7 +959,7 @@ export const MENU_GROUPS = [
   ] },
 ];
 // コース選択のカードに「リアル映像」のシールを貼るコース(利用者の指示)
-export const REAL_COURSES = new Set(['akagi', 'harunako', 'fuji', 'osaka', 'wakkanai', 'moor', 'route66', 'shonan', 'nihonbashi']);
+export const REAL_COURSES = new Set(['akagi', 'harunako', 'haruna', 'fuji', 'osaka', 'wakkanai', 'moor', 'route66', 'shonan', 'nihonbashi']);
 // デモ: 1 マップ 2 分ずつ、ランダムに巡る(直近 5 回に出たマップは選ばない)。マップごとに曲・空・昼夜が決まっている
 //  sky: 'default' = そのマップの初期の空のまま。sky: 'music' = musiclist.txt でその曲に紐づけた空(Music⇒Sky)。top / horizon = 空と地平線の色、clouds = 雲(1 / 2)、rain = 雨、night = 夜(星も出す)
 export const DEMO_MAPS = [

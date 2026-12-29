@@ -647,7 +647,7 @@
 // 使い方: __loading.hold('city') で終わりを待たせ、__loading.done('city') で終わり。全部終わったら消える
 window.__loading = (() => {
   const el = document.getElementById('loading'), pct = el.querySelector('.pct'), course = new URLSearchParams(location.search).get('course') || 'title', KEY = 'car2026.load.' + course;
-  const FIRST = {akagi:[74,14100], harunako:[84,26100], haruna:[68,13100], tokyo:[78,3600], fuji:[73,4300], indy:[78,3000], wakkanai:[137,24000], osaka:[66,7200], route66:[65,3900], shonan:[85,30200], sea:[83,3000], moor:[65,3000], route66Original:[86,3000], forest:[60,3000], gunma:[65,13400], neoOriginal:[67,3000], nihonbashi:[92,9500]}[course] || [90, 9000];   // はじめて開く時の目安 [ファイルの数, ミリ秒]
+  const FIRST = {akagi:[74,14100], harunako:[84,26100], haruna:[68,13100], harunaRetro:[68,13100], tokyo:[78,3600], fuji:[73,4300], indy:[78,3000], wakkanai:[137,24000], osaka:[66,7200], route66:[65,3900], shonan:[85,30200], sea:[83,3000], moor:[65,3000], route66Original:[86,3000], forest:[60,3000], gunma:[65,13400], neoOriginal:[67,3000], nihonbashi:[92,9500]}[course] || [90, 9000];   // はじめて開く時の目安 [ファイルの数, ミリ秒]
   let [files, ms] = FIRST, shown = 0, n = 0; try { const v = JSON.parse(localStorage.getItem(KEY)); if (v?.[0] > 0 && v[1] > 0) [files, ms] = v; } catch { /* 覚えられないブラウザ */ }
   performance.setResourceTimingBufferSize?.(3000); const wait = new Set(['main']);
   const draw = () => {
@@ -724,7 +724,7 @@ window.__loading = (() => {
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261230-a48';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261230-a49';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -889,7 +889,7 @@ window.__loading = (() => {
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261230-e9');
+    import('./js/main.js?v=20261230-f1');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

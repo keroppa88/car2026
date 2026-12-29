@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261230-a48';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261230-a49';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -27,7 +27,7 @@ import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261229-1';
 import { createTailTrail } from './tail-trail.js?v=1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
-import { buildAkagiMap } from './akagi-map.js?v=real28';
+import { buildAkagiMap } from './akagi-map.js?v=real35';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
@@ -68,7 +68,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }   // 阪神高速1号環状線(閉じた高架の輪。富士と同じ走り方)
   const FUJI_COURSE = COURSE_KEY === 'fuji' || OSAKA_COURSE;   // 富士スピードウェイ(閉じたサーキット)
   // 赤城山(県道4号の下り)と、同じ作りの筑波山(フルーツライン)・榛名山(県道33号)。はじめと終わりがある1本道
-  const AKAGI_COURSE = COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako';   // 榛名湖も同じ作り(一周の輪)
+  const HARUNA_COURSE = COURSE_KEY === 'haruna' || COURSE_KEY === 'harunaRetro';   // 榛名山(実写風と、その前の版)
+  const AKAGI_COURSE = COURSE_KEY === 'akagi' || HARUNA_COURSE || COURSE_KEY === 'harunako';   // 榛名湖も同じ作り(一周の輪)
   const GRID_GROUND_COURSE = COURSE_KEY === 'moor' || COURSE_KEY === 'route66' || FUJI_COURSE || AKAGI_COURSE;   // 地面の高さを格子から直接読むコース
   const TOUGE_COURSE = COURSE_KEY === 'gunma' || COURSE_KEY === 'moor' || COURSE_KEY === 'route66' || NEO_COURSE || FUJI_COURSE || AKAGI_COURSE;
   // 地図を見るための視点(ホイールで遠くまで引ける・真上まで振れる・指している所の座標)。日本橋・湘南・富士
@@ -628,6 +629,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // Soften only the video, leaving instruments, map and menus sharp.
   // 実写風の画面: マップの設定(game-config.js の realLook)で選ぶ。どのマップでも URL に look=summer / look=north を付けると試せる。hi8=0 で切れる
   const realLook = !renderer.capabilities.isWebGL2 || pageQuery.has('hi8') ? null : LOOKS[pageQuery.get('look')] ? pageQuery.get('look') : MAP_CONFIG.realLook || null;
+  const TOUGE_REAL = realLook === 'touge' && (COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna');   // 峠の実写風(赤城山・榛名山)。榛名山は赤城山の作りのまま、コースと建物だけがちがう
   if (summer && !realLook && pageQuery.get('hi8') !== '0') renderer.domElement.style.filter = 'saturate(.87) contrast(1.06) brightness(1.035) sepia(.035)';
   if (tapeTown && !sharpCar) renderer.domElement.style.filter = WAKKANAI_COURSE
     ? 'contrast(1.02) brightness(1.04)'
@@ -649,7 +651,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       : new THREE.Fog(SKY, 130, 480);
 
   // near=0.5 keeps enough depth precision at 300 m for the thin road layers
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, COURSE_KEY === 'haruna' || COURSE_KEY === 'harunako' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : DESERT_COURSE ? 14000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, HARUNA_COURSE || COURSE_KEY === 'harunako' ? 30000 : FUJI_COURSE || AKAGI_COURSE || OSM_COURSE ? 12000 : DESERT_COURSE ? 14000 : TOUGE_COURSE ? 2200 : 1200);   // 榛名山は遠くの山並み(25km)まで
 
   // 色付きの強い環境光はマテリアル色を青白く飽和させるため、昼は中立色で抑える。
   const hemi = new THREE.HemisphereLight(0xffffff, 0x6f7168, 0.55);
@@ -6492,7 +6494,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { real: !!realLook })
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
-          : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi', lake })
+          : AKAGI_COURSE ? buildAkagiMap(await (await fetch(MAP_CONFIG.courseData)).json(), { akagi: COURSE_KEY === 'akagi', real: COURSE_KEY === 'akagi' || TOUGE_REAL, lake })
           : DESERT_COURSE ? buildRoute66Map() : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
           : NEO_COURSE ? buildOriginalMap() : buildGunmaMap(GUNMA_SEED);
         if (lake) {
@@ -7351,7 +7353,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     ]);
     // 森林地帯はCPU車なし。群馬は少数の車種だけを読み込んで複製する。
     // バイク(kabu*.vox)を出すのは 街並み・湘南・榛名山・赤城山 だけ。ほかのマップでは外す(出る割合は pickCpuVehicle)
-    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunako', 'neoOriginal']);
+    const BIKE_COURSES = new Set(['shonan', 'akagi', 'haruna', 'harunaRetro', 'harunako', 'neoOriginal']);
     const discoveredCpuVox = COURSE_KEY === 'forest'
       ? []
       : (await discoverCpuCarVox()).filter((url) => BIKE_COURSES.has(COURSE_KEY) || !isKabuVoxUrl(url));
@@ -7563,13 +7565,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           if (layer) layer.visible = false;
         }
         // 木もれ日: 道に木の影の模様。木陰のある所とない所がある(js/akagi-map.js の akagiGrove と同じ式)
-        const touge = realLook === 'touge' && COURSE_KEY === 'akagi';   // 赤城山の実写風: 模様の木もれ日は使わず、本当の木の影を映す(real-film.js)
+        const touge = TOUGE_REAL;   // 赤城山の実写風: 模様の木もれ日は使わず、本当の木の影を映す(real-film.js)
         if (!touge) gunmaCanopy = createCanopyShade(gunmaCourse.seam, { flecks: true, depth: 0.62, scale: 0.07, masked: true, noGrove: COURSE_KEY === 'harunako' });   // masked: 草原・草むら・駐車場には木陰なし(頂点の canopyMask)
         const shadedBands = new Set(['GunmaRoad', 'GunmaShoulder', 'GunmaCenterLine', 'GunmaEdgeLine', 'GunmaGrass']);
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=34'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=36'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
@@ -7961,7 +7963,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (DEBUG_MAP && pageQuery.get('debugNight') === '1' && !nightMode) {
         nightMode = true;
       }
-      if (COURSE_KEY === 'harunako' || COURSE_KEY === 'haruna') nightMode = true;   // 榛名湖・榛名山: 最初から N を押した夜間の状態(利用者の指示)
+      if (COURSE_KEY === 'harunako' || HARUNA_COURSE) nightMode = true;   // 榛名湖・榛名山: 最初から N を押した夜間の状態(利用者の指示)
       // 初期の照明を確定させる。horizonの明度が最初から50%未満なら
       // この時点で地表も暗い状態から始まる。
       applyNight();
@@ -8836,6 +8838,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     gunma: 'Yellow Magic Orchestra,Tong Poo (1978)',
     akagi: 'NIKO,Night of Fire (1997)',
     haruna: "Max Coveri,Running In The 90's (1998)",
+    harunaRetro: "Max Coveri,Running In The 90's (1998)",
     moor: 'Ryuichi Sakamoto,Wuthering Heights (1992)',
     route66: 'David Ferguson,The Housebuilding Song (2021)',
     route66Original: 'David Ferguson,The Housebuilding Song (2021)',
@@ -12105,7 +12108,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
   // ---- 道路だけの地図(模式図): クリーム色の地に、道路を濃いグレーの太い線で。自車は赤い二等辺三角形 ----
   // follow: 自車を横の中央・上から 2/3 に固定し、進む向きが上になるよう地図を回す(前 200m・後ろ 100m)。fuji: コース全体を写真の向きで
-  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka']);
+  const MINIMAP_FOLLOW = new Set(['akagi', 'haruna', 'harunaRetro', 'harunako', 'tokyo', 'gunma', 'fuji', 'osaka']);
   const MINIMAP_BG = '#050c09', MINIMAP_ROAD = '#3df0b4';   // 古いモニター風: 黒い画面に、緑の発光色だけ(道路も自車も同じ色)
   const MINIMAP_NONE = new Set(['forest', 'sea', 'neoOriginal', 'route66', 'route66Original', 'moor']);   // 地図なし(Q はビープ音だけ)
   function miniMapKind() { return MINIMAP_FOLLOW.has(COURSE_KEY) ? 'follow' : COURSE_KEY === 'indy' ? 'fuji' : MINIMAP_NONE.has(COURSE_KEY) ? 'none' : 'photo'; }

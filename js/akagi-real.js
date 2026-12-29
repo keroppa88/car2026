@@ -235,11 +235,12 @@ export function dressAkagi(course, scene, sun) {
     else if (name === 'GunmaGuardrail' && o.material.visible !== false) { const h = [0, 0, 1, 0, 1, 1]; extra(o.geometry, o.isInstancedMesh ? flat(-1) : (a, i) => { a[i * 3] = h[i % 6]; }); o.material = dress(o.material, 'rail'); o.material.emissive.setHex(0x0c0c0c); }
     else if (o.name === 'AkagiFarGround') { extra(o.geometry, (a, i) => { a[i * 3] = 1; a[i * 3 + 2] = 999; }); o.material = dress(o.material, 'ground'); o.renderOrder = .6; }
   };
+  scenery.traverse((o) => { if (o.name === 'haruna-shade-area') o.visible = false; });   // 模様の木もれ日は使わず、本当の木の影を映す
   smoothBanks(course);
   group.traverse(surface); scenery.traverse(surface);
   scenery.traverse((o) => { if (o.name === 'akagi-roadside') o.renderOrder = .4; });
 
-  scenery.traverse((o) => { if (o.name === 'akagi-grass-tufts') o.material.color.setRGB(.50, .52, .40); });   // 草の株の色を、地面に合わせて落ち着かせる
+  scenery.traverse((o) => { if (o.name === 'akagi-grass-tufts') o.material.color.setRGB(...(course.isAkagi ? [.50, .52, .40] : [.50, .42, .30])); });   // 草の株の色を、地面に合わせて落ち着かせる
 
   // ---- 駐車場の部品は、近い時だけ ----
   const parts = []; { const s = new THREE.Sphere(); for (const o of scenery.children) if (/^akagi-(parking-fence|toilet|himeyuri|shinsaka|vending)/.test(o.name) && o.name !== 'akagi-parking-fence-wall') { new THREE.Box3().setFromObject(o).getBoundingSphere(s); if (o.name === 'akagi-parking-fence-posts') { s.center.set(-1540, 5, 1795); s.radius = 90; } parts.push([o, s.center.x, s.center.z, s.radius]); } }
