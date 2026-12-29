@@ -214,11 +214,12 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
           pos.push(x,y-drop,z);uv.push(x/7,z/7);
           rgb.push(color.r,color.g,color.b);
         }
+        // 縁石ぞいの草は、指定の 3 区域(大沼の周辺など、片側歩道の所)だけ。町なかの歩道には付けない
         // Keep the thin planted verge separate from the asphalt. Use the
         // existing ribbon and grain texture, with breaks at every driveway.
         const [x,,z]=points[0];
         const band=Math.sin(.034*x+.052*z+side*1.9)+.35*Math.sin(.097*z-.061*x);
-        const planted=(r.walkSide?band+.5*Math.sin(.52*x+.79*z)>-.48:r.walk>=2.4&&band>.72)&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14&&!paved(x,z);
+        const planted=!!r.walkSide&&band+.5*Math.sin(.52*x+.79*z)>-.48&&h[i]>.14&&h[Math.max(0,i-2)]>.14&&h[Math.min(n,i+2)]>.14&&!paved(x,z);
         if(r.walkSide){
           const t=.45+.32*Math.sin(x*1.28+z*.91)+.22*Math.sin(z*.13-x*.31);
           for(const k of [0,1,2])points[2][k]=points[1][k]+(.08+.32*t)*(points[3][k]-points[1][k]);

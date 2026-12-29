@@ -166,11 +166,12 @@ export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint,
       }
       function taper(cA, cB, wA, wB, kA, kB, turn) {
         const thick = wA > wB || wA === wB && kA > kB, [c, d, side, w, v, k, l] = thick ? [cA, cB, -1, wA, wB, kA, kB] : [cB, cA, 1, wB, wA, kB, kA], D = w - v, soft = (t) => t * t * (3 - 2 * t);
+        const patch = () => { const near0 = (arm, v, q = Math.min(.3, arm.L)) => mix(arm.at(v), arm.to(v), q / arm.L); fill([near0(c[0], side * (v - .3)), near0(c[0], side * w), near0(d[0], -side * w), near0(d[0], -side * (v - .3))], asphalt); };   // 太い道のはしの、細いすき間をふさぐ
         // 腕に沿って、中心からの離れを変えながら線を引く
         const base = run(edge(c, side, w)), trace = (R, arms, sd, a, b, off) => { const out = [], n = Math.max(1, Math.ceil(Math.abs(b - a) / 1.2)); for (let i = 0; i <= n; i++) { const s = a + (b - a) * i / n, [j, f] = R.part(s), o = off(s); out.push(mix(arms[j].at(sd * o), arms[j].to(sd * o), f)); } return out; };
         if (!k || !l) {   // 歩道のない道: 細い方を広げる
           if (D < .3) return; const R = run(edge(d, -side, v)), L = Math.min(R.end - .2, 3 + D * 5); if (L < 1) return; const ease = trace(R, d, -side, 0, L, (s) => v + D * soft(1 - s / L)), flat = trace(R, d, -side, 0, L, () => v - .3);
-          for (let i = 1; i < ease.length; i++) drape([flat[i - 1], ease[i - 1], ease[i], flat[i]], asphalt); const near0 = (arm, v, q = Math.min(.3, arm.L)) => mix(arm.at(v), arm.to(v), q / arm.L); fill([near0(c[0], side * (v - .3)), near0(c[0], side * w), near0(d[0], -side * w), near0(d[0], -side * (v - .3))], asphalt); widened(ease, flat); if (!k && !l) { stat.広げ++; return; } trim(d, -side, R, 0, L); stat.広げ++; return;
+          for (let i = 1; i < ease.length; i++) drape([flat[i - 1], ease[i - 1], ease[i], flat[i]], asphalt); patch(); widened(ease, flat); if (!k && !l) { stat.広げ++; return; } trim(d, -side, R, 0, L); stat.広げ++; return;
         }
         const cut0 = (v + l) * Math.tan(turn) + (turn > .03 ? .8 : 0), link = (p, q) => { const m = p.length > 1 && q.length > 1 && meet(p.at(-2), p.at(-1), q[1], q[0], true), K = m && gap(mix(p.at(-2), p.at(-1), m[0]), p.at(-1)) < 9 && m[0] > 0 && m[1] > 0 ? mix(p.at(-2), p.at(-1), m[0]) : mix(p.at(-1), q[0], .5); return [...p, ...curve(p.at(-1), K, q[0], 5).slice(1, -1), ...q]; };
         const R2 = run(edge(d, -side, v)); let L = Math.min(base.end - OVER - .2, Math.max(6, D * 6)); const tail = Math.min(cut0 + OVER + .4, R2.end - .1);
@@ -178,6 +179,7 @@ export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint,
           let M = Math.min(R2.end - OVER - .2, Math.max(6, D * 6)); M = Math.min(M, room(R2, 0, M + OVER) - OVER); const n0 = Math.max(.1, (w + k) * Math.tan(turn) + (turn > .03 ? .8 : 0)), t2 = Math.min(n0 + 1.2, base.end - .05); if (t2 < n0 + .2 || n0 > M * .7 || M < Math.max(2.4, D * 1.6)) { stat.見送り++; return; }
           const off = (s) => v + D * soft(Math.max(0, 1 - s / M)), wk = (s) => l + (k - l) * soft(Math.max(0, 1 - s / M)), ease = trace(R2, d, -side, 0, M, off), flat = trace(R2, d, -side, 0, M, () => v - .3), both = [link(trace(base, c, side, t2, n0, () => w), trace(R2, d, -side, n0, M + OVER, off)), link(trace(R2, d, -side, M + OVER, n0, (s) => off(s) + wk(s)), trace(base, c, side, n0, t2, () => w + k))];
           if (clash(...both, [...c, ...d])) { stat.見送り++; return; } for (let i = 1; i < ease.length; i++) drape([flat[i - 1], ease[i - 1], ease[i], flat[i]], asphalt);
+          widened(ease, flat); patch();
           place(...both); trim(d, -side, R2, 0, M); stat.すり付け++; return;
         }
         const off = (s) => v + D * soft(Math.max(0, Math.min(1, s / L))), wk = (s) => l + (k - l) * soft(Math.max(0, Math.min(1, s / L)));
