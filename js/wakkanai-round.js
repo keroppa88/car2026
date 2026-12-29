@@ -1,4 +1,4 @@
-// 稚内: 交差点と曲がり角の角ばりをなくし、幅のちがう道のつなぎ目をなめらかにすり付ける。
+// 稚内: 幅のちがう道のつなぎ目をなめらかにすり付ける。角を丸めるのは corners で選んだ所だけ(普通の角は直角のまま)。
 // 道の線分(markings.all)から自動で作る。wakkanai-curbs.js が縁石を作る直前に呼ぶ。
 //  角     … 縁石の線を丸くつなぎ、とがった先はアスファルトにして、丸みに沿った歩道を置く
 //  すり付け … 太い道のふちを S 字で細い道のふちへ寄せる(歩道のない道は、細い方をアスファルトで広げる)
@@ -15,7 +15,7 @@ export function moveJoints(roads) {
   for (const [x, z, u, v] of [[-1858.2, 552.4, -1850.9, 553], [-2232.4, 466.9, -2234.4, 470.31], [-4353.5, 148.5, -4351.8, 145.8]])
     for (const r of roads) for (const i of [3, r.length - 2]) if (Math.hypot(r[i] / 10 - x, r[i + 1] / 10 - z) < .3) { r[i] = u * 10; r[i + 1] = v * 10; }
 }
-export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint, raise, shapes = [] }) {
+export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint, raise, corners, shapes = [] }) {
   const nodes = new Map(), key = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10), cells = new Map(), cell = (x, z) => Math.floor(x / 16) * 65536 + Math.floor(z / 16);
   let list = roads.filter((r) => !r.landing && r.w <= 12 && Math.hypot(r.u - r.x, r.v - r.z) >= .05), near = new Map(), split = new Map();
   // 点を共有せずに重なっているだけの交差点にも、節を作る
@@ -112,6 +112,7 @@ export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint,
           const deg = th * 180 / Math.PI, wA = A.r.w, wB = B.r.w, kA = walkOf(A, -1), kB = walkOf(B, 1);
           if (deg < 22) return; let cA = chain(A, true), cB = chain(B, true);
           if (deg > 150 && deg < 212) { seam(A, B, Math.min(wA, wB)); if (Math.abs(wA - wB) > .3 || kA && kB && Math.abs(kA - kB) > .4) taper(cA, cB, wA, wB, kA, kB, Math.abs(deg - 180) * Math.PI / 360); return; }
+          if (!corners(nx, nz)) return;   // 普通の交差点・曲がり角の角は、丸めない
           const outer = deg >= 212; if (outer && arms.length > 2) return;
           let P = edge(cA, -1, wA), Q = edge(cB, 1, wB), at = null;
           const cross = () => { const R = run(P), S = run(Q); for (let a = 1; a < P.length; a++) for (let b = 1; b < Q.length; b++) { const m = meet(P[a - 1], P[a], Q[b - 1], Q[b]); if (m) return [R.s[a - 1] + m[0] * gap(P[a - 1], P[a]), S.s[b - 1] + m[1] * gap(Q[b - 1], Q[b])]; } return null; };
@@ -153,6 +154,11 @@ export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint,
           fill([K, ...arc(t)], asphalt); keep('tip', [K, ...arc(t)]); zone(t); stat.平らな角++;
         });
       }
+      // 広げたアスファルトの上に、ほかの道の縁石を残さない
+      function widened(ease, flat) {
+        const m = flat.length >> 1, back = flat.slice().reverse(), poly = [...back.slice(m), ...ease, ...back.slice(0, m)]; keep('tip', poly);
+        for (const q of new Set(poly.flatMap(([x, z]) => around(x, z)))) { const r = list[q]; if (!r.walk) continue; const n = Math.ceil(Math.hypot(r.u - r.x, r.v - r.z) * 2); for (const side of [-1, 1]) for (let i = 0; i <= n; i++) if (at(...mix(r.a(side * r.w), r.b(side * r.w), i / n)) === 'tip') ((r.cuts ??= {})[side] ??= []).push([(i - 1) / n, (i + 1) / n]); }
+      }
       // ほぼまっすぐつながる 2 本の道のはしの、細いすき間(地面が線のように見える)をふさぐ
       function seam(A, B, w) {
         if (gap(A.at(-w), B.at(w)) < .02 && gap(A.at(0), B.at(0)) < .02) return; const at = (arm, v, q = Math.min(.5, arm.L)) => mix(arm.at(v), arm.to(v), q / arm.L);
@@ -164,7 +170,7 @@ export function roundCorners(roads, { skip, railDistance, drape, asphalt, paint,
         const base = run(edge(c, side, w)), trace = (R, arms, sd, a, b, off) => { const out = [], n = Math.max(1, Math.ceil(Math.abs(b - a) / 1.2)); for (let i = 0; i <= n; i++) { const s = a + (b - a) * i / n, [j, f] = R.part(s), o = off(s); out.push(mix(arms[j].at(sd * o), arms[j].to(sd * o), f)); } return out; };
         if (!k || !l) {   // 歩道のない道: 細い方を広げる
           if (D < .3) return; const R = run(edge(d, -side, v)), L = Math.min(R.end - .2, 3 + D * 5); if (L < 1) return; const ease = trace(R, d, -side, 0, L, (s) => v + D * soft(1 - s / L)), flat = trace(R, d, -side, 0, L, () => v - .3);
-          for (let i = 1; i < ease.length; i++) drape([flat[i - 1], ease[i - 1], ease[i], flat[i]], asphalt); const near0 = (arm, v, q = Math.min(.3, arm.L)) => mix(arm.at(v), arm.to(v), q / arm.L); fill([near0(c[0], side * (v - .3)), near0(c[0], side * w), near0(d[0], -side * w), near0(d[0], -side * (v - .3))], asphalt); if (!k && !l) { stat.広げ++; return; } trim(d, -side, R, 0, L); stat.広げ++; return;
+          for (let i = 1; i < ease.length; i++) drape([flat[i - 1], ease[i - 1], ease[i], flat[i]], asphalt); const near0 = (arm, v, q = Math.min(.3, arm.L)) => mix(arm.at(v), arm.to(v), q / arm.L); fill([near0(c[0], side * (v - .3)), near0(c[0], side * w), near0(d[0], -side * w), near0(d[0], -side * (v - .3))], asphalt); widened(ease, flat); if (!k && !l) { stat.広げ++; return; } trim(d, -side, R, 0, L); stat.広げ++; return;
         }
         const cut0 = (v + l) * Math.tan(turn) + (turn > .03 ? .8 : 0), link = (p, q) => { const m = p.length > 1 && q.length > 1 && meet(p.at(-2), p.at(-1), q[1], q[0], true), K = m && gap(mix(p.at(-2), p.at(-1), m[0]), p.at(-1)) < 9 && m[0] > 0 && m[1] > 0 ? mix(p.at(-2), p.at(-1), m[0]) : mix(p.at(-1), q[0], .5); return [...p, ...curve(p.at(-1), K, q[0], 5).slice(1, -1), ...q]; };
         const R2 = run(edge(d, -side, v)); let L = Math.min(base.end - OVER - .2, Math.max(6, D * 6)); const tail = Math.min(cut0 + OVER + .4, R2.end - .1);

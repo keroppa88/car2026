@@ -1,7 +1,7 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261229-round1';
 import {curbs} from './wakkanai-curbs.js?v=19';
-import { roundCorners, moveJoints } from './wakkanai-round.js?v=1';
+import { roundCorners, moveJoints } from './wakkanai-round.js?v=2';
 import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=9';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
@@ -1702,12 +1702,12 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   }
   const arms=markings.draw(drape,paint);
   const grain = asphaltGrain();
-  // 角の丸みと幅のすり付け。駅前・手で作った角・墓地の角・空港などの、別に形を決めた所はそのまま
+  // 幅のすり付けと、道が分かれる所の形。駅前・手で作った角・墓地の角・空港などの、別に形を決めた所はそのまま
   const drawn=[[-4215,-4128,-2004,-1900],[-4855,-4765,-1871,-1791],[-4198,-4157,-1852,-1826],[-4104,-4084,-1661,-1641],[-4163,-4140,-2299,-2066],[-3690,-3625,150,212],[-4575,-4555,-2280,-2258],[-500,-410,3195,3285]];
   const fork=(x,z)=>Math.hypot(x+4085.9,z+2280.4)<3;
   // 太い道から 2 本に分かれる所の北側。ふちを 1 本のゆるい線にする
   const forkWest={pave:[[-4148,-388.8],[-4154.27,-384.03],[-4154.85,-384.8],[-4148.3,-389.4]],kerb:[[-4147.97,-375.38],[-4149.68,-377.8],[-4151.19,-380.29],[-4152.57,-382.8],[-4153.88,-385.33],[-4155.19,-387.82],[-4156.56,-390.25],[-4158.06,-392.6],[-4159.13,-394.12],[-4159.97,-395.29],[-4160.69,-396.24],[-4161.43,-397.12],[-4162.3,-398.06],[-4163.41,-399.21],[-4164.9,-400.72]],back:[[-4166.64,-398.99],[-4165.35,-397.64],[-4164.06,-396.15],[-4162.81,-394.49],[-4161.64,-392.65],[-4160.6,-390.6],[-4159.09,-387.5],[-4157.54,-384.58],[-4155.91,-381.78],[-4154.18,-379.06],[-4152.31,-376.35],[-4150.27,-373.61]]},forkSouth={from:7,kerb:[[-4138.75,-395.86],[-4140.88,-394.37],[-4141.61,-393.93],[-4142.27,-393.68],[-4142.89,-393.63],[-4143.47,-393.78],[-4144.05,-394.15],[-4144.63,-394.73],[-4145.25,-395.53],[-4145.86,-396.45],[-4146.39,-397.39],[-4146.89,-398.54],[-4147.46,-400.13],[-4148.16,-402.37],[-4149.07,-405.48]],back:[[-4146.72,-406.16],[-4145.8,-403.18],[-4144.94,-400.91],[-4144.15,-399.23],[-4143.39,-398.03],[-4142.64,-397.19],[-4141.9,-396.6],[-4140.6,-396.1],[-4139.1,-396.2]],tip:[[-4143.3,-392.7],[-4140.88,-394.37],[-4141.61,-393.93],[-4142.27,-393.68],[-4142.89,-393.63],[-4143.47,-393.78],[-4144.05,-394.15],[-4144.63,-394.73],[-4145.25,-395.53]]},atWest=(x,z)=>Math.hypot(x+4148.2,z+389.1)<1;
-  const round=roundCorners(markings.all,{railDistance,drape,asphalt,paint,raise:raiseWalk,shapes:[forkWest,forkSouth],
+  const round=roundCorners(markings.all,{railDistance,drape,asphalt,paint,raise:raiseWalk,shapes:[forkWest,forkSouth],corners:(x,z)=>Math.hypot(x+4145,z+389)<8,
     skip:(x,z,a,b)=>!!a&&atWest(x,z)&&[a,b].some(r=>r.w>8)&&[a,b].some(r=>r.w<4&&Math.min(r.x,r.u)<-4190)||!!a&&Math.hypot(x+4142.6,z+389.5)<1&&[a,b].some(r=>r.w>5&&r.w<8)||drawn.some(([l,r,t,d])=>x>l&&x<r&&z>t&&z<d)||!!a&&fork(x,z)&&!(a.w<4&&!a.kind&&b.w>6||b.w<4&&!b.kind&&a.w>6)});
   markings.round=round;
   markings.curb=curbs(root,markings.all,tiles,lots,height,grain,markings.ramps,railDistance,inPatch,shore.inside,{plan:gate=>{round.plan(gate);round.repaint(markings.edges,markings.dashes)}});
