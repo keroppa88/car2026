@@ -9,20 +9,30 @@ import { sprites, poses } from './harunako-visitors.js?v=20261228-tk2';
 import { loadNet, createTraffic } from './tokyo-traffic.js?v=7';
 
 // 板の人(いつも視点の方を向き、見る角度で正面・後ろ・横の絵にかわる。稚内・榛名湖と同じ)
-function cards(list, picture, night, tone) {
+function cards(list, picture, night, tone, glow = null) {   // glow: 夜に少し明るくする量({ value })
   const n = list.length, tex = new T.TextureLoader().load(picture); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
   const mat = new T.MeshLambertMaterial({ map: tex, alphaTest: .38, name: 'TokyoPeople', color: tone });
+  mat.customProgramCacheKey = () => glow ? 'tokyo-guests' : 'tokyo-people';
   mat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 rF; attribute vec4 rB; attribute vec4 rS; attribute vec3 asp; attribute vec2 hd;')
     .replace('#include <beginnormal_vertex>', `vec3 ctr = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, camP = -transpose(mat3(viewMatrix)) * viewMatrix[3].xyz;
       vec2 c = camP.xz - ctr.xz; c = length(c) > 1e-4 ? normalize(c) : vec2(0., 1.); vec2 f = vec2(sin(hd.x), cos(hd.x)), R = vec2(c.y, -c.x); float d = dot(f, c), a; vec4 rc;
       if (d > .7071) { rc = rF; a = asp.x; } else if (d < -.7071) { rc = rB; a = asp.y; } else { rc = rS; a = asp.z; if (dot(f, R) > 0.) { rc.x += rc.z; rc.z = -rc.z; } }
       vMapUv = rc.xy + uv * rc.zw; vec3 objectNormal = vec3(c.x, 0., c.y);`)
-    .replace('#include <begin_vertex>', 'vec3 transformed = vec3(R.x, 0., R.y) * position.x * a * hd.y + vec3(0., position.y * hd.y, 0.);'); };
+    .replace('#include <begin_vertex>', 'vec3 transformed = vec3(R.x, 0., R.y) * position.x * a * hd.y + vec3(0., position.y * hd.y, 0.);');
+    if (glow) { sh.uniforms.glow = glow; sh.fragmentShader = 'uniform float glow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * glow;'); } };
   const g = new T.PlaneGeometry(1, 1).translate(0, .5, 0), mesh = new T.InstancedMesh(g, mat, n), M = new T.Matrix4(), at = (k, s) => { const a = new T.InstancedBufferAttribute(new Float32Array(n * s), s); g.setAttribute(k, a); return a; };
   const views = [at('rF', 4), at('rB', 4), at('rS', 4)], asp = at('asp', 3), hd = at('hd', 2);
   list.forEach(({ x, y, z, a, tall, uv, ratio }, i) => { for (const k of [0, 1, 2]) { views[k].setXYZW(i, ...uv[k]); asp.array[i * 3 + k] = ratio[k]; } hd.setXY(i, a, tall); mesh.setMatrixAt(i, M.makeTranslation(x, y, z)); });
   mesh.name = 'tokyo-people'; return { mesh, near: nearbyInstances([mesh], 90, 0, night) };
 }
+
+// もらった絵の人(前・後ろ・横。もらった横の絵は右向きなので、幅を負にして左向きに直してある。picture/tokyo/guests.webp 1536×2048)。a = 向いている方。夜も出す
+const guest = (x, z, a, tall, q) => ({ x, y: .16, z, a, tall, uv: q.map(([u, v, w, h]) => [u / 1536, v / 2048, w / 1536, h / 2048]), ratio: q.map(([, , w, h]) => Math.abs(w) / h) });
+const guestGlow = { value: 0 };
+const guests = [
+  guest(395.5, -966, .74, 1.98, [[92, 1178, 328, 820], [604, 1178, 328, 813], [1393, 1178, -227, 820]]),   // 黒マントに金の仮面: 日本橋の三越の前
+  guest(-444.3, 501.8, .1, 1.73, [[78, 18, 355, 1072], [585, 18, 366, 1057], [1399, 18, -239, 1057]]),   // 灰色の背広: 銀座の服部時計店(和光)の前
+];
 
 export async function tokyoLife(scene, city, { mobile = false } = {}) {
   const [net, who] = await Promise.all(['nihonbashi-traffic.json?v=7', 'nihonbashi-people.json?v=6'].map((f) => fetch('map/' + f).then((r) => r.json())));
@@ -33,7 +43,7 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
     if (id < 100) { const [, , tall, uv, ratio] = PEOPLE[id]; wak.push({ x, y, z, a, tall, uv, ratio }); dark[0].push(late && ![30, 40, 28, 29].includes(id) ? 1 : 0); }
     else { const [tall, f, b = f, s = f] = poses[keys[id - 100]], q = [f, b, s].map((k) => sprites[k]); har.push({ x, y, z, a, tall, uv: q.map(([u, v, w, h]) => [u / 1344, v / 1120, w / 1344, h / 1120]), ratio: q.map(([, , w, h]) => w / h) }); dark[1].push(late ? 1 : 0); }
   });
-  const crowd = [cards(wak, 'picture/wakkanai-people.webp?v=20261223-people-e455926', new Uint8Array(dark[0]), 0xe6e6e6), cards(har, 'picture/harunako-visitors.webp?v=1', new Uint8Array(dark[1]), 0xa9a49e)]; for (const c of crowd) scene.add(c.mesh);
+  const crowd = [cards(wak, 'picture/wakkanai-people.webp?v=20261223-people-e455926', new Uint8Array(dark[0]), 0xe6e6e6), cards(har, 'picture/harunako-visitors.webp?v=1', new Uint8Array(dark[1]), 0xa9a49e)]; crowd.push(cards(guests, 'picture/tokyo/guests.webp?v=1', new Uint8Array(guests.length).fill(1), 0xe6e6e6, guestGlow)); for (const c of crowd) scene.add(c.mesh);
   // ---- 駐車の車(近くだけ描く) ----
   const lot = [], cells = new Map(), key = (x, z) => Math.floor(x / 40) * 8192 + Math.floor(z / 40);
   for (const [x, z, heading] of net.park) { const p = { x, y: .04, z, heading, v: 0, halfL: 2.3, halfW: .95, still: true, placed: true, id: 9999 }, k = key(x, z); lot.push(p); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); }
@@ -62,7 +72,7 @@ export async function tokyoLife(scene, city, { mobile = false } = {}) {
   const life = {
     cars: traffic.cars, stat: traffic.stat, parked, cap: traffic.cap, off: false, shadowBodies: [mesh.body, mesh.dark, ...taxis.map((t) => t.body)], casters: made.slice(0, 2),
     update(dt, player, camera, dim, foot = null) {
-      if (dim !== night) { night = dim; mats.headR.color.setHex(dim ? 0xffffff : 0xb8b8b8); mats.headS.color.setHex(dim ? 0xffffff : 0xb8b8b8); shade.visible = !dim; beam.visible = dim; for (const o of taxis) { o.glow.material.color.setScalar(dim ? 1 : .8); } mats.glass.userData.day.value = dim ? 0 : 1; }
+      if (dim !== night) { night = dim; guestGlow.value = dim ? .22 : 0; mats.headR.color.setHex(dim ? 0xffffff : 0xb8b8b8); mats.headS.color.setHex(dim ? 0xffffff : 0xb8b8b8); shade.visible = !dim; beam.visible = dim; for (const o of taxis) { o.glow.material.color.setScalar(dim ? 1 : .8); } mats.glass.userData.day.value = dim ? 0 : 1; }
       for (const c of crowd) c.near(camera.position, night); nearLot(camera.position, night);
       if (!this.off && dt > 0) traffic.update(dt, player, foot);
       let n = 0;
