@@ -23,7 +23,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   const tuftTiles = [];   // 草の株の区画(近くだけ描く)
   const roadsideChunks = [];   // 道わきの斜面の区切り(遠い区切りは粗い作り)
   const updateTufts = (x, z, R = 130, FINE = 260) => { for (const t of tuftTiles) t.visible = Math.hypot(t.userData.cx - x, t.userData.cz - z) < R;
-    for (const c of roadsideChunks) { const near = Math.hypot(c.x - x, c.z - z) < FINE; c.fine.visible = near; c.coarse.visible = !near; } };   // 道わきの斜面: 区切りの中心から 260m(= 車から 200m くらい)までは細かい作り   // 区画の中心から 130m(区画の半分 + 100m)
+    for (const c of roadsideChunks) { const near = Math.hypot(c.x - x, c.z - z) < FINE; c.fine.visible = near; c.coarse.visible = !near && (!verge || Math.hypot(c.x - x, c.z - z) < 900); } };   // 道わきの斜面: 区切りの中心から 260m(= 車から 200m くらい)までは細かい作り   // 区画の中心から 130m(区画の半分 + 100m)
   // 山の地面の色。赤城山はもとの暗い森の影。ほかの峠(榛名山など)は、草地の色より少し暗いくらい(木々の色となじむ)
   const AKAGI_FOREST = real ? [0.02, 0.035, 0.015] : [0.09, 0.14, 0.042], AKAGI_BUSH = real ? [0.035, 0.055, 0.02] : [0.105, 0.16, 0.048];   // akagi=false: 筑波山など、赤城山だけの物(トイレ・自販機・街灯)を置かない
   const route = data.route.map(([x, y, z]) => new THREE.Vector3(x, y, z));

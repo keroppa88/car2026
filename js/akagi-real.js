@@ -3,11 +3,12 @@
 // 絵は tools/akagi/make_real_textures.py で作る。
 import * as THREE from '../lib/three.module.js';
 import { loadArt, assignSpecies, unlike, tally, hash, CELL_GLSL } from './tree-art.js?v=4';
+import { lighten } from './akagi-lighten.js?v=1';
 
 const DAY_RANGE = 430, NIGHT_RANGE = 170;       // 木を描く距離 m(昼, 夜)
 const TREE_SIZE = 1.0;                           // 木の大きさ(もとの高さに対して)
 const BELT = 36;                                // 木を生やすのは道のふちからこの距離まで m。その先は山肌の模様に任せる(利用者の指示)
-const TILE = 36;                                // 地面の 1 区画(6m 升目の数)
+let TILE = 36;                                  // 地面の 1 区画(6m 升目の数)
 
 // 木の絵: 0・1・5・11 ミズナラ, 4 コナラ, 6 クリ, 3・7・8・10 カエデ, 2・9 シラカンバ, 12・13 低木, 14・15 ササ
 let art = null;
@@ -78,6 +79,7 @@ function plantSpecies(course, all) {
 
 export function dressAkagi(course, scene, sun) {
   const { route, routeS, tangents, ground, group, scenery, roadHalf } = course, n = route.length;
+  TILE = course.isAkagi ? 36 : 60;   // 広いコースは区画を大きくして、描く回数を減らす
   const loader = new THREE.TextureLoader();
   const pattern = (name) => { const t = loader.load('picture/akagi/' + name + '.png?v=1'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
   const mapA = { value: pattern('ground-a') }, mapB = { value: pattern('ground-b') };   // a: 樹冠, 木ごとの色, 下草 / b: 舗装, コンクリート, 大きなむら
@@ -298,12 +300,19 @@ export function dressAkagi(course, scene, sun) {
   trees.computeBoundingBox = () => { trees.boundingBox = new THREE.Box3(new THREE.Vector3(-900, 0, -900), new THREE.Vector3(900, 400, 900)); }; trees.computeBoundingSphere = () => { trees.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); };   // 影を落とす物を集める時の大きさ(中身は動く)
   trees.name = 'akagi-trees'; trees.frustumCulled = false; scenery.add(trees);
   const last = new THREE.Vector3(1e9, 0, 0), M = trees.instanceMatrix.array; let lastRange = 0;
+  // 木を 64m の升目に分けておき、近くの升だけ見る。手前から順は、1m ごとの箱に入れて並べる(sort より速い)
+  const FIELD = 64, field = new Map(); for (const t of all) { const k = Math.floor(t.x / FIELD) * 8192 + Math.floor(t.z / FIELD); let l = field.get(k); if (!l) field.set(k, l = []); l.push(t); }
   const relay = (x, z) => {
-    const R = lastRange, pick = [];
-    for (const t of all) { const d = Math.hypot(t.x - x, t.z - z); if (d < (t.shrub ? R * .32 : R)) { t.d = d; pick.push(t); } }
-    pick.sort((a, b) => a.d - b.d);
-    pick.forEach((t, i) => { const s = t.size * Math.min(1, t.shrub ? .15 + (R * .32 - t.d) / 25 : .15 + (R - t.d) / 50), o = i * 16; M.fill(0, o, o + 16); M[o] = s * t.w; M[o + 5] = M[o + 10] = s; M[o + 8] = t.gx || 0; M[o + 9] = t.gz || 0; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; looks.setXYZ(i, t.kind, t.tone, t.deep); });   // 遠くの端では小さく(急に出ない)
-    trees.count = pick.length; trees.instanceMatrix.needsUpdate = looks.needsUpdate = true;
+    const R = lastRange, pick = [], small = R * .32, W = R < 5000, x1 = Math.floor((x + R) / FIELD), z0 = Math.floor((z - R) / FIELD), z1 = Math.floor((z + R) / FIELD);
+    const look = (l) => { for (const t of l) { const u = t.x - x, w = t.z - z, d = Math.sqrt(u * u + w * w); if (d < (t.shrub ? small : R)) { t.d = d; pick.push(t); } } };
+    if (W) for (let a = Math.floor((x - R) / FIELD); a <= x1; a++) for (let b = z0; b <= z1; b++) { const l = field.get(a * 8192 + b); if (l) look(l); } else look(all);
+    const most = W ? Math.ceil(R) + 1 : 9000, start = new Uint32Array(most + 1); for (const t of pick) start[Math.min(most - 1, t.d | 0) + 1]++; for (let q = 1; q <= most; q++) start[q] += start[q - 1];
+    const L = looks.array, m = pick.length;
+    for (const t of pick) {   // 遠くの端では小さく(急に出ない)
+      const s = t.size * Math.min(1, t.shrub ? .15 + (small - t.d) / 25 : .15 + (R - t.d) / 50), i = start[Math.min(most - 1, t.d | 0)]++, o = i * 16;
+      M[o] = s * t.w; M[o + 1] = M[o + 2] = M[o + 3] = M[o + 4] = M[o + 6] = M[o + 7] = M[o + 11] = 0; M[o + 5] = M[o + 10] = s; M[o + 8] = t.gx || 0; M[o + 9] = t.gz || 0; M[o + 12] = t.x; M[o + 13] = t.y; M[o + 14] = t.z; M[o + 15] = 1; L[i * 3] = t.kind; L[i * 3 + 1] = t.tone; L[i * 3 + 2] = t.deep;
+    }
+    trees.count = m; trees.instanceMatrix.updateRange.offset = looks.updateRange.offset = 0; trees.instanceMatrix.updateRange.count = m * 16; looks.updateRange.count = m * 3; trees.instanceMatrix.needsUpdate = looks.needsUpdate = true;   // 送るのは使う分だけ
   };
 
   // 道わきの霧など、すける物が重なっても、斜面から画面処理へ渡す日当たり(不透明度)を書き換えない
@@ -337,12 +346,14 @@ export function dressAkagi(course, scene, sun) {
   // 昼に黒く沈まないよう自分で少し光る物(駐車場の金網・看板)は、夜は光らせない(利用者の指示: 夜に金網が発色して見える)。ガードレールはそのまま
   const glows = new Map(); for (const root of new Set([course.group, scenery])) root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.emissive?.getHex() && m.name !== 'GunmaGuardrail') glows.set(m, m.emissiveIntensity ?? 1); });
   document.body.dataset.akagiTrees = all.length;
+  const near = course.isAkagi ? null : lighten(course);   // 長いコースは、見えない物を描かない
   return {
     trees, land,
     update(camera, isNight) {   // 開発ツール(U)を開いている間は、全部の木を出す
       if (!clear) { keepAlpha(); clear = true; }
       const p = camera.position, all = !!globalThis.__devTool?.on, R = all ? 1e6 : isNight ? NIGHT_RANGE : DAY_RANGE; if (night !== isNight || !lastRange) for (const [m, k] of glows) m.emissiveIntensity = isNight ? 0 : k; night = isNight; shape.value = night ? .35 : 1;
       if (!all && Math.hypot(p.x - last.x, p.z - last.z) > 10 || lastRange !== R) { last.copy(p); lastRange = R; relay(p.x, p.z); }
+      near?.(p.x, p.z, night, all);
       for (const [m, x, z] of meadow) m.visible = Math.hypot(x - p.x, z - p.z) < (night ? 70 : 125);
       for (const [o, x, z, r] of parts) o.visible = Math.hypot(x - p.x, z - p.z) - r < (night ? 130 : 320);
     },

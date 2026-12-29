@@ -27,7 +27,7 @@ import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261229-1';
 import { createTailTrail } from './tail-trail.js?v=1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
-import { buildAkagiMap } from './akagi-map.js?v=real36';
+import { buildAkagiMap } from './akagi-map.js?v=real37';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
@@ -6923,7 +6923,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       if (COURSE_KEY === 'nihonbashi') tokyoEkiCity.ready?.then(async () => {
         const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=25')).tokyoLife(scene, city, { mobile: IS_MOBILE });
         city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
-        const { quickDown } = await import('./down-ray.js?v=2'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
+        const { quickDown } = await import('./down-ray.js?v=3'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
         const [{ walkingMode }, { tokyoWalk }] = await Promise.all([import('./wakkanai-android.js?v=11'), import('./tokyo-walk.js?v=1')]); pedestrian = walkingMode(scene, tokyoWalk(city, tokyoLife, window.__quickDown), player, AUDIO, { maxZoom: 4000 }); syncHelp();   // H: 車を降りて歩く
       }).catch((e) => console.warn('[tokyo-life]', e));
       if(WAKKANAI_COURSE){
@@ -7571,7 +7571,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         gunmaCourse.group.traverse((mesh) => {
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
-        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=36'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
+        if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=38'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR); }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも
         if (lakePhoto) {
@@ -7579,6 +7579,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           const { lightLake } = await import('./harunako-light.js?v=11');
           lakeLight = lightLake(gunmaCourse, SUN_DIR, moorFog, !!realLook);
         }
+        { const { quickDown } = await import('./down-ray.js?v=3'), big = (o) => { if (o.isMesh && o.geometry.attributes.position && (o.geometry.index?.count ?? o.geometry.attributes.position.count) > 180) quickDown(o); }; mapRoot.traverse(big); for (const o of gunmaCourse.colliders) o.traverse(big); }   // 路面の高さと壁の当たりを、近くの升だけ調べて速く
         document.body.dataset.mapFog = 'akagi-roadside-mist';
       }
       if (COURSE_KEY === 'gunma') {
