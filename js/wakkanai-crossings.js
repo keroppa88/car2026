@@ -172,7 +172,7 @@ function personIcon(walk){
   return new T.CanvasTexture(canvas);
 }
 
-export function trafficLights(root,arms,height,coastal=false){
+export function trafficLights(root,arms,height,coastal=false,back=(x,z)=>[x,z]){   // back: 丸めた角の車道に入る柱を、歩道の上へ下げる
   const pole=0x929597,caseColor=0x656969,black=0x202729;
   const bulb=[0xff3325,0xffbd19,0x06ffbd];
   const box=new T.BoxGeometry(),disc=new T.CircleGeometry(1,14),plane=new T.PlaneGeometry();
@@ -187,7 +187,7 @@ export function trafficLights(root,arms,height,coastal=false){
     const vertical=coastal ? false : id%4!==3,offset=((id===83?82:id)*17)%68;
     for(const f of pair?[1,-1]:[1]){
       const a=dx*f,b=dz*f,yaw=Math.atan2(a,b);
-      const X=x+2.4*a-(w+.75)*b,Z=z+2.4*b+(w+.75)*a;
+      const [X,Z]=back(x+2.4*a-(w+.75)*b,z+2.4*b+(w+.75)*a);
       const base=height(X,Z);
       function part(group,u,h,v,width,high,depth,tint,turn=0,light=null){
         obj.position.set(X+b*u+a*v,base+h,Z-a*u+b*v);

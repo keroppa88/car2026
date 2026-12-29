@@ -360,7 +360,8 @@ export function roadside(root, marked, clear, height, blocked, recordPole, stree
   // 並べる計算には元の位置を使うので、ほかの電柱と街灯は動かない。
   const shifted=[[-3690.8,-28.7,5.93,4.66],[-3695.7,-29.4,-5.04,-3.26]];
   function settle(x,z){
-    if(x>-3685||x<-3700||z>-24||z<-35)return [x,z];
+    // 丸めた角の車道に入る柱は、歩道の上へ下げる
+    if(x>-3685||x<-3700||z>-24||z<-35)return streets.round.back(x,z);
     const near=shifted.reduce((a,b)=>Math.hypot(x-a[0],z-a[1])<Math.hypot(x-b[0],z-b[1])?a:b);
     if(Math.hypot(x-near[0],z-near[1])>2.5)return [x,z];
     return [x+near[2],z+near[3]];

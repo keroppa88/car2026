@@ -5,7 +5,7 @@ import {entryBay} from './wakkanai-streets.js?v=16';
 
 // Project entrances onto one street only. The same profile drives the
 // visible kerb, wheel contacts, pedestrian heights and pole placement.
-export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPatch,paved){
+export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPatch,paved,round){
   const grid=new Map(),gates=new Map(),blocks=new Map(),town=new Set();
   const key=(x,z)=>Math.floor(x/32)*4096+Math.floor(z/32);
   function add(map,id,item){
@@ -84,6 +84,12 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
     for(const t of span>38?[-.27,.27]:[0])
       entrance(x+a*t,z+b*t,Math.min(3,span*.35),5,b/span,-a/span);
   }
+  // 角の丸みと幅のすり付け(wakkanai-round.js)。出入口と横断歩道までの余裕を渡す
+  round?.plan((x,z)=>{
+    let d=99;
+    for(const [a,b,w] of gates.get(key(x,z))||[])d=Math.min(d,Math.hypot(x-a,z-b)-w-1.5);
+    return d;
+  });
   // Clip the pavement cross-section against the actual carriageway.
   // Rounded distance buffers around survey endpoints lower straight kerbs.
   function crosses(quad,x,z,dx,dz){
@@ -147,6 +153,7 @@ export function curbs(root,roads,tiles,lots,height,grain,ramps,railDistance,inPa
           if(inPatch(x,z)||inPatch((x+u)/2,(z+v)/2)||inPatch(u,v))continue;
         }
         if(cornerTrim(x,z))continue;
+        if(r.cuts?.[side]?.some(([a,b])=>j/n>=a&&j/n<=b))continue;
         if(x>-4850&&x<-4770&&z>-1866&&z<-1796){
           const t=j/n,a=r.a(side*(r.w+r.walk)),b=r.b(side*(r.w+r.walk));
           const u=a[0]+(b[0]-a[0])*t,v=a[1]+(b[1]-a[1])*t;
