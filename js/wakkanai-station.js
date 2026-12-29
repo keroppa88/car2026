@@ -222,7 +222,7 @@ export function addStation(root, inside) {
 // Pedestrian railings along the pale edge of the forecourt, 30 cm outside the
 // asphalt. Every opening between two runs is 4.5 m wide.
 const railings = [
-  [[-4140.5,-1959.42],[-4142.61,-1962.41]],
+  [[-4126.75,-1960.3],[-4141.12,-1960.3],[-4142.61,-1962.41]],   // コンクリートの角で折れて、ふちに沿って東へ(2026-12-29)
   [[-4145.2,-1966.09],[-4148.29,-1970.47],[-4149.02,-1970.98]],
   [[-4152.72,-1973.54],[-4154.91,-1975.05],[-4159.75,-1975.05]],
   [[-4164.25,-1975.04],[-4174.87,-1974.87]],
@@ -260,7 +260,7 @@ export function addStationRailings(root, height) {
   mesh.position.set(-4168, 0, -1952);   // the distance cull reads this
   root.add(mesh);
   return (x, z, r) => {
-    if (x < -4198 || x > -4136 || z < -1980 || z > -1926) return false;
+    if (x < -4198 || x > -4125 || z < -1980 || z > -1926) return false;
     return runs.some(([a, b, dx, dz, l]) => {
       const t = T.MathUtils.clamp(((x - a) * dx + (z - b) * dz) / l, 0, 1);
       return (a + t * dx - x) ** 2 + (b + t * dz - z) ** 2 < (r + 0.05) ** 2;
