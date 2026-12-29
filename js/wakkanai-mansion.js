@@ -1,4 +1,4 @@
-// 大河原侯爵邸(架空の洋館。利用者の写真を参考に設計)。はじめ稚内公園の近くに建て、丘の上(水色の線)へ丸ごと移し、駐車場のある正面を西の海へ向けた。
+// 大河原侯爵別邸(架空の洋館。利用者の写真を参考に設計)。はじめ稚内公園の近くに建て、丘の上(水色の線)へ丸ごと移し、駐車場のある正面を西の海へ向けた。
 // 建物の座標は u = 正面から見て右(南)、y = 上、v = 正面(西)へ。原点は敷地の正面の辺の真ん中。
 import * as T from '../lib/three.module.js';
 export const mansionPlot=[[-5692.75,2435.25],[-5684.75,2357.25],[-5709.25,2353.75],[-5719,2436.75]];
@@ -6,7 +6,7 @@ export const mansionPlot=[[-5692.75,2435.25],[-5684.75,2357.25],[-5709.25,2353.7
 export const mansionParking=[[-5720,2439.5],[-5724.25,2439],[-5741.75,2438.5],[-5730.75,2351.5],[-5712.2,2352.8]];
 export const mansionLawn=[[-5713.2,2436],[-5718.8,2436.6],[-5709.1,2354],[-5703.5,2354.6]];
 const site={x:-5714.1,z:2395.25,yaw:1.4538+Math.PI},GROUND=91;
-export const mansionPlace=['大河原侯爵邸',-5701.7,2395.6,79,25,1.4538];
+export const mansionPlace=['大河原侯爵別邸',-5701.7,2395.6,79,25,1.4538];
 
 // 尾根の上をならす: 屋敷は水平な台地、駐車場は海のほうへわずかに下る。まわりへは 85 m かけて自然の斜面につなぐ。
 // 海側は、尾根の出っぱりを削るだけで盛らない(正面から海が見えるように)
@@ -45,7 +45,7 @@ function tile(size,paint){
 let seed=11;const rnd=()=>(seed=Math.imul(16807,seed)>>>0)/4294967296;
 
 export function mansion(root,height){
-  const group=new T.Group();group.name='大河原侯爵邸';
+  const group=new T.Group();group.name='大河原侯爵別邸';
   const base=GROUND+.02;group.position.set(site.x,base,site.z);group.rotation.y=site.yaw;root.add(group);
   const lists={},put=(name,p,q,n,c)=>{const l=lists[name]??={p:[],u:[],n:[],c:[]};l.p.push(...p);l.u.push(...q);l.n.push(...n);l.c.push(...c)};
   const tint=new T.Color(),A=new T.Vector3(),B=new T.Vector3(),C=new T.Vector3(),N=new T.Vector3(),M=new T.Matrix4(),NM=new T.Matrix3();
@@ -198,7 +198,7 @@ export function mansion(root,height){
     g.setAttribute('position',new T.Float32BufferAttribute(l.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(l.n,3));
     if(mats[name].map||name==='ivy')g.setAttribute('uv',new T.Float32BufferAttribute(l.u,2));
     if(mats[name].vertexColors)g.setAttribute('color',new T.Float32BufferAttribute(l.c,3));
-    const m=new T.Mesh(g,mats[name]);m.name='大河原侯爵邸 '+name;group.add(m);
+    const m=new T.Mesh(g,mats[name]);m.name='大河原侯爵別邸 '+name;group.add(m);
   }
   document.body.dataset.mansion=Object.entries(lists).map(([k,l])=>k+l.p.length/9).join(' ');
 

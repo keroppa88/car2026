@@ -27,7 +27,7 @@ import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, b
 import { crematoriumActivity } from './wakkanai-crematorium.js?v=2';
 import { oilDepot, depotPlot, depotPaving } from './wakkanai-tanks.js?v=3';
 import { villa } from './wakkanai-villa.js?v=1';
-import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=6';
+import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=7';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
 import { baseFence, gatePaving } from './wakkanai-fence.js?v=2';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
@@ -242,7 +242,7 @@ export async function buildWakkanai(root, config, lights) {
   extendHillLanes(roads);
   endMansionRoad(roads);
   radarRoads(roads);   // 稚内分屯地の構内の道
-  // 大河原侯爵邸: もとの場所の駐車場をなくし、移った先の駐車場と小さい家 2 軒を置く
+  // 大河原侯爵別邸: もとの場所の駐車場をなくし、移った先の駐車場と小さい家 2 軒を置く
   moveMansionHouses(houses);
   {const i=cover.parking.findIndex(p=>p[0][0]===-4658.1&&p[0][1]===-1367.8);if(i>=0)cover.parking[i]=mansionParking;}
   // 丘の駐車場(1673,45): 中まで入っていた道は入口で終わりにして、赤い線の中は駐車場の舗装 1 枚にする
