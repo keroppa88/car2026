@@ -935,8 +935,8 @@ MAP_CONFIGS.route66 = {
 export const MENU_GROUPS = [
   { key: 'driving', label: 'Driving', desc: 'Enjoy Drift Driving.', courses: [
     ['akagi', 'あの漫画の舞台'],
-    ['harunako', 'あの漫画の舞台'],
     ['haruna', 'あの漫画の舞台'],
+    ['harunako', 'あの漫画の舞台'],
     ['tokyo', '架空の都市コース'],
     ['fuji', 'あの有名サーキット'],
     ['indy', '適当オーバルコース'],
