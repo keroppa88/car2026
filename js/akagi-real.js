@@ -398,6 +398,33 @@ function extendEnds(course) {
 // 丸い輪郭は、ふちから飛び出す葉で崩す(利用者の指示)。元の絵(osm-city.js)とほかのマップは変えない
 const CROWNS = [[.92, .06, .55, .27], [.80, .03, .62, .25], [.55, .03, .70, .22], [.95, .14, .55, .29], [.70, .05, .66, .30], [.85, .08, .58, .24]];   // [幅, 上, 下, 色あい]: osm-city.js の TREE_KINDS と同じ
 
+// 榛名山のコンクリートの範囲(利用者の指示): 急な崖は、下から「木が生えている手前」まで全部コンクリート、その上は草地と木。
+// 低い所(2.5m 未満)から木が生えている斜面・低い段・ゆるい斜面・短い物は、下から上まで草地。bankGrass(座標の線)で決めた所も草地。
+// T(道の点 × 左右ごとの「コンクリートは道の端から何 m まで」)を書き換え、その場所がコンクリートの崖の所かを答える関数を返す
+function byTrees({ T, at, off, row, n, course }) {
+  const G = 8, LOW = 2.5, trees = new Map(); for (const [x, , z] of [...course.treePts, ...course.treeFill]) { const k = Math.floor(x / G) * 8192 + Math.floor(z / G); if (!trees.has(k)) trees.set(k, []); trees.get(k).push([x, z]); }
+  const reach = (x, z, [[ax, az], [bx, bz]]) => { const u = bx - ax, w = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * u + (z - az) * w) / (u * u + w * w))); return Math.hypot(ax + u * t - x, az + w * t - z); };
+  const face = Array.from({ length: 2 * n }, (_, s) => {
+    if (T[s] <= .6) return null; const g = s * row, X = (k) => at[(g + k) * 3], Y = (k) => at[(g + k) * 3 + 1], Z = (k) => at[(g + k) * 3 + 2], O = (k) => off(g + k); let k = 0, foot = 0;
+    for (let q = 0; q < 6; q++) for (const l of course.bankGrass) if (reach(X(q), Z(q), l) < 3) return null;
+    while (k + 1 < row && O(k) < T[s] - .05) k++; for (let q = 1; q <= k; q++) if (Y(q) < Y(foot)) foot = q;
+    const cut = Y(k) - Y(foot), angle = Math.atan2(cut, Math.max(.1, O(k) - O(foot))) * 180 / Math.PI, y1 = Y(k) + 6;
+    while (k + 1 < row && O(k + 1) > O(k) && Y(k + 1) < y1 && Y(k + 1) - Y(k) > .7 * (O(k + 1) - O(k))) k++;   // 削った所の上へ、急な斜面が続く所まで
+    const ax = X(foot), az = Z(foot), L = Math.hypot(X(k) - ax, Z(k) - az) || 1, u = (X(k) - ax) / L, w = (Z(k) - az) / L, cx = (ax + X(k)) / 2, cz = (az + Z(k)) / 2, R = L / 2 + 6; let low = L;
+    for (let a = Math.floor((cx - R) / G); a <= (cx + R) / G; a++) for (let b = Math.floor((cz - R) / G); b <= (cz + R) / G; b++) for (const [x, z] of trees.get(a * 8192 + b) || []) { const e = (x - ax) * u + (z - az) * w; if (e > -1 && e < low && Math.abs((x - ax) * w - (z - az) * u) < 4.5) low = e; }   // いちばん下の木
+    const top = Math.max(0, low - (low < L ? .8 : 0)); let h = Y(k) - Y(foot); for (let q = foot; q < k; q++) { const e = O(q + 1) - O(foot); if (e >= top) { const e0 = O(q) - O(foot); h = Y(q) + (Y(q + 1) - Y(q)) * (top - e0) / Math.max(.01, e - e0) - Y(foot); break; } }
+    return { h, angle, top: O(foot) + top, x: ax + u * top, z: az + w * top, fx: ax, fz: az };
+  });
+  const spots = [];
+  for (const side of [0, n]) {
+    const on = Array.from({ length: n }, (_, i) => { const f = face[side + i]; return !!f && f.h >= LOW && f.angle >= 22; }), run = (v, i) => { let j = i; while (j < n && on[j] === v) j++; return j; };
+    for (let i = 0; i < n;) { const j = run(on[i], i); if (!on[i] && i && j < n && j - i <= 4 && face.slice(side + i, side + j).every(Boolean)) on.fill(true, i, j); i = j; }
+    for (let i = 0; i < n;) { const j = run(on[i], i); if (on[i] && j - i < 6) on.fill(false, i, j); i = j; }
+    for (let i = 0; i < n; i++) { const f = face[side + i]; T[side + i] = on[i] ? f.top + .3 : .6; if (on[i]) spots.push([f.x, f.z], [f.fx, f.fz]); }
+  }
+  document.body.dataset.concrete = String(spots.length / 2 * 3);
+  return (x, z) => spots.some(([a, b]) => Math.hypot(a - x, b - z) < 8);
+}
 // 道わきの斜面の点ごとに、まわりとならした向き(xyz)と、壁の上端の線までの距離(w)、道のりを持たせる。面の形は変えない
 function smoothBanks(course) {
   const { routeS, route, scenery } = course, all = []; scenery.traverse((o) => { if (o.isMesh && o.userData.bank) all.push(o); }); if (!all.length) return;
@@ -426,6 +453,7 @@ function smoothBanks(course) {
   const off = (g) => { const f = g - g % row, r = Math.floor(g % (n * row) / row), d = (h) => Math.hypot(at[h * 3] - route[r].x, at[h * 3 + 2] - route[r].z); return d(g) - d(f); };
   let T = new Float32Array(2 * n).fill(.6);
   for (const o of all) if (o.userData.level === 'fine') { const { id, wall } = o.userData.bank; for (let i = 0; i < id.length; i++) if (wall[i]) { const s = Math.floor(id[i] / row), d = off(id[i]); if (d > T[s]) T[s] = d; } }
+  const hard = course.isAkagi ? null : byTrees({ T, at, off, row, n, course });   // 榛名山: 木のある斜面は草、木のない急な崖は上から下までコンクリート
   for (let pass = 0; pass < 4; pass++) { const M = T.slice(); for (let s = 0; s < 2 * n; s++) { const i = s % n; T[s] = (M[i ? s - 1 : s] + M[s] * 2 + M[i < n - 1 ? s + 1 : s]) / 4; } }
   for (const o of all) {
     const { id, wall } = o.userData.bank, m = id.length, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3), k = o.geometry.getAttribute('color').array;
@@ -437,6 +465,6 @@ function smoothBanks(course) {
   }
   // すき間をふさいだ面のうち、コンクリートの下に当たる所
   scenery.traverse((o) => { const W = o.isMesh && o.geometry.userData.stone; if (!W) return; const g = o.geometry, p = g.getAttribute('position'), r = g.getAttribute('normal'), m = p.count, bank = new Float32Array(m * 4), extra = new Float32Array(m * 3);
-    for (let i = 0; i < m; i++) { bank[i * 4] = r.getX(i); bank[i * 4 + 1] = r.getY(i); bank[i * 4 + 2] = r.getZ(i); bank[i * 4 + 3] = W[i] ? 3 : -3; extra[i * 3 + 2] = 9; extra[i * 3] = 1; extra[i * 3 + 1] = p.getX(i) * .7 + p.getZ(i) * .7; }
+    for (let i = 0; i < m; i++) { bank[i * 4] = r.getX(i); bank[i * 4 + 1] = r.getY(i); bank[i * 4 + 2] = r.getZ(i); bank[i * 4 + 3] = W[i] && (!hard || hard(p.getX(i), p.getZ(i))) ? 3 : -3; extra[i * 3 + 2] = 9; extra[i * 3] = 1; extra[i * 3 + 1] = p.getX(i) * .7 + p.getZ(i) * .7; }
     g.setAttribute('bank', new THREE.BufferAttribute(bank, 4)); g.setAttribute('extra', new THREE.BufferAttribute(extra, 3)); });
 }

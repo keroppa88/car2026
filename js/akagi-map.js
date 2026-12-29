@@ -334,7 +334,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   const underFlat = (x, z) => cliffSink(x, z) || (onOsmRoad(x, z, 0.6, true) ? 0.12 : 0) || (lots.some((A) => x >= A.x0 - 1 && x <= A.x1 + 1 && z >= A.z0 - 1 && z <= A.z1 + 1 && (inPoly(A, x, z) || edgeDist(A, x, z) < 1)) ? 0.3 : slabs.some((A) => x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1 && inPoly(A, x, z)) ? 0.25 : aprons.some((A) => x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1 && inPoly(A, x, z)) ? 0.2 : 0);   // 板の駐車場の下の地面は 25cm 下げる
   // 歩道: 塗った紫の線を、道の点ごとの「左・右に歩道あり」に置きかえる(路肩をのばした帯として、道に沿って作る)
   const WALK = 2.0, walk = [new Uint8Array(n), new Uint8Array(n)];   // [左, 右]
-  for (const line of data.sidewalks || []) for (let k = 0; k + 1 < line.length; k++) {
+  for (const line of [...(data.sidewalks || []), ...(real && data.sidewalksReal || [])]) for (let k = 0; k + 1 < line.length; k++) {
     const [ax, az] = line[k], [bx, bz] = line[k + 1], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 1.5));
     for (let t = 0; t <= m; t++) { const x = ax + (bx - ax) * t / m, z = az + (bz - az) * t / m, r = nearestRoute(x, z); if (r.i < 0 || r.d > EDGE + 4) continue;
       const q = route[r.i], nn = tangents[r.i]; walk[(x - q.x) * nn.x + (z - q.z) * nn.z > 0 ? 0 : 1][r.i] = 1; }
@@ -404,6 +404,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
     }
     return h;
   };
+  const onWalk = (x, z) => { const q = nearestRoute(x, z); return q.i >= 0 && q.d < EDGE + WALK + .4 && walk[(x - route[q.i].x) * tangents[q.i].x + (z - route[q.i].z) * tangents[q.i].z > 0 ? 0 : 1][q.i] === 1; };   // 歩道の上(車道との間もふくむ)
   // 舗装のふちの外の細かい地面(榛名山の実写風)
   const verge = real && !akagi ? vergeMaker({ shapes: [...lots.filter((L) => !L.cliff), ...aprons.map((A) => ({ ...A, holes: true }))], inPoly, edgeDist, H, T, roadAt, EDGE, cuts, inCut,
     blocked: (x, z) => inAny(slabs, x, z) || sideRoads.some((P) => inPoly(P, x, z)) || onOsmRoad(x, z, 0, true) || (data.terraces || []).some((P) => inPoly((P.box ||= region(P.pts)), x, z)) }) : null;
@@ -1593,7 +1594,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
     const nearApron = (x, z) => parkAprons.some((A) => x > A.x0 - 25 && x < A.x1 + 25 && z > A.z0 - 25 && z < A.z1 + 25 && (inPoly(A, x, z) || edgeDist(A, x, z) < 25));
     const spots = [];
     const noTuft = (data.noTrees || []).map(region);   // 脇道(塗った所)には草の株を生やさない
-    const tryAt = (x, z) => { if (verge && (T(x, z) - H(x, z) > .8 || Math.hypot(H(x + .8, z) - H(x - .8, z), H(x, z + .8) - H(x, z - .8)) / 1.6 > .85)) return;   /* 榛名山の実写風: コンクリートの崖・急な斜面には生やさない(赤城山と同じ) */ const r = roadAt(x, z); if (!r || r.d < EDGE + 0.3 || inPaint(x, z) || aprons.some((A) => inPoly(A, x, z)) || lots.some((L) => inPoly(L, x, z) || edgeDist(L, x, z) < 0.4) || onOsmRoad(x, z, 0.2, true) || noTuft.some((P) => inPoly(P, x, z))) return; spots.push([x, H(x, z) - 0.02, z]); };
+    const tryAt = (x, z) => { if (verge && (onWalk(x, z) || T(x, z) - H(x, z) > .8 || Math.hypot(H(x + .8, z) - H(x - .8, z), H(x, z + .8) - H(x, z - .8)) / 1.6 > .85)) return;   /* 榛名山の実写風: コンクリートの崖・急な斜面には生やさない(赤城山と同じ) */ const r = roadAt(x, z); if (!r || r.d < EDGE + 0.3 || inPaint(x, z) || aprons.some((A) => inPoly(A, x, z)) || lots.some((L) => inPoly(L, x, z) || edgeDist(L, x, z) < 0.4) || onOsmRoad(x, z, 0.2, true) || noTuft.some((P) => inPoly(P, x, z))) return; spots.push([x, H(x, z) - 0.02, z]); };
     for (const P of meadows) {   // 芝生の帯(拡張の近くのものだけ)
       if (!nearApron((P.x0 + P.x1) / 2, (P.z0 + P.z1) / 2)) continue;
       for (let x = P.x0; x <= P.x1; x += 0.9) for (let z = P.z0; z <= P.z1; z += 0.9) { const tx = x + (rnd() - 0.5) * 0.8, tz = z + (rnd() - 0.5) * 0.8; if (inPoly(P, tx, tz)) tryAt(tx, tz); }
@@ -2543,7 +2544,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
     if (mesh === ground && !data.noCanopy) for (let k = 0; k < pos.count; k++) mask[k] *= 1 - THREE.MathUtils.smoothstep(dRoad[k], 40, 70);   // 木陰の模様は道の近く(40m まで、70m で消える)だけ。遠くの山に波のしま模様を出さない(利用者の指示)
     mesh.geometry.setAttribute('canopyMask', new THREE.BufferAttribute(mask, 1));
   }
-  const softGroundAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt' || oldAsphAt(x, z)) return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
+  const softGroundAt = (x, z) => { if (verge && onWalk(x, z)) return false;   /* 歩道の上と、歩道と車道の間には草を生やさない(利用者の指示) */ const gp = paintedAt(x, z); if (gp === 'asphalt' || gp === 'dirt' || oldAsphAt(x, z)) return false; if (inPaint(x, z) || parkings.some((P) => inPoly(P, x, z)) || aprons.some((P) => inPoly(P, x, z)) || sideRoads.some((P) => inPoly(P, x, z))) return false; const r = roadAt(x, z); return !r || r.d > R + SHOULDER + 0.3; };   // 駐車場は舗装
   // 砂煙の出る所: 草地と、砂・土の所(舗装は出ない)
   const dustAt = (x, z) => { const gp = paintedAt(x, z); if (gp === 'asphalt' || oldAsphAt(x, z)) return false; const r = roadAt(x, z); if (r && r.d <= R + SHOULDER + 0.3) return false; return !!gp || inAny(sands, x, z) || softGroundAt(x, z); };
   const start = data.start ?? 0, goal = data.goal ?? n - 1;
@@ -2734,7 +2735,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { isAkagi: akagi, dustAt, onDeck, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { isAkagi: akagi, bankGrass: data.bankGrass || [], dustAt, onDeck, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
