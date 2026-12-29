@@ -6,7 +6,7 @@ import { nearbyInstances } from './wakkanai-nearby.js?v=3';
 import { buildTaxis, RANK } from './tokyo-taxi.js?v=2';
 import { PEOPLE } from './wakkanai-people.js?v=20261228-tk2';
 import { sprites, poses } from './harunako-visitors.js?v=20261228-tk2';
-import { tokyoTalk } from './tokyo-talk.js?v=1';
+import { tokyoTalk } from './tokyo-talk.js?v=2';
 import { loadNet, createTraffic } from './tokyo-traffic.js?v=7';
 
 // 板の人(いつも視点の方を向き、見る角度で正面・後ろ・横の絵にかわる。稚内・榛名湖と同じ)
