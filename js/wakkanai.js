@@ -1,6 +1,7 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261229-round1';
 import {curbs} from './wakkanai-curbs.js?v=20';
+import { dropDeadEnds } from './wakkanai-deadends.js?v=1';
 import { roundCorners, moveJoints } from './wakkanai-round.js?v=3';
 import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=9';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
@@ -249,6 +250,7 @@ export async function buildWakkanai(root, config, lights) {
   bendQuayRoad(roads);
   bendCemeteryRoad(roads);
   moveJoints(roads);
+  dropDeadEnds(roads);
   // Pull this corner building back from the pavement. The centre is chosen so
   // its brick colour, picked from the coordinates, stays the same.
   for(const house of houses)if(house[0]===-40986&&house[1]===-16641)house.splice(0,4,-41002,-16636,144,165);
