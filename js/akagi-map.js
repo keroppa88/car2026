@@ -143,7 +143,8 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
     for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[i][0]) * (z - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c;
     return c;
   };
-  const edgeDist = (P, x, z) => { let best = Infinity; const q = P.pts;
+  const edgeDist = (P, x, z) => { const far = Math.max(P.x0 - x, x - P.x1, P.z0 - z, z - P.z1); if (far > 60) return far;   // 遠い時はおおよそでよい(読み込みを速く。くらべる距離はどこも 25m まで)
+    let best = Infinity; const q = P.pts;
     for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const ax = q[j][0], az = q[j][1], dx = q[i][0] - ax, dz = q[i][1] - az, t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z)); }
     return best; };
   const meadows = (data.meadows || []).map(region), bushes = (data.bushes || []).map(region), parkings = (data.parkings || []).map(region);
