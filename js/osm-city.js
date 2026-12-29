@@ -1011,6 +1011,7 @@ function buildHighways(data, g, onRoad) {
     });
     const half = (i, sd) => (hw.wl ? (sd < 0 ? hw.wl[i] : hw.wr[i]) : hw.ws ? hw.ws[i] / 2 : hw2);   // 中心から左(sd<0)・右(sd>0)のふちまで
     const open = (i, sd) => hw.wm && (hw.wm[i] & (sd < 0 ? 1 : 2));   // そのふちは別の帯の路面の上(合流・分岐): 壁高欄・白線を作らない
+    const shared = (i, sd) => hw.wm && (hw.wm[i] & (sd < 0 ? 4 : 8));   // となりの帯の壁を使う所(tools/tokyo_tidy/onewall.py): 白線だけ描く
     const at = (i, off, y) => {
       if ((hw.ws || hw.wl) && Math.abs(off) > hw2 - 2) off += Math.sign(off) * (half(i, Math.sign(off)) - hw2);   // はしの物は点ごとの幅に合わせる(つなぎ目のすき間をなくす)
       return [p[i][0] + N[i][0] * off, y, p[i][2] + N[i][1] * off];
@@ -1048,7 +1049,7 @@ function buildHighways(data, g, onRoad) {
           for (const c of holeAround([Q(a, -1), Q(b, -1), Q(b, 1), Q(a, 1)], hw.u ? data.decks : null)) for (let e = 1; e + 1 < c.length; e++) MASK.push(...c[0], ...c[e], ...c[e + 1]);
         }
       }
-      const in_ = (j, sd) => sd * (hw2 - (open(j, sd) ? 0 : .12));   // 路面のふちが壁の外へ黒い線になって見えないように、壁の中で止める
+      const in_ = (j, sd) => sd * (hw2 - (open(j, sd) || shared(j, sd) ? 0 : .12));   // 路面のふちが壁の外へ黒い線になって見えないように、壁の中で止める
       quad(R, at(i, in_(i, -1), t0), at(i + 1, in_(i + 1, -1), t1), at(i + 1, in_(i + 1, 1), t1), at(i, in_(i, 1), t0));
       quad(dig ? S : U0, at(i, hw2, b0), at(i + 1, hw2, b1), at(i + 1, -hw2, b1), at(i, -hw2, b0));    // 裏
       for (const sd of [-1, 1]) {
@@ -1056,6 +1057,10 @@ function buildHighways(data, g, onRoad) {
         const under = dig && hw.u && (hw.u[i] & (sd < 0 ? 1 : 2));
         u0 = under ? roof : y0 < 0 ? Math.max(t0 + WALL, WALL) : t0 + WALL; u1 = under ? roof : y1 < 0 ? Math.max(t1 + WALL, WALL) : t1 + WALL;
         if (op0 && op1) continue;   // 合流・分岐で別の帯の路面とつながっている側
+        if (shared(i, sd) && shared(i + 1, sd)) {
+          const l0 = sd * (hw2 - .6), l1 = sd * (hw2 - .75), a = at(i, l0, t0 + .02), b = at(i + 1, l0, t1 + .02), c = at(i + 1, l1, t1 + .02), d = at(i, l1, t0 + .02);
+          if (!op0 && !op1) sd > 0 ? quad(W, a, b, c, d) : quad(W, b, a, d, c); continue;
+        }
         const o = sd * hw2, oi = sd * (hw2 - WT);
         // 片方のはしだけ開いている区間は、閉じている側の半分だけ壁を作る(開いた側の路面に壁がはみ出さない)
         const cut = (P, Q, atStart) => (atStart ? [P.map((v, k) => (v + Q[k]) / 2), Q] : [P, P.map((v, k) => (v + Q[k]) / 2)]);
@@ -1077,6 +1082,7 @@ function buildHighways(data, g, onRoad) {
     // トンネル・覆われた区間の口(hw.pt)と、掘割のはしで続きの道がない所(地図の端): 中が暗いトンネルを 12m 作る
     for (const [i, j, e] of [[0, 1, 0], [n - 1, n - 2, 1]]) {
       const y = p[i][1], isP = hw.pt ? hw.pt[e] : 0;
+      if (isP === -1) continue;   // 先に別の帯の掘割が続いている(onewall.py)
       if (!isP && (y > -1 || (ends.get(EK(p[i])) || 0) > 1)) continue;
       if (y > -1) {   // 地面より上で覆いに入る口: コンクリートの覆い(屋根・横の壁・口の上の壁)と暗い中
         const dx = p[i][0] - p[j][0], dz = p[i][2] - p[j][2], l = Math.hypot(dx, dz) || 1, fx = dx / l * 12, fz = dz / l * 12;
@@ -1985,7 +1991,9 @@ function buildWater(data, g, wallsOnly = false) {
   ];
   const maskMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   if (data.pillars && !wallsOnly) {   // TOKYO: 岸の壁のない所のすき間から空が見えないように、水の底より下に大きな水面を 1 枚敷く
-    const [x0, z0, x1, z1] = data.bounds, p = []; ribbon([[x0 - 300, (z0 + z1) / 2], [x1 + 300, (z0 + z1) / 2]], z1 - z0 + 600, -RIVER_DEPTH - .08, p); const m = flatMesh(p, WATER); cityWater(m.material); m.material.polygonOffset = false; m.renderOrder = -1.9; m.userData.noLift = true; m.name = 'water-under'; g.add(m);
+    // data.dry(tools/tokyo_tidy/onewall.py): 首都高の掘割。板より深い道が水に沈んで見えるので、そこは切り抜く
+    const [x0, z0, x1, z1] = data.bounds, dry = data.dry || [], big = { o: [[x0 - 300, z0 - 300], [x1 + 300, z0 - 300], [x1 + 300, z1 + 300], [x0 - 300, z1 + 300]], h: dry.map((d) => d.o) };
+    const m = polyFill([big, ...dry.flatMap((d) => d.h.map((o) => ({ o, h: [] })))], -RIVER_DEPTH - .08, WATER); cityWater(m.material); m.material.polygonOffset = false; m.renderOrder = -1.9; m.userData.noLift = true; m.name = 'water-under'; g.add(m);
   }
   const inAnyWater = (x, z) => data.water.some((w) => pointIn(w.o, x, z) && !(w.h || []).some((h) => pointIn(h, x, z)));
   for (const s of sets) {
@@ -2960,12 +2968,16 @@ function buildFront(f, g) {
   const W = Math.min(f.w * 0.62, 14);
   // 白い枠の両側の袖壁(建物から 2.6m 張り出す)
   for (const sd of [-1, 1]) {
-    const px = f.x + tx * sd * (W + 5) / 2 + f.nx * 1.3, pz = f.z + tz * sd * (W + 5) / 2 + f.nz * 1.3;
-    const bx = { p: [], n: [] }; boxInto(bx, px, 13.5, pz, 0.4, 27, 2.6, Math.atan2(f.nx, f.nz));
+    // 本体の屋根(高さ 20m)より上は、枠の裏が見えないように奥へ 5m 続ける
+    const put = (o, side, h, w, d0, d1) => boxInto(o, f.x + tx * side + f.nx * (d0 + d1) / 2, h / 2, f.z + tz * side + f.nz * (d0 + d1) / 2, w, h, d1 - d0, Math.atan2(f.nx, f.nz));
+    const bx = { p: [], n: [] }; put(bx, sd * (W + 5) / 2, 27, 0.4, -5, 2.6);
+    // 枠と、本体の横の壁のはし(横 9.4m / 10m)の間をふさぐ壁
+    const [end, back] = sd < 0 ? [9.36, -.3] : [9.97, -.92], a = (W + 5) / 2 - .2; put(bx, sd * (a + end) / 2, 20.05, end - a, back - 1.6, back);
     g.add(solidMesh(bx, new THREE.MeshLambertMaterial({ color: 0xf2f1ee })));
   }
-  const top = { p: [], n: [] }; boxInto(top, f.x + f.nx * 1.3, 27.2, f.z + f.nz * 1.3, W + 5.4, 0.6, 2.6, Math.atan2(f.nx, f.nz));
+  const top = { p: [], n: [] }; boxInto(top, f.x - f.nx * 1.2, 27.2, f.z - f.nz * 1.2, W + 5.4, 0.6, 7.6, Math.atan2(f.nx, f.nz));
   g.add(solidMesh(top, new THREE.MeshLambertMaterial({ color: 0xf2f1ee })));
+  quad(W + 5, 18, 27, -4.99, new THREE.MeshLambertMaterial({ color: 0xf2f1ee, side: THREE.DoubleSide }));   // 枠の裏(屋根の上)
   quad(W + 5, 0, 27, 2.6, new THREE.MeshLambertMaterial({ color: 0xf2f1ee, side: THREE.DoubleSide }));   // 白い枠
   quad(W, 0, 24, 2.7, new THREE.MeshLambertMaterial({ color: 0x15171a, side: THREE.DoubleSide }));       // 黒い開口
   quad(W * 0.78, 6.5, 6.5 + W * 0.78 * 1.45, 2.8, new THREE.MeshLambertMaterial({ map: makeJpxSign(), side: THREE.DoubleSide }));   // 看板(入口の上)
@@ -3022,7 +3034,8 @@ function buildLandmarks(lm, g, wallMats, roofMat, tokyoMat = null) {
       }
     }
     if (tris.length) landmarkWalls(TW, tris, top, i + 1, TF);
-    for (let k = 0; k < L.roofs.length; k += 3) { if (temple) { const y = L.roofs[k + 1]; RP.push(L.roofs[k], y, L.roofs[k + 2]); RC.push(.30, .285, .26); continue; } RP.push(L.roofs[k], L.roofs[k + 1], L.roofs[k + 2]); RC.push(rcol.r, rcol.g, rcol.b); }
+    const inFront = (k) => L.front && [0, 3, 6].some((q) => { const x = L.roofs[k - k % 9 + q] - L.front.x, z = L.roofs[k - k % 9 + q + 2] - L.front.z; return x * L.front.nx + z * L.front.nz > .3 && Math.abs(z * L.front.nx - x * L.front.nz) < L.front.w / 2 + 1; });   // 正面玄関の前に張り出した屋根は消す
+    for (let k = 0; k < L.roofs.length; k += 3) { if (inFront(k)) continue; if (temple) { const y = L.roofs[k + 1]; RP.push(L.roofs[k], y, L.roofs[k + 2]); RC.push(.30, .285, .26); continue; } RP.push(L.roofs[k], L.roofs[k + 1], L.roofs[k + 2]); RC.push(rcol.r, rcol.g, rcol.b); }
   });
   if (TW) for (const m of [...TW.meshes(tokyoMat, 'plateau-landmarks'), ...TF.meshes(tokyoMat, 'plateau-detail')]) g.add(m);
   for (const L of lm.landmarks) if (L.front) buildFront(L.front, g);
@@ -3219,7 +3232,7 @@ export function snapshotCitySurfaceLayers(data) {
   return layers;
 }
 
-const TOKYO_CHUNKS = 'b760b561';   // 地区ファイルの版(tools/tokyo_tidy/bake.py が書き換える)
+const TOKYO_CHUNKS = '7f1a3e4e';   // 地区ファイルの版(tools/tokyo_tidy/bake.py が書き換える)
 export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, surfaceUrl = null, startAt = null) {
   let panorama = null, updateSignals = null, range = null;
   let terrainMesh = null, onTerrain = null;
