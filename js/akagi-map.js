@@ -730,7 +730,7 @@ export function buildAkagiMap(data, { akagi = true, lake = null } = {}) {
       for (let d = 0; d < w.fade - 1e-6; d += L) for (let c = 0; c < 10; c++) if (rnd() > Math.pow(d / w.fade, 0.8) * 1.05) chips.push([d, d + L, -half + c * C, -half + (c + 1) * C]);
       line('GunmaCenterLine', chips);
     }
-    const stops = [w.fade + w.gap, ...far.filter((d) => d > w.fade + w.gap)];
+    const last = far.at(-1) - (w.end || 0), stops = [w.fade + w.gap, ...far.filter((d) => d > w.fade + w.gap && d < last), last];   // end: 先でまたカーブに入る時、その手前 end m で白線を切る
     line('GunmaEdgeLine', stops.slice(1).map((d, k) => [stops[k], d, -half, half]));
   }
   // ---- 道の両わきの細かい地面(路肩の外から 30m)。山側の崖はグレー(吹き付けのコンクリート)、崖の下と谷側の斜面は草、奥は森の暗い影 ----
