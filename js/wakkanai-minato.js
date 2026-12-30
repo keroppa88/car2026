@@ -89,6 +89,7 @@ export function minato(mesh,roads,h,ground,grain) {
   const solid=s=>s<7 || (s>23&&s<94) || s>176;
   const pier=s=>Math.abs(s-115)<1.05||Math.abs(s-140)<1.05;
   const supports=[];
+  const OPEN=5.8;   // 西の入口: 大通りの歩道にかかる所は、柵も縁石も置かない(利用者の赤線 2026-12-31)
   let post=-3;
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i],s=(a.s+b.s)/2;
@@ -103,11 +104,15 @@ export function minato(mesh,roads,h,ground,grain) {
     for(const f of [-1,1]){
       const v=f*4.36;
       strip(f*3.52,f*3.68,.024,.024,0xf2efdb);
-      strip(f*4.48,f*4.48,-.62,.24,concrete);
-      strip(f*4.18,f*4.18,0,.24,concrete);
-      strip(f*4.18,f*4.48,.24,.24,rail);
-      for(const y of [.56,.96])strip(v,v,y,y+.14,rail);
-      if(a.s-post>=2.6){
+      const open=b.s<=OPEN;
+      strip(f*4.48,f*4.48,-.62,open?0:.24,concrete);
+      if(!open){
+        strip(f*4.18,f*4.18,0,.24,concrete);
+        strip(f*4.18,f*4.48,.24,.24,rail);
+        for(const y of [.56,.96])strip(v,v,y,y+.14,rail);
+        if(a.s<=OPEN)quad(concrete,a.at(f*4.18,0),a.at(f*4.48,0),a.at(f*4.48,.24),a.at(f*4.18,.24));   // 縁石の端のふた
+      }
+      if(!open&&(a.s-post>=2.6||a.s<=OPEN)){
         const edge=(y,k)=>[a.x+a.nx*v-a.nz*k,a.at(v,y)[1],a.z+a.nz*v+a.nx*k];
         quad(rail,edge(.23,-.065),edge(.23,.065),edge(1.1,.065),edge(1.1,-.065));
         quad(rail,a.at(v-.065,.23),a.at(v+.065,.23),a.at(v+.065,1.1),a.at(v-.065,1.1));
@@ -118,7 +123,7 @@ export function minato(mesh,roads,h,ground,grain) {
         for(const p of [a,b])quad(concrete,p.at(-4,-.61),p.at(4,-.61),p.at(4,-10),p.at(-4,-10));
       }else strip(f*3.72,f*3.72,-.6,-.9,0x718887);
     }
-    if(a.s-post>=2.6)post=a.s;
+    if(b.s>OPEN&&(a.s-post>=2.6||a.s<=OPEN))post=a.s;
   }
   for(const [color,xyz] of batches){
     const g=new T.BufferGeometry();
@@ -163,7 +168,7 @@ export function minato(mesh,roads,h,ground,grain) {
   function blocked(x,z,r){
     const p=locate(x,z);
     if(!p)return false;
-    if(upper)return p.d+r>4.18;
+    if(upper)return p.s>OPEN&&p.d+r>4.18;
     if(p.s<5||p.s>length-5)return false;
     return p.d<4+r&&supports.some(([a,b])=>p.s>=a-r&&p.s<=b+r);
   }
