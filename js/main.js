@@ -382,7 +382,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let savedFog;                      // 地図表示中に退避するフォグ
 
   // 緊急指令(ミッション)の状態。ワンダーランドのみ。init 内で有効化する。
-  let missionScenarios = [];        // [{ car:'nissan180sx3.vox', msg:'...' }]
+  let missionScenarios = [];        // [{ car:'nissan2.vox', msg:'...' }]
   let missionCpuCars = [];          // 読み込み済み CPU 車 [{url, mesh}]
   let missionRingWps = null;        // 犯人ルートのフォールバック
   let missionRoutes = null;         // 犯人が走る候補コース群(毎回ランダムに選ぶ)
@@ -8100,7 +8100,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       .filter((r) => r && r.length >= 2);
     missionEnabled = missionScenarios.length > 0 && missionCpuCars.length > 0;
     // 犯人と同じ「車種」(色違い含むベースモデル)は一般CPU車から一切除外する。
-    // 例: 犯人が nissan180sx3(白の180SX)なら nissan180sx0/1/2 も出さない。
+    // 例: 犯人が nissan2(青の日産セダン)なら、色違いの日産セダンも出さない。
     const scenarioModels = new Set(missionScenarios.map((s) => voxBaseModel(s.car)));
     const trafficCars = cpuCars.filter((c) => !scenarioModels.has(voxBaseModel(c.url)));
     const trafficMeshes = trafficCars.map((c) => c.mesh);
@@ -10278,9 +10278,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
     } catch (_) { /* フォールバックへ */ }
     return [
-      { car: 'nissan180sx3.vox', msg: '本部より緊急指令!管内で銀行強盗が発生した。逃亡中の白い日産180SXを追跡、確保せよ。' },
       { car: 'keitora03.vox', msg: '本部より緊急指令!管内で銅線ケーブルの盗難が発生した。逃亡している緑の軽トラを追跡、確保せよ。' },
-      { car: 'nissan180sx2.vox', msg: '本部より緊急指令!管内で宝石店強盗が発生した。逃走中の赤い日産180SXを追跡、確保せよ。' },
       { car: 'nissan2.vox', msg: '本部より緊急指令!管内でひったくりが多発している。逃走中の青い日産セダンを追跡、確保せよ。' },
       { car: 'nissan3.vox', msg: '本部より緊急指令!管内で車上荒らしが発生した。逃走中の黄色い日産セダンを追跡、確保せよ。' },
     ];

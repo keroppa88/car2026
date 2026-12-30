@@ -33,6 +33,7 @@
 | `nissan180sx.glb` | 上の 2 つを 1 つにまとめた、ゲームで使っていた物 |
 | `nissan180sx.jpeg` | 選択画面の写真 |
 | `glb-car.js` | この車を読み込み、タイヤ・灯火を動かすプログラム |
+| `mission.txt` | 廃止した緊急指令 2 本(逃走中の 180SX を追うミッション) |
 | `nissan180sx.patch` | 共通プログラム(`js/main.js`・`js/game-config.js`)に入れていた所の一覧(差分) |
 
 戻す時は、`nissan180sx.glb` を `model/`、`nissan180sx.jpeg` を `picture/`、`glb-car.js` を `js/` へ置き、`git apply warehouse/180SX/nissan180sx.patch`(版番号の行は手で直す)。
