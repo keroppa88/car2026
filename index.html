@@ -416,11 +416,13 @@
     -webkit-text-stroke: 3px #fff; paint-order: stroke fill; }
   .select-kicker { margin: 0 0 28px; color: #ff8c1a; letter-spacing: .38em; }
   .select-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .select-grid.cars { grid-template-columns: repeat(3, minmax(0, 300px)); justify-content: center; }   /* 車は横に 3 台(Subaru GC8 を右端に) */
+  .select-grid.cars { grid-template-columns: repeat(4, minmax(0, 300px)); justify-content: center; }   /* 車は横に 4 台。横が足りない画面は 2 台ずつ 2 段(利用者の指示) */
   /* 分野(Cruising / Driving / Others)は 3 つ、コースは横に 3 枚ずつ。最後の段が半端なときは真ん中に寄せる */
   #course-grid, #car-grid { display: flex; flex-wrap: wrap; justify-content: center; }
   #course-grid .select-card, #car-grid .select-card { box-sizing: border-box; flex: 0 0 calc((100% - 32.1px) / 3); }
-  #car-grid .select-card { max-width: 300px; }
+  #car-grid .select-card { flex-basis: calc((100% - 48.1px) / 4); max-width: 300px; min-height: 0; }
+  #car-grid .select-card img { height: auto; aspect-ratio: 432 / 213; }   /* 写真の比のまま。車の前後が切れないように */
+  #game-select.courses #car-screen { width: min(1290px, 100%); }
   #group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .group-mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: var(--shot); }
   .group-mosaic img { width: 100%; height: calc((var(--shot) - 4px) / 2); object-fit: cover; border-radius: 5px; }
@@ -545,13 +547,19 @@
     #title-back-btn { bottom: 58px; min-width: 112px; padding: 6px 16px; font-size: 13px; }
   }
 
+  /* 縦向きのタブレットなど: 車は 2 台ずつ 2 段 */
+  @media (max-width: 900px) and (min-height: 501px) {
+    #car-grid .select-card { flex-basis: calc((100% - 16.1px) / 2); }
+  }
+
   /* 24 インチなどの大きい画面: カードと文字を大きく */
   @media (min-width: 1500px) and (min-height: 800px) {
     #game-select { --shot: clamp(170px, 19vh, 210px); }
     #game-select.courses .select-screen { width: min(1290px, 100%); }
     #car-grid .select-card { max-width: none; }
     .select-grid { gap: 20px; }
-    #course-grid .select-card, #car-grid .select-card { flex-basis: calc((100% - 40.1px) / 3); }
+    #course-grid .select-card { flex-basis: calc((100% - 40.1px) / 3); }
+    #car-grid .select-card { flex-basis: calc((100% - 60.1px) / 4); }
     .select-card strong { font-size: 19px; }
     .group-card strong { font-size: 26px; }
     .select-desc { font-size: 16px; }
@@ -568,7 +576,7 @@
     .select-card { padding: 8px; gap: 7px; }
     #course-grid .select-card { flex-basis: calc((100% - 50.1px) / 6); }
     #course-grid .select-card strong { font-size: clamp(10px, 1.42vw, 13px); }
-    #car-grid .select-card { flex-basis: calc((100% - 20.1px) / 3); max-width: 210px; }
+    #car-grid .select-card { flex-basis: calc((100% - 30.1px) / 4); max-width: 210px; }
     #car-grid .select-card strong { font-size: 14px; }
     body.is-mobile #group-grid { grid-template-columns: repeat(3, 1fr); }
     body.is-mobile #game-select.courses #group-grid { width: min(640px, 100%); }
@@ -724,7 +732,7 @@ window.__loading = (() => {
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261231-a57';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261231-a58';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -889,7 +897,7 @@ window.__loading = (() => {
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261231-f14');
+    import('./js/main.js?v=20261231-f15');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

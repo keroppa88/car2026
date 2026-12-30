@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a57';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a58';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -1224,6 +1224,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     z > 1.5 && y > 0.5 && y < 0.75 && Math.abs(x) > 0.55
     && Math.min(r, g, b) > 0.5
     && Math.abs(r - g) < 0.1 && Math.abs(g - b) < 0.1;
+  // nissan180sxz02(NISSAN 180SX): 開いた格納式ライトの白い四角。両端の低い白・ナンバーは光らない
+  const isNissanLampFace = (r, g, b, x, y, z) =>
+    z > 1.8 && y > 0.62 && y < 0.9 && Math.abs(x) > 0.4
+    && Math.min(r, g, b) > 0.5
+    && Math.abs(r - g) < 0.1 && Math.abs(g - b) < 0.1;
   const mapWhiteGlowMeshes = [];     // 地表以外の白面(窓・トンネル照明)の夜間発光
 
   function makeGlowTexture(r, g, b) {
@@ -1443,6 +1448,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
       if (!(r > 0.5 && b < r * 0.2 && g > r * 0.1)) continue;   // 黄〜橙(緑が赤の 1 割より多い。真っ赤は除く)
       if (z / 4 < 1.8) continue;
+      if (([I[i], I[i + 1], I[i + 2], I[i + 5]].reduce((a, c) => a + P.getY(c), 0)) / 4 < (CAR_CONFIGS[PLAYER_CAR_KEY].signalMinY ?? 0)) continue;
       const dst = x > 0 ? idx.left : idx.right;   // 車のローカル +x が左
       for (let j = 0; j < 6; j++) dst.push(I[i + j]);
       let y = 0; for (const c of [I[i], I[i + 1], I[i + 2], I[i + 5]]) y += P.getY(c);
@@ -5511,6 +5517,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   const RESERVED_VOX_FILES = new Set([
     PLAYER_CAR_FILE.toLowerCase(),
     'toyota86n.vox',                 // 夜間用のプレイヤー車。CPUには使わない
+    'nissan180sxz01.vox', 'nissan180sxz02.vox',   // 自車の NISSAN 180SX(昼・ライト点灯)。CPUには使わない
   ]);
   const FALLBACK_CPU_VOX_FILES = [
     'nissan0.vox', 'nissan1.vox', 'volvo.vox', 'toyotaprobox.vox',
@@ -7394,18 +7401,23 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
     // 夜間用の自車(toyota86n.vox): フロントライトが開いた夜仕様。
     // 黄色部分(ライト)は発光させる。読み込めない場合は昼の車のまま走る。
-    if (PLAYER_CAR_KEY === 'toyota86') {
+    // NISSAN 180SX も同じ(nissan180sxz02.vox)。
+    const nightModel = PLAYER_CAR_KEY === 'toyota86' ? 'vox/toyota86n.vox?v=20260718-1' : CAR_CONFIGS[PLAYER_CAR_KEY].nightModel;
+    if (nightModel) {
       try {
-        const nightCar = await VOX.load('vox/toyota86n.vox?v=20260718-1', { scale: VOXEL_SCALE });
-        playerNightMesh = buildPlayerNightMesh(nightCar, isToyotaLampFace, 0xffee66);
+        const nightCar = await VOX.load(nightModel, { scale: VOXEL_SCALE });
+        playerNightMesh = PLAYER_CAR_KEY === 'toyota86' ? buildPlayerNightMesh(nightCar, isToyotaLampFace, 0xffee66)
+          : buildPlayerNightMesh(nightCar, isNissanLampFace, 0xfff6d8);
         playerNightMesh.rotation.y = MODEL_YAW;
         playerNightMesh.position.y = -CAR_SINK;
         playerNightMesh.visible = vehicleLightsShouldBeVisible();
         player.tilt.add(playerNightMesh);
         playerDayMesh = playerCarMesh;
         playerDayMesh.visible = !vehicleLightsShouldBeVisible();
+        // 180SX は開いたライトの面そのものが光るので、前の光の玉は使わない
+        if (PLAYER_CAR_KEY !== 'toyota86') for (const sprite of player.group.userData.nightLights?.userData.headSprites ?? []) sprite.visible = false;
       } catch (error) {
-        console.warn('toyota86n.vox を読み込めなかったため、夜間も昼の車を使います。', error);
+        console.warn(nightModel + ' を読み込めなかったため、夜間も昼の車を使います。', error);
       }
     } else if (PLAYER_CAR_KEY === 'volvo240' || PLAYER_CAR_KEY === 'subarugc8') {
       // Volvo・Subaru GC8 は同じモデルのまま、フロントの白いライトを夜に発光させる。
