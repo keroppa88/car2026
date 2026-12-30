@@ -20,7 +20,7 @@ export const CAR_CONFIGS = {
   nissan180sx: {
     label: 'NISSAN 180SX',
     preview: 'picture/nissan180sx.jpeg?v=3',
-    model: 'model/nissan180sx.glb?v=1',   // 利用者が作った GLB。js/glb-car.js が読む
+    model: 'model/nissan180sx.glb?v=2',   // 利用者が作った GLB(消灯・点灯の 2 つを 1 つにまとめた物)。js/glb-car.js が読む
     bonnetCam: [1.2, 0.6],                 // ボンネット視点のカメラ(高さ・前後)。ボンネットが低い車なので、少し後ろから見る
     scale: 1.03,                          // ほかの車(長さ 4.5〜4.6m)に合わせる
     groundOffset: 0.02,

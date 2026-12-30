@@ -33,9 +33,10 @@ const shine = (g, color) => { const m = new T.Mesh(g, new T.MeshBasicMaterial({ 
 export async function loadGlbCar(renderer, url, { scale = 1, glow } = {}) {
   const src = (await new GLTFLoader().loadAsync(url)).scene, car = new T.Group(); car.name = 'GLB の自車';
   car.add(src); car.updateMatrixWorld(true);
-  const day = sky(renderer, false), dark = sky(renderer, true), mats = new Map(), wheels = [];
+  const day = sky(renderer, false), dark = sky(renderer, true), mats = new Map(), wheels = [], onOnly = [], offOnly = [];   // on_ / off_ で始まる名前: ライトを点けた時だけ / 消した時だけ出す部品
   src.traverse((o) => {
-    if (o.isMesh) { mats.set(o.material.name, [...(mats.get(o.material.name) || []), o.material]); if (o.material.name === 'glass') { o.renderOrder = 2; o.material.depthWrite = false; } }
+    if (o.isMesh) { mats.set(o.material.name, [...(mats.get(o.material.name) || []), o.material]); if (o.material.name === 'glass') { o.renderOrder = 2; o.material.depthWrite = false; } if (o.material.name === 'headlight_glow') { o.renderOrder = 4; o.material.depthWrite = false; o.material.toneMapped = false; } }
+    if (/^on_/.test(o.name)) onOnly.push(o); else if (/^off_/.test(o.name)) offOnly.push(o);
     const w = /^Wheel_([FR])([LR])$/.exec(o.name); if (w) wheels.push({ turn: o, spin: o.children[0], front: w[1] === 'F', side: w[2] === 'L' ? 1 : -1, yaw: w[2] === 'L' ? 0 : Math.PI });
   });
   const all = [...new Set([...mats.values()].flat())], reflect = all.filter((m) => m.isMeshStandardMaterial), red = mats.get('red') || [];
@@ -56,17 +57,15 @@ export async function loadGlbCar(renderer, url, { scale = 1, glow } = {}) {
       m.add(sp);
     }
   }
-  // 夜の前の灯(両端の白い所)
-  const lamp = shine(pick(car, ['Clear'], (x, y, z) => z > 2), 0xfff6d8); car.add(lamp);
+  const light = (on) => { for (const o of onOnly) o.visible = on; for (const o of offOnly) o.visible = !on; }; light(false);
   car.scale.setScalar(scale);
-  let speedWas = 0;
   car.userData.glbCar = {
     signals,
     // speed: 前向きの速さ m/s, steer: 前輪の角度(左が +), lights: 灯火, brake: ブレーキ
     update(dt, speed, steer, night, lights, brake) {
-      mode(!!night); speedWas = speed;
-      for (const w of wheels) { w.spin.rotation.x = (w.spin.rotation.x + speedWas * dt / (R * scale) * w.side) % TURN; if (w.front) w.turn.rotation.set(0, w.yaw + T.MathUtils.clamp(steer, -.6, .6), 0); }
-      lamp.visible = !!lights; for (const m of red) m.emissiveIntensity = brake ? 1.6 : lights ? .6 : 0;
+      mode(!!night);
+      for (const w of wheels) { w.spin.rotation.x = (w.spin.rotation.x + speed * dt / (R * scale) * w.side) % TURN; if (w.front) w.turn.rotation.set(0, w.yaw + T.MathUtils.clamp(steer, -.6, .6), 0); }
+      light(!!lights); for (const m of red) m.emissiveIntensity = brake ? 1.6 : lights ? .6 : 0;
     },
   };
   return car;

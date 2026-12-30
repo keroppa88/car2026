@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261230-a54';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261230-a55';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -7351,7 +7351,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
   async function init() {
     const [playerCarMesh, tree1, tree2] = await Promise.all([
-      PLAYER_CAR_GLB ? import('./glb-car.js?v=1').then((m) => m.loadGlbCar(renderer, PLAYER_CAR_GLB, { scale: CAR_CONFIGS[PLAYER_CAR_KEY].scale, glow: headGlowTex })) : VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
+      PLAYER_CAR_GLB ? import('./glb-car.js?v=2').then((m) => m.loadGlbCar(renderer, PLAYER_CAR_GLB, { scale: CAR_CONFIGS[PLAYER_CAR_KEY].scale, glow: headGlowTex })) : VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
       TOUGE_COURSE ? null : VOX.load('vox/object/tree01.vox', { scale: TREE_SCALE }),
       TOUGE_COURSE ? null : VOX.load('vox/object/tree02.vox', { scale: TREE_SCALE }),
     ]);
