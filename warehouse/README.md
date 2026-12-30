@@ -23,6 +23,20 @@
 
 `wangan/`・`machinami2/` のファイルを元の場所(`map/`・`tools/wangan/`・`js/`)へ戻し、`retired-maps.patch` を逆向きに当てる(`git apply -R warehouse/retired-maps.patch`)。本筋のプログラムがその後変わっていて当たらない時は、`js-20261227/` の写しを見て手で戻す。
 
+## 2026-12-31 に廃止した自車
+
+`180SX/`: 自車の「NISSAN 180SX」(利用者が作った GLB)。
+
+| ファイル | 中身 |
+|---|---|
+| `smooth-fixed-v2.glb`・`smooth-fixed-v2-lights-on.glb` | 利用者の最終版(消灯・点灯) |
+| `nissan180sx.glb` | 上の 2 つを 1 つにまとめた、ゲームで使っていた物 |
+| `nissan180sx.jpeg` | 選択画面の写真 |
+| `glb-car.js` | この車を読み込み、タイヤ・灯火を動かすプログラム |
+| `nissan180sx.patch` | 共通プログラム(`js/main.js`・`js/game-config.js`)に入れていた所の一覧(差分) |
+
+戻す時は、`nissan180sx.glb` を `model/`、`nissan180sx.jpeg` を `picture/`、`glb-car.js` を `js/` へ置き、`git apply warehouse/180SX/nissan180sx.patch`(版番号の行は手で直す)。
+
 ## それより前からある物
 
 `main-check.mjs`・`mus.py`・`musiclist.txt`・`roadside_summer.zip`・`wakkanai-old.png`

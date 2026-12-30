@@ -1,0 +1,105 @@
+diff --git a/js/game-config.js b/js/game-config.js
+index 674ee33..1f30dfd 100644
+--- a/js/game-config.js
++++ b/js/game-config.js
+@@ -17,6 +17,14 @@ export const CAR_CONFIGS = {
+     model: 'vox/subaru05.vox',
+     groundOffset: 0.02,
+   },
++  nissan180sx: {
++    label: 'NISSAN 180SX',
++    preview: 'picture/nissan180sx.jpeg?v=3',
++    model: 'model/nissan180sx.glb?v=3',   // 利用者が作った GLB(消灯・点灯の 2 つを 1 つにまとめた物)。js/glb-car.js が読む
++    bonnetCam: [1.2, 0.6],                 // ボンネット視点のカメラ(高さ・前後)。ボンネットが低い車なので、少し後ろから見る
++    scale: 1.03,                          // ほかの車(長さ 4.5〜4.6m)に合わせる
++    groundOffset: 0.02,
++  },
+ };
+ 
+ // ルート66(driving_us_s)のループ順。108区間で1周。
+diff --git a/js/main.js b/js/main.js
+index 613f29a..5c8b880 100644
+--- a/js/main.js
++++ b/js/main.js
+@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
+ import { VOX } from './vox.js';
+ import { AUDIO } from './audio.js?v=20261224-furnace1';
+ import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
+-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261230-a52';
++import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a56';
+ import { CAR2_CPU_ROUTE } from './car2-route.js';
+ import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
+ import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
+@@ -1099,6 +1099,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+   const nightLampGroups = [];        // 車両・街灯を含む完全夜間用の灯火
+   const vehicleLampGroups = [];      // 薄暗い天候でも点灯する車両灯火だけ
+   let playerHeadlights = [];         // 自車の前方約5mだけ照らす実光源(左右2灯)
++  let playerGlb = null;              // GLB の自車の動く部分(タイヤ・灯火)
+   let playerDayMesh = null;          // 昼の自車(toyota86.vox)
+   let playerNightMesh = null;        // 夜の自車(toyota86n.vox: ライト拡大版)
+ 
+@@ -1503,6 +1504,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+   function addTurnSignals(tilt, carMesh) {
+     const box = tilt.userData.bodyBox;
+     if (!box) return;
++    const glb = carMesh.userData.glbCar;   // GLB の車は、橙のレンズそのものを光らせる
++    if (glb) { turnSignalSprites.left.push(...glb.signals.left); turnSignalSprites.right.push(...glb.signals.right); return; }
+     // 光は車体の輪郭からはみ出さない大きさ・位置にする(横は車体の端から内へ寄せる)。
+     const SIZE = 0.36;
+     const hw = Math.max(0.4, Math.min(Math.abs(box.min.x), Math.abs(box.max.x)) - SIZE / 2 - 0.08);
+@@ -5504,6 +5507,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+   // タイトル画面の選択に応じてユーザー車を切り替える。
+   // 車の vox は CAR_CONFIGS の model(vox/ のファイル)を使う(Volvo 240・Subaru GC8 など)。
+   const PLAYER_CAR_FILE = CAR_CONFIGS[PLAYER_CAR_KEY].model.replace(/^vox\//, '');
++  const PLAYER_CAR_GLB = /\.glb/.test(CAR_CONFIGS[PLAYER_CAR_KEY].model) ? CAR_CONFIGS[PLAYER_CAR_KEY].model : null;   // 利用者の GLB の車
+   const PLAYER_CAR_VOX = 'vox/' + encodeURIComponent(PLAYER_CAR_FILE) + '?v=20260715-1';
+ 
+   // vox/ 直下の .vox はすべて車両。選択中のプレイヤー車だけ CPU 車から除外する。
+@@ -7347,7 +7351,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+ 
+   async function init() {
+     const [playerCarMesh, tree1, tree2] = await Promise.all([
+-      VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
++      PLAYER_CAR_GLB ? import('./glb-car.js?v=2').then((m) => m.loadGlbCar(renderer, PLAYER_CAR_GLB, { scale: CAR_CONFIGS[PLAYER_CAR_KEY].scale, glow: headGlowTex })) : VOX.load(PLAYER_CAR_VOX, { scale: VOXEL_SCALE }),
+       TOUGE_COURSE ? null : VOX.load('vox/object/tree01.vox', { scale: TREE_SCALE }),
+       TOUGE_COURSE ? null : VOX.load('vox/object/tree02.vox', { scale: TREE_SCALE }),
+     ]);
+@@ -7423,6 +7427,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+       }
+     }
+ 
++    playerGlb = playerCarMesh.userData.glbCar ?? null;
++    if (playerGlb) {   // 前の光の玉は使わず(レンズが光る)、後ろの光は赤いランプの位置へ
++      const lamps = player.group.userData.nightLights;
++      for (const sprite of lamps?.children ?? []) if (sprite.position.z < 0) { sprite.position.x = Math.sign(sprite.position.x) * 0.5; sprite.position.y = 0.76; }
++      for (const sprite of lamps?.userData.headSprites ?? []) sprite.visible = false;
++    }
++
+     // 左右2灯を車体前端より前に置き、路面とガードレールを照らす。
+     // ぐんまーは元の光量10倍・到達距離8倍・同距離での照射幅3倍。
+     // 遠方へ照準を移し、距離減衰も緩めて山道の先まで明るさを保つ。
+@@ -10407,6 +10418,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+       input = clamp((keys['arrowleft'] ? 1 : 0) - (keys['arrowright'] ? 1 : 0) + gamepadState.steer, -1, 1);
+     }
+     if (window.__devTool?.on) { throttle = false; handbrake = false; brake = true; input = 0; }   // 開発モード中は車を止める(キーで動かない)
++    player.braking = !!brake;
+     // steering (less lock at speed, extra lock while sliding for counter-steer)
+     const speedAlong = player.vel.x * Math.sin(player.heading) + player.vel.z * Math.cos(player.heading);
+     let lock = 0.55 / (1 + Math.abs(speedAlong) * (player.drifting ? 0.02 : 0.055));
+@@ -12446,7 +12458,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+       // 坂やカーブでボンネットの下(車の中)が見えなくなる。平らでまっすぐの時は前と同じ見え方
+       player.tilt.updateWorldMatrix(true, false);
+       const tm = player.tilt.matrixWorld;
+-      camera.position.set(0, 1.18, 1.2).applyMatrix4(tm);
++      camera.position.set(0, ...(CAR_CONFIGS[PLAYER_CAR_KEY].bonnetCam ?? [1.18, 1.2])).applyMatrix4(tm);   // 高さ・前後の位置
+       camera.up.set(0, 1, 0).transformDirection(tm);
+       camera.lookAt(new THREE.Vector3(0, 0.9, 50).applyMatrix4(tm));
+       sun.position.copy(player.pos).addScaledVector(SUN_DIR, 120);
+@@ -12844,6 +12856,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
+       updateTailTrails(dt);
+       rivalTrail?.update(dt);
+       updateTurnSignals(dt);
++      playerGlb?.update(dt, player.vel.x * Math.sin(player.heading) + player.vel.z * Math.cos(player.heading), player.steer, nightMode, vehicleLightsShouldBeVisible(), player.braking);
+       if(pedestrian?.active){
+         if(selfHiddenInView){player.group.traverse(o=>{if(!o.isLight)o.layers.set(0)});selfHiddenInView=false}
+         if(pauseMode||musicMode)pedestrian.clear();
