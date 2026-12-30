@@ -21,7 +21,7 @@ export const CAR_CONFIGS = {
     label: 'Nissan 180SX',
     preview: 'picture/nissan180sx.jpeg?v=4',   // 利用者の写真
     model: 'vox/nissan180sxz01.vox',           // 利用者の手作り
-    nightModel: 'vox/nissan180sxz02.vox',      // ライトを点けた時(格納式ライトが開いた版)
+    nightModel: 'vox/nissan180sxz02.vox?v=2',      // ライトを点けた時(格納式ライトが開いた版)
     signalMinY: 0.45,                          // これより低い黄色(フォグランプ)は方向指示器にしない
     groundOffset: 0.02,
   },

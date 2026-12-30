@@ -16,7 +16,7 @@ import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a58';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a59';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -5510,7 +5510,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   // タイトル画面の選択に応じてユーザー車を切り替える。
   // 車の vox は CAR_CONFIGS の model(vox/ のファイル)を使う(Volvo 240・Subaru GC8 など)。
   const PLAYER_CAR_FILE = CAR_CONFIGS[PLAYER_CAR_KEY].model.replace(/^vox\//, '');
-  const PLAYER_CAR_VOX = 'vox/' + encodeURIComponent(PLAYER_CAR_FILE) + '?v=20260715-1';
+  const PLAYER_CAR_VOX = 'vox/' + encodeURIComponent(PLAYER_CAR_FILE) + '?v=20261231-1';
 
   // vox/ 直下の .vox はすべて車両。選択中のプレイヤー車だけ CPU 車から除外する。
   // 樹木などのコースオブジェクトは vox/object/ に分離している。
