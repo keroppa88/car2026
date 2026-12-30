@@ -1530,6 +1530,45 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       }
     }
   }
+  // 自車の後ろの赤い灯(利用者の指示)。昼(ライト消灯)は 無灯→ブレーキで 1 段階、夜(ライト点灯)は 1 段階→ブレーキで 2 段階
+  let tailLamps = null;
+  function addTailLamps(tilt, carMesh) {
+    const glows = (tilt.userData.nightLights?.children ?? []).filter((sp) => sp.position.z < 0), group = new THREE.Group();
+    for (const sp of glows) {   // いままでの夜の赤い光の玉を、昼も使えるように移す
+      group.add(sp); sp.userData.size = sp.scale.x;
+      const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xff7a5c, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));   // 2 段階目の明るい芯
+      core.position.copy(sp.position); core.position.z -= 0.02; core.scale.setScalar(sp.userData.size * 0.75); core.renderOrder = 4; core.userData.core = true; group.add(core);
+    }
+    // 赤いランプの面(後ろを向いた、端のほうの真っ赤な所)。車体が赤い Volvo は、後ろの灯の黄色い所を赤く光らせる
+    const geo = carMesh.geometry, idx = [];
+    if (geo?.index && geo.attributes.color) {
+      const C = geo.attributes.color, P = geo.attributes.position, N = geo.attributes.normal, I = geo.index.array;
+      for (let i = 0; i < I.length; i += 6) {
+        const v = I[i], red = C.getX(v), green = C.getY(v);
+        if (N.getZ(v) > -0.5 || red < 0.1 || C.getZ(v) > red * 0.15 || (PLAYER_CAR_KEY === 'volvo240' ? green < red * 0.8 : green > red * 0.15)) continue;
+        const q = [I[i], I[i + 1], I[i + 2], I[i + 5]], x = q.reduce((a, c) => a + P.getX(c), 0) / 4, z = q.reduce((a, c) => a + P.getZ(c), 0) / 4;
+        if (z < -1.8 && Math.abs(x) > 0.3) for (let j = 0; j < 6; j++) idx.push(I[i + j]);
+      }
+    }
+    let lens = null;
+    if (idx.length) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', geo.attributes.position); g.setIndex(idx); g.boundingSphere = geo.boundingSphere?.clone() ?? null;
+      lens = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      lens.rotation.copy(carMesh.rotation); lens.position.copy(carMesh.position); lens.scale.copy(carMesh.scale); lens.renderOrder = 2; group.add(lens);
+    }
+    document.body.dataset.tailLensFaces = String(idx.length / 6);
+    tilt.add(group); tailLamps = { group, glows, lens, level: -1, hold: 0 };
+  }
+  function updateTailLamps(dt) {
+    const t = tailLamps; if (!t) return;
+    t.hold = player.braking ? 0.12 : Math.max(0, t.hold - dt);   // 自動運転の細かいブレーキでちらつかないように
+    const level = (vehicleLightsShouldBeVisible() ? 1 : 0) + (t.hold > 0 ? 1 : 0);
+    if (level === t.level) return;
+    t.level = level; t.group.visible = level > 0; document.body.dataset.tailLamp = String(level);
+    for (const sp of t.group.children) if (sp.userData.core) sp.visible = level > 1;
+    for (const sp of t.glows) { sp.scale.setScalar(sp.userData.size * (level > 1 ? 1.7 : 1)); sp.material.opacity = level > 1 ? 1 : 0.95; }
+    t.lens?.material.color.setHex(level > 1 ? 0xff4a30 : 0xc8160c);
+  }
   function updateTurnSignals(dt) {
     if (!turnSignalSprites.left.length) return;
     turnSignalTime += dt;
@@ -7397,6 +7436,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const p = makeCarGroup(playerCarMesh);
     player.group = p.group;
     player.tilt = p.tilt;
+    addTailLamps(p.tilt, playerCarMesh);
     addTurnSignals(p.tilt, playerCarMesh);   // 方向指示器は全マップ(利用者の指示)
 
     // 夜間用の自車(toyota86n.vox): フロントライトが開いた夜仕様。
@@ -10416,6 +10456,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       handbrake = !!(keys[' '] || keys['z']) || gamepadState.handbrake; // Space・Z / ガムパッドA = ドリフト
       input = clamp((keys['arrowleft'] ? 1 : 0) - (keys['arrowright'] ? 1 : 0) + gamepadState.steer, -1, 1);
     }
+    player.braking = !!brake;
     if (window.__devTool?.on) { throttle = false; handbrake = false; brake = true; input = 0; }   // 開発モード中は車を止める(キーで動かない)
     // steering (less lock at speed, extra lock while sliding for counter-steer)
     const speedAlong = player.vel.x * Math.sin(player.heading) + player.vel.z * Math.cos(player.heading);
@@ -12854,6 +12895,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       updateTailTrails(dt);
       rivalTrail?.update(dt);
       updateTurnSignals(dt);
+      updateTailLamps(dt);
       if(pedestrian?.active){
         if(selfHiddenInView){player.group.traverse(o=>{if(!o.isLight)o.layers.set(0)});selfHiddenInView=false}
         if(pauseMode||musicMode)pedestrian.clear();
