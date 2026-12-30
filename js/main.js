@@ -1539,13 +1539,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xff7a5c, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));   // 2 段階目の明るい芯
       core.position.copy(sp.position); core.position.z -= 0.02; core.scale.setScalar(sp.userData.size * 0.75); core.renderOrder = 4; core.userData.core = true; group.add(core);
     }
-    // 赤いランプの面(後ろを向いた、端のほうの真っ赤な所)。車体が赤い Volvo は、後ろの灯の黄色い所を赤く光らせる
+    // 赤いランプの面(後ろを向いた、端のほうの真っ赤な所)。車体が赤い Volvo は面では見分けられないので、赤い光の玉だけ(黄色い所は光らせない。利用者の指示)
     const geo = carMesh.geometry, idx = [];
-    if (geo?.index && geo.attributes.color) {
+    if (geo?.index && geo.attributes.color && PLAYER_CAR_KEY !== 'volvo240') {
       const C = geo.attributes.color, P = geo.attributes.position, N = geo.attributes.normal, I = geo.index.array;
       for (let i = 0; i < I.length; i += 6) {
         const v = I[i], red = C.getX(v), green = C.getY(v);
-        if (N.getZ(v) > -0.5 || red < 0.1 || C.getZ(v) > red * 0.15 || (PLAYER_CAR_KEY === 'volvo240' ? green < red * 0.8 : green > red * 0.15)) continue;
+        if (N.getZ(v) > -0.5 || red < 0.1 || C.getZ(v) > red * 0.15 || green > red * 0.15) continue;
         const q = [I[i], I[i + 1], I[i + 2], I[i + 5]], x = q.reduce((a, c) => a + P.getX(c), 0) / 4, z = q.reduce((a, c) => a + P.getZ(c), 0) / 4;
         if (z < -1.8 && Math.abs(x) > 0.3) for (let j = 0; j < 6; j++) idx.push(I[i + j]);
       }
