@@ -91,6 +91,7 @@ export function walkingMode(scene,city,player,audio,{maxZoom=28,wide=false}={}){
     }
     mesh.position.set(((x0+x1)/2-15.5)*scale,0,(29.5-(y0+y1)/2)*scale);
     mesh.castShadow=mesh.receiveShadow=false;
+    mesh.renderOrder=1;   // 道の白線より後に描く
     mesh.name=key;
     if(/^(smoke_|light_(06|07|08|09|10))/.test(key)){
       // The two brightest inhalation frames use a different palette index.

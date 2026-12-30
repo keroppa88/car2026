@@ -19,9 +19,22 @@ export function akagiWalk(course) {
       for (let i = 0, n = I ? I.count : p.count; i + 2 < n; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => at[I ? I.getX(i + k) : i + k]); edge(a, b); edge(b, c); edge(c, a); }
     });
   }
+  // 舗装は地面の格子より 5cm 高い。道の上では、その分だけ足を上げる(道の端の 40cm でなだらかに戻す)
+  const route = course.route, half = course.roadHalf ?? 3.5, near = new Map(), R = 16;
+  route.forEach((p, i) => { const key = Math.floor(p.x / R) * 65536 + Math.floor(p.z / R); if (!near.has(key)) near.set(key, []); near.get(key).push(i); });
+  const lift = (x, z) => {
+    let best = Infinity; const a = Math.floor(x / R), b = Math.floor(z / R);
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const i of near.get((a + u) * 65536 + b + v) ?? []) {
+      const p = route[i], q = route[i + 1] ?? p, dx = q.x - p.x, dz = q.z - p.z, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - p.x) * dx + (z - p.z) * dz) / l)) : 0;
+      best = Math.min(best, (p.x + dx * t - x) ** 2 + (p.z + dz * t - z) ** 2);
+    }
+    return .05 * Math.max(0, Math.min(1, (half - Math.sqrt(best)) / .4));
+  };
+  // 白線は走る時のちらつき止めで手前に描いてある。奥行きを書かないようにして、歩く人の足の上に出ないようにする
+  course.group.traverse((o) => { if (o.isMesh && /^Gunma(Center|Edge)Line$/.test(o.name)) o.material.depthWrite = false; });
   return {
     setBlockFrom() {},   // 動かない物だけ
-    heightAt: (x, z) => H(x, z),
+    heightAt: (x, z) => H(x, z) + lift(x, z),
     isBlocked(x, z, r) {
       if (x < minX + 2 || x > maxX - 2 || z < minZ + 2 || z > maxZ - 2) return true;
       const near = cells.get(Math.floor(x / C) * 65536 + Math.floor(z / C)); if (!near) return false;

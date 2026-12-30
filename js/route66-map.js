@@ -119,7 +119,7 @@ export function buildRoute66Map() {
   }
   scenery.add(ridge);
   const mistColor = new THREE.Color();
-  return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: line.lines,
+  return { group, ground, scenery, route, tangents, seam: { offset: { x: P, z: 0 }, startX: 0, endX: P }, seamReach: 1400, climb: 40, mistColor, mistTime: { value: 0 }, wires: line.lines, poles: line.all,
     groundHeightAt, groundNormalAt, surface, gridBounds: { minX: -1500, maxX: P + 1500, minZ: -2300, maxZ: 2300 }, uniforms,
     setAir(horizon, shade) { uniforms.airColor.value.copy(horizon).multiplyScalar(shade < .06 ? .10 : 1); uniforms.shade.value = shade; const air = uniforms.airColor.value; for (const [c, k] of tones) c.setRGB((.26 * shade) * (1 - k) + air.r * .66 * k, (.21 * shade) * (1 - k) + air.g * .76 * k, (.18 * shade) * (1 - k) + air.b * .92 * k); town.lights(shade < .3); },
     updateTufts(x, z) { town.near(x); line.near(x); ridge.position.set(x, 0, z); } };
@@ -324,7 +324,7 @@ function poles(scenery, spot, span) {
   const mesh = (g, material, n) => { const o = new THREE.InstancedMesh(g, material, n); o.count = 0; o.name = 'Route66Pole'; o.frustumCulled = false; o.raycast = () => {}; o.computeBoundingBox = function () { this.boundingBox = new THREE.Box3(new THREE.Vector3(-1e5, 0, -1e5), new THREE.Vector3(1e5, 10, 1e5)); }; scenery.add(o); return o; };   // 箱が大きいのは、動いても影を落とす物に入るように
   const close = [0, 1].map((e) => [mesh(wood(e), timber, 12), mesh(parts(e), plain, 12)]), away = mesh(far, plain, 110); let was = Infinity;
   const near = (x) => { if (Math.abs(x - was) < 25) return; was = x; for (const o of [away, ...close.flat()]) o.count = 0; for (const q of all) { const d = Math.abs(q.x - x); if (d > 3000) continue; if (d < 200) for (const o of close[q.kind]) o.setMatrixAt(o.count++, q.m); else if (away.count < 110) away.setMatrixAt(away.count++, q.m); } for (const o of [away, ...close.flat()]) o.instanceMatrix.needsUpdate = true; };
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, wireMaterial()); l.name = 'Route66Wires'; l.raycast = () => {}; scenery.add(l); return { lines: l, near };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, wireMaterial()); l.name = 'Route66Wires'; l.raycast = () => {}; scenery.add(l); return { lines: l, near, all: all.map((q) => ({ x: q.m.elements[12], z: q.m.elements[14] })) };
 }
 
 // たまに生えているブッシュ。いつもこちらを向く板に、枝と葉の絵

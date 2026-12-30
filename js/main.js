@@ -33,7 +33,7 @@ import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
 import { createMoorGrass } from './moor-real.js?v=7';
 import { createMoorFog } from './moor-fog.js?v=thin3';
-import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=27';
+import { buildRoute66Map, createRoute66Desert } from './route66-map.js?v=28';
 import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
 
 (function () {
@@ -6544,14 +6544,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           : DESERT_COURSE ? buildRoute66Map() : COURSE_KEY === 'moor' ? buildMoorMap(GUNMA_SEED)
           : NEO_COURSE ? buildOriginalMap() : buildGunmaMap(GUNMA_SEED);
         if (lake) {
-          const {walkingMode} = await import('./wakkanai-android.js?v=11');
+          const {walkingMode} = await import('./wakkanai-android.js?v=12');
           const walk = lake.lakeWalk(gunmaCourse);
           pedestrian = walkingMode(scene,walk,player,AUDIO,{maxZoom:WIDE_ZOOM_COURSE?4000:28});
           const {visitors} = await import("./harunako-visitors.js?v=3");
           updateVisitors = visitors(gunmaCourse,walk);
-        } else if (COURSE_KEY === 'akagi') {   // 赤城山: 車を降りて歩ける
-          const [{ walkingMode }, { akagiWalk }] = await Promise.all([import('./wakkanai-android.js?v=11'), import('./akagi-walk.js?v=1')]);
+        } else if (COURSE_KEY === 'akagi' || COURSE_KEY === 'haruna') {   // 赤城山・榛名山: 車を降りて歩ける
+          const [{ walkingMode }, { akagiWalk }] = await Promise.all([import('./wakkanai-android.js?v=12'), import('./akagi-walk.js?v=2')]);
           pedestrian = walkingMode(scene, akagiWalk(gunmaCourse), player, AUDIO, { maxZoom: WIDE_ZOOM_COURSE ? 4000 : 28 });
+        } else if (DESERT_COURSE) {   // ルート66: 車を降りて歩ける
+          const [{ walkingMode }, { route66Walk }] = await Promise.all([import('./wakkanai-android.js?v=12'), import('./route66-walk.js?v=1')]);
+          pedestrian = walkingMode(scene, route66Walk(gunmaCourse), player, AUDIO, { maxZoom: WIDE_ZOOM_COURSE ? 4000 : 28 });
         }
         map = gunmaCourse.group;
         gunmaCourse.setFarShade?.(clamp((Math.max(weatherTopHsl.l, weatherHorizonHsl.l) - 0.45) / (0.894 - 0.45), 0, 1));   // 今の空の明るさに合わせる
@@ -6970,12 +6973,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         const city = tokyoEkiCity, still = city.shadowCasters; tokyoLife = await (await import('./tokyo-life.js?v=25')).tokyoLife(scene, city, { mobile: IS_MOBILE });
         city.traffic = tokyoLife; city.shadowCasters = (focus, radius) => [...still(focus, radius), ...tokyoLife.casters.filter((o) => o.count > 0)];
         const { quickDown } = await import('./down-ray.js?v=3'); window.__quickDown = car2DrivableMeshes.filter((o) => quickDown(o));   // 路面の高さ調べを速く
-        const [{ walkingMode }, { tokyoWalk }] = await Promise.all([import('./wakkanai-android.js?v=11'), import('./tokyo-walk.js?v=1')]); pedestrian = walkingMode(scene, tokyoWalk(city, tokyoLife, window.__quickDown), player, AUDIO, { maxZoom: 4000 }); syncHelp();   // H: 車を降りて歩く
+        const [{ walkingMode }, { tokyoWalk }] = await Promise.all([import('./wakkanai-android.js?v=12'), import('./tokyo-walk.js?v=1')]); pedestrian = walkingMode(scene, tokyoWalk(city, tokyoLife, window.__quickDown), player, AUDIO, { maxZoom: 4000 }); syncHelp();   // H: 車を降りて歩く
       }).catch((e) => console.warn('[tokyo-life]', e));
       if(WAKKANAI_COURSE){
         const {redLoop}=await import('./wakkanai-loop.js?v=3');
         wakLoop=redLoop(tokyoEkiCity.roadAxes);
-        const {walkingMode}=await import('./wakkanai-android.js?v=11');
+        const {walkingMode}=await import('./wakkanai-android.js?v=12');
         pedestrian=walkingMode(scene,tokyoEkiCity,player,AUDIO,{maxZoom:4000,wide:true});
       }
       // 従来の街は見えない支持面を使う。湘南は表示用の実メッシュを直接使う。
