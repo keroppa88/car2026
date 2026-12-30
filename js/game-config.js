@@ -17,6 +17,14 @@ export const CAR_CONFIGS = {
     model: 'vox/subaru05.vox',
     groundOffset: 0.02,
   },
+  nissan180sx: {
+    label: 'NISSAN 180SX',
+    preview: 'picture/nissan180sx.jpeg?v=2',
+    model: 'model/nissan180sx.glb?v=1',   // 利用者が作った GLB。js/glb-car.js が読む
+    bonnetCam: [1.2, 0.6],                 // ボンネット視点のカメラ(高さ・前後)。ボンネットが低い車なので、少し後ろから見る
+    scale: 1.03,                          // ほかの車(長さ 4.5〜4.6m)に合わせる
+    groundOffset: 0.02,
+  },
 };
 
 // ルート66(driving_us_s)のループ順。108区間で1周。
