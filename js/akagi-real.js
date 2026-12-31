@@ -166,6 +166,18 @@ export function dressAkagi(course, scene, sun) {
       vec3 c = vec3(.128, .127, .122) * mix(.72, 1.26, grit) * mix(.76, 1.20, big) * mix(.88, 1.10, mid);
       c *= 1. - .34 * smoothstep(.70, .84, mid * .5 + big * .5) ;
       diffuseColor.rgb = c;`,
+    // 脇道: 駐車場と同じ明るい舗装。vExtra.x: 中心からの横の位置(幅 6m), vExtra.y: 本線の舗装のふちからの距離。両わきは土をはさんで草の色へ、始まりは本線の舗装の色へぼかす
+    lane: `
+      vec2 w = vAt.xz; float d = length(vViewPosition), big = texture2D(akB, w / 33.).b, mid = texture2D(akB, w.yx / 7.7).b, grit = mix(texture2D(akB, w / 1.9).r, .5, smoothstep(18., 60., d));
+      vec3 c = vec3(.128, .127, .122) * mix(.72, 1.26, grit) * mix(.76, 1.20, big) * mix(.88, 1.10, mid); c *= 1. - .34 * smoothstep(.70, .84, mid * .5 + big * .5);
+      float a1 = texture2D(akB, w / 4.3).b - .5, a2 = texture2D(akA, w.yx / 2.1).b - .5;
+      c = mix(vec3(.074, .076, .079) * mix(.70, 1.28, grit), c, smoothstep(.1, 2.2, vExtra.y + a1 * 1.6 + a2 * .8));
+      float into = abs(vExtra.x) - 3., fringe = a1 * .60 + a2 * .34, soil = smoothstep(fringe - .55, fringe + .05, into), turf = smoothstep(fringe - .10, fringe + .30, into);
+      float m2 = texture2D(akB, w / 23.).b, tuft = texture2D(akB, w / 5.3).g * .5 + texture2D(akA, w / 8.3).b * .5, blade = texture2D(akB, w / 1.9).r * .5 + texture2D(akB, w.yx / 3.3).g * .5;
+      vec3 g = mix(vec3(.034, .062, .014), vec3(.074, .098, .026), smoothstep(.25, .80, m2)); g = mix(g, vec3(.128, .116, .050), smoothstep(.52, .84, texture2D(akB, w.yx / 9.7).b) * .55);
+      g *= mix(.50, 1.45, tuft) * mix(1., mix(.45, 1.55, blade), 1. - smoothstep(25., 70., d));
+      c = mix(mix(c, vec3(.074, .062, .040) * mix(.6, 1.4, blade), soil * .70), g, turf);
+      diffuseColor.rgb = c;`,
     line: `
       vec2 w = vAt.xz; float d = length(vViewPosition), wear = texture2D(akB, w / 3.7).b * .55 + texture2D(akB, w / 1.1).r * .45;
       diffuseColor.rgb = mix(diffuseColor.rgb * mix(.72, .98, texture2D(akB, w / 2.3).r), vec3(.095), smoothstep(.60, .74, wear) * .8 * (1. - smoothstep(60., 160., d)));`,
@@ -230,7 +242,7 @@ export function dressAkagi(course, scene, sun) {
   const surface = (o) => {
     if (!o.isMesh || Array.isArray(o.material) || o.isInstancedMesh && o.name !== 'GunmaGuardrail') return;
     const name = o.material.name;
-    if (name === 'GunmaRoad' || name === 'GunmaShoulder') { const band = lanes(o.geometry, name); if (!band) extra(o.geometry, flat(0)); o.material = dress(o.material, band ? 'road' : 'lot'); }
+    if (name === 'GunmaRoad' || name === 'GunmaShoulder') { const band = lanes(o.geometry, name); if (!band) extra(o.geometry, flat(0)); o.material = dress(o.material, o.geometry.userData.side ? 'lane' : band ? 'road' : 'lot'); }
     else if (name === 'GunmaCenterLine' || name === 'GunmaEdgeLine') { extra(o.geometry, flat(0)); o.material = dress(o.material, 'line'); }
     else if (name === 'GunmaGrass' && o.geometry.getAttribute('bank')) o.material = dress(o.material, 'bank');
     else if (name === 'GunmaGrass') { extra(o.geometry, flat(1)); o.material = dress(o.material, 'ground'); }
@@ -366,10 +378,12 @@ function extendEnds(course) {
   const look = {}; for (const root of [group, scenery]) root.traverse((o) => { if (o.isMesh && o.material?.name && o.material.visible !== false) look[o.material.name] ||= o.material; });
   const soil = new THREE.MeshLambertMaterial({ name: 'GunmaGrass', vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   for (const [e, q] of [[n - 1, n - 6], [0, 5]]) {
+    const bare = e && course.source.roadside?.clear;   // 榛名山のふもと側: まわりを平らな草地にしたので、道だけをまっすぐに(ガードレールも山もなし)
     const A = route[e], B = route[q], l = Math.hypot(A.x - B.x, A.z - B.z), fx = (A.x - B.x) / l, fz = (A.z - B.z) / l, slope = (A.y - B.y) / l, sx = fz, sz = -fx;
     const at = (k, o) => [A.x + fx * k * STEP + sx * o, A.z + fz * k * STEP + sz * o];
+    if (bare) scenery.traverse((o) => { if (o.name !== 'akagi-roadside') return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const s = (p.getX(i) - A.x) * fx + (p.getZ(i) - A.z) * fz, w = (p.getX(i) - A.x) * sx + (p.getZ(i) - A.z) * sz; if (s > .3 && Math.abs(w) < EDGE + .4) p.setY(i, Math.min(p.getY(i), A.y + slope * s - .4)); } });   // 終わりから先へ少し出ている草の面が、道の上に出ないように
     // 道の高さ: 同じ傾きで続け、地面にもぐる所は地面の上へ
-    const want = Array.from({ length: N + 1 }, (_, k) => k ? Math.max(A.y + slope * k * STEP, ...[-RAIL, -2.4, 0, 2.4, RAIL].map((o) => course.groundHeightAt(...at(k, o)) + .25)) : A.y), y = want.map((_, k) => { let s = 0, m = 0; for (let d = -4; d <= 4; d++) { s += k + d < 0 ? A.y + slope * (k + d) * STEP : want[Math.min(N, k + d)]; m++; } return Math.max(s / m, want[k]); }); y[0] = A.y;
+    const want = Array.from({ length: N + 1 }, (_, k) => k ? Math.max(A.y + slope * k * STEP, ...[-RAIL, -2.4, 0, 2.4, RAIL].map((o) => course.groundHeightAt(...at(k, o)) + .25)) : A.y), y = bare ? want.map((_, k) => A.y + slope * k * STEP) : want.map((_, k) => { let s = 0, m = 0; for (let d = -4; d <= 4; d++) { s += k + d < 0 ? A.y + slope * (k + d) * STEP : want[Math.min(N, k + d)]; m++; } return Math.max(s / m, want[k]); }); y[0] = A.y;
     const ribbon = (offs, height, colour) => {
       const p = [], c = [], idx = [], w = offs.length;
       for (let k = 0; k <= N; k++) offs.forEach((o, i) => { const [x, z] = at(k, o); p.push(x, height(k, o, x, z), z); if (colour) c.push(...colour(o)); if (k < N && i + 1 < w) { const a = k * w + i; idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); } });
@@ -381,6 +395,7 @@ function extendEnds(course) {
     add('GunmaRoad', track(ribbon([-R, R], flat(0))), look.GunmaRoad);
     for (const s of [-1, 1]) { const sort = (a, b) => [a * s, b * s].sort((u, v) => u - v);
       add('GunmaShoulder', track(ribbon(sort(R, EDGE), flat(-.01))), look.GunmaShoulder); add('GunmaEdgeLine', ribbon(sort(R - .25, R - .1), flat(.02)), look.GunmaEdgeLine);
+      if (bare) continue;
       const v = [], P = (k, h) => { const [x, z] = at(k, RAIL * s); return [x, y[k] + h, z]; };
       for (let k = 0; k < N; k++) v.push(...P(k, .45), ...P(k + 1, .45), ...P(k + 1, .8), ...P(k, .45), ...P(k + 1, .8), ...P(k, .8));
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); add('GunmaGuardrail', g, look.GunmaGuardrail, scenery);
@@ -390,7 +405,7 @@ function extendEnds(course) {
     add(line, ribbon([-.075, .075], flat(.02)), look[line]);
     // 土手: ガードレールの外 60cm までは平ら(柱が浮いて見えないように)、その先はゆるく、まわりの地面へ下りる
     const VERGE = RAIL + .6, offs = [-34, -24, -16, -11, -VERGE - 1.5, -VERGE, -EDGE, EDGE, VERGE, VERGE + 1.5, 11, 16, 24, 34], grass = [.17, .26, .08], wood = [.02, .035, .015];
-    add('akagi-roadside', ribbon(offs, (k, o, x, z) => { const d = Math.abs(o) - VERGE, h = course.groundHeightAt(x, z); if (d <= 0) return y[k] - .06; const down = Math.max(h - .15, y[k] - .06 - (d < 1.6 ? .25 * d : .375 + .5 * (d - 1.5))); return Math.abs(o) >= 34 ? Math.min(h, down) - .6 : down; }, (o) => (Math.abs(o) < 9 ? grass : wood)), soil, scenery);
+    add('akagi-roadside', ribbon(offs, (k, o, x, z) => { const d = Math.abs(o) - VERGE, h = course.groundHeightAt(x, z); if (d <= 0) return y[k] - .06; const down = Math.max(h - .15, y[k] - .06 - (d < 1.6 ? .25 * d : .375 + .5 * (d - 1.5))); return Math.abs(o) >= 34 ? Math.min(h, down) - .6 : down; }, (o) => (bare || Math.abs(o) < 9 ? grass : wood)), soil, scenery);
   }
 }
 

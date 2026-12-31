@@ -1,3 +1,4 @@
+import { gardenWall, harunaRoadside, levelEnd } from './haruna-roadside.js?v=1';
 import * as THREE from '../lib/three.module.js';
 import { himeyuriEntrance } from './akagi-himeyuri.js?v=1';
 import { shinsakaEntrance, ranchSign, maebashiSign } from './akagi-shinsaka.js?v=1';
@@ -90,6 +91,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   // 高さはちょうど -300m(-3000)の所は「コースから見えないので捨てた所」(榛名湖)。sunk に印を付け、その三角形は作らない
   for (const T of [data.ground, data.mid, data.far]) if (T && T.hd && !T.h) { const h = new Float32Array(T.nx * T.nz), sk = new Uint8Array(T.nx * T.nz); let any = false; for (let j = 0; j < T.nz; j++) { let a = 0; for (let i = 0; i < T.nx; i++) { const k = j * T.nx + i; a += T.hd[k]; h[k] = a / 10; if (a === -3000) { sk[k] = 1; any = true; } } } T.h = h; if (any) T.sunk = sk; delete T.hd; }
   const dropSunk = (idx, sk) => { if (!sk) return idx; const out = []; for (let t = 0; t + 2 < idx.length; t += 3) { const a = idx[t], b = idx[t + 1], c = idx[t + 2]; if (!sk[a] && !sk[b] && !sk[c]) out.push(a, b, c); } return out; };
+  if (real && data.roadside?.clear) levelEnd(data, route);   // ふもとの直線の先: 何もない草地に(js/haruna-roadside.js)
   const G = data.ground, cols = G.nx - 1, lines = G.nz - 1;
   const minX = G.x0, minZ = G.z0, maxX = G.x0 + cols * G.cell, maxZ = G.z0 + lines * G.cell;
   const R = AKAGI_ROAD_HALF, EDGE = R + SHOULDER, STRIP = 30;   // STRIP: 道の両わきの細かい地面の幅(路肩の外から)
@@ -152,7 +154,8 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   const darkAreas = (data.darkAreas || []).map(region);
   const meadowCol = (x, z) => inAny(meadows, x, z) && !darkAreas.some((A) => x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1 && inPoly(A, x, z));
   // 真上の絵(tools/topview/apply_paint.py)で決めた所: 道の高さのアスファルトの拡張(aprons)・木々(woods)
-  const aprons = (data.aprons || []).map(region), woods = (data.woods || []).map(region);
+  const SIDE = (real && data.roadside?.side) || null;   // 榛名山の実写風: まっすぐに作りなおす脇道 { road: osmRoads の番号, line, w, off: 使わない舗装(aprons)の番号 }
+  const aprons = (data.aprons || []).filter((_, k) => !SIDE?.off.includes(k)).map(region), woods = (data.woods || []).map(region);
   const sands = (data.sands || []).map(region);
   const cuts = (data.cuts || []).map(region);   // 塗って消した所: アスファルト・砂・脇道をここには作らない(地面は元のまま)
   const inCut = (x, z) => cuts.some((C) => x > C.x0 && x < C.x1 && z > C.z0 && z < C.z1 && inPoly(C, x, z));   // 砂の待避所・横道(tools/haruna/apply_quarter_paint.py)
@@ -180,7 +183,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   });
   flats.push(...sideRoads);
   // OpenStreetMap の、本線以外の道(osmRoads: 見た目だけ。tools/haruna/osm_side_roads.py)。2m おきに区切って、近くを速く探せるように升目へ
-  const osmRoads = (data.osmRoads || []).map((r) => {
+  const osmRoads = (data.osmRoads || []).map((r, k) => (SIDE?.road === k ? { ...r, pts: SIDE.line, w: SIDE.w, side: true } : r)).map((r) => {
     const pts = [], ys = r.ys ? [] : null;   // ys: 道の高さ(秋名湖: 作るときに、ならした地形から決めてある)
     for (let k = 0; k + 1 < r.pts.length; k++) { const [ax, az] = r.pts[k], [bx, bz] = r.pts[k + 1], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 2)); for (let t = 0; t < m; t++) { pts.push([ax + (bx - ax) * t / m, az + (bz - az) * t / m]); if (ys) ys.push(r.ys[k] + (r.ys[k + 1] - r.ys[k]) * t / m); } }
     pts.push(r.pts[r.pts.length - 1]); if (ys) ys.push(r.ys[r.ys.length - 1]);
@@ -1421,6 +1424,31 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
       const inLot = (A, B) => lots.some((L) => L.plane && inPoly(L, (A.x + B.x) / 2, (A.z + B.z) / 2));   // 傾いた平らな駐車場(plane)の中は駐車場の舗装だけ(脇道の帯は描かない)
       const notOnMain = (A, B) => A.main > R * 0.5 && B.main > R * 0.5 && !inCut((A.x + B.x) / 2, (A.z + B.z) / 2) && !inLot(A, B);
       const away = (A, B) => A.main > EDGE + 4 && B.main > EDGE + 4 && !inCut((A.x + B.x) / 2, (A.z + B.z) / 2) && !inLot(A, B);
+      if (r.side) {   // 幅の変わらない脇道。始まりは本線の白線の外でぴったり止め、両わきの草とのさかい目は材質(js/akagi-real.js の lane)でぼかす
+        const [a, b] = [P[0], P[P.length - 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, at = (s, o) => [a[0] + ux * s - uz * o, a[1] + uz * s + ux * o];
+        const prof = (s) => { const f = Math.max(0, Math.min(P.length - 1.001, s / L * (P.length - 1))), k = Math.floor(f); return ys[k] + (ys[k + 1] - ys[k]) * (f - k); };
+        const begin = (o, m) => { let s = 14; while (s > -9) { const [x, z] = at(s, o), d = roadAt(x, z); if (d && d.d < EDGE - .03 + m) break; s -= .05; } return s; };   // 先のほうから本線へ向かって、ふちに当たる所まで
+        let lift = null;   // 6m 升目の地面が道の上に出る所は、道をなだらかに持ち上げる
+        const deck = (x, z, s) => { const d = roadAt(x, z), y = prof(s) + .1 + (lift ? lift(s) : 0); return d && d.d < EDGE + 9 ? THREE.MathUtils.lerp(d.y - .005, y, THREE.MathUtils.smoothstep(d.d, EDGE, EDGE + 9)) : y; };
+        // 描いている地面の高さ(粗い升目の所は H より高く出ている)。道のまわりの三角形だけを集めて調べる
+        const GP = ground.geometry.getAttribute('position'), GI = ground.geometry.index.array, tri = [], bx0 = Math.min(a[0], b[0]) - 14, bx1 = Math.max(a[0], b[0]) + 14, bz0 = Math.min(a[1], b[1]) - 14, bz1 = Math.max(a[1], b[1]) + 14;
+        for (let t = 0; t < GI.length; t += 3) { const v = [GI[t], GI[t + 1], GI[t + 2]], X = v.map((q) => GP.getX(q)), Z = v.map((q) => GP.getZ(q)); if (Math.max(...X) > bx0 && Math.min(...X) < bx1 && Math.max(...Z) > bz0 && Math.min(...Z) < bz1) tri.push([X, v.map((q) => GP.getY(q)), Z]); }
+        const seen = (x, z) => { let y = -1e9; for (const [X, Y, Z] of tri) { const d = (Z[1] - Z[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Z[0] - Z[2]); if (Math.abs(d) < 1e-9) continue; const p = ((Z[1] - Z[2]) * (x - X[2]) + (X[2] - X[1]) * (z - Z[2])) / d, q = ((Z[2] - Z[0]) * (x - X[2]) + (X[0] - X[2]) * (z - Z[2])) / d; if (p > -1e-6 && q > -1e-6 && p + q < 1.000001) y = Math.max(y, p * Y[0] + q * Y[1] + (1 - p - q) * Y[2]); } return y; };
+        const S = []; for (let s = -9; s < L; s += s < 14 ? .5 : 2) S.push(s); S.push(L);
+        const make = (cols, name, put) => { const pos = [], ext = [], col = [], g = new THREE.BufferGeometry();
+          const G = cols.map((c) => { const s0 = begin(c.o, c.m ?? 0); return S.map((s) => { const q = Math.max(s, s0), [x, z] = at(q, c.o), d = roadAt(x, z); return { p: [x, put(c, x, z, q), z], e: [c.o, d ? d.d - EDGE : 99, 1], c: c.c }; }); });
+          for (let j = 0; j + 1 < cols.length; j++) for (let k = 0; k + 1 < S.length; k++) for (const v of [G[j][k], G[j + 1][k], G[j + 1][k + 1], G[j][k], G[j + 1][k + 1], G[j][k + 1]]) { pos.push(...v.p); ext.push(...v.e); if (v.c) col.push(...v.c); }
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); { const n = g.getAttribute('normal'); for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
+          if (name === 'GunmaRoad') { g.setAttribute('extra', new THREE.Float32BufferAttribute(ext, 3)); g.userData.band = g.userData.side = true; }
+          const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ name, color: name === 'GunmaRoad' ? 0x4a4c4e : 0xffffff, vertexColors: !!col.length, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: name === 'GunmaRoad' ? -3 : -1, polygonOffsetUnits: name === 'GunmaRoad' ? -3 : -1 })); m.name = name === 'GunmaRoad' ? 'haruna-side-road' : 'akagi-lawn'; scenery.add(m); };
+        { const m = Math.ceil(L) + 1, need = Array.from({ length: m }, (_, s) => { let v = 0; for (const o of [-3.8, -3.2, -2.4, -1.2, 0, 1.2, 2.4, 3.2, 3.8]) { const [x, z] = at(s, o); v = Math.max(v, seen(x, z) + .05 - deck(x, z, s)); } return s < 12 ? 0 : v; });
+          const top = need.map((_, i) => Math.max(...need.slice(Math.max(0, i - 5), i + 6))), soft = top.map((_, i) => { const q = top.slice(Math.max(0, i - 5), i + 6); return q.reduce((a, b) => a + b, 0) / q.length; });
+          lift = (s) => { const f = Math.max(0, Math.min(m - 1.001, s)), i = Math.floor(f); return soft[i] + (soft[i + 1] - soft[i]) * (f - i); }; }
+        make([-4.1, -3.4, -2.6, -1.3, 0, 1.3, 2.6, 3.4, 4.1].map((o) => ({ o })), 'GunmaRoad', (c, x, z, s) => deck(x, z, s) - Math.max(0, Math.abs(c.o) - 3) * .05);
+        const deep = AKAGI_FOREST, fade = (t) => MEADOW.map((v, i) => v + (deep[i] - v) * t);   // 両わき: 草地から森の下草へ、だんだん暗く
+        for (const sd of [-1, 1]) make([[3.2, 0], [3.7, 0], [4.6, 0], [6, .15], [7.6, .55], [9.6, 1]].map(([o, t]) => ({ o: o * sd, m: .25, t, c: fade(t) })), 'GunmaGrass', (c, x, z, s) => { const o = Math.abs(c.o), y = deck(x, z, s) - .09, h = H(x, z); const up = o > 9 ? -.15 : s > 40 ? .45 : .2; return o < 3.5 ? y : o < 4 ? Math.max(y, seen(x, z) + .05) : o < 9 ? Math.max(seen(x, z) + .06, THREE.MathUtils.lerp(Math.max(y - .04, h + up), h + up, Math.min(1, (o - 4.6) / 3))) : h + up; });   // まわりの 6m 升目の地面より少し上に張り、いちばん外は地面の下へもぐらせる
+        continue;
+      }
       if (r.plain) {
         strip(bands.GunmaRoad, -hw - SH, hw + SH, 0, notOnMain);
         // 両わきの土手: 路面のふちから外へ 4m、地面の高さまで草の面でなめらかに下ろす(6m 升目の地面とのすき間・路面の裏が見えない)
@@ -2340,8 +2368,9 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
     posts.name = 'haruna-fence'; posts.computeBoundingSphere(); scenery.add(posts);
   }
   // ---- 石垣の台地(terraces): 道の高さより h(1.5m) 高い平らな台。ふちは石垣。上に建物(瓦屋根・白壁)、道の側に階段 ----
+  const RS = (real && data.roadside) || null;   // 榛名山の実写風だけ: 塀・草地・街灯・電柱(js/haruna-roadside.js)
   for (const T of data.terraces || []) {
-    const pts = T.pts, cx = pts.reduce((s, q) => s + q[0], 0) / pts.length, cz = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+    const pts = RS?.terrace ?? T.pts, cx = pts.reduce((s, q) => s + q[0], 0) / pts.length, cz = pts.reduce((s, q) => s + q[1], 0) / pts.length;
     const r0 = nearestRoute(cx, cz, 60), yRef = route[Math.max(0, r0 ? r0.i : 0)].y, top = yRef + (T.h ?? 1.5);
     // 石垣の模様(灰色の石、目地は暗い)
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c2 = cv.getContext('2d');
@@ -2380,7 +2409,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
       const sm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ name: 'HarunaStairs', color: 0x9a968c, side: THREE.DoubleSide })); sm.name = 'haruna-stairs'; scenery.add(sm);
     }
     // 日本風の塀(T.wall): 台のふちに沿って白い壁(高さ 1.6m、厚さ 0.3m)と黒い瓦の小さな三角屋根。階段の所は開ける
-    if (T.wall) {
+    if (T.wall && !RS) {
       const st = (T.stairs || []).map(region), wv = [], rv = [], bv = [], HW = 1.6, TH = 0.15;
       const q4 = (arr, a, b, c, dd) => arr.push(...a, ...b, ...c, ...a, ...c, ...dd);
       for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -2407,6 +2436,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
     const roofTex = new THREE.CanvasTexture(rcv); roofTex.wrapS = roofTex.wrapT = THREE.RepeatWrapping; roofTex.colorSpace = THREE.SRGBColorSpace;
     const roofMat = new THREE.MeshLambertMaterial({ name: 'HarunaKawara', map: roofTex, side: THREE.DoubleSide });
     const wallMat = new THREE.MeshLambertMaterial({ name: 'HarunaWhiteWall', color: 0xf3f1ea, side: THREE.DoubleSide });
+    if (RS) { const TR = region(pts), W = gardenWall({ run: RS.wall, inside: (x, z) => inPoly(TR, x, z), top, roof: roofMat, white: wallMat }); scenery.add(...W.meshes); W.wall.updateMatrixWorld(true); colliders.push(W.wall); }
     for (const B of T.buildings || []) {
       const e01 = Math.hypot(B[1][0] - B[0][0], B[1][1] - B[0][1]), e12 = Math.hypot(B[2][0] - B[1][0], B[2][1] - B[1][1]);
       const Q = e01 >= e12 ? B : [B[1], B[2], B[3], B[0]];   // Q0-Q1 が長い辺(棟の向き)
@@ -2427,6 +2457,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
       g.name = 'haruna-building'; scenery.add(g); g.updateMatrixWorld(true); colliders.push(body);
     }
   }
+  const roadside = RS ? harunaRoadside({ data: RS, group, ground, scenery, colliders, nearestRoute, route, slabTop: (x, z) => route[Math.max(0, nearestRoute(x, z, 4).i)].y + .03, MEADOW }) : null;
   let treePts = []; const treeFill = [], longGrass = [], undergrowth = [];
   // ---- 森(2D の木)。木陰のある所(akagiGrove。道の木陰の模様と同じ式)は、背の高い木を道のすぐ脇に並べて道にかぶせる。
   //      木陰のない所は、木は道から少し離して、日なたの草むらが見える ----
@@ -2720,7 +2751,8 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   const setNight = (on) => {
  farNight = on; applyFar(); for (const [d, nn] of nightSwap) { d.visible = !on; nn.visible = on; } for (const o of nightHide) o.visible = !on; for (const { diffuserMat, haloMat, light } of akagiNightLights) { diffuserMat.color.setHex(on ? 0xffe7a6 : 0x665b42); haloMat.opacity = on ? 1 : 0; light.visible = on; } };
   setNight(false);
-  let meadowFrom = null; for (let i = 0; i < n && meadowFrom == null; i++) if (inAny(meadows, route[i].x, route[i].z)) meadowFrom = i;   // 道が草原に入る最初の点(山の上の側)
+  let meadowFrom = null; const hills = RS?.clear ? meadows.slice(0, -1) : meadows;   // ふもとの先に足した草地(levelEnd)は数えない(折り返しの位置がずれる)
+  for (let i = 0; i < n && meadowFrom == null; i++) if (inAny(hills, route[i].x, route[i].z)) meadowFrom = i;   // 道が草原に入る最初の点(山の上の側)
   const parkingEnd = Math.max(-1, ...parkings.map((P) => P.touchEnd ?? -1));   // 駐車場が道に接する最後の点(ふもと側)
   // くだりの暗転を始める所(fadeAt の近くの道の点。榛名山: 駐車場B)
   const fadeIndex = data.fadeAt ? nearestRoute(data.fadeAt[0], data.fadeAt[1], 4).i : null;
@@ -2735,7 +2767,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   }
   lake?.roundCrests(groundGeo,G);
   const lakeFeatures = lake ? {piers:data.piers, buildings:data.bldgs, region, inPoly, edgeDist, minX, maxX, minZ, maxZ} : null;
-  return { isAkagi: akagi, bankGrass: data.bankGrass || [], dustAt, onDeck, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
+  return { isAkagi: akagi, roadside, bankGrass: data.bankGrass || [], dustAt, onDeck, paintU, source: data, treesExact: data.treesExact || [], treeFill, undergrowth, baseHeight: data.base, longGrass, treesOn: scenery.children.filter((o) => o.name === 'akagi-trees'), ridge: data.ridgeKeep, routeS, roadHalf: R, dRoad, groundCols: cols + 1, lakeFeatures, closed, lakes, treePts, swanNightHide, moon, updateTufts, setFarShade, osmRoads: osmRoads.map((r) => ({ pts: r.pts, kind: r.kind })), fadeIndex, loopTopIndex, parkedCars, bottomStraight, parkingEnd, meadowFrom, setNight, colliders, softGroundAt, group, ground, scenery, route, tangents, ext, extTangents, extIndices, seam, climb: route[0].y - route[n - 1].y, start, goal, parkingStart,
     mistColor: new THREE.Color(0xaebdb4), mistTime: { value: 0 }, groundHeightAt, groundNormalAt, terrainHeightAt, ringPosition,
     gridBounds: { minX, maxX, minZ, maxZ } };
 }
