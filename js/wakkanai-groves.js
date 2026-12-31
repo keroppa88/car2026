@@ -37,6 +37,13 @@ const areas=[
   [[9,13],[[-5697.5,2480.75],[-5700,2476],[-5718.25,2470.25],[-5725,2463.5],[-5727.5,2455],[-5736.75,2448.5],[-5748.75,2441.5],[-5761.5,2437.25],[-5763,2445.25],[-5752.5,2455],[-5738.25,2465.5],[-5725.75,2479.5]],true],
   [[10,14],[[-5608.5,2429.25],[-5623.75,2433.5],[-5634.25,2432],[-5635.75,2435.5],[-5615,2440],[-5597.75,2431.75],[-5595,2402.5],[-5608.75,2384],[-5627.5,2385],[-5645,2365.5],[-5657.75,2332.25],[-5688.5,2311.75],[-5682,2329],[-5661,2341.5],[-5651.75,2377.75],[-5635.75,2390.25],[-5609.25,2396],[-5602.25,2408.5]],true],
   [[9,13],[[-5678.5,2348],[-5694.5,2338.75],[-5722,2328.75],[-5748.25,2323.25],[-5765.75,2348],[-5762.75,2366.5],[-5752,2361.25],[-5748.75,2348],[-5736.25,2333.25],[-5715.25,2341.25],[-5687,2349.5]],true],
+  // 市街地の空き地 6 か所(黄緑の塗り、2026-12-31)。四つめが true: まばらに(間は 7 m 以上、ところどころ抜く)
+  [[6.5,10],[[-2770.75,124.75],[-2770.75,145.5],[-2579,144.25],[-2576.25,124.75]],true,true],
+  [[6.5,10],[[-2523,133],[-2534.75,164.5],[-2471.75,163.5]],true,true],
+  [[6.5,10],[[-2352.25,155.75],[-2332.75,172.25],[-2243.25,173.25],[-2253,154.75],[-2270.5,147],[-2344.5,146.5]],true,true],
+  [[6.5,10],[[-2214.5,140.25],[-2217,160.75],[-2185.25,157.5]],true,true],
+  [[6.5,10],[[-2117,155.75],[-2048.25,156],[-2050,163.75],[-2128.25,161.5]],true,true],
+  [[6.5,10],[[-2034.25,154.5],[-2028,143.5],[-1989.25,138.25],[-1981.5,108.25],[-1940,106.25],[-1930.25,138.5],[-1867,140.25],[-1866.5,173.25],[-1888,144.75],[-1928.25,152.75],[-1947.5,163],[-1960,142.75],[-2032.5,163.75]],true,true],
 ];
 
 // 1 本ずつ場所の決まった木 [x, z, 高さ, 地面からの持ち上げ]。警察署の緑地と、標語の塔のわき。
@@ -59,11 +66,12 @@ const COMMON=[0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26
 // surveyed: x, z, height triples in decimetres for the larger drawn areas. Their
 // spots were picked on open ground only, with crowns clear of roads, water and
 // buildings. blocked skips any that a later building has covered.
-export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,rowanArt2,sun,streets,taken,hillside,town,wild,banks,sasa=[]}){
+export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,rowanArt2,sun,streets,taken,hillside,town,wild,hard,banks,sasa=[]}){
   let state=20261224;
   const random=()=>(state=Math.imul(16807,state)>>>0)/4294967296;
   const trees=[];
-  for(const [[low,high],poly,avoid] of areas){
+  for(const [[low,high],poly,avoid,sparse] of areas){
+    const gap=sparse?7:SPACING;
     const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]);
     const x0=Math.min(...xs),z0=Math.min(...zs),w=Math.max(...xs)-x0,d=Math.max(...zs)-z0;
     const placed=[];
@@ -71,10 +79,11 @@ export function groves(root,height,inside,surveyed,blocked,{parkArt,rowanArt,row
     const within=(x,z)=>inside(x,z,poly)&&[[.5,0],[-.5,0],[0,.5],[0,-.5]].every(([a,b])=>inside(x+a,z+b,poly));
     for(let n=Math.ceil(w*d*4);n>0;n--){
       const x=x0+random()*w,z=z0+random()*d;
-      if(!within(x,z)||placed.some(([a,b])=>(a-x)**2+(b-z)**2<SPACING**2))continue;
+      if(!within(x,z)||placed.some(([a,b])=>(a-x)**2+(b-z)**2<gap**2))continue;
       placed.push([x,z]);
       if(avoid&&(blocked(x,z,1.5)||!streets.clear(x,z)))continue;
-      trees.push([x,height(x,z)-.25,z,low+random()*(high-low)]);
+      if(sparse&&(hard(x,z)||hash(x,z,91)<.12+.40*lump(x,z,26,92)))continue;   // 固まりと空きを作る。舗装の上には生やさない
+      trees.push([x,height(x,z)-.25,z,low+random()*(high-low),sparse]);
     }
   }
   for(let i=0;i<surveyed.length;i+=3){
@@ -155,7 +164,7 @@ function along(streets,taken,near,key){
         const o=r.w+.68,x=cx+r.dz*side*o,z=cz-r.dx*side*o,i=t/r.len*(h.length-1);
         const hill=taken.hillside(x,z);if(hill&&grown<.70)continue;   // 山に近い住宅地は少なめ(赤城山の木)
         let kerb=true;for(let k=-3;k<=3;k++)if(!(h[Math.round(i+k)]>.14))kerb=false;
-        if(!kerb||!streets.curb.urban(x,z)||(near.get(key(x,z))||[]).length)continue;
+        if(!kerb||!streets.curb.urban(x,z)||(near.get(key(x,z))||[]).some(t=>!t[4]))continue;
         const room=13+hash(Math.round(cx/9),Math.round(cz/9),9)*15;let free=true;
         for(let a=-2;a<3;a++)for(let b=-2;b<3;b++)for(const [u,v] of used.get(cell(x,z)+a*65536+b)||[])if((u-x)**2+(v-z)**2<room*room)free=false;
         if(!free||taken(x,z))continue;

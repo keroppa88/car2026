@@ -20,7 +20,7 @@ import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
 import { wakkanaiRange } from './wakkanai-range.js?v=3';
 import { vendingMachine, vendingGrass, glowAt } from './wakkanai-vending.js?v=6';
 import { grassTufts } from './wakkanai-tufts.js?v=1';
-import { groves } from './wakkanai-groves.js?v=25';
+import { groves } from './wakkanai-groves.js?v=26';
 import { loadArt } from './tree-art.js?v=5';
 import { roadVerge } from './wakkanai-verge.js?v=3';
 import { cornerLot, onCornerLot, onClosedCorner, nearCornerLot, outsideClosed, bendCemeteryRoad, linkCemeteryPath, pathJoints } from './wakkanai-cemetery-corner.js?v=1';
@@ -697,7 +697,7 @@ export async function buildWakkanai(root, config, lights) {
   for(let k=0;k<h.length;k++)if(cover.ground[k]&16&&h[k]>0){   // 川から 40 m ほどまで
     let by=false;for(let j=-2;j<=2&&!by;j++)for(let i=-2;i<=2;i++)if(pond.has(k+i+j*1201)){by=true;break}
     const x=(k%1201-600)*16,z=(Math.floor(k/1201)-400)*16;if(by&&inside(x,z))riverside.cells.push([x,z])}
-  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||noshappuPlot(x,z)||fence.blocked(x,z,r+1.5)||nearCornerLot(x,z,3)||(x>-6510&&x<-5980&&z<-3988&&z>-4626&&inside(x,z,radarPlot)),{parkArt,rowanArt,rowanArt2,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,wild,sasa:[{plot:shrinePlot,clear:shrineClear}],banks:riverside,hillside:taken.hillside,
+  const updateGroves=groves(root,bankHeight,inside,woodland,(x,z,r)=>blocked(x,z,r)||noshappuPlot(x,z)||fence.blocked(x,z,r+1.5)||nearCornerLot(x,z,3)||(x>-6510&&x<-5980&&z<-3988&&z>-4626&&inside(x,z,radarPlot)),{parkArt,rowanArt,rowanArt2,sun:new T.Vector3(.42,.52,.74).normalize(),streets,taken,wild,hard:(x,z)=>{const k=landNode(x,z);return !!paved[k]||apronNodes.has(k)||developed(k)},sasa:[{plot:shrinePlot,clear:shrineClear}],banks:riverside,hillside:taken.hillside,
     town:(x,z)=>[-3,0,3].some(i=>[-3,0,3].some(j=>urban[Math.round(x/16+600)+i+1201*(Math.round(z/16+400)+j)]))});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
