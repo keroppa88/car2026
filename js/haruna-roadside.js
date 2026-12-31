@@ -43,14 +43,17 @@ function surfaces(roots, [x0, z0, x1, z1]) {
     for (let t = 0; t < N; t += 3) {
       const [a, b, c] = ix ? [ix[t], ix[t + 1], ix[t + 2]] : [t, t + 1, t + 2], X = [p.getX(a), p.getX(b), p.getX(c)], Z = [p.getZ(a), p.getZ(b), p.getZ(c)], lx = Math.min(...X), hx = Math.max(...X), lz = Math.min(...Z), hz = Math.max(...Z);
       if (hx < x0 || lx > x1 || hz < z0 || lz > z1) continue;
-      const T = { X, Y: [p.getY(a), p.getY(b), p.getY(c)], Z, o }; list.push(T);
+      const T = { X, Y: [p.getY(a), p.getY(b), p.getY(c)], Z, o, v: [a, b, c] }; list.push(T);
       for (let i = Math.floor(lx / 4); i <= hx / 4; i++) for (let j = Math.floor(lz / 4); j <= hz / 4; j++) { const k = i * 65536 + j; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(T); }
     }
   });
   const height = (x, z, only) => { let y = -Infinity;
     for (const { X, Y, Z, o } of cells.get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || []) { if (only && !only(o)) continue; const d = (Z[1] - Z[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Z[0] - Z[2]); if (Math.abs(d) < 1e-9) continue; const a = ((Z[1] - Z[2]) * (x - X[2]) + (X[2] - X[1]) * (z - Z[2])) / d, b = ((Z[2] - Z[0]) * (x - X[2]) + (X[0] - X[2]) * (z - Z[2])) / d; if (a < -1e-6 || b < -1e-6 || a + b > 1.000001) continue; y = Math.max(y, a * Y[0] + b * Y[1] + (1 - a - b) * Y[2]); }
     return y; };
-  return { list, height };
+  const tone = (x, z) => { let y = -Infinity, hit = null;   // いちばん上の面の色(頂点の色)
+    for (const T of cells.get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || []) { const { X, Y, Z } = T, d = (Z[1] - Z[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Z[0] - Z[2]); if (Math.abs(d) < 1e-9) continue; const a = ((Z[1] - Z[2]) * (x - X[2]) + (X[2] - X[1]) * (z - Z[2])) / d, b = ((Z[2] - Z[0]) * (x - X[2]) + (X[0] - X[2]) * (z - Z[2])) / d; if (a < -1e-6 || b < -1e-6 || a + b > 1.000001) continue; const h = a * Y[0] + b * Y[1] + (1 - a - b) * Y[2]; if (h > y) { y = h; hit = [T, [a, b, 1 - a - b]]; } }
+    const c = hit?.[0].o.geometry.attributes.color; return c && hit[0].o.material.name === 'GunmaGrass' ? [0, 1, 2].map((q) => hit[0].v.reduce((s, v, k) => s + c.array[v * 3 + q] * hit[1][k], 0)) : null; };
+  return { list, height, tone };
 }
 
 // ---- 草地 ---- 塗った形で地面の三角形を切り抜き、同じ場所に草の面を重ねる(形は塗ったまま)
@@ -108,6 +111,25 @@ function seam({ line, paved, wide }, height, far, color, other) {
   m.material = lambert({ name: 'GunmaRoad', color: 0x4a4c4e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); m.name = 'haruna-seam'; return m;
 }
 
+// 1 枚のなめらかな草地で張り直す: poly の中を 50cm 升目にし、今ある面(段差・飛び出し・舗装)の上に、ぴんと張った膜のようにかぶせる。
+// solid(塀の台)の側は自由な高さ、ほかのふちは今の地面の高さに合わせる
+function meadow(poly, solid, height, color, tone) {
+  const has = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [u, v] = P[j]; if ((b > z) !== (v > z) && x < (u - a) * (z - b) / (v - b) + a) c = !c; } return c; };
+  const X = poly.map((p) => p[0]), Z = poly.map((p) => p[1]), S = .5, x0 = Math.min(...X) - 1, z0 = Math.min(...Z) - 1, W = Math.ceil((Math.max(...X) + 1 - x0) / S) + 1, D = Math.ceil((Math.max(...Z) + 1 - z0) / S) + 1;
+  const kind = new Uint8Array(W * D), raw = new Float32Array(W * D), y = new Float32Array(W * D);   // 0: 使わない, 1: 中, 2: ふちの外(固定)
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const x = x0 + i * S, z = z0 + j * S, k = j * W + i, h = height(x, z); kind[k] = has(poly, x, z) ? 1 : has(solid, x, z) || h === -Infinity ? 0 : 2; raw[k] = y[k] = h === -Infinity ? -1e3 : h; }
+  const near = (k) => [k - 1, k + 1, k - W, k + W].filter((q) => kind[q]);
+  for (let n = 0; n < 700; n++) for (let k = W; k < W * D - W; k++) if (kind[k] === 1) { const q = near(k); if (!q.length) continue; let s = 0; for (const v of q) s += y[v]; y[k] = Math.max(raw[k], y[k] + 1.6 * (s / q.length - y[k])); }
+  for (let pass = 0; pass < 2; pass++) for (let k = W; k < W * D - W; k++) if (!kind[k]) { const q = near(k); if (q.length) { y[k] = q.reduce((s, v) => s + y[v], 0) / q.length; if (pass) kind[k] = 3; } }   // 台の側の 1 升目は、となりの高さをのばす
+  const tri = []; for (let j = 0; j + 1 < D; j++) for (let i = 0; i + 1 < W; i++) { const k = j * W + i, q = [k, k + 1, k + W + 1, k + W]; if (q.some((v) => y[v] < -900)) continue; for (const t of [[0, 1, 2], [0, 2, 3]]) tri.push({ X: t.map((v) => x0 + (q[v] % W) * S), Y: t.map((v) => y[q[v]]), Z: t.map((v) => z0 + Math.floor(q[v] / W) * S) }); }
+  // 色: ふちではまわりの草の色に合わせ、2m ほどで普通の草地の色へ
+  const C = Array.from({ length: W * D }, (_, k) => (kind[k] === 2 && tone(x0 + (k % W) * S, z0 + Math.floor(k / W) * S)) || color);
+  for (let n = 0; n < 60; n++) for (let k = W; k < W * D - W; k++) if (kind[k] === 1 || kind[k] === 3) { const q = near(k); if (q.length) C[k] = [0, 1, 2].map((c) => mix(q.reduce((s, v) => s + C[v][c], 0) / q.length, color[c], .035)); }
+  const m = lawn(poly, tri, color), P = m.geometry.attributes.position, A = m.geometry.attributes.color;
+  for (let i = 0; i < P.count; i++) { const fx = Math.max(0, Math.min(W - 1.001, (P.getX(i) - x0) / S)), fz = Math.max(0, Math.min(D - 1.001, (P.getZ(i) - z0) / S)), a = Math.floor(fx), b = Math.floor(fz), u = fx - a, v = fz - b, k = b * W + a; A.setXYZ(i, ...[0, 1, 2].map((c) => mix(mix(C[k][c], C[k + 1][c], u), mix(C[k + W][c], C[k + W + 1][c], u), v))); }
+  return m;
+}
+
 const cyl = (a, b, h, k = 8) => new THREE.CylinderGeometry(a, b, h, k, 1), box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 function joined(list) {   // [形, 色, x, y, z, 回転x, y, z] をまとめる
   const pos = [], nor = [], col = [], c = new THREE.Color();
@@ -121,7 +143,7 @@ function lampShape() {   // 銀色の柱。道の側(+x)へ腕を出し、先に
   for (let i = 0; i + 1 < bend.length; i++) { const [a, b] = [bend[i], bend[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) + .04; l.push([cyl(.04, .045, L, 7), s, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, 0, 0, Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2]); }
   l.push([box(.72, .10, .26), '#7b8082', REACH + .28, LAMP_H + .73, 0]); return joined(l);
 }
-const POLE_H = 9.6, ARMS = [9.0, 8.3], PINS = [-.75, 0, .75];
+const POLE_H = 9.6, ARMS = [9.0], PINS = [-.75, 0, .75];
 function poleShape(extra) {   // コンクリートの電柱。腕金は電線と直角(z 方向)
   const c = '#9c9a93', steel = '#8a8f90', white = '#e6e4dc', l = [[cyl(.10, .165, POLE_H, 11), c, 0, POLE_H / 2, 0]];
   for (const y of ARMS) { l.push([box(.075, .075, 1.8), steel, .13, y, 0]); for (const z of PINS) l.push([cyl(.045, .06, .16, 7), white, .13, y + .12, z]); }
@@ -135,6 +157,7 @@ export function harunaRoadside({ data, group, ground, scenery, colliders, neares
   const near = surfaces([group, ground, scenery], data.box), color = MEADOW, add = (m) => { scenery.add(m); return m; };
   for (const P of data.lawns || []) add(lawn(P, near.list, color));
   const far = (x, z) => nearestRoute(x, z, 30).d; for (const S of data.seams || []) add(seam(S, near.height, far, color, S.paved ? null : data.seams[0].line));
+  if (data.meadow) { const all = surfaces([group, ground, scenery], data.meadow.box); add(meadow(data.meadow.poly, data.terrace, all.height, color, all.tone)); }
   for (const B of data.banks || []) add(bank(B, slabTop, near.height, color));
   const shapeAt = (list, geometry, name) => { const m = new THREE.InstancedMesh(geometry, lambert({ name: 'HarunaPole', vertexColors: true, side: THREE.FrontSide }), list.length); list.forEach((q, i) => m.setMatrixAt(i, q)); m.name = name; m.castShadow = true; m.frustumCulled = true; m.computeBoundingSphere(); return add(m); };
   const hits = [], hit = (x, y, z, r) => { for (const [a, b, c, d] of [[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]]) hits.push(x + a, y - .2, z + b, x + c, y - .2, z + d, x + c, y + 2.5, z + d, x + a, y - .2, z + b, x + c, y + 2.5, z + d, x + a, y + 2.5, z + b); };
@@ -156,7 +179,9 @@ export function harunaRoadside({ data, group, ground, scenery, colliders, neares
     const big = (i) => i % 4 === 1; for (const e of [false, true]) { const l = posts.filter((_, i) => big(i) === e).map((q) => q.m); if (l.length) shapeAt(l, poleShape(e), 'haruna-pole'); }
     const wires = [], ends = (q) => [...ARMS.flatMap((y) => PINS.map((z) => [.13, y + .2, z])), [.05, 6.9, .48]].map((v) => new THREE.Vector3(...v).applyMatrix4(q.m));
     for (let i = 0; i + 1 < posts.length; i++) { const a = ends(posts[i]), b = ends(posts[i + 1]); a.forEach((p, w) => { const L = p.distanceTo(b[w]), sag = L * L * .00055 + (w === 6 ? .12 : 0), v = (t) => { const q = p.clone().lerp(b[w], t); q.y -= 4 * t * (1 - t) * sag; return q; }; for (let k = 0; k < 10; k++) wires.push(...v(k / 10).toArray(), ...v((k + 1) / 10).toArray()); }); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x1b1d1f, transparent: true, opacity: .8 })); l.name = 'haruna-wires'; l.raycast = () => {}; add(l);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const thin = new THREE.LineBasicMaterial({ color: 0x24272a, transparent: true, opacity: .62, depthWrite: false });
+    thin.onBeforeCompile = (sh) => { sh.vertexShader = 'varying float vFar;\n' + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n vFar = -mvPosition.z;'); sh.fragmentShader = 'varying float vFar;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= clamp(22. / vFar, .16, 1.);'); };   // 画面では 1 画素より細くできないので、遠いほどうすくして細く見せる
+    const l = new THREE.LineSegments(g, thin); l.name = 'haruna-wires'; l.raycast = () => {}; add(l);
   }
   if (hits.length) { const w = mesh(hits, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }), 'haruna-pole-wall'); w.castShadow = false; add(w); w.updateMatrixWorld(true); colliders.push(w); }
   return { lamps, heads, glow };

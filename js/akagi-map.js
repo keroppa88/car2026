@@ -1,4 +1,4 @@
-import { gardenWall, harunaRoadside, levelEnd } from './haruna-roadside.js?v=1';
+import { gardenWall, harunaRoadside, levelEnd } from './haruna-roadside.js?v=3';
 import * as THREE from '../lib/three.module.js';
 import { himeyuriEntrance } from './akagi-himeyuri.js?v=1';
 import { shinsakaEntrance, ranchSign, maebashiSign } from './akagi-shinsaka.js?v=1';

@@ -528,7 +528,7 @@ export const MAP_CONFIGS = {
     label: '榛名山',
     file: 'procedural:haruna',
     preview: 'picture/haruna.png?v=20261126',
-    courseData: 'map/haruna-course.json?v=20261231-1',
+    courseData: 'map/haruna-course.json?v=20261231-2',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],
