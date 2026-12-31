@@ -737,8 +737,12 @@ window.__loading = (() => {
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20270101-a2';
+  import { CAR_CONFIGS, MAP_CONFIGS as baseMaps, COURSE_ORDER, MENU_GROUPS as baseGroups, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20270101-a2';
 
+  // PIER 07 は独立した映像デモ。メニューのローカルな一覧にだけ追加。
+  const MAP_CONFIGS = { ...baseMaps, pier07: { label: '夜の倉庫街', preview: 'picture/pier07.png' } };
+  const MENU_GROUPS = baseGroups.map(g => g.key === 'others'
+    ? { ...g, courses: [...g.courses, ['pier07', 'PIER 07 ｜ 港の夜景・濡れた路面・自動走行']] } : g);
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
   // 付けないと、ブラウザが古いページを 10 分ほど使い続け、直した所が出てこない。
@@ -749,7 +753,7 @@ window.__loading = (() => {
   const requestedCourse = query.get('course');
   const isDemoShell = query.get('demoShell') === '1';
   const hasGameSelection = Object.hasOwn(CAR_CONFIGS, requestedCar)
-    && COURSE_ORDER.includes(requestedCourse);
+    && (requestedCourse === 'pier07' || COURSE_ORDER.includes(requestedCourse));
   // いつもタイトル画面から始める。ゲーム・デモの画面へは、タイトルなどの中のボタンで移ったときだけ入れる。
   // 移る直前に印(時刻)を残し、開いた側で 1 回だけ使って消す。印がない・古い(読み込み直し、
   // ブラウザが前の画面を覚えていて開き直した、URL を直接開いた)ときはタイトルへ。
@@ -902,7 +906,8 @@ window.__loading = (() => {
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20270101-f6');
+    if (requestedCourse === 'pier07') import('./js/pier.js?v=1');
+    else import('./js/main.js?v=20270101-f6');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);
