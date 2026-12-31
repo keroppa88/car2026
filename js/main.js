@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { decorateTokyoEki } from './tokyoeki-city.js?v=20261024-eki-29';
-import { decorateOsmCity } from './osm-city.js?v=20270101-tk54';
+import { decorateOsmCity } from './osm-city.js?v=20270101-tk56';
 import { realFilm } from './real-film.js?v=20261228-metro9';
 import { LOOKS } from './real-looks.js?v=21';
 import { autoCasters, groundLast } from './real-range.js?v=4';
@@ -507,7 +507,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         refreshLampVisibility();
       }
       if (k.toLowerCase() === 'b') { soundMode = (soundMode + 1) % 3; applySoundMode(); }
-      // Q: 地図。1回目=右上に小さく / 2回目=全画面 / 3回目=消す
+      // Q: 地図。1回目=全体 / 2回目=自車を中心に拡大 / 3回目=消す
       if (k.toLowerCase() === 'q') cycleMiniMap();
       // U: 開発ツール(線・塗りつぶしで座標を書き出す)の表示/非表示。開発用なので操作説明には出さない
       if (MAP_VIEW_COURSE && k.toLowerCase() === 'u') toggleDevTool();
@@ -12135,11 +12135,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (mapBounds && !mapBounds.isEmpty()) return { x0: mapBounds.min.x, z0: mapBounds.min.z, x1: mapBounds.max.x, z1: mapBounds.max.z };
     return { x0: BOUND_X_MIN, z0: -BOUND_Z, x1: BOUND_X_MAX, z1: BOUND_Z };
   }
-  function buildMiniMapImage() {
+  function buildMiniMapImage(long = 2048) {   // long: 長い方の辺の細かさ。拡大表示では 4096
     const f = miniMapFrame(), w = f.x1 - f.x0, h = f.z1 - f.z0;
-    const maxPx = Math.min(2048, renderer.capabilities.maxTextureSize || 2048);
+    const maxPx = Math.min(long, renderer.capabilities.maxTextureSize || 2048);
     const W = Math.max(64, Math.round(w >= h ? maxPx : maxPx * w / h)), H = Math.max(64, Math.round(h > w ? maxPx : maxPx * h / w));
-    if ((WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi') && tokyoEkiCity?.drawOverview) {
+    if ((WAKKANAI_COURSE || COURSE_KEY === 'nihonbashi' || COURSE_KEY === 'shonan') && tokyoEkiCity?.drawOverview) {
       const img = tokyoEkiCity.drawOverview(f,W,H);
       if (img) { miniMap.img = img; miniMap.frame = f; return; }
     }
@@ -12166,9 +12166,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     g.putImageData(id, 0, 0);
     miniMap.img = c; miniMap.frame = f;
   }
+  const miniMapSide = (f) => Math.max(100, Math.round(Math.sqrt((f.x1 - f.x0) * (f.z1 - f.z0) / 10) / 100) * 100);   // 拡大表示の 1 辺 m(TOKYO は 1.6km 四方)
   function cycleMiniMap() {
     if (miniMapKind() === 'none') { miniMapBeep(); return; }
-    miniMap.mode = OSAKA_COURSE || COURSE_KEY === 'harunako' ? (miniMap.mode + 1) % 3 : miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大阪・秋名湖は 2 回目で全体図、3 回目で消す)
+    miniMap.mode = OSAKA_COURSE || COURSE_KEY === 'harunako' || miniMapKind() === 'photo' ? (miniMap.mode + 1) % 3 : miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大阪・秋名湖は 2 回目で全体図、街の地図は 2 回目で自車のまわりの拡大。3 回目で消す)
     if (!miniMap.el) {
       const el = document.createElement('div'); el.id = 'mini-map';
       el.style.cssText = 'position:fixed;z-index:40;pointer-events:none;border:2px solid rgba(255,255,255,0.7);border-radius:6px;overflow:hidden;box-sizing:border-box;';
@@ -12179,7 +12180,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const kind = miniMapKind();
     if (kind !== 'photo') { layoutRoadMap(kind); return; }
     const osmNow = !!tokyoEkiCity?.bounds?.();
-    if (miniMap.mode && (!miniMap.img || (osmNow && !miniMap.osmReady))) { buildMiniMapImage(); miniMap.osmReady = osmNow; }
+    if (miniMap.mode && osmNow && !miniMap.osmReady) { miniMap.img = miniMap.big = null; miniMap.osmReady = true; }
+    if (miniMap.mode && !miniMap.img) buildMiniMapImage();
+    if (miniMap.mode === 2 && !miniMap.big) { const img = miniMap.img; buildMiniMapImage(4096); miniMap.big = miniMap.img; miniMap.img = img; }
     // 地図の縦横比に合わせた枠にする(余白の黒い部分を作らない)
     const s = miniMap.el.style, ar = miniMap.img ? miniMap.img.width / miniMap.img.height : 1;
     const fit = (maxW, maxH) => { let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; } return [Math.round(w), Math.round(h)]; };
@@ -12187,8 +12190,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const [w, h] = WAKKANAI_COURSE ? fit(Math.min(360,window.innerWidth*.30),window.innerHeight*.30) : fit(window.innerWidth * 0.5, window.innerHeight * 0.5);
       Object.assign(s, { display: 'block', top: '8px', right: '8px', left: 'auto', width: w + 'px', height: h + 'px' });
     } else if (miniMap.mode === 2) {
-      const [w, h] = fit(window.innerWidth, window.innerHeight);
-      Object.assign(s, { display: 'block', top: Math.round((window.innerHeight - h) / 2) + 'px', left: Math.round((window.innerWidth - w) / 2) + 'px', right: 'auto', width: w + 'px', height: h + 'px' });
+      const q = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.5);   // 拡大: 正方形
+      Object.assign(s, { display: 'block', top: '8px', right: '8px', left: 'auto', width: q + 'px', height: q + 'px' });
     } else s.display = 'none';
     document.body.dataset.miniMap = String(miniMap.mode);
   }
@@ -12400,11 +12403,17 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'), img = miniMap.img, f = miniMap.frame;
     g.clearRect(0, 0, W, H);
-    const sc = Math.min(W / img.width, H / img.height), dw = img.width * sc, dh = img.height * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
-    g.drawImage(img, ox, oy, dw, dh);
+    let sc = Math.min(W / img.width, H / img.height), dw = img.width * sc, dh = img.height * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
+    if (miniMap.mode === 2 && miniMap.big) {   // 拡大: 全体の約 1/10 の広さの正方形。自車がいつも中心、北が上
+      const side = miniMapSide(f), big = miniMap.big;
+      dw = W * (f.x1 - f.x0) / side; dh = H * (f.z1 - f.z0) / side; ox = W / 2 - (player.pos.x - f.x0) / (f.x1 - f.x0) * dw; oy = H / 2 - (player.pos.z - f.z0) / (f.z1 - f.z0) * dh;
+      g.fillStyle = '#efece6'; g.fillRect(0, 0, W, H); g.drawImage(big, ox, oy, dw, dh);
+      const bar = side > 3000 ? 1000 : side > 1500 ? 500 : side > 700 ? 200 : 100, L = bar / side * W, u = Math.max(10, W * .032), m = u * .8;   // 距離の目盛り
+      g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(m * .5, H - m * .5 - u * 1.75, L + m, u * 1.75); g.fillStyle = '#222'; g.fillRect(m, H - m * 1.1, L, Math.max(2, u * .16)); g.font = `bold ${u}px sans-serif`; g.textAlign = 'center'; g.fillText(bar >= 1000 ? bar / 1000 + 'km' : bar + 'm', m + L / 2, H - m * 1.1 - u * .25);
+    } else g.drawImage(img, ox, oy, dw, dh);
     // 自車: 正面が鋭い角の二等辺三角形
     const x = ox + (player.pos.x - f.x0) / (f.x1 - f.x0) * dw, y = oy + (player.pos.z - f.z0) / (f.z1 - f.z0) * dh;
-    const fx = Math.sin(player.heading), fz = Math.cos(player.heading), size = Math.max(9, Math.min(W, H) * 0.022) * (miniMap.mode === 2 ? 1.2 : 1);
+    const fx = Math.sin(player.heading), fz = Math.cos(player.heading), size = Math.max(9, Math.min(W, H) * 0.022) * (miniMap.mode === 2 ? 1.5 : 1);
     const sx = -fz, sz = fx;   // 横向き
     g.beginPath();
     g.moveTo(x + fx * size * 1.3, y + fz * size * 1.3);

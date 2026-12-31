@@ -1,5 +1,6 @@
 """利用者の指示(2027-01-01)。このあと banks.py(川岸の柵)→ bake.py。何度実行しても同じ
 1) 川の角で岸の壁が切れている所: 川の帯(rivers)が水の形(water)より外へ出て、陸の角を削っていた。水の形だけで足りる川は、帯を細くして削らないようにする
+3) (-708,327) の外側線が歩道の角から車道へはみ出している所を切る(lines.py のあと)
 2) 東京証券取引所: 高い棟の壁の外に浮いている小さな部品を消す"""
 import json, collections
 from shapely.geometry import Polygon, LineString, MultiPoint
@@ -26,3 +27,10 @@ for ts in G.values():
     if min(v[1] for v in V) > 70 and max(v[1] for v in V) > 72 and c.x > 795: print('消す', [round(c.x), round(c.y)], len(ts)); [drop[k].add(i) for k, i, _ in ts]
 for k in drop: q[k] = [v for i in range(0, len(q[k]), 9) if i not in drop[k] for v in q[k][i:i + 9]]
 json.dump(D, open('map/nihonbashi-landmarks.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+N = json.load(open('map/nihonbashi-tidy.json')); CUT = [(-711.75, 329.5), (-709.5, 327.5), (-705.75, 327), (-704, 325.75)]; band = LineString(CUT).buffer(.6)
+from shapely.geometry import Point
+for l in N['lines']:
+    P = list(zip(l[1][::2], l[1][1::2]))
+    if l[0] == 1 and band.contains(Point(P[0])) and len(P) > 4:
+        k = next(i for i, q in enumerate(P) if q[0] < CUT[0][0]); a, b = P[k - 1], P[k]; t = (CUT[0][0] - a[0]) / (b[0] - a[0]); l[1] = [round(v, 2) for q in [(CUT[0][0], a[1] + (b[1] - a[1]) * t)] + P[k:] for v in q]; print('線を切る', P[0], '→', l[1][:4])
+json.dump(N, open('map/nihonbashi-tidy.json', 'w'), ensure_ascii=False, separators=(',', ':'))

@@ -4,7 +4,7 @@ import { honganjiPart, addHonganji, inCourt, COPPER, STONE as TEMPLE_STONE } fro
 import { planYaesu, buildYaesu } from './tokyo-yaesu.js?v=4';
 import { buildPalace } from './tokyo-palace.js?v=5';
 import { planBoj, buildBoj } from './tokyo-boj.js?v=2';
-import { drawTokyoMap } from './tokyo-map.js?v=1';
+import { drawTokyoMap } from './tokyo-map.js?v=2';
 import { planGinza, buildGinza, clearGinza } from './tokyo-ginza.js?v=6';
 import { planNihonbashi, buildNihonbashi } from './tokyo-nihonbashi.js?v=3';
 import { buildChuo } from './tokyo-chuo.js?v=1';
@@ -1656,7 +1656,8 @@ function buildBridges(br, g, area) {
       put(footbridgePlaza(key,clipArea(noPier(b.top))),walking);
       put(footbridgePlaza(key,clipArea(noPier(b.side))),metal);
     } else {
-      put(clipArea(noPier(b.top)),top); put(clipArea(noPier(b.side)),side);
+      const solid = key === '-748.3,359.9';   // 数寄屋橋公園の北の高架: 下まで壁の造り。柱とみなして壁を落とさない(利用者の水色の線)
+      put(clipArea(noPier(b.top)),top); put(clipArea(solid ? b.side : noPier(b.side)),side);
     }
   }
   for (const [o,color,name] of [[walking,0xc7cdd1,'footbridge-deck'],[metal,0xdce1e4,'footbridge-rails']]) {
@@ -3232,7 +3233,7 @@ export function snapshotCitySurfaceLayers(data) {
   return layers;
 }
 
-const TOKYO_CHUNKS = 'e986594a';   // 地区ファイルの版(tools/tokyo_tidy/bake.py が書き換える)
+const TOKYO_CHUNKS = 'eb870deb';   // 地区ファイルの版(tools/tokyo_tidy/bake.py が書き換える)
 export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, surfaceUrl = null, startAt = null) {
   let panorama = null, updateSignals = null, range = null;
   let terrainMesh = null, onTerrain = null;
@@ -3243,7 +3244,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
   const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const city = new THREE.Group(); city.name = 'osm-city';
   (surfaceUrl ? root : root.parent || root).add(city);
-  let blocked = () => false, night = false, cityBounds = null, tokyoData = null, lampCtl = null, foamMesh = null, enoden = null;
+  let blocked = () => false, night = false, cityBounds = null, tokyoData = null, mapData = null, lampCtl = null, foamMesh = null, enoden = null;
   window.__loading?.hold('city');   // 読み込み画面(index.html)は、街ができるまで消さない
   const t0 = performance.now(), times = {};
   const isTokyo = url.split('?')[0].endsWith('/nihonbashi-city.json'), baking = isTokyo && /[?&]bake=1/.test(location.search);   // baking: 地区ファイルを作る時(tools/tokyo_tidy/bake.py)
@@ -3284,7 +3285,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
         Promise.all([import('./tokyo-street.js?v=7'),
           fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-street.json?v=2')).then(r => r.json())])
           .catch(e => { console.warn('Tokyo street lights',e); return null; }),
-        small || fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=23')).then(r => r.ok ? r.json() : null).catch(() => null),
+        small || fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-tidy.json?v=24')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-signals.json?v=7')).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(url.split('?')[0].replace('nihonbashi-city.json','nihonbashi-palace.json?v=2')).then(r => r.ok ? r.json() : null).catch(() => null)   // 右折矢印・路面の矢印・足した停止線
       ]);
@@ -3401,7 +3402,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
       for (const [x, z] of data.area) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
       cityBounds = [a - 80, b - 80, c + 80, d + 80];
     } else cityBounds = data.bounds;
-    if (tidy) tokyoData = data;
+    if (tidy) tokyoData = data; else if (surfaceUrl) mapData = data;
     if (TERRAIN) {
       T('terrain', () => { liftToTerrain(city); if (!native) terrainMesh = buildTerrainMesh(city); });
     }
@@ -3425,7 +3426,7 @@ export function decorateOsmCity(root, url, landmarkUrl, bridgeUrl, terrainUrl, s
     surfaceKind: (x, z) => (blocked.onRoad && blocked.onRoad(x, z) ? 1 : blocked.isSand && blocked.isSand(x, z) ? 2 : 0),
     isSand: (x, z) => !!(blocked.isSand && blocked.isSand(x, z)),
     roads: () => tokyoData?.roads,   // TOKYO の道(自動運転)
-    drawOverview: (f, W, H) => tokyoData ? drawTokyoMap(tokyoData, f, W, H) : null,   // TOKYO の地図(Q)
+    drawOverview: (f, W, H) => tokyoData || mapData ? drawTokyoMap(tokyoData || mapData, f, W, H) : null,   // TOKYO・湘南の地図(Q)
     bounds: () => cityBounds,      // 地図(Q)用。読み込み前は null
     onTerrain(fn) { onTerrain = fn; if (terrainMesh) fn(terrainMesh); },   // 江の島の地形(走る面)ができたら呼ぶ
     shadowCasters: (focus, radius) => range?.casters(focus, radius) || [],
