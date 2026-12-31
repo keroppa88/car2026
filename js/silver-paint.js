@@ -1,4 +1,4 @@
-// 自車「Nissan 180SX」の塗装: 灰色の車体だけを、つや控えめの銀色に見せる(利用者の指示)。
+// 自車「Nissan 180SX」の塗装: 灰色の車体だけを、少し光沢のある銀色に見せる(利用者の指示)。
 // 形と色のデータ(VOX)は変えない。窓・ランプ・タイヤ・ナンバー・ホイールもそのまま。
 // 写り込みは計算で出した「明るい空と暗い地面」だけなので軽い。明るさは周りの光に合わせるので、夜は暗くなる。
 import * as THREE from 'three';
@@ -17,7 +17,7 @@ export function silverPaint(mesh) {
   g.setAttribute('silver', new THREE.BufferAttribute(a, 1));
   if (!g.boundingBox) g.computeBoundingBox();
   const mid = g.boundingBox.getCenter(new THREE.Vector3()), half = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x9aa0a8, shininess: 14 });
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xc4cad2, shininess: 22 });
   m.name = 'silverPaint';
   m.onBeforeCompile = (sh) => {
     sh.uniforms.silverMid = { value: mid }; sh.uniforms.silverHalf = { value: half };
@@ -35,12 +35,12 @@ export function silverPaint(mesh) {
         if (vSilver > 0.) {
           vec3 sV = normalize(vViewPosition), sR = inverseTransformDirection(reflect(-sV, normal), viewMatrix);
           vec3 sky = mix(vec3(1.), vec3(.34, .40, .48), smoothstep(.12, .62, sR.y));
-          vec3 env = mix(vec3(.12, .12, .115), sky * 1.9, smoothstep(-.38, .30, sR.y));
-          float f = (.42 + .40 * pow(1. - saturate(dot(sV, normal)), 3.)) * vSilver;
+          vec3 env = mix(vec3(.09, .09, .088), sky * 2.3, smoothstep(-.38, .30, sR.y));
+          float f = (.54 + .42 * pow(1. - saturate(dot(sV, normal)), 3.)) * vSilver;
           float up = saturate(inverseTransformDirection(normal, viewMatrix).y);   // 屋根が白くとばないように、上向きの面は少し沈める
           outgoingLight = outgoingLight * (1. - f * .55 - .20 * up * vSilver) + env * irradiance * RECIPROCAL_PI * f;
           float lum = dot(outgoingLight, vec3(.2126, .7152, .0722));   // 光の強いマップで白い車に見えないように、明るい所をなだらかに止める
-          if (lum > .42) outgoingLight *= mix(1., (.42 + .30 * (1. - exp((.42 - lum) / .30))) / lum, vSilver);
+          if (lum > .46) outgoingLight *= mix(1., (.46 + .28 * (1. - exp((.46 - lum) / .28))) / lum, vSilver);
         }
         #include <envmap_fragment>`);
   };

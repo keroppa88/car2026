@@ -14,7 +14,7 @@ import { LOOKS } from './real-looks.js?v=21';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
-import { silverPaint } from './silver-paint.js?v=1';
+import { silverPaint } from './silver-paint.js?v=2';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
 import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a59';
@@ -1536,11 +1536,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   let tailLamps = null;
   function addTailLamps(tilt, carMesh) {
     const glows = (tilt.userData.nightLights?.children ?? []).filter((sp) => sp.position.z < 0), group = new THREE.Group();
-    for (const sp of glows) {   // いままでの夜の赤い光の玉を、昼も使えるように移す
-      group.add(sp); sp.userData.size = sp.scale.x;
-      const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: headGlowTex, color: 0xff7a5c, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));   // 2 段階目の明るい芯
-      core.position.copy(sp.position); core.position.z -= 0.02; core.scale.setScalar(sp.userData.size * 0.75); core.renderOrder = 4; core.userData.core = true; group.add(core);
-    }
+    // 中心だけ強く光らないように、真ん中が平らで縁だけやわらかく消える光にする(利用者の指示)
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (let k = 0; k <= 16; k++) { const u = k / 16, w = u < 0.3 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * (u - 0.3) / 0.7); gr.addColorStop(u, `rgba(255,14,8,${(0.5 * w).toFixed(3)})`); }
+    cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+    const flat = new THREE.CanvasTexture(cv);
+    for (const sp of glows) { group.add(sp); sp.material.map = flat; sp.userData.size = sp.scale.clone(); }   // いままでの夜の赤い光を、昼も使えるように移す
     // 赤いランプの面(後ろを向いた、端のほうの真っ赤な所)。車体が赤い Volvo は面では見分けられないので、赤い光の玉だけ(黄色い所は光らせない。利用者の指示)
     const geo = carMesh.geometry, idx = [];
     if (geo?.index && geo.attributes.color && PLAYER_CAR_KEY !== 'volvo240') {
@@ -1555,7 +1557,15 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     let lens = null;
     if (idx.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', geo.attributes.position); g.setIndex(idx); g.boundingSphere = geo.boundingSphere?.clone() ?? null;
-      lens = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      lens = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      // 光はランプの形に合わせて横長に、ランプ全体へかぶせる
+      const M = new THREE.Matrix4().compose(carMesh.position, carMesh.quaternion, carMesh.scale), bx = [new THREE.Box3(), new THREE.Box3()], v = new THREE.Vector3();
+      for (const i of idx) { v.fromBufferAttribute(geo.attributes.position, i).applyMatrix4(M); bx[v.x > 0 ? 1 : 0].expandByPoint(v); }
+      const back = new THREE.Box3().setFromObject(carMesh).min.z;   // 車体に斜めに切られないように、後ろ向きの板にして車体のすぐ後ろへ置く
+      glows.forEach((sp, n) => { const b = bx[sp.position.x > 0 ? 1 : 0]; if (b.isEmpty()) return;
+        const pl = glows[n] = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flat, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+        pl.userData.size = new THREE.Vector3(); pl.renderOrder = 3; group.remove(sp); group.add(pl);
+        const c = b.getCenter(new THREE.Vector3()), d = b.getSize(new THREE.Vector3()); pl.position.set(c.x, c.y, Math.max(back, b.min.z - 0.2) - 0.012); pl.userData.size.set(d.x * 1.9, d.y * 3.4, 1); });
       lens.rotation.copy(carMesh.rotation); lens.position.copy(carMesh.position); lens.scale.copy(carMesh.scale); lens.renderOrder = 2; group.add(lens);
     }
     document.body.dataset.tailLensFaces = String(idx.length / 6);
@@ -1567,9 +1577,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const level = (vehicleLightsShouldBeVisible() ? 1 : 0) + (t.hold > 0 ? 1 : 0);
     if (level === t.level) return;
     t.level = level; t.group.visible = level > 0; document.body.dataset.tailLamp = String(level);
-    for (const sp of t.group.children) if (sp.userData.core) sp.visible = level > 1;
-    for (const sp of t.glows) { sp.scale.setScalar(sp.userData.size * (level > 1 ? 1.7 : 1)); sp.material.opacity = level > 1 ? 1 : 0.95; }
-    t.lens?.material.color.setHex(level > 1 ? 0xff4a30 : 0xc8160c);
+    const dim = 0.6;   // 光量は 1 段階目・2 段階目とも 4 割減(利用者の指示)
+    for (const sp of t.glows) { sp.scale.copy(sp.userData.size).multiplyScalar(level > 1 ? 1.5 : 1); sp.material.opacity = (level > 1 ? 1.6 : 0.65) * dim; }
+    t.lens?.material.color.setHex(level > 1 ? 0xff3018 : 0xc8160c).multiplyScalar(dim);   // ランプの面の色に光を足す
   }
   function updateTurnSignals(dt) {
     if (!turnSignalSprites.left.length) return;
