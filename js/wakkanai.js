@@ -7,13 +7,13 @@ import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=37';
-import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=20261227-red2';
+import { parcelPainter, lotFinish, parkingFinish, plotWalls } from './wakkanai-lots.js?v=20261231-strip1';
 import { minato } from './wakkanai-minato.js?v=level4';
 import { soyaLine, railCorridor } from './wakkanai-rail.js?v=20261224-minami1';
 import { people } from './wakkanai-people.js?v=20261224-local1';
 import { parkedCars } from './wakkanai-parking.js?v=11';
 import { hillCarParks, hillBuildings, hillBrown, gradeHillSites, extendHillLanes, isHillLane } from './wakkanai-hill-sites.js?v=20261224-sbend1';
-import { roadsideLandmarks, retailStrip, isShop, shopPaving, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261227-red2';
+import { roadsideLandmarks, retailStrip, isShop, shopPaving, lotStrips, drawnHouses, ramenLot } from './wakkanai-shops.js?v=20261231-strip1';
 import { hospital, hospitalOutlines } from './wakkanai-hospital.js?v=5';
 import { prepareStation, addStation, addStationRailings, stationOutlines } from './wakkanai-station.js?v=9';
 import { concreteShore, quayConcrete } from './wakkanai-shore.js?v=1';
@@ -705,7 +705,7 @@ export async function buildWakkanai(root, config, lights) {
     town:(x,z)=>[-3,0,3].some(i=>[-3,0,3].some(j=>urban[Math.round(x/16+600)+i+1201*(Math.round(z/16+400)+j)]))});
   // 道と草地のさかい目の草
   const nodeAt=(x,z)=>Math.round(x/16+600)+1201*Math.round(z/16+400);
-  const lots=[...cover.parking,...depotPaving.map(p=>p[1]),...airportPaving.map(p=>p[1]),...airportSlab.map(p=>p[1]),...radarPaving.map(p=>p[1]),...gatePaving.map(p=>p[1])].map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
+  const lots=[...cover.parking,...depotPaving.map(p=>p[1]),...airportPaving.map(p=>p[1]),...airportSlab.map(p=>p[1]),...radarPaving.map(p=>p[1]),...gatePaving.map(p=>p[1]),...lotStrips.map(p=>p.map(([x,z],i)=>[x-(i===1||i===2?1.5:0),z]))].map(p=>[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),p]);
   const grassy=(x,z)=>{
     const lawn=yardMaterial.lawn(x,z);if(lawn!==undefined)return lawn;
     const k=nodeAt(x,z);if(!(h[k]>0)||paved[k]||apronNodes.has(k)||developed(k)||cover.ground[k]&32||(cover.ground[k]&15)>9)return false;
@@ -1567,6 +1567,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
     lots.push(poly); drape(poly,yards,0,true);
   }
   shopPaving((poly,out)=>{if(out===yards)lots.push(poly);drape(poly,out)}, yards, paint);
+  for(const poly of lotStrips){currentLot={base:new T.Color(0x585c60),x:poly[0][0],z:poly[0][1]};lots.push(poly);drape(poly,yards,0,true)}
   // Share the surveyed seam so there is no grass sliver between the two finishes.
   const plazaCorner=[-3649.5,204.25],streetCorner=[-3636.5,180.75];
   const stationLot=[plazaCorner,streetCorner,[-3650.25,173.85],[-3649.75,173.5],
