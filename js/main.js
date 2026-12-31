@@ -17,7 +17,7 @@ import { VOX } from './vox.js';
 import { silverPaint } from './silver-paint.js?v=2';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a59';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a60';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -2421,7 +2421,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const rz = player.pos.z - fz * 1.5;
     // 通常走行でも薄く出し、ドリフト時は高密度にする。森林地帯は設定値で
     // ウッドチップらしい土埃の量へ調整する。
-    const interval = (heavy
+    // dustTrail(ルート66の砂漠): 速さに合わせて切れ目なく出し、車に少し引っぱられて後ろへ尾を引く砂煙
+    const trail = MAP_CONFIG.dustTrail, speed = player.vel.length();
+    const interval = trail ? clamp(0.5 / speed, heavy ? 0.007 : 0.01, 0.05) : (heavy
       ? (MAP_CONFIG.dustHeavyInterval ?? 0.012)
       : (MAP_CONFIG.dustNormalInterval ?? 0.028)) / amount;
     dustTimer += dt;
@@ -2443,6 +2445,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       d.vx = (Math.random() - 0.5) * 2.2;
       d.vy = 0.8 + Math.random() * 1.3;
       d.vz = (Math.random() - 0.5) * 2.2;
+      if (trail) {
+        const k = clamp(speed / 28, 0.25, 1), pull = 0.62 + Math.random() * 0.2;   // 速いほど濃く大きく
+        s.position.x -= player.vel.x * dustTimer; s.position.z -= player.vel.z * dustTimer;   // コマの間も等間隔に
+        s.scale.setScalar(0.7 + Math.random() * 0.5); s.position.y += 0.15;
+        d.vx += player.vel.x * pull; d.vz += player.vel.z * pull; d.vy = 0.9 + Math.random() * 1.2 * k;
+        d.drag = 1.1; d.grow = 1.6 + 2.2 * k; d.alpha = 0.55 + 0.3 * k; d.max = 1.1 + Math.random() * 0.7;
+      }
       s.visible = true;
       document.body.dataset.seaSandDustPuffs = String(
         Number(document.body.dataset.seaSandDustPuffs || 0) + 1
@@ -2555,8 +2564,13 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       s.position.x += d.vx * dt;
       s.position.y += d.vy * dt;
       s.position.z += d.vz * dt;
-      s.scale.addScalar(dt * 2.1);
-      s.material.opacity = 0.65 * (1 - d.life / d.max);
+      s.scale.addScalar(dt * (d.grow ?? 2.1));
+      s.material.opacity = (d.alpha ?? 0.65) * (1 - d.life / d.max);
+      if (d.drag) {
+        const slow = Math.exp(-d.drag * dt); d.vx *= slow; d.vz *= slow;
+        s.material.opacity *= clamp((camera.position.distanceTo(s.position) - 2) / 3, 0, 1);   // 目の前では消して、画面をふさがない
+        s.material.color.setScalar(nightMode ? 0.045 : 1);   // 夜に白く光って見えないように
+      }
     }
   }
 

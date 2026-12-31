@@ -930,6 +930,7 @@ MAP_CONFIGS.route66 = {
   file: 'procedural:route66',
   preview: 'picture/route66.jpg',
   desertShake: true,
+  dustTrail: true, dustColor: [40, 21, 11],   // 砂漠を走ると、車の後ろに尾を引く濃い茶色の砂煙(利用者の指示。画面では明るく出るので小さい値)
   nonWallMaterialAliases: ['GunmaRoad'], drivableMaterialAliases: [],
   sandMaterialAliases: [],
   spawnReferenceX: 30,
