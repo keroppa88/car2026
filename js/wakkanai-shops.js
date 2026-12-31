@@ -2186,7 +2186,9 @@ function civicBuildings(height,box,face){
   for(const [z,len] of [[-1629,34],[-1674,8]]){
     box(-4391,5.18,z,5.6,1.55,len,0x945e50,true);
     box(-4391,5.99,z,5.12,.25,len-.5,0x546b49);
-    for(let i=1;i<len;i+=2.2)box(-4391,6.23+.11*Math.cos(i),z-len/2+i,3.43,.64,2.12,0x465d3f);
+    // 生け垣は、レンガの枠の両端から 50cm 内側までに等分して並べる
+    const n=Math.round((len-1)/2.2),step=(len-1)/n;
+    for(let i=0;i<n;i++)box(-4391,6.23+.11*Math.cos(1+i*2.2),z-len/2+.5+(i+.5)*step,3.43,.64,step-.08,0x465d3f);
   }
   for(const z of [-1644,-1673]){
     post(-4388, z,10.21);
