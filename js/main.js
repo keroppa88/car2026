@@ -6992,7 +6992,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 東京駅: 建物に色と窓、路面・地面に色を付ける(形と当たり判定はそのまま)。
     if (TOKYOEKI_COURSE) {
       tokyoEkiCity = WAKKANAI_COURSE
-        ? await (await import('./wakkanai.js?v=20261231-hedge1')).buildWakkanai(wrap, MAP_CONFIG, {
+        ? await (await import('./wakkanai.js?v=20270101-hill1')).buildWakkanai(wrap, MAP_CONFIG, {
             hemi, sun, top: weatherTopColor, horizon: weatherHorizonColor, dusk: weatherDuskLevel, tapeTown, audio: AUDIO,
           })
         : OSM_COURSE ? decorateOsmCity(wrap, MAP_CONFIG.cityData, MAP_CONFIG.landmarkData, MAP_CONFIG.bridgeData, MAP_CONFIG.terrainData, MAP_CONFIG.surfaceData, MAP_CONFIG.spawnReferenceX !== undefined ? [MAP_CONFIG.spawnReferenceX, MAP_CONFIG.spawnReferenceZ] : null) : decorateTokyoEki(wrap);
@@ -12171,7 +12171,33 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     g.putImageData(id, 0, 0);
     miniMap.img = c; miniMap.frame = f;
   }
-  const miniMapSide = (f) => Math.max(100, Math.round(Math.sqrt((f.x1 - f.x0) * (f.z1 - f.z0) / 10) / 100) * 100);   // 拡大表示の 1 辺 m(TOKYO は 1.6km 四方)
+  // 地図の枠: 左端(と左下の角)をつまむと大きさ、そのほかの所をつまむと場所を変えられる。どちらも覚えておき、Q で切りかえても同じ枠を使う
+  function miniMapHandles(el) {
+    el.style.pointerEvents = 'auto'; el.style.cursor = 'move'; el.style.touchAction = 'none';
+    for (const e of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'dblclick']) el.addEventListener(e, (ev) => ev.stopPropagation());   // 地図の上ではカメラを動かさない
+    const edge = document.createElement('div'), corner = document.createElement('div');
+    edge.title = corner.title = 'ドラッグで大きさを変える';
+    edge.style.cssText = 'position:absolute;left:0;top:0;bottom:0;width:12px;cursor:ew-resize;background:linear-gradient(90deg,rgba(42,44,42,.55),transparent);';
+    corner.style.cssText = 'position:absolute;left:0;bottom:0;width:22px;height:22px;cursor:nesw-resize;background:linear-gradient(45deg,#2a2c2a 0 50%,transparent 50%);';
+    el.append(edge, corner);
+    const clampTo = (v, a, b) => Math.max(a, Math.min(b, v)), px = (v) => Math.round(v) + 'px';
+    const place = (left, top) => { Object.assign(el.style, { left: px(left), top: px(top), right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; };
+    for (const grip of [edge, corner]) {
+      let d = null;
+      grip.addEventListener('pointerdown', (ev) => { ev.preventDefault(); grip.setPointerCapture(ev.pointerId); const b = el.getBoundingClientRect(); d = { x: ev.clientX, y: ev.clientY, w: b.width, h: b.height, right: b.right, top: b.top }; });
+      grip.addEventListener('pointermove', (ev) => {
+        if (!d) return; let w = clampTo(d.w + d.x - ev.clientX, 120, d.right), h;
+        if (grip === edge) { const k = clampTo(w / d.w, 60 / d.h, (window.innerHeight - d.top) / d.h); w = d.w * k; h = d.h * k; }   // 左端: 形はそのままで大きさだけ
+        else h = clampTo(d.h + ev.clientY - d.y, 60, window.innerHeight - d.top);
+        el.style.width = px(w); el.style.height = px(h); miniMap.userSize = [el.style.width, el.style.height]; place(d.right - Math.round(w), d.top);
+      });
+      for (const e of ['pointerup', 'pointercancel']) grip.addEventListener(e, () => { d = null; });
+    }
+    let mv = null;
+    el.addEventListener('pointerdown', (ev) => { if (ev.target === edge || ev.target === corner) return; ev.preventDefault(); el.setPointerCapture(ev.pointerId); const b = el.getBoundingClientRect(); mv = { x: ev.clientX - b.left, y: ev.clientY - b.top }; });
+    el.addEventListener('pointermove', (ev) => { if (mv) place(clampTo(ev.clientX - mv.x, 0, window.innerWidth - el.offsetWidth), clampTo(ev.clientY - mv.y, 0, window.innerHeight - el.offsetHeight)); });
+    for (const e of ['pointerup', 'pointercancel']) el.addEventListener(e, () => { mv = null; });
+  }
   function cycleMiniMap() {
     if (miniMapKind() === 'none') { miniMapBeep(); return; }
     miniMap.mode = OSAKA_COURSE || COURSE_KEY === 'harunako' || miniMapKind() === 'photo' ? (miniMap.mode + 1) % 3 : miniMap.mode ? 0 : 1;   // Q: 出す ⇔ 消す(大阪・秋名湖は 2 回目で全体図、街の地図は 2 回目で自車のまわりの拡大。3 回目で消す)
@@ -12179,7 +12205,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       const el = document.createElement('div'); el.id = 'mini-map';
       el.style.cssText = 'position:fixed;z-index:40;pointer-events:none;border:2px solid rgba(255,255,255,0.7);border-radius:6px;overflow:hidden;box-sizing:border-box;';
       const cv = document.createElement('canvas'); cv.style.cssText = 'width:100%;height:100%;display:block;';
-      el.appendChild(cv); document.body.appendChild(el); miniMap.el = el; miniMap.cv = cv;
+      el.appendChild(cv); document.body.appendChild(el); miniMap.el = el; miniMap.cv = cv; miniMapHandles(el);
     }
 
     const kind = miniMapKind();
@@ -12191,12 +12217,9 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     // 地図の縦横比に合わせた枠にする(余白の黒い部分を作らない)
     const s = miniMap.el.style, ar = miniMap.img ? miniMap.img.width / miniMap.img.height : 1;
     const fit = (maxW, maxH) => { let w = maxW, h = w / ar; if (h > maxH) { h = maxH; w = h * ar; } return [Math.round(w), Math.round(h)]; };
-    if (miniMap.mode === 1) {
-      const [w, h] = WAKKANAI_COURSE ? fit(Math.min(360,window.innerWidth*.30),window.innerHeight*.30) : fit(window.innerWidth * 0.5, window.innerHeight * 0.5);
-      Object.assign(s, { display: 'block', top: '8px', right: '8px', left: 'auto', width: w + 'px', height: h + 'px' });
-    } else if (miniMap.mode === 2) {
-      const q = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.5);   // 拡大: 正方形
-      Object.assign(s, { display: 'block', top: '8px', right: '8px', left: 'auto', width: q + 'px', height: q + 'px' });
+    if (miniMap.mode) {   // 全体も拡大も同じ枠(利用者の指示)
+      const [w, h] = WAKKANAI_COURSE ? fit(Math.min(360,window.innerWidth*.30),window.innerHeight*.30) : fit(window.innerWidth * 0.5, window.innerHeight * 0.5), u = miniMap.userSize;
+      Object.assign(s, { display: 'block', width: u ? u[0] : w + 'px', height: u ? u[1] : h + 'px' }, miniMap.userPos ? { left: miniMap.userPos[0], top: miniMap.userPos[1], right: 'auto' } : { top: '8px', right: '8px', left: 'auto' });
     } else s.display = 'none';
     document.body.dataset.miniMap = String(miniMap.mode);
   }
@@ -12318,22 +12341,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   function layoutRoadMap(kind) {
     if (miniMap.mode && !miniMap.road) {
       miniMap.road = buildRoadMapImage(kind === 'fuji' ? 1e-9 : 0);   // 全体図(rot ≠ 0)は 1 本線
-      const el = miniMap.el; el.style.pointerEvents = 'auto'; el.style.background = MINIMAP_BG;
+      const el = miniMap.el; el.style.background = MINIMAP_BG;
       el.style.border = '6px solid #2a2c2a'; el.style.borderRadius = '10px'; el.style.boxShadow = 'inset 0 0 22px rgba(61,240,180,0.18)';
-      for (const e of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'dblclick']) el.addEventListener(e, (ev) => ev.stopPropagation());   // 地図の上ではカメラを動かさない
-      // 左下の角(右上に置いた枠なので左下)をドラッグして大きさを変える
-      const grip = document.createElement('div'); grip.title = 'ドラッグで大きさを変える';
-      grip.style.cssText = 'position:absolute;left:0;bottom:0;width:22px;height:22px;cursor:nesw-resize;background:linear-gradient(45deg,#2a2c2a 0 50%,transparent 50%);';
-      el.appendChild(grip);
-      let drag = null;
-      grip.addEventListener('pointerdown', (ev) => { ev.preventDefault(); grip.setPointerCapture(ev.pointerId); drag = { x: ev.clientX, y: ev.clientY, w: el.offsetWidth, h: el.offsetHeight }; });
-      grip.addEventListener('pointermove', (ev) => { if (!drag) return; if (miniMap.userPos) { const r = el.getBoundingClientRect(); drag.right ??= r.right; } el.style.width = Math.round(Math.max(120, Math.min(window.innerWidth - 16, drag.w + (drag.x - ev.clientX)))) + 'px'; el.style.height = Math.round(Math.max(120, Math.min(window.innerHeight - 16, drag.h + (ev.clientY - drag.y)))) + 'px'; if (drag.right != null) { el.style.left = Math.round(drag.right - el.offsetWidth) + 'px'; miniMap.userPos = [el.style.left, el.style.top]; } });   // 動かした後も右のふちを止めて左下へ広げる
-      // 地図の上をドラッグすると、枠ごと動かせる(場所は覚えておく)
-      let mv = null; el.style.cursor = 'move';
-      el.addEventListener('pointerdown', (ev) => { if (ev.target === grip) return; ev.preventDefault(); el.setPointerCapture(ev.pointerId); const r = el.getBoundingClientRect(); mv = { x: ev.clientX - r.left, y: ev.clientY - r.top }; });
-      el.addEventListener('pointermove', (ev) => { if (!mv) return; const x = Math.max(0, Math.min(window.innerWidth - el.offsetWidth, ev.clientX - mv.x)), y = Math.max(0, Math.min(window.innerHeight - el.offsetHeight, ev.clientY - mv.y)); Object.assign(el.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto' }); miniMap.userPos = [el.style.left, el.style.top]; });
-      el.addEventListener('pointerup', () => { mv = null; });
-      grip.addEventListener('pointerup', () => { if (drag) (miniMap.userSize ||= {})[OSAKA_COURSE || COURSE_KEY === 'harunako' ? 1 : miniMap.mode] = [el.style.width, el.style.height]; drag = null; });   // 変えた大きさは覚えておく(Q で切りかえても)
     }
     const ar0 = 2 / 3;   // 大阪の全体図も、最初の地図と同じ枠(利用者の指示)
     const s = miniMap.el.style, r = miniMap.road, ar = kind === 'fuji' && r ? r.img.width / r.img.height : ar0;
@@ -12341,7 +12350,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       // 大きさはマウスで変えた後はそのまま(右下の角をドラッグ)。最初は 右上に小さく / 2 回目は大きく
       const k = miniMap.mode === 1 || OSAKA_COURSE || COURSE_KEY === 'harunako' ? 0.42 : 0.85,   /* 大阪・秋名湖の全体図もふつうの大きさ(利用者の指示) */ mh = window.innerHeight * k, mw = window.innerWidth * k;
       let w = mw, h = w / ar; if (h > mh) { h = mh; w = h * ar; }
-      if (miniMap.lastMode !== miniMap.mode) { const u = miniMap.userSize?.[OSAKA_COURSE || COURSE_KEY === 'harunako' ? 1 : miniMap.mode]; Object.assign(s, u ? { width: u[0], height: u[1] } : { width: Math.round(w) + 'px', height: Math.round(h) + 'px' }); }
+      if (miniMap.lastMode !== miniMap.mode) { const u = miniMap.userSize; Object.assign(s, u ? { width: u[0], height: u[1] } : { width: Math.round(w) + 'px', height: Math.round(h) + 'px' }); }
       Object.assign(s, { display: 'block' }, miniMap.userPos ? { left: miniMap.userPos[0], top: miniMap.userPos[1], right: 'auto' } : { top: '8px', right: '8px', left: 'auto' });
     } else s.display = 'none';
     miniMap.lastMode = miniMap.mode;
@@ -12409,11 +12418,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const g = cv.getContext('2d'), img = miniMap.img, f = miniMap.frame;
     g.clearRect(0, 0, W, H);
     let sc = Math.min(W / img.width, H / img.height), dw = img.width * sc, dh = img.height * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
-    if (miniMap.mode === 2 && miniMap.big) {   // 拡大: 全体の約 1/10 の広さの正方形。自車がいつも中心、北が上
-      const side = miniMapSide(f), big = miniMap.big;
-      dw = W * (f.x1 - f.x0) / side; dh = H * (f.z1 - f.z0) / side; ox = W / 2 - (player.pos.x - f.x0) / (f.x1 - f.x0) * dw; oy = H / 2 - (player.pos.z - f.z0) / (f.z1 - f.z0) * dh;
+    if (miniMap.mode === 2 && miniMap.big) {   // 拡大: 枠に入るのは全体の約 1/10 の広さ。自車がいつも中心、北が上
+      const big = miniMap.big, mpp = Math.sqrt((f.x1 - f.x0) * (f.z1 - f.z0) / 10 / (W * H)), side = mpp * W;   // mpp: 1 ドットが何 m か
+      dw = (f.x1 - f.x0) / mpp; dh = (f.z1 - f.z0) / mpp; ox = W / 2 - (player.pos.x - f.x0) / (f.x1 - f.x0) * dw; oy = H / 2 - (player.pos.z - f.z0) / (f.z1 - f.z0) * dh;
       g.fillStyle = '#efece6'; g.fillRect(0, 0, W, H); g.drawImage(big, ox, oy, dw, dh);
-      const bar = side > 3000 ? 1000 : side > 1500 ? 500 : side > 700 ? 200 : 100, L = bar / side * W, u = Math.max(10, W * .032), m = u * .8;   // 距離の目盛り
+      const bar = side > 3000 ? 1000 : side > 1300 ? 500 : side > 600 ? 200 : 100, L = bar / side * W, u = Math.max(10, Math.min(W, H * 1.4) * .034), m = u * .8;   // 距離の目盛り
       g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(m * .5, H - m * .5 - u * 1.75, L + m, u * 1.75); g.fillStyle = '#222'; g.fillRect(m, H - m * 1.1, L, Math.max(2, u * .16)); g.font = `bold ${u}px sans-serif`; g.textAlign = 'center'; g.fillText(bar >= 1000 ? bar / 1000 + 'km' : bar + 'm', m + L / 2, H - m * 1.1 - u * .25);
     } else g.drawImage(img, ox, oy, dw, dh);
     // 自車: 正面が鋭い角の二等辺三角形

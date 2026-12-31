@@ -7,14 +7,13 @@ const ring=[
     [-6057.75,-2619.25],[-6107,-2650.5],[-6117.5,-2678.25],[-6118,-2733.75],[-6087,-2854.75],[-5963.5,-3218],[-5961.25,-3238],[-5965.75,-3263.25],[-6047,-3454],[-6056.75,-3467.75],[-6083.5,-3482.25],[-6113.75,-3493],[-6192,-3510.75],[-6266.5,-3502.75],[-6331.75,-3506.75],
     [-6481.25,-3527.75],[-6528.5,-3623.75],[-6517,-3784.25],[-6479.25,-4040.5],[-6423.5,-4491.5],[-6319.5,-4556.25],[-6245.25,-4581.5],[-6194.25,-4520.75],
 ];
-// 門: 道のまん中, 金網の向き(東へ), あける幅の半分, 番所の場所と向き
+// 門: 道のまん中, 金網の向き(東へ), 柱の間の半分, 番所の場所と向き。leaves: 2=まん中で開く両開き 1=1 枚の白いシャッター。どちらも閉めてある(利用者の指示)
 const gates=[
-  {x:-6123.6,z:-4361.6,to:[25.5,-2],half:5.2,hut:[-6114.8,-4356.6]},
-  {x:-5953.2,z:-2574.7,to:[37.25,8.35],half:5.2,hut:[-5964.5,-2570.6]},
+  {x:-6123.6,z:-4361.6,to:[25.5,-2],half:5.2,hut:[-6114.8,-4356.6],leaves:2},
+  {x:-5953.2,z:-2574.7,to:[37.25,8.35],half:5.2,hut:[-5956.87,-2580.56],leaves:1,white:true},
 ];
 export const gatePaving=[
   [.72,[[-6118.6,-4362],[-6114.6,-4362.3],[-6111.25,-4350.75],[-6119,-4349.8]]],
-  [.72,[[-5982.25,-2581.25],[-5957.6,-2575.7],[-5962.3,-2556.6],[-5987.25,-2563.25]]],
 ];
 const H=2.2,STEP=2.5,ARM=.38;   // 網の高さ, 柱の間, 上の曲がった部分
 
@@ -87,15 +86,22 @@ export function baseFence(root,height,roads){
       const [x,z]=at(s*g.half,0),y=height(x,z);box(x,y+1,z,.75,3.2,.75,0xb4b1a6,ry);box(x,y+2.66,z,.92,.14,.92,0xc6c3b8,ry);things.push([x,z,.4,.4,ex,ez]);
       if(s>0){const o=new T.Mesh(new T.PlaneGeometry(.42,1.6),plate);o.position.set(x+nx*.385,y+1.5,z+nz*.385);o.rotation.y=Math.atan2(nx,nz);o.name='分屯地の門の表札';root.add(o)}
     }
-    // 引き戸: あけたまま、西がわの金網の内側に寄せてある
-    const W=g.half*2-1,[a,b]=at(-g.half-W/2-.5,-.55),ya=height(...at(-g.half-W-.5,-.55)),yb=height(...at(-g.half-.5,-.55)),y=Math.max(ya,yb)+.12;
-    for(const h of [.05,.95,1.85])box(a,y+h,b,W,.08,.07,0x7f8c8a,ry);
-    for(let k=0;k<=W/.28;k++){const u=k*.28-W/2;box(a+ex*u,y+.95,b+ez*u,.035,1.8,.035,0x8d9997,ry)}
-    for(const u of [-W/2,0,W/2])box(a+ex*u,y+.9,b+ez*u,.09,2,.08,0x74817f,ry);
-    things.push([a,b,W/2,.15,ex,ez]);
+    // 門の扉: 閉めてある。道の高さに合わせて、下は地面のいちばん低い所まで
+    const W=g.half*2-.75,ys=[...Array(9)].map((_,i)=>height(...at(-W/2+W*i/8,0))),lo=Math.min(...ys),y=Math.max(...ys)+.06;
+    if(g.white){   // 白いシャッター: 横のみぞのある 1 枚
+      box(g.x,(y+2.1+lo)/2,g.z,W,y+2.1-lo,.1,0xf1f2ef,ry);box(g.x,y+2.16,g.z,W,.12,.18,0xdfe1dd,ry);
+      for(let h=.2;h<2.05;h+=.2)for(const f of [-1,1])box(g.x+nx*f*.055,y+h,g.z+nz*f*.055,W,.025,.02,0xc3c8c6,ry);
+    }else for(const f of [-1,1]){   // 両開き: まん中で合わさる鉄の格子の扉
+      const w=W/2-.04,[a,b]=at(f*(w/2+.04),0);
+      for(const h of [.08,1,1.95])box(a,y+h,b,w,.09,.07,0x7f8c8a,ry);
+      for(let k=1;k<w/.24;k++){const u=k*.24-w/2;box(a+ex*u,y+1,b+ez*u,.035,1.9,.035,0x8d9997,ry)}
+      for(const u of [-w/2+.05,w/2-.05])box(a+ex*u,y+1.02,b+ez*u,.1,2.04,.09,0x74817f,ry);
+      box(...at(f*.16,.07).reduce((p,q)=>[p,y+1.05,q]),.12,.3,.06,0x4d5755,ry);   // まん中の錠
+    }
+    things.push([g.x,g.z,W/2,.15,ex,ez]);
     // 番所
-    const [hx,hz]=g.hut,s=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>height(hx+ex*i*1.7-ez*j*1.5,hz+ez*i*1.7+ex*j*1.5)),hy=Math.max(...s),lo=Math.min(...s)-.4;
-    box(hx,(hy+.12+lo)/2,hz,3.7,hy+.12-lo,3.3,0x9b9a94,ry);box(hx,hy+1.35,hz,3.2,2.5,2.8,0xc3c1b2,ry);box(hx,hy+2.7,hz,3.9,.2,3.5,0x6f918a,ry);
+    const [hx,hz]=g.hut,s=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>height(hx+ex*i*1.7-ez*j*1.5,hz+ez*i*1.7+ex*j*1.5)),hy=Math.max(...s),base=Math.min(...s)-.4;
+    box(hx,(hy+.12+base)/2,hz,3.7,hy+.12-base,3.3,0x9b9a94,ry);box(hx,hy+1.35,hz,3.2,2.5,2.8,g.white?0xf0f0ec:0xc3c1b2,ry);box(hx,hy+2.7,hz,3.9,.2,3.5,0x6f918a,ry);
     for(const f of [-1,1]){box(hx+ex*f*1.61,hy+1.65,hz+ez*f*1.61,.04,1,1.7,0x43525a,ry);box(hx-ez*f*1.41,hy+1.65,hz+ex*f*1.41,1.9,1,.04,0x43525a,ry)}
     things.push([hx,hz,1.85,1.65,ex,ez]);
   }

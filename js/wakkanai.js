@@ -30,7 +30,8 @@ import { fixHarbour, port as fishingPort } from './wakkanai-port.js?v=3';
 import { villa } from './wakkanai-villa.js?v=1';
 import { mansion, gradeMansion, endMansionRoad, moveMansionHouses, mansionParking, mansionLawn, mansionPlace } from './wakkanai-mansion.js?v=7';
 import { airport, airportHouses, airportPaving, airportSlab, airportPlaces } from './wakkanai-airport.js?v=4';
-import { baseFence, gatePaving } from './wakkanai-fence.js?v=2';
+import { baseFence, gatePaving } from './wakkanai-fence.js?v=3';
+import { hillRoads, gradeHillRoads, addHillRoads, hillRoadCells, isHillTrack, smoothSlopes } from './wakkanai-hillroads.js?v=1';
 import { radarBase, radarRoads, radarHouses, radarPaving, radarGround, radarPlot } from './wakkanai-radar.js?v=1';
 import { noshappu, noshappuPlot, noshappuHouses, noshappuPaving, noshappuPlaces, noshappuLots, drainPond } from './wakkanai-noshappu.js?v=4';
 import { shrine, shrinePlace, shrinePlot, shrineClear } from './wakkanai-shrine.js?v=4';
@@ -196,7 +197,7 @@ function komadoriHospital(root,height){
 export async function buildWakkanai(root, config, lights) {
   const lightSky = lights && skyLighting(lights);
   const start = performance.now();
-  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, parkArt, rowanArt, rowanArt2] = await Promise.all([
+  const [raw, [roads, houses], island, quay, tracks, water, cover, woodland, ford, parkArt, rowanArt, rowanArt2, newRoads] = await Promise.all([
     unpack(config.surfaceData),
     unpack(config.cityData + '?v=4'),
     unpack('map/wakkanai-rishiri.bin').catch((err) => {
@@ -215,6 +216,7 @@ export async function buildWakkanai(root, config, lights) {
     loadArt('picture/akagi/trees.webp?v=11'),
     loadArt('picture/wakkanai/rowans.webp?v=7'),
     loadArt('picture/wakkanai/rowans-b.webp?v=3'),
+    hillRoads(),
   ]);
   const rishiri = island && distantIsland(root, ...island, cover.sea);
   fixHarbour(quay);   // 恵山泊漁港: 岸壁と堤防を衛星写真の位置に(公園のすみの埋め立ても含む)
@@ -231,6 +233,7 @@ export async function buildWakkanai(root, config, lights) {
   gradeHillSites(h);
   gradeMansion(h);
   gradeAccessLot(h,water);
+  gradeHillRoads(h,newRoads);
   komadoriRoads(roads);
   // Replace the old block and its narrow outbuilding without reseeding neighbours.
   for(const house of houses)if((house[0]===-25387&&house[1]===10422)||
@@ -259,6 +262,7 @@ export async function buildWakkanai(root, config, lights) {
   bendCemeteryRoad(roads);
   moveJoints(roads);
   dropDeadEnds(roads);
+  addHillRoads(roads,newRoads);   // 丘を下る新しい道 2 本
   // Pull this corner building back from the pavement. The centre is chosen so
   // its brick colour, picked from the coordinates, stays the same.
   for(const house of houses)if(house[0]===-40986&&house[1]===-16641)house.splice(0,4,-41002,-16636,144,165);
@@ -357,7 +361,7 @@ export async function buildWakkanai(root, config, lights) {
   let seed = 23452;
   const rand = () => (seed = Math.imul(16807, seed) >>> 0) / 4294967296;
   // 水色の指定の道: 立体交差の下の低い地面へ傾いていた道を、横に平らにする。歩道の外から低い地面までは土手
-  const levelled=levelRoad(h);
+  const levelled=levelRoad(h);hillRoadCells(levelled,newRoads);
   // Same diagonal as the terrain index buffer. Vertical suspension rays are O(1).
   function heightAt(x, z, normal) {
     const u = Math.min(1199.999, Math.max(0, x / 16 + 600)),
@@ -566,6 +570,7 @@ export async function buildWakkanai(root, config, lights) {
       geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
       geo.setIndex(idx);
       geo.computeVertexNormals();
+      smoothSlopes(geo,newRoads);
       const hasPlots = yardMaterial.tiles.has(col / 100 + row / 100 * 12);
       if(hasPlots){
         const built=new Uint8Array(2*pos.length/3);
@@ -1638,7 +1643,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i] / 10, flat[i + 1] / 10]);
     const landing=width===122&&flat.at(-2)===-42237&&flat.at(-1)===-4948;
     if(w<=12)pts=splitWalks(pts);
-    const [x0,z0]=pts[0],[x1,z1]=pts.at(-1);
+    const [x0,z0]=pts[0],[x1,z1]=pts.at(-1),hillTrack=isHillTrack(flat);   // 丘を下る新しい道は、歩道なしの細い道
     const side=Math.abs(x1-x0)>Math.abs(z1-z0)?(x1>x0?1:-1):(z1>z0?1:-1);
 
     const dirs = pts.slice(1).map(([x, z], i) => {
@@ -1710,7 +1715,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
         (homes.has(block(x,z))||homes.has(block(...pts[i-1]))||homes.has(block(...pts[i])));
       const r=markings.add(a,b,w,bare?0:kind);
       if(!r)continue;
-      r.walk=bare?0:rural?2.05:sidewalkWidth(w,kind);
+      r.walk=bare||hillTrack?0:rural?2.05:sidewalkWidth(w,kind);
       r.walkSide=rural?side:0;
       if(landing){
         const edge=p=>Math.hypot(p(w)[0]-p(0)[0],p(w)[1]-p(0)[1]);
@@ -1767,6 +1772,7 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(cell, 3));
       geo.computeVertexNormals();
+      if(arr===asphalt)smoothSlopes(geo);   // 丘の新しい道の曲がり角
       const map = arr === paint ? null : grain;
       if (map) {
         const uv = new Float32Array(cell.length/3*2);

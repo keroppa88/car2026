@@ -131,3 +131,5 @@
 - Q の地図: 街のマップ(TOKYO・湘南・稚内など)は、1 回目=全体、2 回目=自車を中心に拡大(全体の約 1/10 の広さ。TOKYO は 1.6km 四方)、3 回目=消す。`js/main.js` の `miniMapSide`。
 - TOKYO: `tools/tokyo_tidy/edit_20270101.py`(川の帯・東証の部品・はみ出した外側線)→ `banks.py` → `bake.py` の順。
 - 赤城山: `tools/akagi/smooth_bend.py`。`fineRoad` の区間は、路面と線を細かい曲線で描く。
+- 地図の枠(`js/main.js` の `miniMapHandles`): 全体も拡大も同じ枠。左端と左下の角で大きさ、ほかの所で場所を変える。全マップ共通。
+- 稚内の丘の新しい道 2 本: `tools/wakkanai/hill_roads.py` → `map/wakkanai-hillroads.json`(道の線・切り土と盛り土・横に水平な路面)。読みこみは `js/wakkanai-hillroads.js`。
