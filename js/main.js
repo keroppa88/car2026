@@ -11168,10 +11168,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         }
       }
     }
-    // 大阪: ライバル車のテールランプの残像(首都高速と同じ。近い車は短く)
+    // 大阪: ライバル車のテールランプの残像(長さは首都高速の 1/3。近い車は短く)
     if (OSAKA_COURSE && ai.osLat != null && vehicleLightsShouldBeVisible()) {
       const d = Math.hypot(ai.pos.x - player.pos.x, ai.pos.z - player.pos.z);
-      if (d < 320) { rivalTrail ||= createTailTrail(scene); rivalTrail.emit({ pos: ai.pos, heading: ai.group.rotation.y, tilt: ai.tilt, trail: ai }, 0.75 * (0.5 + 0.5 * clamp((d - 30) / 90, 0, 1))); }
+      if (d < 320) { rivalTrail ||= createTailTrail(scene); rivalTrail.emit({ pos: ai.pos, heading: ai.group.rotation.y, tilt: ai.tilt, trail: ai }, 0.25 * (0.5 + 0.5 * clamp((d - 30) / 90, 0, 1))); }
     }
   }
 
