@@ -1,5 +1,5 @@
 import * as T from '../lib/three.module.js';
-import {cornerTrim} from './wakkanai-corner-walks.js?v=9';
+import {cornerTrim} from './wakkanai-corner-walks.js?v=11';
 import {onCornerLot,onClosedCorner} from './wakkanai-cemetery-corner.js?v=1';
 import {entryBay} from './wakkanai-streets.js?v=16';
 

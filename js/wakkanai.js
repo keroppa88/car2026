@@ -1,9 +1,9 @@
 import {bridgeRails} from './wakkanai-bridge-rails.js?v=1';
 import {paintCrossings,trafficLights} from './wakkanai-crossings.js?v=20261229-round1';
-import {curbs} from './wakkanai-curbs.js?v=20';
+import {curbs} from './wakkanai-curbs.js?v=21';
 import { dropDeadEnds } from './wakkanai-deadends.js?v=1';
 import { roundCorners, moveJoints } from './wakkanai-round.js?v=3';
-import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=9';
+import { cornerWalks, cornerLawns, onCornerWalk, cornerPaving, nearCorner, WALK_RISE, bendQuayRoad, bendOffset } from './wakkanai-corner-walks.js?v=11';
 import { localTraffic } from './wakkanai-traffic.js?v=20261224-north';
 import { ROOF, skyLighting } from './wakkanai-palette.js';
 import { neighbourhoods, roadside, asphaltGrain, plainShops } from './wakkanai-streets.js?v=37';
@@ -221,6 +221,8 @@ export async function buildWakkanai(root, config, lights) {
   const h = Float32Array.from(raw, (x) => x / 10);
   drainPond(water,h);
   water.cells.forEach((k, i) => { h[k] = water.levels[i] / 10; });
+  // 川ぎわの空き地(黄緑の塗り、2026-12-31): 範囲に食い込んでいた入り江を陸に
+  for(const [x,y] of [[-1440,1.15],[-1424,1.15],[-1408,1.2],[-1392,1.25]])h[x/16+600+1201*(432/16+400)]=y;
   const cut = new Uint8Array(h.length);
   for (const k of quay.cells) cut[k] = 1;
   quay.edits.forEach((k, i) => {
@@ -328,6 +330,8 @@ export async function buildWakkanai(root, config, lights) {
   for(const house of houses)if(house[0]===12771&&house[1]===-13956)house[2]=0;
   // 国道沿いの給油所の裏の4階建てをなくす(利用者の指示)
   for(const house of houses)if(house[0]===-18871&&house[1]===14227)house[2]=0;
+  // 川ぎわの空き地(黄緑の塗り、2026-12-31): 中の建物 4 つをなくし、ただの陸地に
+  for(const house of houses)if([-14530,-14360,-14042,-13934].includes(house[0])&&[4679,4383,4524,4377].includes(house[1]))house[2]=0;
   // その向かい: 赤い線の長方形に赤茶の3階建て(wakkanai-shops.js の buildTwinTowerBlock)。範囲に入る小さい建物2つはなくす
   for(const house of houses){
     if(house[0]===-17926&&house[1]===14384)house.splice(0,4,-17920,14342,444,199);
@@ -1465,6 +1469,9 @@ function buildRoads(mesh, roads, height, parking,root,tiles,railDistance,paths,s
   // Pavements that round the corners of the lane north of the station.
   for(const quad of cornerPaving)drape(quad,asphalt);
   for(const lot of hillCarParks)drape(lot,asphalt);
+  // 川ぎわの脇道: 欠けていた角と、歩道の突起のあった所を車道に(利用者の赤い塗りと水色の線の形のまま)
+  for(const poly of [[[-1469.5,430.25],[-1466.5,431.5],[-1466,433.25],[-1467.5,487.75],[-1472.75,471.5],[-1471.5,430]],[[-1474,490],[-1473.75,485.25],[-1469.5,486.25],[-1469.75,488.5],[-1472,490.25]]])
+    for(const tri of T.ShapeUtils.triangulateShape(poly.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>poly[i]),asphalt);
   for(const tri of T.ShapeUtils.triangulateShape(cornerLot.map(p=>new T.Vector2(...p)),[]))drape(tri.map(i=>cornerLot[i]),asphalt);
   // Rounded corner of the narrow lane, and the gravel precinct of the shrine.
   for(const [poly,out] of [[laneCorner,asphalt],[shrineGround,gravel]])
