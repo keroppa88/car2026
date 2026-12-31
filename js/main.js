@@ -17,7 +17,7 @@ import { VOX } from './vox.js';
 import { silverPaint } from './silver-paint.js?v=2';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a60';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a61';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -2367,12 +2367,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
   }
 
   // 砂地・ウッドチップ路面用の砂煙/土埃テクスチャ。
-  function makeDustTexture() {
+  function makeDustTexture(color = MAP_CONFIG.dustColor ?? [205, 178, 118]) {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 64;
     const ctx = cv.getContext('2d');
     const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    const [red, green, blue] = MAP_CONFIG.dustColor ?? [205, 178, 118];
+    const [red, green, blue] = color;
     g.addColorStop(0, `rgba(${red},${green},${blue},0.9)`);
     g.addColorStop(1, `rgba(${red},${green},${blue},0)`);
     ctx.fillStyle = g;
@@ -2398,10 +2398,10 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
       scene.add(s);
       smokePool.push(s);
     }
-    const dustTexture = makeDustTexture();
+    const dustTexture = makeDustTexture(), dustTexture2 = MAP_CONFIG.dustColor2 ? makeDustTexture(MAP_CONFIG.dustColor2) : dustTexture;   // 2 色あるマップは 1 粒ずつ交互(半々)
     for (let i = 0; i < DUST_MAX; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: dustTexture,
+        map: i % 2 ? dustTexture2 : dustTexture,
         transparent: true,
         opacity: 0,
         depthWrite: false,
