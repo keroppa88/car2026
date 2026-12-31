@@ -2945,6 +2945,8 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     }
     const hint = document.querySelector('#demo .hint');
     if (hint) hint.style.opacity = on ? '1' : '0';
+    const word = DEMO_STAY && document.querySelector('#demo .word');   // スマホのデモの「PC PLAY ONLY」も一緒に
+    if (word) word.style.opacity = on ? '1' : '0';
     document.body.dataset.demoBackButtonVisible = String(on);
   }
   function showDemoBackButton() {
@@ -8494,13 +8496,12 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     clearTimeout(demoBackButtonHideTimer);
     demoBackButtonHideTimer = setTimeout(() => setDemoButtonsVisible(false), DEMO_BACK_BUTTON_LINGER_MS);
     if (DEMO_STAY) {
-      // コース選択から開いたデモ: 「Demo」の代わりに「PC PLAY ONLY」を最初の 5 秒だけ点滅させる
+      // コース選択から開いたデモ: 「Demo」は出さない。触って操作の説明が出る時だけ、その上に「PC PLAY ONLY」を出す
       const word = document.querySelector('#demo .word');
       if (word) {
         word.textContent = 'PC PLAY ONLY';
-        // 縦持ちの狭い画面でも 1 行に収める(折り返すと下の説明文と重なる)
-        Object.assign(word.style, { fontSize: 'clamp(20px, 8vw, 51px)', letterSpacing: '0.12em', whiteSpace: 'nowrap' });
-        setTimeout(() => { word.style.display = 'none'; }, 5000);
+        word.classList.add('pc-only');
+        word.style.opacity = '0';
       }
     }
     document.body.dataset.demoSequence = 'true';
