@@ -235,8 +235,8 @@ export function dressAkagi(course, scene, sun) {
 
   // ---- 道・路肩・線 / 道わきの地面 / 駐車場 / ガードレール ----
   const lanes = (g, name) => {   // 道の帯(道の 1 点に 2 頂点)なら、横の位置と道のりを持たせる
-    if (g.userData.band) return true; const p = g.getAttribute('position'); if (p.count !== n * 2) return false;
-    extra(g, (a, i) => { const r = i >> 1, q = route[r], t = tangents[r]; a[i * 3] = (p.getX(i) - q.x) * t.x + (p.getZ(i) - q.z) * t.z; a[i * 3 + 1] = routeS[r];
+    if (g.userData.band) return true; const p = g.getAttribute('position'); const more = g.userData.fineAt || []; if (p.count !== n * 2 + more.length) return false;
+    extra(g, (a, i) => { const f = more[i - n * 2], r = f ? f[0] : i >> 1, q = route[r], t = tangents[r]; a[i * 3] = f ? f[2] : (p.getX(i) - q.x) * t.x + (p.getZ(i) - q.z) * t.z; a[i * 3 + 1] = f ? routeS[r] + (routeS[r + 1] - routeS[r]) * f[1] : routeS[r];
       const side = Math.sign(a[i * 3]), o = roadHalf + 1.7; a[i * 3 + 2] = name === 'GunmaShoulder' && course.softGroundAt(q.x + t.x * side * o, q.z + t.z * side * o) ? 1 : 0; }); return true;
   };
   const surface = (o) => {

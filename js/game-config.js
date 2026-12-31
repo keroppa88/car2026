@@ -489,7 +489,7 @@ export const MAP_CONFIGS = {
     realLook: 'touge',   // 実写風の画面。設定は real-looks.js、部品は akagi-real.js
     file: 'procedural:akagi',
     preview: 'picture/akagi.png?v=20261117',
-    courseData: 'map/akagi-course.json?v=20261230-1',
+    courseData: 'map/akagi-course.json?v=20270101-1',
     scale: 1,
     roadMaterial: 'GunmaRoad',
     roadMaterialAliases: [],

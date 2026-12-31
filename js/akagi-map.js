@@ -702,7 +702,7 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
   if (real && data.roadside?.white) data.whiteCenter = [...(data.whiteCenter || []).filter((w) => w.to < bottomStraight), { ...data.roadside.white, to: n - 1 }];   // 榛名山の実写風: ふもとの直線は、延ばした先まで白
   const whites = data.whiteCenter || [], isWhite = (i) => whites.some((w) => i >= Math.min(w.edge, w.to) && i < Math.max(w.edge, w.to));
   for (const band of bands) {
-    const v = new Float32Array(n * 2 * 3), ind = [];
+    let v = new Float32Array(n * 2 * 3); const ind = [], fine = [], fineAt = [];   // fineAt: 足した点の [道の点, 次の点までの割合, 横の位置]
     // 外側線と路肩は、脇道・待避所がつながる所では切る(その下の舗装がつながって見える)
     const bandSide = band.name === 'GunmaEdgeLine' || band.name === 'GunmaShoulder' ? Math.sign(band.from + band.to) : 0, gapInd = [];
     for (let i = 0; i < n; i++) {
@@ -712,9 +712,21 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
       if (band.name === 'GunmaCenterLine' && isWhite(i)) continue;
       const j = (i + 1) % n;   // 一周の輪(closed): 最後の点は最初の点へつなぐ(スタートの所で道が切れない)
       const gap = bandSide && (edgeGap(i, bandSide) || edgeGap(j, bandSide));
+      if (!gap && (data.fineRoad || []).some(([a, b]) => i >= a && i < b)) {   // fineRoad: きついカーブは点の間を 6 つに分けて、なめらかな曲線で描く
+        const Q = [i - 1, i, i + 1, i + 2].map((k) => route[clampI(k)]), K = 6, row = (k) => {
+          if (k === 0) return i * 2; if (k === K) return j * 2;
+          const t = k / K, cr = (c) => { const [a, b, d, e] = Q.map((q) => q[c]); return [.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t), (d - a) + 2 * (2 * a - 5 * b + 4 * d - e) * t + 3 * (3 * b - a - 3 * d + e) * t * t]; };
+          const [x, dx] = cr('x'), [z, dz] = cr('z'), l = Math.hypot(dx, dz), y = Q[1].y + (Q[2].y - Q[1].y) * t + band.y, at0 = v.length / 3 + fine.length / 3, lap = band.name === 'GunmaShoulder' ? .12 : 0;   // lap: 路肩は外の草地に少し重ねる
+          for (const across of [band.from, band.to]) { const w = Math.abs(across) > R + .1 ? across + Math.sign(across) * lap : across; fine.push(x + dz / l * w, y, z - dx / l * w); fineAt.push([i, t, across]); }
+          return at0;
+        };
+        let A = row(0); for (let k = 1; k <= K; k++) { const Bq = row(k); ind.push(A, Bq, A + 1, A + 1, Bq, Bq + 1); A = Bq; }
+        continue;
+      }
       (gap ? gapInd : ind).push(i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1);
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(v, 3)); geo.setIndex(ind); geo.computeVertexNormals();
+    if (fine.length) { const w = new Float32Array(v.length + fine.length); w.set(v); w.set(fine, v.length); v = w; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(v, 3)); geo.setIndex(ind); geo.computeVertexNormals(); geo.userData.fineAt = fineAt;
     const lineTop = band.name === 'GunmaEdgeLine' || band.name === 'GunmaCenterLine';   // 白線・中央線は待避所や駐車場の板より必ず手前に
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ name: band.name, color: band.color, side: THREE.DoubleSide, polygonOffset: lineTop, polygonOffsetFactor: lineTop ? -6 : 0, polygonOffsetUnits: lineTop ? -6 : 0 })); mesh.name = band.name; group.add(mesh);
     // つながる所の路肩は、路面と同じ色で描く(下にすき間を作らない)。外側線はそこだけ描かない
