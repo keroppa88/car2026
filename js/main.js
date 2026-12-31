@@ -14,6 +14,7 @@ import { LOOKS } from './real-looks.js?v=21';
 import { autoCasters, groundLast } from './real-range.js?v=4';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { VOX } from './vox.js';
+import { silverPaint } from './silver-paint.js?v=1';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
 import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a59';
@@ -1192,6 +1193,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     bodyGeo.setAttribute('position', posAttr);
     bodyGeo.setAttribute('normal', geo.attributes.normal);
     bodyGeo.setAttribute('color', colorAttr);
+    if (geo.attributes.silver) bodyGeo.setAttribute('silver', geo.attributes.silver);
     bodyGeo.setIndex(bodyIdx);
     bodyGeo.boundingSphere = geo.boundingSphere.clone();
     const body = new THREE.Mesh(bodyGeo, srcMesh.material);
@@ -7427,6 +7429,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
         ? gunmaCarVox : cpuVoxLimit === CPU_VOX_LIMIT ? discoveredCpuVox.slice(0, cpuVoxLimit) : diverseCpuVox());
     const cpuMeshes = cpuCars.map((car) => car.mesh);
 
+    if (PLAYER_CAR_KEY === 'nissan180sx') silverPaint(playerCarMesh);   // 銀色の塗装(つや控えめ)
     playerCarMesh.updateMatrixWorld(true);
     const playerCarSize = new THREE.Box3()
       .setFromObject(playerCarMesh)
@@ -7451,6 +7454,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     if (nightModel) {
       try {
         const nightCar = await VOX.load(nightModel, { scale: VOXEL_SCALE });
+        if (PLAYER_CAR_KEY === 'nissan180sx') silverPaint(nightCar);
         playerNightMesh = PLAYER_CAR_KEY === 'toyota86' ? buildPlayerNightMesh(nightCar, isToyotaLampFace, 0xffee66)
           : buildPlayerNightMesh(nightCar, isNissanLampFace, 0xfff6d8);
         playerNightMesh.rotation.y = MODEL_YAW;
