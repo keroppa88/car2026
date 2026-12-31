@@ -17,7 +17,7 @@ import { VOX } from './vox.js';
 import { silverPaint } from './silver-paint.js?v=2';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a64';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a65';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -28,7 +28,7 @@ import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261229-1';
 import { createTailTrail } from './tail-trail.js?v=1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
-import { buildAkagiMap } from './akagi-map.js?v=real50';
+import { buildAkagiMap } from './akagi-map.js?v=real51';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
@@ -7657,7 +7657,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           if (!touge && !lakePhoto && mesh.isMesh && shadedBands.has(mesh.material?.name)) mesh.material = gunmaCanopy.material(mesh.material);
         });
         if (touge) { const { dressAkagi, treeArt } = await import('./akagi-real.js?v=43'); await treeArt; tougeReal = dressAkagi(gunmaCourse, scene, SUN_DIR);
-          if (gunmaCourse.roadside) { const { lightLamps } = await import('./haruna-roadside.js?v=3'); lightLamps(gunmaCourse, [gunmaCourse.group, scene.getObjectByName('AkagiGround') ?? gunmaCourse.ground, gunmaCourse.scenery]); }
+          if (gunmaCourse.roadside) { const { lightLamps } = await import('./haruna-roadside.js?v=4'); lightLamps(gunmaCourse, [gunmaCourse.group, scene.getObjectByName('AkagiGround') ?? gunmaCourse.ground, gunmaCourse.scenery]); }
         }
         else if (COURSE_KEY === 'akagi') gunmaCourse.ground.material = gunmaCanopy.material(gunmaCourse.ground.material);   // 地面にも同じ木陰(榛名山などは山肌が縞模様に見えるのでかけない)
         if (!touge) gunmaCourse.scenery.traverse((mesh) => { if (mesh.name === 'akagi-roadside') mesh.material = gunmaCanopy.material(mesh.material); });   // 道わきの崖・斜面にも

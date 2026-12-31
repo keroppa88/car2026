@@ -57,12 +57,12 @@ function surfaces(roots, [x0, z0, x1, z1]) {
 }
 
 // ---- 草地 ---- 塗った形で地面の三角形を切り抜き、同じ場所に草の面を重ねる(形は塗ったまま)
-function lawn(poly, list, color) {
+function lawn(poly, list, color, flat = false) {   // flat: 真上へだけ持ち上げる(曲がった面でも、升目のつなぎ目にすき間ができない)
   const parts = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []).map((t) => t.map((k) => poly[k])), pos = [], n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
   const X = poly.map((p) => p[0]), Z = poly.map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z);
   for (const T of list) {
     if (Math.max(...T.X) < x0 || Math.min(...T.X) > x1 || Math.max(...T.Z) < z0 || Math.min(...T.Z) > z1) continue;
-    const P0 = [0, 1, 2].map((k) => [T.X[k], T.Y[k], T.Z[k]]); a.set(P0[1][0] - P0[0][0], P0[1][1] - P0[0][1], P0[1][2] - P0[0][2]); b.set(P0[2][0] - P0[0][0], P0[2][1] - P0[0][1], P0[2][2] - P0[0][2]); n.crossVectors(a, b); if (n.lengthSq() < 1e-10) continue; n.normalize(); if (n.y < 0) n.negate();
+    const P0 = [0, 1, 2].map((k) => [T.X[k], T.Y[k], T.Z[k]]); a.set(P0[1][0] - P0[0][0], P0[1][1] - P0[0][1], P0[1][2] - P0[0][2]); b.set(P0[2][0] - P0[0][0], P0[2][1] - P0[0][1], P0[2][2] - P0[0][2]); n.crossVectors(a, b); if (n.lengthSq() < 1e-10) continue; n.normalize(); if (n.y < 0) n.negate(); if (flat) n.set(0, 1.3, 0);
     for (const Q of parts) {
       const turn = Math.sign((Q[1][0] - Q[0][0]) * (Q[2][1] - Q[0][1]) - (Q[1][1] - Q[0][1]) * (Q[2][0] - Q[0][0])); let P = P0;
       for (let e = 0; e < 3 && P.length; e++) { const [ax, az] = Q[e], [bx, bz] = Q[(e + 1) % 3], s = (p) => turn * ((bx - ax) * (p[2] - az) - (bz - az) * (p[0] - ax)), O = [];
@@ -113,19 +113,27 @@ function seam({ line, paved, wide }, height, far, color, other) {
 
 // 1 枚のなめらかな草地で張り直す: poly の中を 50cm 升目にし、今ある面(段差・飛び出し・舗装)の上に、ぴんと張った膜のようにかぶせる。
 // solid(塀の台)の側は自由な高さ、ほかのふちは今の地面の高さに合わせる
-function meadow(poly, solid, height, color, tone) {
+function meadow(poly, solid, { height, tone, list }, color, S = .5, plain = false) {
   const has = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [u, v] = P[j]; if ((b > z) !== (v > z) && x < (u - a) * (z - b) / (v - b) + a) c = !c; } return c; };
-  const X = poly.map((p) => p[0]), Z = poly.map((p) => p[1]), S = .5, x0 = Math.min(...X) - 1, z0 = Math.min(...Z) - 1, W = Math.ceil((Math.max(...X) + 1 - x0) / S) + 1, D = Math.ceil((Math.max(...Z) + 1 - z0) / S) + 1;
+  const X = poly.map((p) => p[0]), Z = poly.map((p) => p[1]), x0 = Math.min(...X) - 1, z0 = Math.min(...Z) - 1, W = Math.ceil((Math.max(...X) + 1 - x0) / S) + 1, D = Math.ceil((Math.max(...Z) + 1 - z0) / S) + 1;
+  // plain: こぶや段差を残さない。ふちから 2.5m より内側では、手前に重ねた草の面(verge など)の形を無視して、下の地面だけを見る
+  const edge = (x, z) => Math.min(...poly.map((a, i) => { const b = poly[(i + 1) % poly.length], u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v))); return Math.hypot(x - a[0] - u * t, z - a[1] - v * t); })), over = /^(akagi-(verge|lawn|meadow-patch)|haruna-seam)$/, under = (o) => !over.test(o.name);
   const kind = new Uint8Array(W * D), raw = new Float32Array(W * D), y = new Float32Array(W * D);   // 0: 使わない, 1: 中, 2: ふちの外(固定)
-  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const x = x0 + i * S, z = z0 + j * S, k = j * W + i, h = height(x, z); kind[k] = has(poly, x, z) ? 1 : has(solid, x, z) || h === -Infinity ? 0 : 2; raw[k] = y[k] = h === -Infinity ? -1e3 : h; }
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const x = x0 + i * S, z = z0 + j * S, k = j * W + i, deep = plain && has(poly, x, z) && edge(x, z) > 2.5, q = S * .5;
+    let h = height(x, z, deep ? under : null); if (plain && has(poly, x, z)) for (const [a, b] of [[-q, 0], [q, 0], [0, -q], [0, q], [-q, -q], [q, q], [-q, q], [q, -q]]) h = Math.max(h, height(x + a, z + b, deep ? under : null)); kind[k] = has(poly, x, z) ? 1 : has(solid, x, z) || h === -Infinity ? 0 : 2; raw[k] = y[k] = h === -Infinity ? -1e3 : h; }
   const near = (k) => [k - 1, k + 1, k - W, k + W].filter((q) => kind[q]);
   for (let n = 0; n < 700; n++) for (let k = W; k < W * D - W; k++) if (kind[k] === 1) { const q = near(k); if (!q.length) continue; let s = 0; for (const v of q) s += y[v]; y[k] = Math.max(raw[k], y[k] + 1.6 * (s / q.length - y[k])); }
   for (let pass = 0; pass < 2; pass++) for (let k = W; k < W * D - W; k++) if (!kind[k]) { const q = near(k); if (q.length) { y[k] = q.reduce((s, v) => s + y[v], 0) / q.length; if (pass) kind[k] = 3; } }   // 台の側の 1 升目は、となりの高さをのばす
   const tri = []; for (let j = 0; j + 1 < D; j++) for (let i = 0; i + 1 < W; i++) { const k = j * W + i, q = [k, k + 1, k + W + 1, k + W]; if (q.some((v) => y[v] < -900)) continue; for (const t of [[0, 1, 2], [0, 2, 3]]) tri.push({ X: t.map((v) => x0 + (q[v] % W) * S), Y: t.map((v) => y[q[v]]), Z: t.map((v) => z0 + Math.floor(q[v] / W) * S) }); }
+  if (plain) for (const o of new Set(list.map((t) => t.o))) if (over.test(o.name) || o.name === 'akagi-roadside') {   // 上に出るこぶは、新しい面の下へ沈める
+    // 範囲の外にまたがる三角の角は動かさない(外側に穴があくため)
+    const p = o.geometry.attributes.position, ix = o.geometry.index, N = ix ? ix.count : p.count, at = (t) => ix ? ix.getX(t) : t, inside = (i) => { const x = p.getX(i), z = p.getZ(i); return !(x < x0 || z < z0 || x > x0 + (W - 1) * S || z > z0 + (D - 1) * S) && has(poly, x, z); }, name = (i) => p.getX(i).toFixed(2) + ',' + p.getZ(i).toFixed(2), keep = new Set(), move = new Set();
+    for (let t = 0; t + 2 < N; t += 3) { const v = [at(t), at(t + 1), at(t + 2)], c = v.map(inside); if (c.every(Boolean)) v.forEach((i) => move.add(i)); else if (c.some(Boolean)) v.forEach((i) => { keep.add(name(i)); }); }
+    for (const i of move) { if (keep.has(name(i))) continue; const k = Math.round((p.getZ(i) - z0) / S) * W + Math.round((p.getX(i) - x0) / S); p.setY(i, Math.min(p.getY(i), y[k] - .35)); } p.needsUpdate = true; }
   // 色: ふちではまわりの草の色に合わせ、2m ほどで普通の草地の色へ
   const C = Array.from({ length: W * D }, (_, k) => (kind[k] === 2 && tone(x0 + (k % W) * S, z0 + Math.floor(k / W) * S)) || color);
   for (let n = 0; n < 60; n++) for (let k = W; k < W * D - W; k++) if (kind[k] === 1 || kind[k] === 3) { const q = near(k); if (q.length) C[k] = [0, 1, 2].map((c) => mix(q.reduce((s, v) => s + C[v][c], 0) / q.length, color[c], .035)); }
-  const m = lawn(poly, tri, color), P = m.geometry.attributes.position, A = m.geometry.attributes.color;
+  const m = lawn(poly, tri, color, true), P = m.geometry.attributes.position, A = m.geometry.attributes.color;
   for (let i = 0; i < P.count; i++) { const fx = Math.max(0, Math.min(W - 1.001, (P.getX(i) - x0) / S)), fz = Math.max(0, Math.min(D - 1.001, (P.getZ(i) - z0) / S)), a = Math.floor(fx), b = Math.floor(fz), u = fx - a, v = fz - b, k = b * W + a; A.setXYZ(i, ...[0, 1, 2].map((c) => mix(mix(C[k][c], C[k + 1][c], u), mix(C[k + W][c], C[k + W + 1][c], u), v))); }
   return m;
 }
@@ -157,7 +165,7 @@ export function harunaRoadside({ data, group, ground, scenery, colliders, neares
   const near = surfaces([group, ground, scenery], data.box), color = MEADOW, add = (m) => { scenery.add(m); return m; };
   for (const P of data.lawns || []) add(lawn(P, near.list, color));
   const far = (x, z) => nearestRoute(x, z, 30).d; for (const S of data.seams || []) add(seam(S, near.height, far, color, S.paved ? null : data.seams[0].line));
-  if (data.meadow) { const all = surfaces([group, ground, scenery], data.meadow.box); add(meadow(data.meadow.poly, data.terrace, all.height, color, all.tone)); }
+  for (const M of data.meadows || []) { const all = surfaces([group, ground, scenery], M.box); add(meadow(M.poly, M.wall ? data.terrace : [], all, color, M.step, M.plain)); }
   for (const B of data.banks || []) add(bank(B, slabTop, near.height, color));
   const shapeAt = (list, geometry, name) => { const m = new THREE.InstancedMesh(geometry, lambert({ name: 'HarunaPole', vertexColors: true, side: THREE.FrontSide }), list.length); list.forEach((q, i) => m.setMatrixAt(i, q)); m.name = name; m.castShadow = true; m.frustumCulled = true; m.computeBoundingSphere(); return add(m); };
   const hits = [], hit = (x, y, z, r) => { for (const [a, b, c, d] of [[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]]) hits.push(x + a, y - .2, z + b, x + c, y - .2, z + d, x + c, y + 2.5, z + d, x + a, y - .2, z + b, x + c, y + 2.5, z + d, x + a, y + 2.5, z + b); };
