@@ -1,6 +1,7 @@
 // 榛名湖: 決めた所だけ、地面を切り取って細かく作りなおす(利用者の指示)。
 //  quay  … 東の岸。直角に折れたコンクリートの護岸。前は水、後ろは護岸の高さからもとの地面へなめらかに
 //  lot   … 駐車場の広場を水平に。まわりは土手で元の地面へ
+//  shore … 砂浜。岸を角のない 1 本の線にし、水の下へゆるい斜面で沈める
 //  roads … 斜面にそって横に傾いていた道を、横だけ水平に。山側は切り取って擁壁、谷側は盛り土の土手。soil を付けた道は、壁を作らず両側とも土と草の斜面に
 // もとの地面の三角形を、作りなおす形できっちり切り抜いてからはめるので、すき間も重なりもできない。
 import * as T from '../lib/three.module.js';
@@ -51,7 +52,7 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
       const g=m.geometry,names=Object.keys(g.attributes),A=names.map(n=>g.attributes[n]),pos=g.attributes.position,ix=g.index?.array,N=ix?ix.length:pos.count,at0=names.indexOf('position');
       if(!g.boundingBox)g.computeBoundingBox();const B=g.boundingBox;if(B.max.x<X0||B.min.x>X1||B.max.z<Z0||B.min.z>Z1)continue;
       const order=[at0,...names.keys()].filter((v,i,l)=>l.indexOf(v)===i),read=i=>order.flatMap(a=>{const o=[];for(let k=0;k<A[a].itemSize;k++)o.push(A[a].array[i*A[a].itemSize+k]);return o});
-      const keep=[],fresh=[];let hit=false;
+      const keep=[],shared=new Map(),k3=p=>Math.round(p[0]*500)+','+Math.round(p[1]*500)+','+Math.round(p[2]*500);let fresh=[],hit=false;
       for(let t=0;t<N;t+=3){
         const id=ix?[ix[t],ix[t+1],ix[t+2]]:[t,t+1,t+2],x=id.map(i=>pos.getX(i)),z=id.map(i=>pos.getZ(i)),x0=Math.min(...x),x1=Math.max(...x),z0=Math.min(...z),z1=Math.max(...z);
         if(x1<X0||x0>X1||z1<Z0||z0>Z1){keep.push(...id);continue}
@@ -60,16 +61,18 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
         let P=[id.map(read)],cut=false;
         for(const n of near){const Q=quads[n],next=[];for(const p of P){const inside=clipArea(p,Q);if(inside<1e-5){next.push(p);continue}cut=true;next.push(...minus(p,Q))}P=next}
         if(!cut){keep.push(...id);continue}
-        hit=true;for(const p of P)for(let k=1;k+1<p.length;k++)fresh.push(p[0],p[k],p[k+1]);
+        hit=true;if(ix)id.forEach(i=>shared.set(k3([pos.getX(i),pos.getY(i),pos.getZ(i)]),i));for(const p of P)for(let k=1;k+1<p.length;k++)fresh.push(p[0],p[k],p[k+1]);
       }
       if(!hit)continue;
+      // 同じ場所の点は 1 つにまとめる(別々のままだと、あとで面の向きを計算しなおした時に、切り口の三角形だけ平たく暗く見える)
+      let link=null;if(ix){const only=[];link=fresh.map(v=>{const k=k3(v);if(!shared.has(k)){shared.set(k,pos.count+only.length);only.push(v)}return shared.get(k)});fresh=only}
       const ng=new T.BufferGeometry(),old=ix?pos.count:keep.length;
       order.forEach((a,n)=>{
         const s=A[a].itemSize,arr=new Float32Array((old+fresh.length)*s),off=order.slice(0,n).reduce((q,b)=>q+A[b].itemSize,0);
         if(ix)arr.set(A[a].array.subarray(0,old*s));else keep.forEach((i,k)=>{for(let j=0;j<s;j++)arr[k*s+j]=A[a].array[i*s+j]});
         fresh.forEach((v,k)=>{for(let j=0;j<s;j++)arr[(old+k)*s+j]=v[off+j]});ng.setAttribute(names[a],new T.BufferAttribute(arr,s));
       });
-      if(ix)ng.setIndex([...keep,...fresh.map((_,k)=>old+k)]);
+      if(ix)ng.setIndex([...keep,...link]);
       if(m===ground)for(const n of names)g.setAttribute(n,ng.attributes[n]);   // 地面は、あとの処理が同じ形を持ち続けているので中身だけ入れかえる
       if(m===ground){g.setIndex(ng.index);g.computeBoundingBox();g.computeBoundingSphere()}else{m.geometry.dispose();m.geometry=ng}
     }
@@ -165,6 +168,29 @@ export function regrade(spec,{ground,meshes,sample,room,scenery}){
     }
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));
     const m=new T.Mesh(g,concrete);m.name='harunako-quay';scenery.add(m);
+  }
+
+  // ---- 砂浜 ---- land: 陸側の線、lake: 湖側の線(どちらも [始まり..., 角, ..., 終わり]。corner は角の番号)。waterY: 水面
+  for(const Q of spec.shore||[]){
+    const run=(pts,n)=>{const D=[0];for(let i=1;i<pts.length;i++)D.push(D[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));   // 折れ線を n 等分
+      return Array.from({length:n+1},(_,k)=>{const d=D.at(-1)*k/n;let i=0;while(i<D.length-2&&D[i+1]<d)i++;const t=(d-D[i])/(D[i+1]-D[i]);return [mix(pts[i][0],pts[i+1][0],t),mix(pts[i][1],pts[i+1][1],t)]})};
+    const len=p=>p.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),0),[a,b]=Q.corner,A=Q.land.slice(0,a+1),B=Q.land.slice(a),n1=Math.round(len(A)),n2=Math.round(len(B));
+    const S=[...run(A,n1),...run(B,n2).slice(1)],L=[...run(Q.lake.slice(0,b+1),n1),...run(Q.lake.slice(b),n2).slice(1)],M=S.length,N=16;
+    const blur=(v,n)=>{for(let k=0;k<n;k++)v=v.map((q,i)=>i&&i+1<M?(v[i-1]+2*q+v[i+1])/4:q);return v};
+    // 水ぎわの線: 両方の線のまん中を通し、角を丸める
+    // ends: 両はしで、もとの水ぎわがある所(0 = 陸側の線、1 = 湖側の線)。25m かけて寄せる
+    const at2=i=>mix(mix(.5,Q.ends[0],1-smooth(i/25)),Q.ends[1],1-smooth((M-1-i)/25)),mid=S.map((p,i)=>[mix(p[0],L[i][0],at2(i)),mix(p[1],L[i][1],at2(i))]),mx=blur(mid.map(p=>p[0]),90),mz=blur(mid.map(p=>p[1]),90),line=mx.map((x,i)=>[x,mz[i]]);
+    const away=(x,z)=>{let best=1e9,side=1;for(let i=0;i+1<M;i++){const p=line[i],u=line[i+1][0]-p[0],v=line[i+1][1]-p[1],t=Math.min(1,Math.max(0,((x-p[0])*u+(z-p[1])*v)/(u*u+v*v))),d=Math.hypot(x-p[0]-u*t,z-p[1]-v*t);if(d<best){best=d;side=Math.sign(u*(z-p[1])-v*(x-p[0]))}}return best*side};
+    const top=S.map(p=>base(...p)),even=blur(top.map(y=>Math.max(y,Q.waterY+.5)),60),sg=Math.sign(away(...S[M>>1])),G=S.map((s,i)=>{
+      const D=Math.max(1.5,sg*away(...s));
+      return Array.from({length:N+1},(_,j)=>{
+        const u=j/N,x=mix(s[0],L[i][0],u),z=mix(s[1],L[i][1],u),d=sg*away(x,z),f=Math.min(1,Math.max(0,d/D));
+        let y=d>0?Q.waterY+(even[i]-Q.waterY)*(.65*f+.35*smooth(f)):Math.max(-1.9,Q.waterY+d*.3);
+        y+=(top[i]-even[i])*(1-smooth(u/.4));                                    // 陸側の線では、もとの地面の高さにぴったり合わせる
+        return [x,mix(base(x,z),y,j?smooth(Math.min(i,M-1-i)/7):0),z];           // 両はしの 7m でもとの岸へなじませる
+      })});
+    const F=[];for(let i=0;i+1<M;i++)for(let j=0;j<N;j++)F.push([G[i][j],G[i+1][j],G[i+1][j+1],G[i][j+1]]);
+    cutOut(F.flatMap(q=>[[q[0],q[1],q[2]],[q[0],q[2],q[3]]]).map(q=>q.map(v=>[v[0],v[2]])));lay(F);
   }
 
   // ---- 駐車場の広場 ----

@@ -737,7 +737,7 @@ window.__loading = (() => {
 { "imports": { "three": "./lib/three.module.js" } }
 </script>
 <script type="module">
-  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261231-a61';
+  import { CAR_CONFIGS, MAP_CONFIGS, COURSE_ORDER, MENU_GROUPS, REAL_COURSES, DEMO_MAPS } from './js/game-config.js?v=20261231-a62';
 
   const query = new URLSearchParams(location.search);
   // ゲームのページは、開くたびに違う番号(t=時刻)を付けて新しい物を取り寄せる。
@@ -902,7 +902,7 @@ window.__loading = (() => {
   } else if (hasGameSelection) {
     document.getElementById('game-select').remove();
     document.body.classList.add('game-running');
-    import('./js/main.js?v=20261231-f25');
+    import('./js/main.js?v=20261231-f26');
   } else {
     document.body.classList.add('title');
     const carKeys = Object.keys(CAR_CONFIGS);

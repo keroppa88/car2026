@@ -17,7 +17,7 @@ import { VOX } from './vox.js';
 import { silverPaint } from './silver-paint.js?v=2';
 import { AUDIO } from './audio.js?v=20261224-furnace1';
 import { buildSuzukaMap } from './suzuka-map.js?v=20260717-15';
-import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a61';
+import { CAR_CONFIGS, MAP_CONFIGS, DEMO_MAPS, route66LocalX } from './game-config.js?v=20261231-a62';
 import { CAR2_CPU_ROUTE } from './car2-route.js';
 import { buildGunmaMap } from './gunma-map.js?v=20260927-moor-1';
 import { createMountainAtmosphere, createCanopyShade } from './gunma-atmosphere.js?v=20261216-1';
@@ -6564,7 +6564,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     try {
       if (TOUGE_COURSE) {
         if (OSAKA_COURSE) scene.fog = new THREE.Fog(0x000000, 650, 1250);   // 大阪: 夜の霞(1.25km 先は見えない。色は空に合わせて applyWeatherSky が決める)
-        const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=grade8') : null;
+        const lake = COURSE_KEY === 'harunako' ? await import('./harunako.js?v=grade9') : null;
         gunmaCourse = OSAKA_COURSE ? buildOsakaMap(await (await fetch(MAP_CONFIG.courseData)).json(), { real: !!realLook })
           : FUJI_COURSE ? buildFujiMap(await (await fetch(MAP_CONFIG.courseData)).json(),
           MAP_CONFIG.landcoverImage ? await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = MAP_CONFIG.landcoverImage; }) : null)
