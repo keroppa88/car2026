@@ -65,8 +65,8 @@ export function buildBoj(city) {
   // 南の塀: 門が 2 組。上は赤茶色の屋上
   const Zf = 31.8, T0 = 9.4, piece = (a, b, r) => quad(G, [a, Zf], [b, Zf], 0, T0, r); piece(-14.2, -11, DOOR); piece(-11, -5.6, GATE); for (let k = 0; k < 3; k++) piece(-5.6 + k * 5, -.6 + k * 5, WALL); piece(9.4, 14.8, GATE); piece(14.8, 18, DOOR); quad(G, [-14.2, 25.4], [18, 25.4], 0, T0, WALL); s.quad([-14.2, T0, 25.4], [18, T0, 25.4], [18, T0, Zf], [-14.2, T0, Zf], 0x7a4438);
   for (const z of [Zf, 25.4]) { s.box(1.9, T0 - .9, z, 32.2, .45, .75, PALE, 4); s.box(1.9, T0, z, 32.2, .95, .5, PALE, 1); s.box(1.9, T0 + .9, z, 32.2, .16, .72, PALE); } for (const x of [-11, -5.6, 9.4, 14.8]) s.box(x, 0, Zf + .1, .8, T0 - .6, .5, PALE, 1);
-  // 奥の旧館へのつなぎ
-  for (const [z0, z1, h] of [[-2, 2.4, 19.6], [25.4, 32, 9.6]]) { s.box(38, 0, (z0 + z1) / 2, 10.2, h, z1 - z0, STONE, 1); s.box(38, h, (z0 + z1) / 2, 10.4, .35, z1 - z0 + .4, h > 12 ? COPPER : PALE); } quad(G, [34.4, 32.05], [39.8, 32.05], 0, 9, GATE);
+  // 奥の旧館へのつなぎ。南の塀は、となりの建物に当たるまで伸ばす(すき間をなくす)
+  for (const [z0, z1, h] of [[-2, 2.4, 19.6], [25.4, 32, 9.6]]) { const e = h > 12 ? 43.1 : 46.6, m = (32.9 + e) / 2, w = e - 32.9; s.box(m, 0, (z0 + z1) / 2, w, h, z1 - z0, STONE, 1); s.box(m, h, (z0 + z1) / 2, w + .2, .35, z1 - z0 + .4, h > 12 ? COPPER : PALE); } quad(G, [34.4, 32.05], [39.8, 32.05], 0, 9, GATE);
   // 石垣の低い塀と植え込み(西と南西の角)
   for (const [x, z, w, d] of [[-35.4, 2.5, .6, 72], [-26.5, 38.4, 18.4, .6]]) { s.box(x, 0, z, w, 1.15, d, STONE, 1); s.box(x, 1.12, z, w + .16, .14, d + .16, PALE); } s.box(-34.1, 0, 2, 1.8, 1.65, 70, 0x3f5a2c, 5); s.box(-26, 0, 37.1, 16, 1.65, 1.8, 0x3f5a2c, 5);
   const put = (o, m) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(o.n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(o.u, 2)); add(g.applyMatrix4(base), m); }, add = (g, m) => { const q = new T.Mesh(g, m); q.name = 'tokyo-ginza'; q.matrixAutoUpdate = false; q.userData.noLift = true; city.add(q); };
