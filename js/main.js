@@ -28,7 +28,7 @@ import { buildFujiMap } from './fuji-map.js?v=20261226-woods';
 import { buildOsakaMap } from './osaka-map.js?v=20261229-1';
 import { createTailTrail } from './tail-trail.js?v=1';
 import { createOsakaMob, placeParkedMobCars, buildMobCarGeos } from './osaka-mob.js?v=20261228-tk2';
-import { buildAkagiMap } from './akagi-map.js?v=real52';
+import { buildAkagiMap } from './akagi-map.js?v=real53';
 import { buildNeoMap as buildOriginalMap, NEO_DRIVABLE_HALF, NIHON_CROSSINGS } from './neo-original-map.js';
 import { createNeoCity as createOriginalCity } from './neo-original-city.js';
 import { createMoorScenery } from './moor-scenery.js?v=20261227-lean1';
@@ -5051,7 +5051,7 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
           gunmaTraffic: direction,
           gunmaPath: path,
           gunmaDistance: AKAGI_COURSE ? initialDistance : ((distance % path.length) + path.length) % path.length,
-          ...(AKAGI_COURSE ? { akagiOffsetMeters: akagiOffset, active: spawnable } : {}),
+          ...(AKAGI_COURSE ? { akagiOffsetMeters: akagiOffset, active: spawnable, nightRest: COURSE_KEY !== 'harunaRetro' && i % 2 === (direction === 'same' ? 0 : 1) } : {}),
           speedKmh,
         };
         if (alt) { ai.looks = { car: { group: car.group, tilt: car.tilt, radius: ai.radius, kabu: bike }, bike: alt }; }
@@ -11042,6 +11042,11 @@ import { createRoute66Scenery } from './route66-scenery.js?v=20261202-1';
     const ring = gunmaCourse.closed, wrap = (d) => ((d % path.length) + path.length) % path.length;   // 榛名湖: 一周の輪(端がない)
     let relativeDistance = ai.gunmaDistance - playerDistance;
     if (ring) relativeDistance = wrap(relativeDistance + path.length / 2) - path.length / 2;
+    // 夜はCPU車を半分にする(赤城山・榛名山・榛名湖。利用者の指示)。目の前で消えないよう、300m より離れてから休ませる。朝になれば、また出てくる
+    if (ai.nightRest && nightMode) {
+      if (!ai.active || !ai.nightSeen || Math.abs(relativeDistance) > 300) { ai.active = false; ai.group.visible = false; ai.nightSeen = true; return; }
+    }
+    ai.nightSeen = true;
     // 自車から650mを超えた車、コース端で消えた車は、視界外の所定距離へ再配置。
     if (!ai.active || Math.abs(relativeDistance) > 650
       || (!ring && (ai.gunmaDistance < 20 || ai.gunmaDistance > endDistance - 20))) {

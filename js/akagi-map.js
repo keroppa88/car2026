@@ -1463,7 +1463,16 @@ export function buildAkagiMap(data, { akagi = true, real = akagi, lake = null } 
         continue;
       }
       if (r.plain) {
-        strip(bands.GunmaRoad, -hw - SH, hw + SH, 0, notOnMain);
+        if (!real) strip(bands.GunmaRoad, -hw - SH, hw + SH, 0, notOnMain);
+        else {   // 実写風: 本線の路肩のふちでぴったり切る(本線の白線や路肩の上へはみ出さない)。本線のそばでは路肩の高さに合わせる
+          const lim = EDGE - .03, vtx = (x, y, z) => { const d = roadAt(x, z), q = d ? d.d : 99; return { x, y: q < EDGE + 3 ? THREE.MathUtils.lerp(d.y - .012, y, THREE.MathUtils.smoothstep(q, EDGE, EDGE + 3)) : y, z, f: q - lim }; }, mix = (a, b) => { const t = a.f / (a.f - b.f); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, f: 0 }; };
+          for (let k = 0; k + 1 < rows.length; k++) { const A = rows[k], B = rows[k + 1], near = Math.min(A.main, B.main) < EDGE + 9, n = near ? 6 : 1, w = hw + SH;
+            if (inCut((A.x + B.x) / 2, (A.z + B.z) / 2) || inLot(A, B)) continue;
+            for (let j = 0; j < n; j++) { const o0 = -w + 2 * w * j / n, o1 = -w + 2 * w * (j + 1) / n, at = (Q, o) => near ? vtx(Q.x + Q.nx * o, Q.y, Q.z + Q.nz * o) : { x: Q.x + Q.nx * o, y: Q.y, z: Q.z + Q.nz * o, f: 1 };
+              const q = [at(A, o0), at(A, o1), at(B, o1), at(B, o0)], c = [];
+              q.forEach((a, i) => { const b = q[(i + 1) % 4]; if (a.f >= 0) c.push(a); if ((a.f >= 0) !== (b.f >= 0)) c.push(mix(a, b)); });
+              for (let i = 1; i + 1 < c.length; i++) for (const v of [c[0], c[i], c[i + 1]]) bands.GunmaRoad.push(v.x, v.y, v.z); } }
+        }
         // 両わきの土手: 路面のふちから外へ 4m、地面の高さまで草の面でなめらかに下ろす(6m 升目の地面とのすき間・路面の裏が見えない)
         for (let k = 0; k + 1 < rows.length; k++) { const A = rows[k], B = rows[k + 1]; if (!away(A, B)) continue;
           for (const sd of [-1, 1]) { const e = sd * (hw + SH - 0.4), o = sd * (hw + SH + 4);   // 路面の 0.4m 内側(路面の下)から始める(下から見ても路面の裏が見えない)
