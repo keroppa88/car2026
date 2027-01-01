@@ -291,6 +291,79 @@ void main(){
  }
  frag=vec4(mix(col,vec3(.17,.235,.311),smoothstep(110.,680.,dist)),1.);
 }`;
+// One world-space cell per rain instance. Both quads share a landing point
+// and clock, so a visible drop is followed by its own splash and ripple.
+const rainVS=`
+out vec2 rainUV;
+flat out vec3 rainLight;
+flat out float age;
+flat out int phase;
+void main(){
+  vec2 cell=floor(eye.xz/.64)+vec2(gl_InstanceID%72-36,gl_InstanceID/72-36);
+  float seed=hash(cell);
+  float t=clock*.84+seed;
+  vec2 key=cell+floor(t)*vec2(13.,37.);
+  vec2 hit=(cell+.08+.84*vec2(hash(key+9.4),hash(key+71.3)))*.64;
+  float dist=length(hit-eye.xz);
+  age=fract(t)-.64;
+  bool ring=gl_VertexID>=6;
+  phase=ring?2:(age<0.?0:1);
+  gl_Position=vec4(2.,2.,2.,1.);
+  rainUV=vec2(0.); rainLight=vec3(0.);
+  if(dist>22. || (ring && (age<0. || dist>15.)) || (!ring && age>.15))return;
+  vec2 a=vec2(hit.x,max(0.,abs(hit.y)-105.));
+  float lane=length(a)-42.;
+  if(age>=0. && (length(hit-car.xz)<1.28 || abs(hit.x)<29. && abs(hit.y)<104. || lane < -13.))return;
+  int j=gl_VertexID%6;
+  vec2 uv=vec2(j==0||j==3||j==5?-1.:1.,j==0||j==1||j==3?-1.:1.);
+  rainUV=uv;
+  vec3 p=vec3(hit.x,.009,hit.y);
+  vec2 side=normalize(vec2(eye.z-hit.y,hit.x-eye.x)+vec2(.0001));
+  float size=.67+.64*hash(key+4.7);
+  if(phase==0){
+    float h=-age*(13.+3.*seed)+(.5+.5*uv.y)*.51*size;
+    p.y+=h;
+    p.xz+=vec2(-.087,.032)*h+side*uv.x*(.007+.00125*dist);
+  }else if(phase==1){
+    p.y+=(1.+uv.y)*.078*size;
+    p.xz+=side*uv.x*.155*size;
+  }else{
+    p.xz+=uv*(.047+age*.65)*size;
+  }
+  float s=105.-clamp(hit.y,-105.,105.)-sign(hit.y)*atan(a.y,max(abs(a.x),.001))*42.;
+  float along=hit.x>=0.?s:551.94689-s;
+  float period=683.89378*8./228.;
+  vec2 offset=vec2(lane-4.62,mod(along+period*.5,period)-period*.5);
+  vec3 light=vec3(.37,.54,.73)+vec3(1.,.61,.24)*exp(-.052*dot(offset,offset));
+  light+=headlights(p)*1.3;
+  rainLight=light*(1.-smoothstep(phase==2?7.:12.,phase==2?15.:22.,dist))*smoothstep(.55,2.,length(p-eye));
+  gl_Position=vp*vec4(p,1.);
+}`;
+const rainFS=`
+in vec2 rainUV;
+flat in vec3 rainLight;
+flat in float age;
+flat in int phase;
+out vec4 frag;
+void main(){
+  float strength;
+  if(phase==0){
+    strength=.255*(1.-abs(rainUV.x))*(1.-rainUV.y*.66);
+  }else if(phase==1){
+    float t=age/.15;
+    vec2 q=vec2(abs(rainUV.x),rainUV.y*.5+.5);
+    q.y*=rainUV.x<0.?1.28:1.;
+    vec2 jet=q-vec2(.045+.84*t,2.85*t*(1.-t));
+    vec2 spray=q-vec2(.02+.43*t,1.52*t*(1.-t));
+    strength=(1.-smoothstep(.025,.19,min(length(jet),length(spray))))*(1.-t)*.95;
+  }else{
+    float radius=length(rainUV);
+    float edge=.94-.038/(.047+age*.65);
+    float width=max(.082,fwidth(radius)*.78);
+    strength=(1.-smoothstep(.0,width,abs(radius-edge)))*(.64-smoothstep(.0,.36,age)*.64)*min(1.,.31/width);
+  }
+  frag=vec4(rainLight*strength,0.);
+}`;
 const postFS=`
 in vec2 uv; out vec4 frag; uniform sampler2D frame;
 vec3 glow(float l){return max(textureLod(frame,uv,l).rgb-vec3(.33),vec3(0.));}
@@ -316,15 +389,15 @@ panel.innerHTML='<div><small style="letter-spacing:.24em;color:#9edfea">PIER 07�
 document.body.style.background="#04101b";
 const status=panel.querySelector('#readout');
 const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
-let auto=true,paused=false,fx=1,view=0,clock=0,distance=23,speed=12,lane=-2.75,steer=0,heading=0;
+let auto=true,paused=false,raining=true,fx=1,view=0,clock=0,distance=23,speed=12,lane=-2.75,steer=0,heading=0;
 const held=new Set();
 function reset(){distance=23;speed=0;steer=0;lane=-2.75;auto=true;paused=false}
 const actions={
  KeyY:()=>{auto=!auto;steer=0},KeyC:()=>view=(view+1)%4,
- KeyF:()=>fx=1-fx,Space:()=>paused=!paused,KeyR:reset,
+ KeyT:()=>{raining=!raining},KeyF:()=>fx=1-fx,Space:()=>paused=!paused,KeyR:reset,
  Escape:()=>location.href=location.pathname
 };
-for(const [key,name] of Object.entries({KeyY:'Y 自動',KeyC:'C 視点',KeyF:'F 演出',Space:'Space 停止',KeyR:'R 復帰',Escape:'戻る'})){
+for(const [key,name] of Object.entries({KeyY:'Y 自動',KeyC:'C 視点',KeyF:'F 演出',KeyT:'T 雨',Space:'Space 停止',KeyR:'R 復帰',Escape:'戻る'})){
  const b=document.createElement('button');b.textContent=name;
  b.style.cssText='color:white;border:1px solid #ffffff44;background:#061625ad;padding:7px 10px;border-radius:4px;font:inherit;cursor:pointer';
  b.onclick=()=>{b.blur();actions[key]()};panel.querySelector('#keys').append(b);
@@ -406,7 +479,7 @@ function update(dt){
  if(view===1&&drag!==null)cam.lookAt(car.x-14*Math.sin(angle),1.22,car.z-14*Math.cos(angle));
  else cam.lookAt(focus[0]+lane*Math.cos(focus[2]),view===2?.76:1.18,focus[1]-lane*Math.sin(focus[2]));
  cam.updateMatrixWorld();vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);inv.copy(vp).invert();
- status.textContent=Math.round(Math.abs(speed)*3.6)+' km/h · '+(paused?'PAUSE':auto?'AUTO':'MANUAL')+' · FX '+(fx?'ON':'OFF');
+ status.textContent=Math.round(Math.abs(speed)*3.6)+' km/h · '+(paused?'PAUSE':auto?'AUTO':'MANUAL')+' · FX '+(fx?'ON':'OFF')+(raining?' · RAIN':'');
 }
 async function launch(){
  if(!gl)throw Error('WebGL 2 が必要です');
@@ -433,6 +506,7 @@ async function launch(){
  const halos=mesh(verts,indices),lit=program(haloVS,haloFS);
  const ratio=gl.getUniformLocation(lit.p,'ratio');
  const city=program(cityVS,cityFS),ground=program(quad,groundFS),skybox=program(quad,skyFS),post=program(quad,postFS);
+ const rain=program(rainVS,rainFS);
  const frame=target(),reflection=target();
  function resize(){
   const ratio=Math.min(devicePixelRatio,1600/innerWidth,900/innerHeight);
@@ -471,6 +545,12 @@ async function launch(){
   update(clamp((now-previous)*.001,0,.08));previous=now;
   if(fx)objects(reflection,-1);
   objects(frame,1);sample(reflection);use(ground);screen();
+  if(raining){
+   use(rain);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+   gl.drawArraysInstanced(gl.TRIANGLES,0,12,72*72);
+   gl.depthMask(true);gl.disable(gl.BLEND);
+  }
   begin(null);sample(frame);gl.disable(gl.DEPTH_TEST);use(post);screen();
   requestAnimationFrame(animate);
  }
